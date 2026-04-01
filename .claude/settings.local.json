@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\" http://localhost:5173)",
+      "Bash(python -c ':*)",
+      "Bash(mkdir -p \"c:/Users/Lucas Pelatti/Desktop/Proyecto/.claude/agents\")",
+      "Bash(mkdir -p \"c:/Users/Lucas Pelatti/Desktop/Proyecto/.claude/skills/add-comercio\")",
+      "Bash(mkdir -p \"c:/Users/Lucas Pelatti/Desktop/Proyecto/.claude/skills/add-producto\")",
+      "Bash(mkdir -p \"c:/Users/Lucas Pelatti/Desktop/Proyecto/.claude/skills/add-usuario\")",
+      "Bash(mkdir -p \"c:/Users/Lucas Pelatti/Desktop/Proyecto/.claude/skills/build\")"
+    ]
+  }
+}
