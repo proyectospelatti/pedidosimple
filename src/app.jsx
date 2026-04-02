@@ -190,6 +190,32 @@ function toSessionUser(user){
     comercioId:user.role==="comercio"?Number(user.comercioId??user.id):null,
   };
 }
+function getComercioAdminUser(comercio){
+  const auth=comercio?.contacto?.adminAuth;
+  if(!auth||!auth.usuario||!auth.passwordHash||!auth.passwordSalt) return null;
+  const id=Number(comercio?.id||0);
+  if(!Number.isFinite(id)||id<=0) return null;
+  return {
+    id,
+    role:"comercio",
+    comercioId:id,
+    nombre:String(comercio?.nombre||""),
+    usuario:String(auth.usuario||"").trim(),
+    passwordHash:String(auth.passwordHash||""),
+    passwordSalt:String(auth.passwordSalt||""),
+    activo:auth.activo!==false,
+  };
+}
+function withComercioAdminAuth(comercio,user){
+  const contacto={...(comercio?.contacto||{})};
+  contacto.adminAuth={
+    usuario:String(user?.usuario||"").trim(),
+    passwordHash:String(user?.passwordHash||""),
+    passwordSalt:String(user?.passwordSalt||""),
+    activo:user?.activo!==false,
+  };
+  return {...comercio,contacto};
+}
 
 //  HORARIO UTILS 
 function normalizeText(s){
@@ -1217,7 +1243,13 @@ export default function App(){
 
       if(Array.isArray(comerciosRes.data)) setData(comerciosRes.data);
       if(Array.isArray(pedidosRes.data)) setPedidos(pedidosRes.data);
-      if(Array.isArray(usersRes.data)&&usersRes.data.length>0) setUsers(usersRes.data);
+      if(Array.isArray(usersRes.data)&&usersRes.data.length>0){
+        setUsers(usersRes.data);
+      }else if(Array.isArray(comerciosRes.data)){
+        const superAdmins=users.filter(u=>u.role!=="comercio");
+        const comercioUsers=comerciosRes.data.map(getComercioAdminUser).filter(Boolean);
+        if(comercioUsers.length>0) setUsers([...superAdmins,...comercioUsers]);
+      }
 
       setDbReady(true);
     }
@@ -1228,12 +1260,20 @@ export default function App(){
 
   useEffect(()=>{
     if(!usersReady) return;
+    const superAdmins=users.filter(u=>u.role!=="comercio");
+    const comercioUsersFromData=(data||[]).map(getComercioAdminUser).filter(Boolean);
+
+    if(comercioUsersFromData.length>0){
+      const next=[...superAdmins,...comercioUsersFromData];
+      const changed=next.length!==users.length||next.some((u,idx)=>u!==users[idx]);
+      if(changed) setUsers(next);
+      return;
+    }
+
     const comercioIds=new Set((data||[]).map(c=>Number(c.id)));
     const filtered=users.filter(u=>u.role!=="comercio"||comercioIds.has(getUserComercioId(u)));
     const changed=filtered.length!==users.length||filtered.some((u,idx)=>u!==users[idx]);
-    if(changed){
-      setUsers(filtered);
-    }
+    if(changed) setUsers(filtered);
   },[data,users,usersReady]);
 
   useEffect(()=>{
@@ -1397,6 +1437,16 @@ export default function App(){
         }
       }
     }
+    setData(prev=>{
+      let changed=null;
+      const next=prev.map(c=>{
+        if(Number(c.id)!==Number(userId)) return c;
+        changed=withComercioAdminAuth(c,updated);
+        return changed;
+      });
+      if(changed) persistComercio(changed);
+      return next;
+    });
     setUsers(prev=>prev.map(u=>u.id===userId?updated:u));
     return true;
   }
@@ -1543,8 +1593,9 @@ export default function App(){
               passwordSalt:creds.passwordSalt,
               activo:true,
             };
-            setData(p=>[...p,nuevoComercio]);
-            persistComercio(nuevoComercio);
+            const nuevoComercioConAdmin=withComercioAdminAuth(nuevoComercio,nuevoUser);
+            setData(p=>[...p,nuevoComercioConAdmin]);
+            persistComercio(nuevoComercioConAdmin);
             setUsers(prev=>[...prev,nuevoUser]);
             if(dbEnabled&&dbReady){
               const {error}=await upsertPanelUser(nuevoUser);
