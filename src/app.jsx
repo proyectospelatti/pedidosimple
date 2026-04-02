@@ -752,7 +752,27 @@ function Chip({c="gray",small,children}){
 function Dot({color}){return <span style={{display:"inline-block",width:7,height:7,borderRadius:99,background:color,flexShrink:0}}/>;}
 function Avatar({siglas,color,textColor,size=40}){return <div style={{width:size,height:size,borderRadius:size*.28,background:color,color:textColor,display:"flex",alignItems:"center",justifyContent:"center",fontSize:size*.28,fontWeight:500,flexShrink:0,letterSpacing:.5,boxShadow:"0 2px 8px rgba(0,0,0,0.1)"}}>{siglas}</div>;}
 function Divider({m}){return <div style={{height:"0.5px",background:"var(--color-border-tertiary)",margin:m||0}}/>;}
-function Checkbox({checked,onChange,label,muted,disabled}){return <label style={{display:"flex",alignItems:"center",gap:9,cursor:disabled?"default":"pointer",userSelect:"none",opacity:disabled?.5:1,padding:"7px 0"}}><div onClick={disabled?undefined:onChange} style={{width:18,height:18,borderRadius:5,border:`1.5px solid ${checked?"#1D9E75":"var(--color-border-secondary)"}`,background:checked?"#1D9E75":"transparent",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,transition:"all .15s"}}>{checked&&<svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>}</div><span style={{fontSize:14,color:muted?"var(--color-text-tertiary)":"var(--color-text-primary)",textDecoration:"none",lineHeight:1.4}}>{label}</span></label>;}
+function Checkbox({checked,onChange,label,muted,disabled}){
+  const toggle=()=>{
+    if(disabled) return;
+    if(typeof onChange==="function") onChange();
+  };
+  return <label
+    onClick={toggle}
+    onKeyDown={(e)=>{
+      if(disabled) return;
+      if(e.key===" "||e.key==="Enter"){
+        e.preventDefault();
+        toggle();
+      }
+    }}
+    tabIndex={disabled?-1:0}
+    style={{display:"flex",alignItems:"center",gap:9,cursor:disabled?"default":"pointer",userSelect:"none",opacity:disabled?.5:1,padding:"7px 0"}}
+  >
+    <div style={{width:18,height:18,borderRadius:5,border:`1.5px solid ${checked?"#1D9E75":"var(--color-border-secondary)"}`,background:checked?"#1D9E75":"transparent",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,transition:"all .15s"}}>{checked&&<svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>}</div>
+    <span style={{fontSize:14,color:muted?"var(--color-text-tertiary)":"var(--color-text-primary)",textDecoration:"none",lineHeight:1.4}}>{label}</span>
+  </label>;
+}
 function IconBtn({onClick,children,danger,title}){
   const label=String(title||"");
   const l=label.toLowerCase();
