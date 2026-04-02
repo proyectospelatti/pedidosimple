@@ -638,6 +638,7 @@ function VistaCliente({comercio,onBack,onNuevoPedido,hideBack=false,backLabel="V
   const [clienteForm,setClienteForm]=useState({nombre:"",telefono:"",direccion:""});
   const [geoLoading,setGeoLoading]=useState(false);
   const [geoError,setGeoError]=useState("");
+  const [geoInfo,setGeoInfo]=useState("");
 
   const cats=[...new Set(comercio.menu.filter(i=>i.on).map(i=>i.cat))];
   const totalItems=carrito.reduce((a,i)=>a+i.qty,0);
@@ -668,21 +669,52 @@ function VistaCliente({comercio,onBack,onNuevoPedido,hideBack=false,backLabel="V
     }
   },[comercio.envios,envioSel?.id]);
 
-  function formatDireccionFromGeoResponse(data,lat,lon){
-    const address=data?.address||{};
-    const street=address.road||address.pedestrian||address.footway||address.residential||"";
-    const number=address.house_number||"";
-    const area=address.suburb||address.neighbourhood||"";
-    const city=address.city||address.town||address.village||address.state_district||"";
-    const state=address.state||"";
+  function formatDireccionFromGeoCandidate(candidate,lat,lon){
+    const street=String(candidate?.street||"").trim();
+    const number=String(candidate?.number||"").trim();
+    const area=String(candidate?.area||"").trim();
+    const city=String(candidate?.city||"").trim();
+    const state=String(candidate?.state||"").trim();
+    const displayName=String(candidate?.displayName||"").trim();
+
     const firstLine=[street,number].filter(Boolean).join(" ").trim();
     const secondLine=[area,city||state].filter(Boolean).join(", ").trim();
     if(firstLine&&secondLine) return `${firstLine}, ${secondLine}`;
     if(firstLine) return firstLine;
-    if(typeof data?.display_name==="string"&&data.display_name.trim()){
-      return data.display_name.split(",").slice(0,4).join(",").trim();
-    }
+    if(displayName) return displayName.split(",").slice(0,4).join(",").trim();
     return `Ubicacion aproximada (${lat.toFixed(5)}, ${lon.toFixed(5)})`;
+  }
+
+  function scoreGeoCandidate(candidate){
+    const hasStreet=Boolean(candidate?.street);
+    const hasNumber=Boolean(candidate?.number);
+    const hasArea=Boolean(candidate?.area);
+    const hasCity=Boolean(candidate?.city||candidate?.state);
+    return (hasNumber?3:0)+(hasStreet?2:0)+(hasArea?1:0)+(hasCity?1:0);
+  }
+
+  function parseNominatimCandidate(data){
+    const address=data?.address||{};
+    return {
+      street:address.road||address.pedestrian||address.footway||address.residential||"",
+      number:address.house_number||"",
+      area:address.suburb||address.neighbourhood||address.city_district||"",
+      city:address.city||address.town||address.village||address.state_district||"",
+      state:address.state||"",
+      displayName:typeof data?.display_name==="string"?data.display_name:"",
+    };
+  }
+
+  function parsePhotonCandidate(data){
+    const p=data?.features?.[0]?.properties||{};
+    return {
+      street:p.street||p.name||"",
+      number:p.housenumber||"",
+      area:p.district||p.suburb||"",
+      city:p.city||p.county||"",
+      state:p.state||"",
+      displayName:[p.name,p.street,p.housenumber,p.city,p.state].filter(Boolean).join(", "),
+    };
   }
 
   async function usarUbicacionActual(){
@@ -697,13 +729,14 @@ function VistaCliente({comercio,onBack,onNuevoPedido,hideBack=false,backLabel="V
     }
 
     setGeoError("");
+    setGeoInfo("");
     setGeoLoading(true);
 
     const getPosition=()=>new Promise((resolve,reject)=>{
       navigator.geolocation.getCurrentPosition(resolve,reject,{
         enableHighAccuracy:true,
-        timeout:12000,
-        maximumAge:120000,
+        timeout:15000,
+        maximumAge:0,
       });
     });
 
@@ -711,20 +744,40 @@ function VistaCliente({comercio,onBack,onNuevoPedido,hideBack=false,backLabel="V
       const position=await getPosition();
       const lat=Number(position?.coords?.latitude);
       const lon=Number(position?.coords?.longitude);
+      const accuracy=Number(position?.coords?.accuracy);
       if(!Number.isFinite(lat)||!Number.isFinite(lon)){
         setGeoError("No se pudo obtener la ubicacion.");
         return;
       }
 
       let direccion=`Ubicacion aproximada (${lat.toFixed(5)}, ${lon.toFixed(5)})`;
+      const candidates=[];
       try{
-        const resp=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&accept-language=es`);
-        if(resp.ok){
-          const geoData=await resp.json();
-          direccion=formatDireccionFromGeoResponse(geoData,lat,lon);
+        const [nomResp,photonResp]=await Promise.allSettled([
+          fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&zoom=18&addressdetails=1&accept-language=es`),
+          fetch(`https://photon.komoot.io/reverse?lat=${lat}&lon=${lon}&lang=es`),
+        ]);
+
+        if(nomResp.status==="fulfilled"&&nomResp.value?.ok){
+          const geoData=await nomResp.value.json();
+          candidates.push(parseNominatimCandidate(geoData));
+        }
+        if(photonResp.status==="fulfilled"&&photonResp.value?.ok){
+          const photonData=await photonResp.value.json();
+          candidates.push(parsePhotonCandidate(photonData));
+        }
+        if(candidates.length>0){
+          const best=[...candidates].sort((a,b)=>scoreGeoCandidate(b)-scoreGeoCandidate(a))[0];
+          direccion=formatDireccionFromGeoCandidate(best,lat,lon);
         }
       }catch{
         // Si falla el geocoding, dejamos coordenadas como fallback.
+      }
+
+      if(Number.isFinite(accuracy)&&accuracy>120){
+        setGeoInfo(`Ubicacion aproximada (+/- ${Math.round(accuracy)} m). Revisa numero y referencia.`);
+      }else if(Number.isFinite(accuracy)){
+        setGeoInfo(`Ubicacion detectada (+/- ${Math.round(accuracy)} m).`);
       }
 
       setClienteForm(prev=>({...prev,direccion}));
@@ -736,6 +789,7 @@ function VistaCliente({comercio,onBack,onNuevoPedido,hideBack=false,backLabel="V
       }else{
         setGeoError("No se pudo obtener la ubicacion actual.");
       }
+      setGeoInfo("");
     }finally{
       setGeoLoading(false);
     }
@@ -900,8 +954,9 @@ function VistaCliente({comercio,onBack,onNuevoPedido,hideBack=false,backLabel="V
       <Field label="Direccion / referencia">
         <input value={clienteForm.direccion} onChange={e=>setClienteForm(f=>({...f,direccion:e.target.value}))} placeholder="Av. Corrientes 1234, CABA" style={{width:"100%",boxSizing:"border-box"}}/>
         <div style={{display:"flex",alignItems:"center",gap:8,marginTop:8,flexWrap:"wrap"}}>
-          <Btn ghost small disabled={geoLoading} onClick={usarUbicacionActual}>{geoLoading?"Buscando ubicacion...":"Usar mi ubicacion"}</Btn>
+          <Btn ghost small disabled={geoLoading} onClick={usarUbicacionActual}>{geoLoading?"Buscando ubicacion...":"Usar mi ubicacion precisa"}</Btn>
           {geoError&&<span style={{fontSize:12,color:"var(--color-text-danger)"}}>{geoError}</span>}
+          {!geoError&&geoInfo&&<span style={{fontSize:12,color:"var(--color-text-secondary)"}}>{geoInfo}</span>}
         </div>
       </Field>
     </div>
