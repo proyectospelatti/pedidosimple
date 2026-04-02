@@ -396,10 +396,10 @@ function Btn({onClick,children,small,danger,ghost,primary,full,disabled}){
   if(ghost) return <SecondaryButton onClick={onClick} small={small} full={full} disabled={disabled} sx={{borderColor:"transparent",backgroundColor:"transparent"}}>{children}</SecondaryButton>;
   return <SecondaryButton onClick={onClick} small={small} full={full} disabled={disabled}>{children}</SecondaryButton>;
 }
-function Field({label,hint,children}){return <div><div style={{display:"flex",justifyContent:"space-between",marginBottom:6,alignItems:"baseline"}}><span style={{fontSize:12,fontWeight:500,color:"var(--color-text-secondary)"}}>{label}</span>{hint&&<span style={{fontSize:11,color:"var(--color-text-tertiary)"}}>{hint}</span>}</div>{children}</div>;}
+function Field({label,hint,children}){return <div><div style={{display:"flex",justifyContent:"space-between",marginBottom:6,alignItems:"baseline",flexWrap:"wrap",gap:6}}><span style={{fontSize:12,fontWeight:500,color:"var(--color-text-secondary)"}}>{label}</span>{hint&&<span style={{fontSize:11,color:"var(--color-text-tertiary)"}}>{hint}</span>}</div>{children}</div>;}
 
 //  MODAL 
-function Modal({title,onClose,children,size}){return <div style={{position:"fixed",inset:0,zIndex:200,display:"flex",alignItems:"center",justifyContent:"center",padding:16,background:"rgba(0,0,0,.4)",backdropFilter:"blur(4px)"}}><div style={{background:"var(--color-background-primary)",borderRadius:20,border:"0.5px solid var(--color-border-secondary)",width:"100%",maxWidth:size||460,maxHeight:"88vh",display:"flex",flexDirection:"column",overflow:"hidden",boxShadow:"0 20px 60px rgba(0,0,0,0.16), 0 4px 16px rgba(0,0,0,0.08)"}}><div style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"17px 22px 16px",borderBottom:"0.5px solid var(--color-border-tertiary)"}}><span style={{fontWeight:500,fontSize:16}}>{title}</span><button aria-label="Cerrar" onClick={onClose} style={{background:"var(--color-background-secondary)",border:"none",width:28,height:28,borderRadius:99,cursor:"pointer",color:"var(--color-text-secondary)",fontSize:16,display:"flex",alignItems:"center",justifyContent:"center"}}>x</button></div><div style={{padding:"20px 22px",overflowY:"auto",flex:1,display:"grid",gap:16}}>{children}</div></div></div>;}
+function Modal({title,onClose,children,size}){return <div style={{position:"fixed",inset:0,zIndex:200,display:"flex",alignItems:"center",justifyContent:"center",padding:16,background:"rgba(0,0,0,.4)",backdropFilter:"blur(4px)"}}><div style={{background:"var(--color-background-primary)",borderRadius:20,border:"0.5px solid var(--color-border-secondary)",width:"100%",maxWidth:size||460,maxHeight:"88vh",display:"flex",flexDirection:"column",overflow:"hidden",boxShadow:"0 20px 60px rgba(0,0,0,0.16), 0 4px 16px rgba(0,0,0,0.08)"}}><div style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"17px 22px 16px",borderBottom:"0.5px solid var(--color-border-tertiary)"}}><span style={{fontWeight:500,fontSize:16}}>{title}</span><button aria-label="Cerrar" onClick={onClose} style={{background:"var(--color-background-secondary)",border:"none",width:28,height:28,borderRadius:99,cursor:"pointer",color:"var(--color-text-secondary)",fontSize:16,display:"flex",alignItems:"center",justifyContent:"center"}}>x</button></div><div style={{padding:"20px 22px",overflowY:"auto",overflowX:"hidden",flex:1,display:"grid",gap:16}}>{children}</div></div></div>;}
 
 //  HORARIO STATUS 
 function HorarioStatus({horarios}){const a=isAbierto(horarios),h=getHorarioHoy(horarios);return <div style={{display:"flex",alignItems:"center",gap:6}}><Dot color={a?"#1D9E75":"#E24B4A"}/><span style={{fontSize:13,color:a?"#27500A":"#791F1F",fontWeight:500}}>{a?"Abierto ahora":"Cerrado ahora"}</span>{h?.franja?.hora&&<span style={{fontSize:12,color:"var(--color-text-secondary)"}}> Hoy {h.franja.hora}</span>}</div>;}
@@ -1521,22 +1521,22 @@ export default function App(){
         <Field label="Costo ($)"><input type="number" value={form.costo||""} onChange={e=>setForm(f=>({...f,costo:e.target.value}))} placeholder="0" style={{width:"100%",boxSizing:"border-box"}}/></Field>
         <Field label="Horarios para este envio" hint={<button onClick={()=>setForm(f=>({...f,horarios:[...(f.horarios||[]),{dia:"",closed:false,allDay:false,openTime:"08:00",closeTime:"21:00"}]}))} style={{fontSize:12,padding:"2px 9px",borderRadius:R.sm,border:"0.5px solid var(--color-border-secondary)",background:"transparent",cursor:"pointer",color:"var(--color-text-secondary)"}}>+ Agregar</button>}>
           <div style={{display:"grid",gap:7}}>
-            {(form.horarios||[]).map((h,i)=><div key={i} style={{display:"flex",gap:7,alignItems:"center"}}>
-              <select value={h.dia||""} onChange={e=>setForm(f=>({...f,horarios:(f.horarios||[]).map((x,j)=>j===i?{...x,dia:e.target.value}:x)}))} style={{flex:1.3,minWidth:0,fontSize:13}}>
+            {(form.horarios||[]).map((h,i)=><div key={i} style={{display:"flex",gap:7,alignItems:"center",flexWrap:isMobile?"wrap":"nowrap"}}>
+              <select value={h.dia||""} onChange={e=>setForm(f=>({...f,horarios:(f.horarios||[]).map((x,j)=>j===i?{...x,dia:e.target.value}:x)}))} style={{flex:isMobile?"1 1 100%":"1.3 1 180px",minWidth:isMobile?"100%":"150px",fontSize:13,boxSizing:"border-box"}}>
                 <option value="">Seleccionar dia</option>
                 {HORARIO_DIA_OPTIONS.map(opt=><option key={opt} value={opt}>{opt}</option>)}
               </select>
-              <label style={{display:"flex",alignItems:"center",gap:5,fontSize:12,color:"var(--color-text-secondary)",whiteSpace:"nowrap"}}>
+              <label style={{display:"flex",alignItems:"center",gap:5,fontSize:12,color:"var(--color-text-secondary)",whiteSpace:"nowrap",flex:"0 0 auto"}}>
                 <input type="checkbox" checked={h.closed===true} onChange={e=>setForm(f=>({...f,horarios:(f.horarios||[]).map((x,j)=>j===i?{...x,closed:e.target.checked,allDay:e.target.checked?false:(x.allDay===true)}:x)}))}/>
                 Cerrado
               </label>
-              <label style={{display:"flex",alignItems:"center",gap:5,fontSize:12,color:"var(--color-text-secondary)",whiteSpace:"nowrap"}}>
+              <label style={{display:"flex",alignItems:"center",gap:5,fontSize:12,color:"var(--color-text-secondary)",whiteSpace:"nowrap",flex:"0 0 auto"}}>
                 <input type="checkbox" checked={h.allDay===true} onChange={e=>setForm(f=>({...f,horarios:(f.horarios||[]).map((x,j)=>j===i?{...x,allDay:e.target.checked,closed:e.target.checked?false:(x.closed===true)}:x)}))}/>
                 24 Horas
               </label>
-              <input type="time" value={h.openTime||""} onChange={e=>setForm(f=>({...f,horarios:(f.horarios||[]).map((x,j)=>j===i?{...x,openTime:e.target.value}:x)}))} disabled={h.closed===true||h.allDay===true} style={{flex:1,minWidth:0,fontSize:13,opacity:(h.closed===true||h.allDay===true)?0.6:1}}/>
-              <input type="time" value={h.closeTime||""} onChange={e=>setForm(f=>({...f,horarios:(f.horarios||[]).map((x,j)=>j===i?{...x,closeTime:e.target.value}:x)}))} disabled={h.closed===true||h.allDay===true} style={{flex:1,minWidth:0,fontSize:13,opacity:(h.closed===true||h.allDay===true)?0.6:1}}/>
-              <IconBtn danger title="Eliminar horario" onClick={()=>setForm(f=>({...f,horarios:(f.horarios||[]).filter((_,j)=>j!==i)}))}>x</IconBtn>
+              <input type="time" value={h.openTime||""} onChange={e=>setForm(f=>({...f,horarios:(f.horarios||[]).map((x,j)=>j===i?{...x,openTime:e.target.value}:x)}))} disabled={h.closed===true||h.allDay===true} style={{flex:isMobile?"1 1 calc(50% - 8px)":"0 0 110px",minWidth:isMobile?0:"110px",fontSize:13,opacity:(h.closed===true||h.allDay===true)?0.6:1,boxSizing:"border-box"}}/>
+              <input type="time" value={h.closeTime||""} onChange={e=>setForm(f=>({...f,horarios:(f.horarios||[]).map((x,j)=>j===i?{...x,closeTime:e.target.value}:x)}))} disabled={h.closed===true||h.allDay===true} style={{flex:isMobile?"1 1 calc(50% - 8px)":"0 0 110px",minWidth:isMobile?0:"110px",fontSize:13,opacity:(h.closed===true||h.allDay===true)?0.6:1,boxSizing:"border-box"}}/>
+              <div style={{marginLeft:isMobile?"auto":0}}><IconBtn danger title="Eliminar horario" onClick={()=>setForm(f=>({...f,horarios:(f.horarios||[]).filter((_,j)=>j!==i)}))}>x</IconBtn></div>
             </div>)}
             {(form.horarios||[]).length===0&&<p style={{fontSize:13,color:"var(--color-text-tertiary)",margin:0}}>Sin horario propio. Usa el horario general del comercio.</p>}
           </div>
@@ -1571,22 +1571,22 @@ export default function App(){
         <Field label="Costo ($)"><input type="number" value={form.costo??envio.costo} onChange={e=>setForm(f=>({...f,costo:e.target.value}))} placeholder="0" style={{width:"100%",boxSizing:"border-box"}}/></Field>
         <Field label="Horarios para este envio" hint={<button onClick={()=>setForm(f=>({...f,horarios:[...(f.horarios||[]),{dia:"",closed:false,allDay:false,openTime:"08:00",closeTime:"21:00"}]}))} style={{fontSize:12,padding:"2px 9px",borderRadius:R.sm,border:"0.5px solid var(--color-border-secondary)",background:"transparent",cursor:"pointer",color:"var(--color-text-secondary)"}}>+ Agregar</button>}>
           <div style={{display:"grid",gap:7}}>
-            {(form.horarios||[]).map((h,i)=><div key={i} style={{display:"flex",gap:7,alignItems:"center"}}>
-              <select value={h.dia||""} onChange={e=>setForm(f=>({...f,horarios:(f.horarios||[]).map((x,j)=>j===i?{...x,dia:e.target.value}:x)}))} style={{flex:1.3,minWidth:0,fontSize:13}}>
+            {(form.horarios||[]).map((h,i)=><div key={i} style={{display:"flex",gap:7,alignItems:"center",flexWrap:isMobile?"wrap":"nowrap"}}>
+              <select value={h.dia||""} onChange={e=>setForm(f=>({...f,horarios:(f.horarios||[]).map((x,j)=>j===i?{...x,dia:e.target.value}:x)}))} style={{flex:isMobile?"1 1 100%":"1.3 1 180px",minWidth:isMobile?"100%":"150px",fontSize:13,boxSizing:"border-box"}}>
                 <option value="">Seleccionar dia</option>
                 {HORARIO_DIA_OPTIONS.map(opt=><option key={opt} value={opt}>{opt}</option>)}
               </select>
-              <label style={{display:"flex",alignItems:"center",gap:5,fontSize:12,color:"var(--color-text-secondary)",whiteSpace:"nowrap"}}>
+              <label style={{display:"flex",alignItems:"center",gap:5,fontSize:12,color:"var(--color-text-secondary)",whiteSpace:"nowrap",flex:"0 0 auto"}}>
                 <input type="checkbox" checked={h.closed===true} onChange={e=>setForm(f=>({...f,horarios:(f.horarios||[]).map((x,j)=>j===i?{...x,closed:e.target.checked,allDay:e.target.checked?false:(x.allDay===true)}:x)}))}/>
                 Cerrado
               </label>
-              <label style={{display:"flex",alignItems:"center",gap:5,fontSize:12,color:"var(--color-text-secondary)",whiteSpace:"nowrap"}}>
+              <label style={{display:"flex",alignItems:"center",gap:5,fontSize:12,color:"var(--color-text-secondary)",whiteSpace:"nowrap",flex:"0 0 auto"}}>
                 <input type="checkbox" checked={h.allDay===true} onChange={e=>setForm(f=>({...f,horarios:(f.horarios||[]).map((x,j)=>j===i?{...x,allDay:e.target.checked,closed:e.target.checked?false:(x.closed===true)}:x)}))}/>
                 24 Horas
               </label>
-              <input type="time" value={h.openTime||""} onChange={e=>setForm(f=>({...f,horarios:(f.horarios||[]).map((x,j)=>j===i?{...x,openTime:e.target.value}:x)}))} disabled={h.closed===true||h.allDay===true} style={{flex:1,minWidth:0,fontSize:13,opacity:(h.closed===true||h.allDay===true)?0.6:1}}/>
-              <input type="time" value={h.closeTime||""} onChange={e=>setForm(f=>({...f,horarios:(f.horarios||[]).map((x,j)=>j===i?{...x,closeTime:e.target.value}:x)}))} disabled={h.closed===true||h.allDay===true} style={{flex:1,minWidth:0,fontSize:13,opacity:(h.closed===true||h.allDay===true)?0.6:1}}/>
-              <IconBtn danger title="Eliminar horario" onClick={()=>setForm(f=>({...f,horarios:(f.horarios||[]).filter((_,j)=>j!==i)}))}>x</IconBtn>
+              <input type="time" value={h.openTime||""} onChange={e=>setForm(f=>({...f,horarios:(f.horarios||[]).map((x,j)=>j===i?{...x,openTime:e.target.value}:x)}))} disabled={h.closed===true||h.allDay===true} style={{flex:isMobile?"1 1 calc(50% - 8px)":"0 0 110px",minWidth:isMobile?0:"110px",fontSize:13,opacity:(h.closed===true||h.allDay===true)?0.6:1,boxSizing:"border-box"}}/>
+              <input type="time" value={h.closeTime||""} onChange={e=>setForm(f=>({...f,horarios:(f.horarios||[]).map((x,j)=>j===i?{...x,closeTime:e.target.value}:x)}))} disabled={h.closed===true||h.allDay===true} style={{flex:isMobile?"1 1 calc(50% - 8px)":"0 0 110px",minWidth:isMobile?0:"110px",fontSize:13,opacity:(h.closed===true||h.allDay===true)?0.6:1,boxSizing:"border-box"}}/>
+              <div style={{marginLeft:isMobile?"auto":0}}><IconBtn danger title="Eliminar horario" onClick={()=>setForm(f=>({...f,horarios:(f.horarios||[]).filter((_,j)=>j!==i)}))}>x</IconBtn></div>
             </div>)}
             {(form.horarios||[]).length===0&&<p style={{fontSize:13,color:"var(--color-text-tertiary)",margin:0}}>Sin horario propio. Usa el horario general del comercio.</p>}
           </div>
