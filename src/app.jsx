@@ -613,7 +613,7 @@ function VistaPedidos({comercioId, comercioNombre, pedidos, onUpdatePedido, isMo
 }
 
 //  VISTA CLIENTE 
-function VistaCliente({comercio,onBack,onNuevoPedido,hideBack=false,backLabel="Volver"}){
+function VistaCliente({comercio,onBack,onNuevoPedido,hideBack=false,backLabel="Volver",orderBackendReady=true}){
   const [carrito,setCarrito]=useState([]);
   const [personalizando,setPersonalizando]=useState(null);
   const [ingrTemp,setIngrTemp]=useState({});
@@ -855,8 +855,9 @@ function VistaCliente({comercio,onBack,onNuevoPedido,hideBack=false,backLabel="V
     <div style={{display:"flex",alignItems:"center",gap:12,marginBottom:20}}><Btn ghost small onClick={()=>setStep("envio")}>Atras</Btn><div style={{fontWeight:500,fontSize:18}}>Metodo de pago</div></div>
     <div style={{display:"grid",gap:8,marginBottom:16}}>{comercio.pagos.filter(p=>p.on).map(p=><div key={p.id} onClick={()=>setPagoSel(p)} style={{...S.card,padding:"14px 16px",cursor:"pointer",display:"flex",alignItems:"center",gap:14,border:pagoSel?.id===p.id?"2px solid var(--color-text-primary)":"0.5px solid var(--color-border-tertiary)"}}><div style={{width:20,height:20,borderRadius:99,border:`2px solid ${pagoSel?.id===p.id?"var(--color-text-primary)":"var(--color-border-secondary)"}`,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>{pagoSel?.id===p.id&&<div style={{width:8,height:8,borderRadius:99,background:"var(--color-text-primary)"}}/>}</div><span style={{flex:1,fontSize:15}}>{p.metodo}</span>{pagoSel?.id===p.id&&<Chip c="green">Seleccionado</Chip>}</div>)}</div>
     {!envioSeleccionado&&<div style={{...S.card,padding:"14px 16px",marginBottom:16,fontSize:14,color:"var(--color-text-secondary)"}}>Selecciona un tipo de envio disponible para continuar.</div>}
+    {!orderBackendReady&&<div style={{...S.card,padding:"14px 16px",marginBottom:16,fontSize:14,color:"var(--color-text-danger)",background:"var(--color-background-danger)",border:"1px solid var(--color-border-danger)"}}>Conexion con base de datos no disponible. No se pueden enviar pedidos ahora.</div>}
     {pagoSel&&envioSeleccionado&&<><div style={{background:"var(--color-background-secondary)",borderRadius:R.lg,padding:"14px 16px",marginBottom:16}}>{carrito.map(c=><div key={c.key} style={{display:"flex",justifyContent:"space-between",fontSize:14,padding:"3px 0"}}><span style={{color:"var(--color-text-secondary)"}}>{c.nombre} {c.qty}</span><span>$ {(c.precio*c.qty).toLocaleString("es-AR")}</span></div>)}<Divider m="8px 0"/><div style={{display:"flex",justifyContent:"space-between",fontSize:14,padding:"3px 0"}}><span style={{color:"var(--color-text-secondary)"}}>{envioSeleccionado?.tipo}</span><span>{envioSeleccionado?.costo===0?"Gratis":`$ ${envioSeleccionado?.costo?.toLocaleString("es-AR")}`}</span></div><div style={{display:"flex",justifyContent:"space-between",fontSize:16,fontWeight:500,paddingTop:8}}><span>Total</span><span>$ {total.toLocaleString("es-AR")}</span></div></div>
-    <Btn primary full disabled={sendingPedido} onClick={async()=>{
+    <Btn primary full disabled={sendingPedido||!orderBackendReady} onClick={async()=>{
       if(sendingPedido) return;
       setSendingPedido(true);
       const result=await onNuevoPedido({comercioId:comercio.id, estado:"pendiente", hora:new Date().toISOString(),
@@ -1018,7 +1019,9 @@ export default function App(){
   }
 
   async function persistPedido(pedido){
-    if(!dbEnabled || !dbReady) return {ok:true,localOnly:true};
+    if(!dbEnabled || !dbReady){
+      return {ok:false,error:new Error("Base de datos no conectada")};
+    }
     const {error}=await createPedido(pedido);
     if(error){
       console.error("Error guardando pedido:",error.message);
@@ -1084,6 +1087,9 @@ export default function App(){
   }
 
   async function onNuevoPedido(pedido){
+    if(!dbEnabled || !dbReady){
+      return {ok:false,error:new Error("Base de datos no disponible")};
+    }
     const maxAttempts=(dbEnabled&&dbReady)?4:1;
     for(let attempt=1;attempt<=maxAttempts;attempt+=1){
       const nuevoPedido={...pedido,id:generatePedidoId()};
@@ -1190,7 +1196,7 @@ export default function App(){
         </div>
       </div>;
     }
-    return <VistaCliente comercio={comercioPublico} hideBack onBack={()=>{}} onNuevoPedido={onNuevoPedido}/>;
+    return <VistaCliente comercio={comercioPublico} hideBack onBack={()=>{}} onNuevoPedido={onNuevoPedido} orderBackendReady={dbEnabled&&dbReady}/>;
   }
 
   if(!session){
@@ -1410,7 +1416,7 @@ export default function App(){
     </div>)}</div>
   </div>;
 
-  if(appView==="cliente") return <VistaCliente comercio={data.find(c=>c.id===cid)} onBack={()=>session?.role==="comercio"?setAppView("admin-c"):setAppView("home")} backLabel={session?"Panel":"Inicio"} onNuevoPedido={onNuevoPedido}/>;
+  if(appView==="cliente") return <VistaCliente comercio={data.find(c=>c.id===cid)} onBack={()=>session?.role==="comercio"?setAppView("admin-c"):setAppView("home")} backLabel={session?"Panel":"Inicio"} onNuevoPedido={onNuevoPedido} orderBackendReady={dbEnabled&&dbReady}/>;
 
   //  SUPER ADMIN 
   if(appView==="admin-sa") return <div style={{padding:isMobile?"16px 0":"24px 0",maxWidth:640,margin:"0 auto"}}>
