@@ -60,7 +60,7 @@ function clearLegacyLocalOrderStorage(){
 const INIT = [
   { id:1, nombre:"La Parrilla del Sur", siglas:"PS", slug:"parrilla-del-sur", color:"#E6F1FB", textColor:"#0C447C", activo:true,
     descripcion:"Parrilla tradicional argentina con cortes premium.",
-    contacto:{instagram:"laparrilladelsur", telefono:"11 4523-8899", horarios:[{dia:"Lunes a viernes",hora:"12:00  23:00"},{dia:"Sabados",hora:"12:00  00:00"},{dia:"Domingos",hora:"13:00  22:00"}]},
+    contacto:{instagram:"laparrilladelsur", telefono:"11 4523-8899", banner:"", horarios:[{dia:"Lunes a viernes",hora:"12:00  23:00"},{dia:"Sabados",hora:"12:00  00:00"},{dia:"Domingos",hora:"13:00  22:00"}]},
     menu:[
       {id:1,cat:"Entradas",nombre:"Empanadas x6",precio:2800,on:true,descripcion:"Rellenas de carne cortada a cuchillo.",ingredientes:[{id:1,nombre:"Carne picada",on:true,removable:true},{id:2,nombre:"Cebolla",on:true,removable:true},{id:3,nombre:"Huevo duro",on:true,removable:true},{id:4,nombre:"Aceitunas",on:true,removable:false}]},
       {id:2,cat:"Principales",nombre:"Bife de chorizo",precio:7500,on:true,descripcion:"400g de bife jugoso a las brasas.",ingredientes:[{id:1,nombre:"Bife de chorizo",on:true,removable:false},{id:2,nombre:"Chimichurri",on:true,removable:true},{id:3,nombre:"Papas fritas",on:true,removable:true},{id:4,nombre:"Ensalada mixta",on:true,removable:true}]},
@@ -72,7 +72,7 @@ const INIT = [
   },
   { id:2, nombre:"Pizzeria Napolitana", siglas:"PN", slug:"pizzeria-napolitana", color:"#E1F5EE", textColor:"#085041", activo:true,
     descripcion:"Pizzas artesanales con masa madre e ingredientes importados.",
-    contacto:{instagram:"pizzerianapolitana", telefono:"11 3087-4421", horarios:[{dia:"Martes a domingo",hora:"18:00  00:00"},{dia:"Lunes",hora:"Cerrado"}]},
+    contacto:{instagram:"pizzerianapolitana", telefono:"11 3087-4421", banner:"", horarios:[{dia:"Martes a domingo",hora:"18:00  00:00"},{dia:"Lunes",hora:"Cerrado"}]},
     menu:[
       {id:1,cat:"Pizzas",nombre:"Mozzarella",precio:5200,on:true,descripcion:"Clasica con salsa casera.",ingredientes:[{id:1,nombre:"Salsa de tomate",on:true,removable:false},{id:2,nombre:"Mozzarella",on:true,removable:false},{id:3,nombre:"Oregano",on:true,removable:true}]},
       {id:2,cat:"Pizzas",nombre:"Napolitana",precio:5800,on:true,descripcion:"Con tomate fresco y ajo confitado.",ingredientes:[{id:1,nombre:"Salsa de tomate",on:true,removable:false},{id:2,nombre:"Mozzarella",on:true,removable:false},{id:3,nombre:"Tomate en rodajas",on:true,removable:true},{id:4,nombre:"Ajo",on:true,removable:true}]},
@@ -320,15 +320,15 @@ function InfoRow({icon,bg,label}){return <div style={{display:"flex",alignItems:
 //  CONTACTO PANEL (admin) 
 function ContactoPanel({comercio,onSave}){
   const [open,setOpen]=useState(false);const [editing,setEditing]=useState(false);const [draft,setDraft]=useState(null);
-  function startEdit(){setDraft(JSON.parse(JSON.stringify(comercio.contacto||{instagram:"",telefono:"",horarios:[]})));setEditing(true);}
+  function startEdit(){setDraft(JSON.parse(JSON.stringify(comercio.contacto||{instagram:"",telefono:"",banner:"",horarios:[]})));setEditing(true);}
   function addH(){setDraft(d=>({...d,horarios:[...d.horarios,{dia:"",hora:""}]}));}
   function removeH(i){setDraft(d=>({...d,horarios:d.horarios.filter((_,j)=>j!==i)}));}
   function updH(i,f,v){setDraft(d=>({...d,horarios:d.horarios.map((h,j)=>j===i?{...h,[f]:v}:h)}));}
-  const c=comercio.contacto||{};const hasInfo=c.instagram||c.telefono||c.horarios?.length>0;
+  const c=comercio.contacto||{};const hasInfo=c.instagram||c.telefono||c.banner||c.horarios?.length>0;
   return <div style={{...S.card,overflow:"hidden"}}>
     <div onClick={()=>setOpen(o=>!o)} style={{display:"flex",alignItems:"center",gap:12,padding:"13px 16px",cursor:"pointer",userSelect:"none"}}>
       <div style={{width:32,height:32,borderRadius:9,background:"var(--color-background-secondary)",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}><svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" stroke="var(--color-text-secondary)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/><circle cx="12" cy="10" r="3" stroke="var(--color-text-secondary)" strokeWidth="1.8"/></svg></div>
-      <div style={{flex:1}}><div style={{fontSize:14}}>Informacion de contacto</div>{!open&&hasInfo&&<div style={{fontSize:12,color:"var(--color-text-secondary)",marginTop:2}}>{[c.instagram&&`@${c.instagram}`,c.telefono].filter(Boolean).join("  ")}</div>}</div>
+      <div style={{flex:1}}><div style={{fontSize:14}}>Informacion de contacto</div>{!open&&hasInfo&&<div style={{fontSize:12,color:"var(--color-text-secondary)",marginTop:2}}>{[c.instagram&&`@${c.instagram}`,c.telefono,c.banner&&"banner cargado"].filter(Boolean).join("  ")}</div>}</div>
       <svg width="14" height="14" viewBox="0 0 12 12" fill="none" style={{transition:"transform .2s",transform:open?"rotate(180deg)":"rotate(0)",flexShrink:0}}><path d="M2 4l4 4 4-4" stroke="var(--color-text-secondary)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
     </div>
     {open&&!editing&&<div style={{borderTop:"0.5px solid var(--color-border-tertiary)",padding:"14px 16px",background:"var(--color-background-secondary)"}}>
@@ -336,6 +336,7 @@ function ContactoPanel({comercio,onSave}){
       {hasInfo&&<div style={{display:"grid",gap:10,marginBottom:14}}>
         {c.instagram&&<InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><rect x="2" y="2" width="20" height="20" rx="5" stroke="#72243E" strokeWidth="1.8"/><circle cx="12" cy="12" r="5" stroke="#72243E" strokeWidth="1.8"/><circle cx="17.5" cy="6.5" r="1" fill="#72243E"/></svg>} bg="#FBEAF0" label={`@${c.instagram}`}/>}
         {c.telefono&&<InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07A19.5 19.5 0 013.85 13 19.79 19.79 0 01.77 4.38 2 2 0 012.76 2.2h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L6.91 9.91a16 16 0 006.06 6.06l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z" stroke="#085041" strokeWidth="1.8"/></svg>} bg="#E1F5EE" label={c.telefono}/>}
+        {c.banner&&<InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><rect x="3" y="5" width="18" height="14" rx="2" stroke="#0C447C" strokeWidth="1.8"/><circle cx="9" cy="10" r="1.5" fill="#0C447C"/><path d="M5 16l4-4 3 3 3-2 4 3" stroke="#0C447C" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>} bg="#E6F1FB" label="Banner cargado"/>}
         {c.horarios?.length>0&&<div style={{display:"flex",gap:10}}><div style={{width:28,height:28,borderRadius:8,background:"#E6F1FB",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,marginTop:1}}><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="#0C447C" strokeWidth="1.8"/><path d="M12 6v6l4 2" stroke="#0C447C" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg></div><div style={{display:"grid",gap:2}}>{c.horarios.map((h,i)=><div key={i} style={{fontSize:13}}><span style={{color:"var(--color-text-secondary)"}}>{h.dia}: </span><span>{h.hora}</span></div>)}</div></div>}
       </div>}
       <Btn small onClick={startEdit}>Editar informacion</Btn>
@@ -343,10 +344,16 @@ function ContactoPanel({comercio,onSave}){
     {open&&editing&&<div style={{borderTop:"0.5px solid var(--color-border-tertiary)",padding:"16px",background:"var(--color-background-secondary)",display:"grid",gap:14}}>
       <Field label="Instagram"><div style={{display:"flex",border:"0.5px solid var(--color-border-secondary)",borderRadius:R.md,overflow:"hidden",background:"var(--color-background-primary)"}}><span style={{padding:"0 10px",fontSize:14,color:"var(--color-text-secondary)",borderRight:"0.5px solid var(--color-border-tertiary)",height:36,display:"flex",alignItems:"center"}}>@</span><input value={draft.instagram||""} onChange={e=>setDraft(d=>({...d,instagram:e.target.value.replace("@","")}))} placeholder="nombrecomercio" style={{border:"none",flex:1,padding:"0 10px",fontSize:14,background:"transparent",outline:"none",height:36}}/></div></Field>
       <Field label="Telefono"><input value={draft.telefono||""} onChange={e=>setDraft(d=>({...d,telefono:e.target.value}))} placeholder="11 XXXX-XXXX" style={{width:"100%",boxSizing:"border-box"}}/></Field>
+      <Field label="Banner superior (URL)">
+        <input value={draft.banner||""} onChange={e=>setDraft(d=>({...d,banner:e.target.value}))} placeholder="https://tu-sitio.com/banner.jpg" style={{width:"100%",boxSizing:"border-box"}}/>
+        {draft.banner?.trim()&&<div style={{marginTop:8,border:"0.5px solid var(--color-border-tertiary)",borderRadius:R.md,overflow:"hidden",background:"var(--color-background-primary)"}}>
+          <img src={draft.banner.trim()} alt="Preview del banner" style={{display:"block",width:"100%",height:110,objectFit:"cover"}}/>
+        </div>}
+      </Field>
       <Field label="Horarios" hint={<button onClick={addH} style={{fontSize:12,padding:"2px 9px",borderRadius:R.sm,border:"0.5px solid var(--color-border-secondary)",background:"transparent",cursor:"pointer",color:"var(--color-text-secondary)"}}>+ Agregar</button>}>
         <div style={{display:"grid",gap:7}}>{draft.horarios.map((h,i)=><div key={i} style={{display:"flex",gap:7,alignItems:"center"}}><input value={h.dia} onChange={e=>updH(i,"dia",e.target.value)} placeholder="Lunes a viernes" style={{flex:1.3,minWidth:0,fontSize:13}}/><input value={h.hora} onChange={e=>updH(i,"hora",e.target.value)} placeholder="12:00  23:00" style={{flex:1,minWidth:0,fontSize:13}}/><IconBtn danger title="Eliminar horario" onClick={()=>removeH(i)}>x</IconBtn></div>)}{draft.horarios.length===0&&<p style={{fontSize:13,color:"var(--color-text-tertiary)",margin:0}}>Sin horarios.</p>}</div>
       </Field>
-      <div style={{display:"flex",gap:8}}><Btn primary full onClick={()=>{onSave(draft);setEditing(false);}}>Guardar</Btn><Btn onClick={()=>setEditing(false)}>Cancelar</Btn></div>
+      <div style={{display:"flex",gap:8}}><Btn primary full onClick={()=>{onSave({...draft,banner:String(draft.banner||"").trim()});setEditing(false);}}>Guardar</Btn><Btn onClick={()=>setEditing(false)}>Cancelar</Btn></div>
     </div>}
   </div>;
 }
@@ -652,6 +659,8 @@ function VistaCliente({comercio,onBack,onNuevoPedido,hideBack=false,backLabel="V
   const total=subtotal+Number(envioSeleccionado?.costo??0);
   const cerrado=comercio.contacto?.horarios?.length>0&&!isAbierto(comercio.contacto.horarios);
   const hoy=getHorarioHoy(comercio.contacto?.horarios||[]);
+  const bannerUrl=String(comercio.contacto?.banner||"").trim();
+  const [showBanner,setShowBanner]=useState(Boolean(bannerUrl));
 
   useEffect(()=>{
     if(!envioSel?.id) return;
@@ -665,6 +674,10 @@ function VistaCliente({comercio,onBack,onNuevoPedido,hideBack=false,backLabel="V
       setEnvioSel(null);
     }
   },[comercio.envios,envioSel?.id]);
+
+  useEffect(()=>{
+    setShowBanner(Boolean(bannerUrl));
+  },[bannerUrl]);
 
   function abrirPersonalizar(item){
     const limite=parsePositiveInt(item.maxIngredientes);
@@ -766,6 +779,9 @@ function VistaCliente({comercio,onBack,onNuevoPedido,hideBack=false,backLabel="V
           <Btn primary full disabled={Boolean(minimoPersonalizacion&&seleccionadosPersonalizacion<minimoPersonalizacion)} onClick={()=>agregarAlCarrito(personalizando,personalizando.ingredientes.length>0?ingrTemp:personalizando.ingredientes.reduce((a,g)=>({...a,[g.id]:true}),{}))}>Agregar  $ {personalizando.precio.toLocaleString("es-AR")}</Btn>
         </div>
       </div>
+    </div>}
+    {bannerUrl&&showBanner&&<div style={{marginBottom:14,borderRadius:14,overflow:"hidden",border:"0.5px solid var(--color-border-tertiary)",background:"var(--color-background-secondary)"}}>
+      <img src={bannerUrl} alt={`Banner ${comercio.nombre}`} onError={()=>setShowBanner(false)} style={{display:"block",width:"100%",height:150,objectFit:"cover"}}/>
     </div>}
     <div style={{padding:"22px 0 16px",display:"flex",alignItems:"center",gap:14}}>
       {!hideBack&&<Btn ghost small onClick={onBack}>{backLabel}</Btn>}
@@ -1253,7 +1269,7 @@ export default function App(){
             upd(editId,c=>({...c,...form}));
           }else{
             const id=Math.max(0,...data.map(c=>c.id))+1;
-            const nuevoComercio={id,nombre:form.nombre,siglas:form.siglas,slug,descripcion:form.descripcion||"",color:form.color||PALETA[0].color,textColor:form.textColor||PALETA[0].text,activo:true,menu:[],envios:[],pagos:[],contacto:{instagram:"",telefono:"",horarios:[]}};
+            const nuevoComercio={id,nombre:form.nombre,siglas:form.siglas,slug,descripcion:form.descripcion||"",color:form.color||PALETA[0].color,textColor:form.textColor||PALETA[0].text,activo:true,menu:[],envios:[],pagos:[],contacto:{instagram:"",telefono:"",banner:"",horarios:[]}};
             setData(p=>[...p,nuevoComercio]);
             persistComercio(nuevoComercio);
           }
