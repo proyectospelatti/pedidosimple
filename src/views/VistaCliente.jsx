@@ -5,6 +5,7 @@ export default function VistaCliente({
   onBack,
   onNuevoPedido,
   onOpenTracking,
+  lastTrackingPedidoId = null,
   hideBack = false,
   backLabel = "Volver",
   orderBackendReady = true,
@@ -26,6 +27,8 @@ export default function VistaCliente({
   const [busqueda, setBusqueda] = useState("");
   const [clienteForm, setClienteForm] = useState({ nombre: "", telefono: "", direccion: "" });
   const [pedidoConfirmadoId, setPedidoConfirmadoId] = useState(null);
+  const trackingFromUrl = typeof window !== "undefined" ? (new URLSearchParams(window.location.search).get("seguimiento") || "").trim() : "";
+  const trackingDisponible = (lastTrackingPedidoId || trackingFromUrl || "").trim();
 
   const menuActivos = comercio.menu.filter((i) => i.on);
   const busquedaNorm = normalizeText(busqueda);
@@ -193,6 +196,9 @@ export default function VistaCliente({
       <div><div style={{ fontWeight: 500, fontSize: 18 }}>{comercio.nombre}</div>{comercio.descripcion && <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 2, marginBottom: 4 }}>{comercio.descripcion}</div>}{comercio.contacto?.horarios?.length > 0 && <HorarioStatus horarios={comercio.contacto.horarios} />}</div>
     </div>
     {(comercio.contacto?.instagram || comercio.contacto?.telefono || comercio.contacto?.horarios?.length > 0) && <ContactoClientePanel contacto={comercio.contacto} />}
+    {trackingDisponible&&typeof onOpenTracking==="function"&&<div style={{marginBottom:12}}>
+      <Btn full onClick={() => onOpenTracking(trackingDisponible)}>Seguir ultimo pedido</Btn>
+    </div>}
     <div style={{ marginBottom: 12 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, border: "0.5px solid var(--color-border-secondary)", borderRadius: 12, padding: "0 10px", background: "var(--color-background-primary)" }}>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" style={{ color: "var(--color-text-secondary)", flexShrink: 0 }}><circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="1.8" /><path d="M20 20l-3.5-3.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>

@@ -459,16 +459,25 @@ function getMenuSlugFromPath(pathname){
     return match[1];
   }
 }
+function getTrackingFromSearch(search){
+  if(!search) return null;
+  try{
+    const params=new URLSearchParams(search);
+    const value=String(params.get("seguimiento")||"").trim();
+    return value||null;
+  }catch{
+    return null;
+  }
+}
 function getTrackingPedidoIdFromPath(pathname){
   const raw=String(pathname||"/");
   const clean=raw.length>1?raw.replace(/\/+$/,""):raw;
   const match=clean.match(/^\/seguimiento\/([^/]+)$/i);
   if(!match) return null;
   try{
-    const decoded=decodeURIComponent(match[1]);
-    return /^\d+$/.test(decoded)?String(Number(decoded)):decoded;
+    return String(decodeURIComponent(match[1]||"")).trim()||null;
   }catch{
-    return /^\d+$/.test(match[1])?String(Number(match[1])):match[1];
+    return String(match[1]||"").trim()||null;
   }
 }
 function normalizePedidoEstado(estado){
@@ -1349,6 +1358,8 @@ export default function App(){
   const [isMobile,setIsMobile]=useState(()=>typeof window!=="undefined"?window.innerWidth<=760:false);
   const [publicMenuSlug,setPublicMenuSlug]=useState(()=>typeof window!=="undefined"?getMenuSlugFromPath(window.location.pathname):null);
   const [trackingPedidoId,setTrackingPedidoId]=useState(()=>typeof window!=="undefined"?getTrackingPedidoIdFromPath(window.location.pathname):null);
+  const [menuTrackingPedidoId,setMenuTrackingPedidoId]=useState(()=>typeof window!=="undefined"?getTrackingFromSearch(window.location.search):null);
+  const [lastTrackingByComercio,setLastTrackingByComercio]=useState({});
   const dbInitDoneRef=useRef(false);
   const lazySharedUi={
     Btn,
@@ -1478,11 +1489,21 @@ export default function App(){
     const syncPath=()=>{
       setPublicMenuSlug(getMenuSlugFromPath(window.location.pathname));
       setTrackingPedidoId(getTrackingPedidoIdFromPath(window.location.pathname));
+      setMenuTrackingPedidoId(getTrackingFromSearch(window.location.search));
     };
     syncPath();
     window.addEventListener("popstate",syncPath);
     return ()=>window.removeEventListener("popstate",syncPath);
   },[]);
+
+  useEffect(()=>{
+    if(!trackingPedidoId) return;
+    const trackingPedido=pedidos.find(p=>String(p.id)===String(trackingPedidoId));
+    if(!trackingPedido?.comercioId) return;
+    const key=String(trackingPedido.comercioId);
+    const pid=String(trackingPedido.id);
+    setLastTrackingByComercio(prev=>prev[key]===pid?prev:{...prev,[key]:pid});
+  },[trackingPedidoId,pedidos]);
 
   useEffect(()=>{
     if(!dbEnabled||!dbReady) return;
@@ -1663,7 +1684,11 @@ export default function App(){
       const nuevoPedido={...pedido,id:generatePedidoId(),estado:normalizePedidoEstado(pedido?.estado)};
       const persisted=await persistPedido(nuevoPedido);
       if(persisted.ok){
-        setPedidos(prev=>[normalizePedidoModel(nuevoPedido),...prev]);
+        const normalizedPedido=normalizePedidoModel(nuevoPedido);
+        setPedidos(prev=>[normalizedPedido,...prev]);
+        if(normalizedPedido?.comercioId!=null){
+          setLastTrackingByComercio(prev=>({...prev,[String(normalizedPedido.comercioId)]:String(normalizedPedido.id)}));
+        }
         setNewPedidoAlert(true);
         setTimeout(()=>setNewPedidoAlert(false),4000);
         return {ok:true,pedido:nuevoPedido};
@@ -1738,9 +1763,12 @@ export default function App(){
   }
 
   function openTrackingPedido(pedidoId){
-    const rawId=String(pedidoId||"").trim();
-    const id=/^\d+$/.test(rawId)?String(Number(rawId)):rawId;
+    const id=String(pedidoId||"").trim();
     if(!id) return;
+    const pedido=pedidos.find(p=>String(p.id)===id);
+    if(pedido?.comercioId!=null){
+      setLastTrackingByComercio(prev=>({...prev,[String(pedido.comercioId)]:id}));
+    }
     if(typeof window!=="undefined"){
       const target=`/seguimiento/${encodeURIComponent(id)}`;
       if(window.location.pathname!==target){
@@ -1748,6 +1776,7 @@ export default function App(){
       }
       setPublicMenuSlug(null);
       setTrackingPedidoId(id);
+      setMenuTrackingPedidoId(null);
     }
   }
 
@@ -1825,15 +1854,21 @@ export default function App(){
         estados={ESTADOS}
         ui={lazySharedUi}
         utils={lazySharedUtils}
-        onBack={()=>{
-          if(typeof window!=="undefined"){
-            const target=comercioPedido?.slug?`/menu/${comercioPedido.slug}`:"/";
-            window.history.pushState({}, "", target);
-          }
-          setTrackingPedidoId(null);
-          setPublicMenuSlug(comercioPedido?.slug||null);
-        }}
-      />
+      onBack={()=>{
+        const key=String(comercioPedido?.id??pedidoSeguimiento?.comercioId??"");
+        const pid=String(trackingPedidoId||pedidoSeguimiento?.id||"");
+        if(key&&pid){
+          setLastTrackingByComercio(prev=>({...prev,[key]:pid}));
+        }
+        if(typeof window!=="undefined"){
+          const target=comercioPedido?.slug?`/menu/${comercioPedido.slug}?seguimiento=${encodeURIComponent(pid)}`:"/";
+          window.history.pushState({}, "", target);
+        }
+        setTrackingPedidoId(null);
+        setMenuTrackingPedidoId(pid||null);
+        setPublicMenuSlug(comercioPedido?.slug||null);
+      }}
+    />
     </Suspense>;
   }
 
@@ -1864,6 +1899,7 @@ export default function App(){
         onBack={()=>{}}
         onNuevoPedido={onNuevoPedido}
         onOpenTracking={openTrackingPedido}
+        lastTrackingPedidoId={menuTrackingPedidoId||lastTrackingByComercio[String(comercioPublico.id)]||null}
         orderBackendReady={dbEnabled&&dbReady}
         ui={lazySharedUi}
         utils={lazySharedUtils}
@@ -1910,6 +1946,7 @@ export default function App(){
       }
       setPublicMenuSlug(null);
       setTrackingPedidoId(null);
+      setMenuTrackingPedidoId(null);
     }
   }
 
@@ -2233,6 +2270,7 @@ export default function App(){
       backLabel={session?"Panel":"Inicio"}
       onNuevoPedido={onNuevoPedido}
       onOpenTracking={openTrackingPedido}
+      lastTrackingPedidoId={menuTrackingPedidoId||lastTrackingByComercio[String(data.find(c=>c.id===cid)?.id)]||null}
       orderBackendReady={dbEnabled&&dbReady}
       ui={lazySharedUi}
       utils={lazySharedUtils}
