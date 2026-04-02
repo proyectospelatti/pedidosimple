@@ -16,6 +16,19 @@ export default function VistaCliente({
 }) {
   const { Btn, Chip, Dot, Avatar, Divider, Checkbox, Field, ContactoClientePanel, HorarioStatus, notify, S, R } = ui;
   const { normalizeText, sanitizeHorarios, isAbierto, getHorarioHoy, parsePositiveInt, getWhatsAppComprobanteUrl } = utils;
+  const getIngredienteExtra = (ing) => {
+    const parsed = Number(ing?.extra || 0);
+    if (!Number.isFinite(parsed) || parsed <= 0) return 0;
+    return Math.round(parsed * 100) / 100;
+  };
+  const formatMoney = (value) => Number(value || 0).toLocaleString("es-AR");
+  const formatIngredienteTexto = (ing) => {
+    const nombre = String(ing?.nombre || "").trim();
+    const extra = getIngredienteExtra(ing);
+    if (!nombre) return "";
+    if (extra <= 0) return nombre;
+    return `${nombre} (+$ ${formatMoney(extra)})`;
+  };
 
   const [carrito, setCarrito] = useState([]);
   const [personalizando, setPersonalizando] = useState(null);
@@ -222,10 +235,15 @@ export default function VistaCliente({
     const ingActivos = item.ingredientes.filter((g) => ingr[g.id] !== false);
     const minimo = parsePositiveInt(item.minIngredientes);
     if (minimo && ingActivos.length < minimo) return;
-    const key = item.id + "_" + item.ingredientes.map((g) => ingr[g.id] !== false ? 1 : 0).join("");
+    const extrasSeleccionados = ingActivos.reduce((acc, g) => acc + getIngredienteExtra(g), 0);
+    const precioBase = Number(item.precio || 0);
+    const precioUnitario = Math.max(0, precioBase + extrasSeleccionados);
+    const key = item.id + "_" + item.ingredientes.map((g) => ingr[g.id] !== false ? `${g.id}:${getIngredienteExtra(g)}` : `${g.id}:0`).join("|");
     setCarrito((p) => {
       const ex = p.find((c) => c.key === key);
-      return ex ? p.map((c) => c.key === key ? { ...c, qty: c.qty + 1 } : c) : [...p, { key, itemId: item.id, nombre: item.nombre, precio: item.precio, qty: 1, ingredientes: ingActivos }];
+      return ex
+        ? p.map((c) => c.key === key ? { ...c, qty: c.qty + 1 } : c)
+        : [...p, { key, itemId: item.id, nombre: item.nombre, precio: precioUnitario, precioBase, precioExtras: extrasSeleccionados, qty: 1, ingredientes: ingActivos }];
     });
     setPersonalizando(null);
   }
@@ -233,6 +251,10 @@ export default function VistaCliente({
   const limitePersonalizacion = personalizando && Number.isFinite(Number(personalizando.maxIngredientes)) && Number(personalizando.maxIngredientes) > 0 ? Math.floor(Number(personalizando.maxIngredientes)) : null;
   const minimoPersonalizacion = personalizando && Number.isFinite(Number(personalizando.minIngredientes)) && Number(personalizando.minIngredientes) > 0 ? Math.floor(Number(personalizando.minIngredientes)) : null;
   const seleccionadosPersonalizacion = personalizando ? personalizando.ingredientes.reduce((acc, g) => acc + (ingrTemp[g.id] !== false ? 1 : 0), 0) : 0;
+  const extrasPersonalizacion = personalizando
+    ? personalizando.ingredientes.reduce((acc, g) => acc + (ingrTemp[g.id] !== false ? getIngredienteExtra(g) : 0), 0)
+    : 0;
+  const precioPersonalizacion = personalizando ? Math.max(0, Number(personalizando.precio || 0) + extrasPersonalizacion) : 0;
 
   const STEPS = ["menu", "carrito", "datos", "envio", "pago", "confirmado"];
   const si = STEPS.indexOf(step);
@@ -281,6 +303,7 @@ export default function VistaCliente({
                   muted={!seleccionado}
                   disabled={g.removable === false || bloqueadoPorLimite}
                 />
+                {getIngredienteExtra(g) > 0 && <Chip c="blue" small>+ $ {formatMoney(getIngredienteExtra(g))}</Chip>}
                 {g.removable === false && <Chip c="amber" small>obligatorio</Chip>}
               </div>
               {i < arr.length - 1 && <Divider />}
@@ -289,7 +312,7 @@ export default function VistaCliente({
         </div>}
         <div style={{ padding: "14px 20px 20px" }}>
           {minimoPersonalizacion && seleccionadosPersonalizacion < minimoPersonalizacion && <div style={{ fontSize: 12, color: "var(--color-text-danger)", marginBottom: 8 }}>Debes seleccionar al menos {minimoPersonalizacion} ingredientes.</div>}
-          <Btn primary full disabled={Boolean(minimoPersonalizacion && seleccionadosPersonalizacion < minimoPersonalizacion)} onClick={() => agregarAlCarrito(personalizando, personalizando.ingredientes.length > 0 ? ingrTemp : personalizando.ingredientes.reduce((a, g) => ({ ...a, [g.id]: true }), {}))}>Agregar  $ {personalizando.precio.toLocaleString("es-AR")}</Btn>
+          <Btn primary full disabled={Boolean(minimoPersonalizacion && seleccionadosPersonalizacion < minimoPersonalizacion)} onClick={() => agregarAlCarrito(personalizando, personalizando.ingredientes.length > 0 ? ingrTemp : personalizando.ingredientes.reduce((a, g) => ({ ...a, [g.id]: true }), {}))}>Agregar  $ {formatMoney(precioPersonalizacion)}</Btn>
         </div>
       </div>
     </div>}
@@ -342,7 +365,7 @@ export default function VistaCliente({
         <div style={{ display: "flex", alignItems: "center", gap: 14, padding: "13px 16px" }}>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: 15 }}>{c.nombre}</div>
-            <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 3 }}>{c.ingredientes.map((g) => g.nombre).join(", ")}</div>
+            <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 3 }}>{c.ingredientes.map((g) => formatIngredienteTexto(g)).filter(Boolean).join(", ")}</div>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
             <button onClick={() => setCarrito((p) => p.map((x) => x.key === c.key ? { ...x, qty: x.qty - 1 } : x).filter((x) => x.qty > 0))} style={{ width: 30, height: 30, borderRadius: 99, border: "0.5px solid var(--color-border-secondary)", background: "none", cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center" }}>-</button>
@@ -350,7 +373,7 @@ export default function VistaCliente({
             <button onClick={() => setCarrito((p) => p.map((x) => x.key === c.key ? { ...x, qty: x.qty + 1 } : x))} style={{ width: 30, height: 30, borderRadius: 99, border: "0.5px solid var(--color-border-secondary)", background: "none", cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center" }}>+</button>
             <button title="Eliminar item" onClick={() => setCarrito((p) => p.filter((x) => x.key !== c.key))} style={{ height: 30, padding: "0 10px", borderRadius: 99, border: "0.5px solid #E5A4A4", background: "#FFF4F4", color: "#B63A3A", cursor: "pointer", fontSize: 12, fontWeight: 500 }}>Quitar</button>
           </div>
-          <span style={{ fontSize: 14, fontWeight: 500, minWidth: 80, textAlign: "right" }}>$ {(c.precio * c.qty).toLocaleString("es-AR")}</span>
+          <span style={{ fontSize: 14, fontWeight: 500, minWidth: 80, textAlign: "right" }}>$ {formatMoney(c.precio * c.qty)}</span>
         </div>
         {idx < arr.length - 1 && <Divider />}
       </div>)}
@@ -465,7 +488,7 @@ export default function VistaCliente({
     </div>
     {!envioSeleccionado && <div style={{ ...S.card, padding: "14px 16px", marginBottom: 16, fontSize: 14, color: "var(--color-text-secondary)" }}>Selecciona un tipo de envio disponible para continuar.</div>}
     {!orderBackendReady && <div style={{ ...S.card, padding: "14px 16px", marginBottom: 16, fontSize: 14, color: "var(--color-text-danger)", background: "var(--color-background-danger)", border: "1px solid var(--color-border-danger)" }}>Conexion con base de datos no disponible. No se pueden enviar pedidos ahora.</div>}
-    {pagoSel && envioSeleccionado && <><div style={{ background: "var(--color-background-secondary)", borderRadius: R.lg, padding: "14px 16px", marginBottom: 16 }}>{carrito.map((c) => <div key={c.key} style={{ display: "flex", justifyContent: "space-between", fontSize: 14, padding: "3px 0" }}><span style={{ color: "var(--color-text-secondary)" }}>{c.nombre} {c.qty}</span><span>$ {(c.precio * c.qty).toLocaleString("es-AR")}</span></div>)}<Divider m="8px 0" /><div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, padding: "3px 0" }}><span style={{ color: "var(--color-text-secondary)" }}>{envioSeleccionado?.tipo}</span><span>{envioSeleccionado?.costo === 0 ? "Gratis" : `$ ${envioSeleccionado?.costo?.toLocaleString("es-AR")}`}</span></div><div style={{ display: "flex", justifyContent: "space-between", fontSize: 16, fontWeight: 500, paddingTop: 8 }}><span>Total</span><span>$ {total.toLocaleString("es-AR")}</span></div></div>
+    {pagoSel && envioSeleccionado && <><div style={{ background: "var(--color-background-secondary)", borderRadius: R.lg, padding: "14px 16px", marginBottom: 16 }}>{carrito.map((c) => <div key={c.key} style={{ display: "flex", justifyContent: "space-between", fontSize: 14, padding: "3px 0" }}><span style={{ color: "var(--color-text-secondary)" }}>{c.nombre} {c.qty}</span><span>$ {formatMoney(c.precio * c.qty)}</span></div>)}<Divider m="8px 0" /><div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, padding: "3px 0" }}><span style={{ color: "var(--color-text-secondary)" }}>{envioSeleccionado?.tipo}</span><span>{envioSeleccionado?.costo === 0 ? "Gratis" : `$ ${formatMoney(envioSeleccionado?.costo)}`}</span></div><div style={{ display: "flex", justifyContent: "space-between", fontSize: 16, fontWeight: 500, paddingTop: 8 }}><span>Total</span><span>$ {formatMoney(total)}</span></div></div>
       {pagoEsEfectivo && <div style={{ marginBottom: 14 }}>
         <Field label="Pagas con ($)" hint={`Total: $ ${total.toLocaleString("es-AR")}`}>
           <input type="number" min={total} step="1" value={efectivoCon} onChange={(e) => setEfectivoCon(e.target.value)} placeholder={`Ej: ${Math.ceil(total / 1000) * 1000}`} style={{ width: "100%", boxSizing: "border-box" }} />
@@ -518,7 +541,7 @@ export default function VistaCliente({
         const comentario = String(comentarioPedido || "").trim();
         const result = await onNuevoPedido({ comercioId: comercio.id, estado: "pendiente", hora: new Date().toISOString(),
           cliente: { ...clienteForm, comentario },
-          items: carrito.map((c) => ({ nombre: c.nombre, qty: c.qty, precio: c.precio, ingredientes: c.ingredientes.map((g) => g.nombre) })),
+          items: carrito.map((c) => ({ nombre: c.nombre, qty: c.qty, precio: c.precio, precioBase: c.precioBase, precioExtras: c.precioExtras, ingredientes: c.ingredientes.map((g) => formatIngredienteTexto(g)).filter(Boolean) })),
           envio: envioSeleccionado, pago: pagoPedido, total });
         if (result?.ok) {
           if (pagoEsMercadoPago && typeof onCreateMercadoPagoCheckout === "function") {
@@ -560,7 +583,7 @@ export default function VistaCliente({
         <span style={{ color: "var(--color-text-primary)", fontWeight: 500 }}>Transferencia:</span> envia el comprobante al comercio.
         {transferenciaWhatsapp && <> <a href={transferenciaWhatsapp} target="_blank" rel="noreferrer" style={{ color: "#085041", fontWeight: 600 }}>Abrir WhatsApp</a></>}
       </div>}
-      {carrito.map((c) => <div key={c.key} style={{ display: "flex", justifyContent: "space-between", fontSize: 14, padding: "4px 0" }}><span>{c.nombre} {c.qty}</span><span style={{ color: "var(--color-text-secondary)" }}>$ {(c.precio * c.qty).toLocaleString("es-AR")}</span></div>)}
+      {carrito.map((c) => <div key={c.key} style={{ display: "flex", justifyContent: "space-between", fontSize: 14, padding: "4px 0" }}><span>{c.nombre} {c.qty}</span><span style={{ color: "var(--color-text-secondary)" }}>$ {formatMoney(c.precio * c.qty)}</span></div>)}
       <Divider m="10px 0" />
       <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, padding: "3px 0" }}><span style={{ color: "var(--color-text-secondary)" }}>{envioSeleccionado?.tipo}</span><span>{envioSeleccionado?.costo === 0 ? "Gratis" : `$ ${envioSeleccionado?.costo?.toLocaleString("es-AR")}`}</span></div>
       <div style={{ display: "flex", justifyContent: "space-between", fontSize: 16, fontWeight: 500, paddingTop: 8 }}><span>Total</span><span>$ {total.toLocaleString("es-AR")}</span></div>
