@@ -1,0 +1,340 @@
+import { useEffect, useState } from "react";
+
+export default function VistaCliente({
+  comercio,
+  onBack,
+  onNuevoPedido,
+  hideBack = false,
+  backLabel = "Volver",
+  orderBackendReady = true,
+  ui,
+  utils,
+}) {
+  const { Btn, Chip, Dot, Avatar, Divider, Checkbox, Field, ContactoClientePanel, HorarioStatus, S, R } = ui;
+  const { normalizeText, sanitizeHorarios, isAbierto, getHorarioHoy, parsePositiveInt } = utils;
+
+  const [carrito, setCarrito] = useState([]);
+  const [personalizando, setPersonalizando] = useState(null);
+  const [ingrTemp, setIngrTemp] = useState({});
+  const [step, setStep] = useState("menu");
+  const [sendingPedido, setSendingPedido] = useState(false);
+  const [envioSel, setEnvioSel] = useState(null);
+  const [pagoSel, setPagoSel] = useState(null);
+  const [efectivoCon, setEfectivoCon] = useState("");
+  const [catActiva, setCatActiva] = useState(null);
+  const [busqueda, setBusqueda] = useState("");
+  const [clienteForm, setClienteForm] = useState({ nombre: "", telefono: "", direccion: "" });
+
+  const menuActivos = comercio.menu.filter((i) => i.on);
+  const busquedaNorm = normalizeText(busqueda);
+  const menuFiltrado = menuActivos.filter((item) => {
+    if (!busquedaNorm) return true;
+    const ingredientes = (item.ingredientes || []).map((g) => g?.nombre || "").join(" ");
+    const texto = normalizeText(`${item.nombre || ""} ${item.descripcion || ""} ${item.cat || ""} ${ingredientes}`);
+    return texto.includes(busquedaNorm);
+  });
+  const cats = [...new Set(menuActivos.map((i) => i.cat))];
+  const categoriasVisibles = cats.filter((cat) => {
+    if (catActiva && cat !== catActiva) return false;
+    return menuFiltrado.some((i) => i.cat === cat);
+  });
+  const totalItems = carrito.reduce((a, i) => a + i.qty, 0);
+  const subtotal = carrito.reduce((a, i) => a + i.precio * i.qty, 0);
+  const enviosActivos = (comercio.envios || []).filter((e) => e.on).map((e) => {
+    const horarios = sanitizeHorarios(e.horarios);
+    const usaHorarioPropio = horarios.length > 0;
+    const abierto = usaHorarioPropio ? isAbierto(horarios) : true;
+    const hoyHorario = usaHorarioPropio ? getHorarioHoy(horarios) : null;
+    return { ...e, horarios, usaHorarioPropio, abierto, hoyHorario };
+  });
+  const envioSelActual = envioSel ? enviosActivos.find((e) => e.id === envioSel.id) || null : null;
+  const envioSeleccionado = envioSelActual || envioSel || null;
+  const total = subtotal + Number(envioSeleccionado?.costo ?? 0);
+  const pagoEsEfectivo = normalizeText(pagoSel?.metodo) === "efectivo";
+  const montoEfectivo = Number(efectivoCon || 0);
+  const montoEfectivoValido = !pagoEsEfectivo || (Number.isFinite(montoEfectivo) && montoEfectivo >= total);
+  const cerrado = comercio.contacto?.horarios?.length > 0 && !isAbierto(comercio.contacto.horarios);
+  const hoy = getHorarioHoy(comercio.contacto?.horarios || []);
+  const bannerUrl = String(comercio.contacto?.banner || "").trim();
+  const [showBanner, setShowBanner] = useState(Boolean(bannerUrl));
+
+  useEffect(() => {
+    if (!envioSel?.id) return;
+    const vigente = (comercio.envios || []).find((e) => e.id === envioSel.id && e.on);
+    if (!vigente) {
+      setEnvioSel(null);
+      return;
+    }
+    const horarios = sanitizeHorarios(vigente.horarios);
+    if (horarios.length > 0 && !isAbierto(horarios)) {
+      setEnvioSel(null);
+    }
+  }, [comercio.envios, envioSel?.id, sanitizeHorarios, isAbierto]);
+
+  useEffect(() => {
+    setShowBanner(Boolean(bannerUrl));
+  }, [bannerUrl]);
+
+  function abrirPersonalizar(item) {
+    const limite = parsePositiveInt(item.maxIngredientes);
+    const minimo = parsePositiveInt(item.minIngredientes);
+    let seleccionados = 0;
+    const inicial = item.ingredientes.reduce((acc, g) => {
+      const obligatorio = g.removable === false;
+      const porDefecto = g.on !== false;
+      if (obligatorio) {
+        acc[g.id] = true;
+        seleccionados += 1;
+        return acc;
+      }
+      if (porDefecto && (!limite || seleccionados < limite)) {
+        acc[g.id] = true;
+        seleccionados += 1;
+      } else {
+        acc[g.id] = false;
+      }
+      return acc;
+    }, {});
+    if (minimo && seleccionados < minimo) {
+      for (const g of item.ingredientes) {
+        if (seleccionados >= minimo) break;
+        if (inicial[g.id] !== false) continue;
+        inicial[g.id] = true;
+        seleccionados += 1;
+      }
+    }
+    setIngrTemp(inicial);
+    setPersonalizando(item);
+  }
+
+  function agregarAlCarrito(item, ingr) {
+    const ingActivos = item.ingredientes.filter((g) => ingr[g.id] !== false);
+    const minimo = parsePositiveInt(item.minIngredientes);
+    if (minimo && ingActivos.length < minimo) return;
+    const key = item.id + "_" + item.ingredientes.map((g) => ingr[g.id] !== false ? 1 : 0).join("");
+    setCarrito((p) => {
+      const ex = p.find((c) => c.key === key);
+      return ex ? p.map((c) => c.key === key ? { ...c, qty: c.qty + 1 } : c) : [...p, { key, itemId: item.id, nombre: item.nombre, precio: item.precio, qty: 1, ingredientes: ingActivos }];
+    });
+    setPersonalizando(null);
+  }
+
+  const limitePersonalizacion = personalizando && Number.isFinite(Number(personalizando.maxIngredientes)) && Number(personalizando.maxIngredientes) > 0 ? Math.floor(Number(personalizando.maxIngredientes)) : null;
+  const minimoPersonalizacion = personalizando && Number.isFinite(Number(personalizando.minIngredientes)) && Number(personalizando.minIngredientes) > 0 ? Math.floor(Number(personalizando.minIngredientes)) : null;
+  const seleccionadosPersonalizacion = personalizando ? personalizando.ingredientes.reduce((acc, g) => acc + (ingrTemp[g.id] !== false ? 1 : 0), 0) : 0;
+
+  const STEPS = ["menu", "carrito", "datos", "envio", "pago", "confirmado"];
+  const si = STEPS.indexOf(step);
+
+  function StepBar() {
+    if (step === "menu" || step === "confirmado") return null;
+    const labels = ["Pedido", "Tus datos", "Envio", "Pago"];
+    return <div style={{ display: "flex", alignItems: "center", gap: 4, marginBottom: 20 }}>
+      {labels.map((l, i) => <div key={l} style={{ display: "flex", alignItems: "center", gap: 4 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
+          <div style={{ width: 22, height: 22, borderRadius: 99, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 500, background: i < si - 1 ? "#1D9E75" : i === si - 1 ? "var(--color-text-primary)" : "var(--color-background-secondary)", color: i <= si - 1 ? "#fff" : "var(--color-text-secondary)" }}>{i < si - 1 ? "" : i + 1}</div>
+          <span style={{ fontSize: 12, color: i === si - 1 ? "var(--color-text-primary)" : "var(--color-text-secondary)", fontWeight: i === si - 1 ? 500 : 400 }}>{l}</span>
+        </div>
+        {i < labels.length - 1 && <div style={{ width: 16, height: "0.5px", background: "var(--color-border-secondary)", margin: "0 2px" }} />}
+      </div>)}
+    </div>;
+  }
+
+  if (step === "menu") return <div style={{ maxWidth: 480, margin: "0 auto", paddingBottom: 100 }}>
+    {personalizando && <div style={{ position: "fixed", inset: 0, zIndex: 100, display: "flex", alignItems: "flex-end", justifyContent: "center", background: "rgba(0,0,0,.4)" }}>
+      <div style={{ background: "var(--color-background-primary)", borderRadius: "20px 20px 0 0", width: "100%", maxWidth: 480, maxHeight: "80vh", display: "flex", flexDirection: "column" }}><div style={{ width: 36, height: 4, borderRadius: 99, background: "var(--color-border-secondary)", margin: "12px auto 0" }} />
+        <div style={{ padding: "14px 20px 0", display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}><div><div style={{ fontWeight: 500, fontSize: 17 }}>{personalizando.nombre}</div>{personalizando.descripcion && <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 2 }}>{personalizando.descripcion}</div>}</div><button aria-label="Cerrar" onClick={() => setPersonalizando(null)} style={{ background: "var(--color-background-secondary)", border: "none", width: 28, height: 28, borderRadius: 99, cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--color-text-secondary)" }}>x</button></div>
+        {personalizando.ingredientes.length > 0 && <div style={{ padding: "12px 20px", overflowY: "auto", flex: 1 }}>
+          <div style={{ fontSize: 11, fontWeight: 500, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: .9, marginBottom: 4 }}>Personalizar</div>
+          {minimoPersonalizacion && <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginBottom: 6 }}>Minimo {minimoPersonalizacion} ingredientes</div>}
+          {limitePersonalizacion && <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginBottom: 8 }}>Maximo {limitePersonalizacion} ingredientes ({seleccionadosPersonalizacion}/{limitePersonalizacion})</div>}
+          {personalizando.ingredientes.map((g, i, arr) => {
+            const seleccionado = ingrTemp[g.id] !== false;
+            const limiteAlcanzado = limitePersonalizacion && seleccionadosPersonalizacion >= limitePersonalizacion;
+            const bloqueadoPorLimite = g.removable !== false && !seleccionado && limiteAlcanzado;
+            return <div key={g.id}>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                <Checkbox
+                  checked={seleccionado}
+                  onChange={() => {
+                    if (g.removable === false) return;
+                    setIngrTemp((prev) => {
+                      const estabaSeleccionado = prev[g.id] !== false;
+                      if (estabaSeleccionado) return { ...prev, [g.id]: false };
+                      const seleccionadosPrev = personalizando.ingredientes.reduce((acc, x) => acc + (prev[x.id] !== false ? 1 : 0), 0);
+                      if (limitePersonalizacion && seleccionadosPrev >= limitePersonalizacion) return prev;
+                      return { ...prev, [g.id]: true };
+                    });
+                  }}
+                  label={g.nombre}
+                  muted={!seleccionado}
+                  disabled={g.removable === false || bloqueadoPorLimite}
+                />
+                {g.removable === false && <Chip c="amber" small>obligatorio</Chip>}
+              </div>
+              {i < arr.length - 1 && <Divider />}
+            </div>;
+          })}
+        </div>}
+        <div style={{ padding: "14px 20px 20px" }}>
+          {minimoPersonalizacion && seleccionadosPersonalizacion < minimoPersonalizacion && <div style={{ fontSize: 12, color: "var(--color-text-danger)", marginBottom: 8 }}>Debes seleccionar al menos {minimoPersonalizacion} ingredientes.</div>}
+          <Btn primary full disabled={Boolean(minimoPersonalizacion && seleccionadosPersonalizacion < minimoPersonalizacion)} onClick={() => agregarAlCarrito(personalizando, personalizando.ingredientes.length > 0 ? ingrTemp : personalizando.ingredientes.reduce((a, g) => ({ ...a, [g.id]: true }), {}))}>Agregar  $ {personalizando.precio.toLocaleString("es-AR")}</Btn>
+        </div>
+      </div>
+    </div>}
+    {bannerUrl && showBanner && <div style={{ marginBottom: 14, borderRadius: 14, overflow: "hidden", border: "0.5px solid var(--color-border-tertiary)", background: "var(--color-background-secondary)" }}>
+      <img src={bannerUrl} alt={`Banner ${comercio.nombre}`} onError={() => setShowBanner(false)} style={{ display: "block", width: "100%", height: 150, objectFit: "cover" }} />
+    </div>}
+    <div style={{ padding: "22px 0 16px", display: "flex", alignItems: "center", gap: 14 }}>
+      {!hideBack && <Btn ghost small onClick={onBack}>{backLabel}</Btn>}
+      <Avatar siglas={comercio.siglas} color={comercio.color} textColor={comercio.textColor} size={48} />
+      <div><div style={{ fontWeight: 500, fontSize: 18 }}>{comercio.nombre}</div>{comercio.descripcion && <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 2, marginBottom: 4 }}>{comercio.descripcion}</div>}{comercio.contacto?.horarios?.length > 0 && <HorarioStatus horarios={comercio.contacto.horarios} />}</div>
+    </div>
+    {(comercio.contacto?.instagram || comercio.contacto?.telefono || comercio.contacto?.horarios?.length > 0) && <ContactoClientePanel contacto={comercio.contacto} />}
+    <div style={{ marginBottom: 12 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, border: "0.5px solid var(--color-border-secondary)", borderRadius: 12, padding: "0 10px", background: "var(--color-background-primary)" }}>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" style={{ color: "var(--color-text-secondary)", flexShrink: 0 }}><circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="1.8" /><path d="M20 20l-3.5-3.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
+        <input value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar productos..." style={{ border: "none", background: "transparent", outline: "none", fontSize: 14, height: 36, flex: 1, minWidth: 0, padding: 0 }} />
+        {busqueda && <button aria-label="Limpiar busqueda" onClick={() => setBusqueda("")} style={{ border: "none", background: "none", color: "var(--color-text-secondary)", cursor: "pointer", fontSize: 16, lineHeight: 1, padding: 2 }}>x</button>}
+      </div>
+    </div>
+    <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 12, scrollbarWidth: "none" }}>
+      <button onClick={() => setCatActiva(null)} style={{ flexShrink: 0, background: !catActiva ? "var(--color-text-primary)" : "var(--color-background-secondary)", color: !catActiva ? "var(--color-background-primary)" : "var(--color-text-secondary)", border: "none", borderRadius: 99, fontSize: 13, padding: "6px 14px", cursor: "pointer" }}>Todo</button>
+      {cats.map((cat) => <button key={cat} onClick={() => setCatActiva(catActiva === cat ? null : cat)} style={{ flexShrink: 0, background: catActiva === cat ? "var(--color-text-primary)" : "var(--color-background-secondary)", color: catActiva === cat ? "var(--color-background-primary)" : "var(--color-text-secondary)", border: "none", borderRadius: 99, fontSize: 13, padding: "6px 14px", cursor: "pointer" }}>{cat}</button>)}
+    </div>
+    {menuFiltrado.length === 0 && <div style={{ ...S.card, padding: "14px 16px", marginBottom: 16, fontSize: 13, color: "var(--color-text-secondary)" }}>No encontramos productos para esa busqueda.</div>}
+    {menuFiltrado.length > 0 && categoriasVisibles.length === 0 && catActiva && <div style={{ ...S.card, padding: "14px 16px", marginBottom: 16, fontSize: 13, color: "var(--color-text-secondary)" }}>No hay productos en {catActiva} para esa busqueda.</div>}
+    {categoriasVisibles.map((cat) => <div key={cat} style={{ marginBottom: 28 }}>
+      <div style={{ fontSize: 11, fontWeight: 500, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: 1, margin: "0 0 10px 2px" }}>{cat}</div>
+      <div style={{ display: "grid", gap: 8 }}>
+        {menuFiltrado.filter((i) => i.cat === cat).map((item) => {
+          const enC = carrito.filter((c) => c.itemId === item.id).reduce((a, c) => a + c.qty, 0);
+          return <div key={item.id} style={{ ...S.card, padding: "14px 16px", display: "flex", alignItems: "center", gap: 14, opacity: cerrado ? .55 : 1 }}>
+            <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 15 }}>{item.nombre}</div>{item.descripcion && <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3, lineHeight: 1.4 }}>{item.descripcion}</div>}<div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6 }}><span style={{ fontSize: 15, fontWeight: 500 }}>$ {item.precio.toLocaleString("es-AR")}</span>{enC > 0 && <Chip c="green">{enC} en pedido</Chip>}</div></div>
+            <button onClick={() => !cerrado && abrirPersonalizar(item)} style={{ flexShrink: 0, width: 36, height: 36, borderRadius: 99, background: cerrado ? "var(--color-background-secondary)" : "var(--color-text-primary)", color: cerrado ? "var(--color-text-secondary)" : "var(--color-background-primary)", border: "none", cursor: cerrado ? "not-allowed" : "pointer", fontSize: 20, display: "flex", alignItems: "center", justifyContent: "center" }}>+</button>
+          </div>;
+        })}
+      </div>
+    </div>)}
+    {cerrado ? <div style={{ position: "fixed", bottom: 20, left: "50%", transform: "translateX(-50%)", width: "calc(100% - 32px)", maxWidth: 440, zIndex: 50 }}><div style={{ background: "#FCEBEB", border: "0.5px solid #F09595", borderRadius: 14, padding: "14px 18px", display: "flex", alignItems: "center", gap: 12 }}><Dot color="#E24B4A" /><div><div style={{ fontSize: 14, fontWeight: 500, color: "#791F1F" }}>Cerrado en este momento</div><div style={{ fontSize: 12, color: "#A32D2D", marginTop: 1 }}>{hoy?.franja?.hora ? `Hoy: ${hoy.franja.hora}` : "Sin horario para hoy"}</div></div></div></div>
+      : totalItems > 0 && <div style={{ position: "fixed", bottom: 20, left: "50%", transform: "translateX(-50%)", width: "calc(100% - 32px)", maxWidth: 440, zIndex: 50 }}><button onClick={() => setStep("carrito")} style={{ width: "100%", background: "var(--color-text-primary)", color: "var(--color-background-primary)", border: "none", borderRadius: 16, padding: "15px 20px", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 15, fontWeight: 500, boxShadow: "0 8px 32px rgba(0,0,0,0.22), 0 2px 8px rgba(0,0,0,0.12)" }}><span style={{ background: "rgba(255,255,255,.2)", borderRadius: 99, padding: "3px 11px", fontSize: 13, fontWeight: 400 }}>{totalItems} {totalItems === 1 ? "item" : "items"}</span><span>Ver pedido</span><span>$ {subtotal.toLocaleString("es-AR")}</span></button></div>}
+  </div>;
+
+  if (step === "carrito") return <div style={{ maxWidth: 480, margin: "0 auto", padding: "24px 0" }}>
+    <StepBar />
+    <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}><Btn ghost small onClick={() => setStep("menu")}> Seguir eligiendo</Btn><div style={{ flex: 1, fontWeight: 500, fontSize: 18 }}>Tu pedido</div><Chip c="gray">{totalItems} {totalItems === 1 ? "item" : "items"}</Chip></div>
+    <div style={{ ...S.card, overflow: "hidden", marginBottom: 16 }}>
+      {carrito.map((c, idx, arr) => <div key={c.key}>
+        <div style={{ display: "flex", alignItems: "center", gap: 14, padding: "13px 16px" }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: 15 }}>{c.nombre}</div>
+            <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 3 }}>{c.ingredientes.map((g) => g.nombre).join(", ")}</div>
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+            <button onClick={() => setCarrito((p) => p.map((x) => x.key === c.key ? { ...x, qty: x.qty - 1 } : x).filter((x) => x.qty > 0))} style={{ width: 30, height: 30, borderRadius: 99, border: "0.5px solid var(--color-border-secondary)", background: "none", cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center" }}>-</button>
+            <span style={{ fontSize: 15, fontWeight: 500, minWidth: 18, textAlign: "center" }}>{c.qty}</span>
+            <button onClick={() => setCarrito((p) => p.map((x) => x.key === c.key ? { ...x, qty: x.qty + 1 } : x))} style={{ width: 30, height: 30, borderRadius: 99, border: "0.5px solid var(--color-border-secondary)", background: "none", cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center" }}>+</button>
+            <button title="Eliminar item" onClick={() => setCarrito((p) => p.filter((x) => x.key !== c.key))} style={{ height: 30, padding: "0 10px", borderRadius: 99, border: "0.5px solid #E5A4A4", background: "#FFF4F4", color: "#B63A3A", cursor: "pointer", fontSize: 12, fontWeight: 500 }}>Quitar</button>
+          </div>
+          <span style={{ fontSize: 14, fontWeight: 500, minWidth: 80, textAlign: "right" }}>$ {(c.precio * c.qty).toLocaleString("es-AR")}</span>
+        </div>
+        {idx < arr.length - 1 && <Divider />}
+      </div>)}
+    </div>
+    {carrito.length === 0 && <div style={{ ...S.card, padding: "14px 16px", marginBottom: 16, fontSize: 14, color: "var(--color-text-secondary)" }}>Tu carrito esta vacio. Agrega productos para continuar.</div>}
+    <div style={{ display: "flex", justifyContent: "space-between", padding: "4px 4px 16px", fontSize: 15 }}><span style={{ color: "var(--color-text-secondary)" }}>Subtotal</span><span style={{ fontWeight: 500 }}>$ {subtotal.toLocaleString("es-AR")}</span></div>
+    <Btn primary full disabled={carrito.length === 0} onClick={() => setStep("datos")}>Continuar </Btn>
+  </div>;
+
+  if (step === "datos") return <div style={{ maxWidth: 480, margin: "0 auto", padding: "24px 0" }}>
+    <StepBar />
+    <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}><Btn ghost small onClick={() => setStep("carrito")}>Atras</Btn><div style={{ fontWeight: 500, fontSize: 18 }}>Tus datos</div></div>
+    <div style={{ display: "grid", gap: 14, marginBottom: 20 }}>
+      <Field label="Nombre completo"><input value={clienteForm.nombre} onChange={(e) => setClienteForm((f) => ({ ...f, nombre: e.target.value }))} placeholder="Maria Garcia" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
+      <Field label="Telefono"><input type="tel" value={clienteForm.telefono || ""} onChange={(e) => setClienteForm((f) => ({ ...f, telefono: e.target.value }))} placeholder="11 4567-8901" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
+      <Field label="Direccion / referencia"><input value={clienteForm.direccion} onChange={(e) => setClienteForm((f) => ({ ...f, direccion: e.target.value }))} placeholder="Av. Corrientes 1234, CABA" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
+    </div>
+    <Btn primary full disabled={!clienteForm.nombre.trim() || !clienteForm.telefono?.trim() || !clienteForm.direccion.trim()} onClick={() => setStep("envio")}>Continuar </Btn>
+  </div>;
+
+  if (step === "envio") return <div style={{ maxWidth: 480, margin: "0 auto", padding: "24px 0" }}>
+    <StepBar />
+    <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}><Btn ghost small onClick={() => setStep("datos")}>Atras</Btn><div style={{ fontWeight: 500, fontSize: 18 }}>Tipo de envio</div></div>
+    <div style={{ display: "grid", gap: 8, marginBottom: 16 }}>
+      {enviosActivos.map((e) => {
+        const estaCerrado = !e.abierto;
+        return <div
+          key={e.id}
+          onClick={() => { if (!estaCerrado) setEnvioSel(e); }}
+          style={{
+            ...S.card,
+            padding: "14px 16px",
+            cursor: estaCerrado ? "not-allowed" : "pointer",
+            display: "flex",
+            alignItems: "center",
+            gap: 14,
+            opacity: estaCerrado ? 0.6 : 1,
+            border: envioSelActual?.id === e.id ? "2px solid var(--color-text-primary)" : "0.5px solid var(--color-border-tertiary)"
+          }}
+        >
+          <div style={{ width: 20, height: 20, borderRadius: 99, border: `2px solid ${envioSelActual?.id === e.id ? "var(--color-text-primary)" : "var(--color-border-secondary)"}`, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{envioSelActual?.id === e.id && <div style={{ width: 8, height: 8, borderRadius: 99, background: "var(--color-text-primary)" }} />}</div>
+          <div style={{ flex: 1 }}>
+            <div style={{ fontSize: 15 }}>{e.tipo}</div>
+            <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 2 }}>{e.costo === 0 ? "Sin costo adicional" : `+ $ ${e.costo.toLocaleString("es-AR")}`}</div>
+            {e.usaHorarioPropio && <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 4 }}>{e.abierto ? "Disponible ahora" : "Cerrado ahora"}{e.hoyHorario?.franja?.hora ? `  Hoy: ${e.hoyHorario.franja.hora}` : ""}</div>}
+          </div>
+          {envioSelActual?.id === e.id && <Chip c="green">Seleccionado</Chip>}
+          {estaCerrado && <Chip c="red">Cerrado</Chip>}
+        </div>;
+      })}
+    </div>
+    {enviosActivos.length === 0 && <div style={{ ...S.card, padding: "14px 16px", marginBottom: 16, fontSize: 14, color: "var(--color-text-secondary)" }}>No hay tipos de envio activos.</div>}
+    {envioSelActual && <div style={{ background: "var(--color-background-secondary)", borderRadius: R.lg, padding: "12px 16px", marginBottom: 16, display: "flex", justifyContent: "space-between", fontSize: 14 }}><span style={{ color: "var(--color-text-secondary)" }}>Total estimado</span><span style={{ fontWeight: 500 }}>$ {(subtotal + envioSelActual.costo).toLocaleString("es-AR")}</span></div>}
+    <Btn primary full disabled={!envioSelActual} onClick={() => setStep("pago")}>Elegir pago </Btn>
+  </div>;
+
+  if (step === "pago") return <div style={{ maxWidth: 480, margin: "0 auto", padding: "24px 0" }}>
+    <StepBar />
+    <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}><Btn ghost small onClick={() => setStep("envio")}>Atras</Btn><div style={{ fontWeight: 500, fontSize: 18 }}>Metodo de pago</div></div>
+    <div style={{ display: "grid", gap: 8, marginBottom: 16 }}>{comercio.pagos.filter((p) => p.on).map((p) => <div key={p.id} onClick={() => { setPagoSel(p); if (normalizeText(p.metodo) !== "efectivo") setEfectivoCon(""); }} style={{ ...S.card, padding: "14px 16px", cursor: "pointer", display: "flex", alignItems: "center", gap: 14, border: pagoSel?.id === p.id ? "2px solid var(--color-text-primary)" : "0.5px solid var(--color-border-tertiary)" }}><div style={{ width: 20, height: 20, borderRadius: 99, border: `2px solid ${pagoSel?.id === p.id ? "var(--color-text-primary)" : "var(--color-border-secondary)"}`, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{pagoSel?.id === p.id && <div style={{ width: 8, height: 8, borderRadius: 99, background: "var(--color-text-primary)" }} />}</div><span style={{ flex: 1, fontSize: 15 }}>{p.metodo}</span>{pagoSel?.id === p.id && <Chip c="green">Seleccionado</Chip>}</div>)}</div>
+    {!envioSeleccionado && <div style={{ ...S.card, padding: "14px 16px", marginBottom: 16, fontSize: 14, color: "var(--color-text-secondary)" }}>Selecciona un tipo de envio disponible para continuar.</div>}
+    {!orderBackendReady && <div style={{ ...S.card, padding: "14px 16px", marginBottom: 16, fontSize: 14, color: "var(--color-text-danger)", background: "var(--color-background-danger)", border: "1px solid var(--color-border-danger)" }}>Conexion con base de datos no disponible. No se pueden enviar pedidos ahora.</div>}
+    {pagoSel && envioSeleccionado && <><div style={{ background: "var(--color-background-secondary)", borderRadius: R.lg, padding: "14px 16px", marginBottom: 16 }}>{carrito.map((c) => <div key={c.key} style={{ display: "flex", justifyContent: "space-between", fontSize: 14, padding: "3px 0" }}><span style={{ color: "var(--color-text-secondary)" }}>{c.nombre} {c.qty}</span><span>$ {(c.precio * c.qty).toLocaleString("es-AR")}</span></div>)}<Divider m="8px 0" /><div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, padding: "3px 0" }}><span style={{ color: "var(--color-text-secondary)" }}>{envioSeleccionado?.tipo}</span><span>{envioSeleccionado?.costo === 0 ? "Gratis" : `$ ${envioSeleccionado?.costo?.toLocaleString("es-AR")}`}</span></div><div style={{ display: "flex", justifyContent: "space-between", fontSize: 16, fontWeight: 500, paddingTop: 8 }}><span>Total</span><span>$ {total.toLocaleString("es-AR")}</span></div></div>
+      {pagoEsEfectivo && <div style={{ marginBottom: 14 }}>
+        <Field label="Pagas con ($)" hint={`Total: $ ${total.toLocaleString("es-AR")}`}>
+          <input type="number" min={total} step="1" value={efectivoCon} onChange={(e) => setEfectivoCon(e.target.value)} placeholder={`Ej: ${Math.ceil(total / 1000) * 1000}`} style={{ width: "100%", boxSizing: "border-box" }} />
+        </Field>
+        {!montoEfectivoValido && <div style={{ fontSize: 12, color: "var(--color-text-danger)", marginTop: 4 }}>Ingresa un monto igual o mayor al total.</div>}
+      </div>}
+      <Btn primary full disabled={sendingPedido || !orderBackendReady || !montoEfectivoValido} onClick={async () => {
+        if (sendingPedido) return;
+        setSendingPedido(true);
+        const pagoPedido = pagoEsEfectivo ? { ...pagoSel, montoCon: montoEfectivo, cambio: Math.max(0, montoEfectivo - total) } : pagoSel;
+        const result = await onNuevoPedido({ comercioId: comercio.id, estado: "pendiente", hora: new Date().toISOString(),
+          cliente: clienteForm,
+          items: carrito.map((c) => ({ nombre: c.nombre, qty: c.qty, precio: c.precio, ingredientes: c.ingredientes.map((g) => g.nombre) })),
+          envio: envioSeleccionado, pago: pagoPedido, total });
+        setSendingPedido(false);
+        if (result?.ok) {
+          setStep("confirmado");
+        } else if (typeof window !== "undefined") {
+          window.alert("No se pudo guardar el pedido. Verifica la conexion e intenta nuevamente.");
+        }
+      }}>{sendingPedido ? "Guardando..." : "Confirmar pedido"}</Btn></>}
+  </div>;
+
+  return <div style={{ maxWidth: 480, margin: "0 auto", padding: "48px 0", textAlign: "center" }}>
+    <div style={{ width: 72, height: 72, borderRadius: 99, background: "#EAF3DE", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 20px" }}><svg width="32" height="32" viewBox="0 0 24 24" fill="none"><path d="M5 13l4 4L19 7" stroke="#27500A" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" /></svg></div>
+    <div style={{ fontWeight: 500, fontSize: 22, marginBottom: 8 }}>Pedido confirmado!</div>
+    <div style={{ fontSize: 14, color: "var(--color-text-secondary)", marginBottom: 4 }}>Tu pedido en {comercio.nombre} fue recibido.</div>
+    <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 28 }}>El comercio lo esta revisando.</div>
+    <div style={{ ...S.card, padding: "18px 20px", marginBottom: 20, textAlign: "left" }}>
+      <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 8 }}>Para: {clienteForm.nombre}  Tel: {clienteForm.telefono}  {clienteForm.direccion}</div>
+      {carrito.map((c) => <div key={c.key} style={{ display: "flex", justifyContent: "space-between", fontSize: 14, padding: "4px 0" }}><span>{c.nombre} {c.qty}</span><span style={{ color: "var(--color-text-secondary)" }}>$ {(c.precio * c.qty).toLocaleString("es-AR")}</span></div>)}
+      <Divider m="10px 0" />
+      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, padding: "3px 0" }}><span style={{ color: "var(--color-text-secondary)" }}>{envioSeleccionado?.tipo}</span><span>{envioSeleccionado?.costo === 0 ? "Gratis" : `$ ${envioSeleccionado?.costo?.toLocaleString("es-AR")}`}</span></div>
+      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 16, fontWeight: 500, paddingTop: 8 }}><span>Total</span><span>$ {total.toLocaleString("es-AR")}</span></div>
+    </div>
+    <Btn full onClick={() => { setCarrito([]); setStep("menu"); setEnvioSel(null); setPagoSel(null); setEfectivoCon(""); setClienteForm({ nombre: "", telefono: "", direccion: "" }); }}>Hacer otro pedido</Btn>
+  </div>;
+}

@@ -123,6 +123,76 @@ export function canUseDb() {
   return isSupabaseConfigured && Boolean(supabase);
 }
 
+function noopSubscription() {
+  return { unsubscribe: () => {} };
+}
+
+export function subscribePedidos(onChange) {
+  if (!canUseDb()) return noopSubscription();
+  const channelName = `rt-pedidos-${Math.random().toString(36).slice(2, 10)}`;
+  const channel = supabase
+    .channel(channelName)
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "pedidos" },
+      (payload) => {
+        try {
+          onChange?.(payload);
+        } catch (error) {
+          console.error("Error procesando evento realtime de pedidos:", error);
+        }
+      },
+    )
+    .subscribe((status) => {
+      if (status === "CHANNEL_ERROR") {
+        console.error("Error en suscripcion realtime de pedidos.");
+      }
+    });
+
+  return {
+    unsubscribe: () => {
+      try {
+        supabase.removeChannel(channel);
+      } catch {
+        // ignore
+      }
+    },
+  };
+}
+
+export function subscribeComercios(onChange) {
+  if (!canUseDb()) return noopSubscription();
+  const channelName = `rt-comercios-${Math.random().toString(36).slice(2, 10)}`;
+  const channel = supabase
+    .channel(channelName)
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "comercios" },
+      (payload) => {
+        try {
+          onChange?.(payload);
+        } catch (error) {
+          console.error("Error procesando evento realtime de comercios:", error);
+        }
+      },
+    )
+    .subscribe((status) => {
+      if (status === "CHANNEL_ERROR") {
+        console.error("Error en suscripcion realtime de comercios.");
+      }
+    });
+
+  return {
+    unsubscribe: () => {
+      try {
+        supabase.removeChannel(channel);
+      } catch {
+        // ignore
+      }
+    },
+  };
+}
+
 export async function fetchComercios() {
   if (!canUseDb()) return { data: null, error: null };
   const { data, error } = await supabase.from("comercios").select("*").order("id");

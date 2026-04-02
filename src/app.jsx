@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { Suspense, lazy, useState, useEffect, useRef } from "react";
 import {
   canUseDb,
   deleteComercioById,
@@ -9,6 +9,8 @@ import {
   fetchPedidos,
   seedIfEmpty,
   createPedido,
+  subscribeComercios,
+  subscribePedidos,
   updatePedido,
   upsertComercio,
   upsertPanelUser,
@@ -22,6 +24,9 @@ import {
   SectionHeader,
   StatusChip,
 } from "./ui/designSystem";
+
+const LazyVistaPedidos = lazy(() => import("./views/VistaPedidos"));
+const LazyVistaCliente = lazy(() => import("./views/VistaCliente"));
 
 //  DATA 
 const USERS_INIT = [
@@ -1320,6 +1325,28 @@ export default function App(){
   const [isMobile,setIsMobile]=useState(()=>typeof window!=="undefined"?window.innerWidth<=760:false);
   const [publicMenuSlug,setPublicMenuSlug]=useState(()=>typeof window!=="undefined"?getMenuSlugFromPath(window.location.pathname):null);
   const dbInitDoneRef=useRef(false);
+  const lazySharedUi={
+    Btn,
+    Chip,
+    Dot,
+    Avatar,
+    Divider,
+    Checkbox,
+    Field,
+    Modal,
+    ContactoClientePanel,
+    HorarioStatus,
+    S,
+    R,
+  };
+  const lazySharedUtils={
+    timeAgo,
+    normalizeText,
+    sanitizeHorarios,
+    isAbierto,
+    getHorarioHoy,
+    parsePositiveInt,
+  };
 
   useEffect(()=>{
     clearLegacyLocalOrderStorage();
@@ -1432,24 +1459,53 @@ export default function App(){
   useEffect(()=>{
     if(!dbEnabled||!dbReady) return;
     let cancelled=false;
-    const refresh=async()=>{
-      const [comerciosRes,pedidosRes]=await Promise.all([fetchComercios(),fetchPedidos()]);
+    let pedidosSyncTimer=null;
+    let comerciosSyncTimer=null;
+
+    const syncPedidos=async()=>{
+      const pedidosRes=await fetchPedidos();
       if(cancelled) return;
-      if(comerciosRes.error){
-        console.error("Error sincronizando comercios:",comerciosRes.error.message);
-      }else if(Array.isArray(comerciosRes.data)){
-        setData(comerciosRes.data);
-      }
       if(pedidosRes.error){
         console.error("Error sincronizando pedidos:",pedidosRes.error.message);
       }else if(Array.isArray(pedidosRes.data)){
         setPedidos(pedidosRes.data);
       }
     };
-    const timer=setInterval(refresh,8000);
+
+    const syncComercios=async()=>{
+      const comerciosRes=await fetchComercios();
+      if(cancelled) return;
+      if(comerciosRes.error){
+        console.error("Error sincronizando comercios:",comerciosRes.error.message);
+      }else if(Array.isArray(comerciosRes.data)){
+        setData(comerciosRes.data);
+      }
+    };
+
+    const queuePedidosSync=()=>{
+      if(pedidosSyncTimer) return;
+      pedidosSyncTimer=setTimeout(()=>{
+        pedidosSyncTimer=null;
+        syncPedidos();
+      },180);
+    };
+    const queueComerciosSync=()=>{
+      if(comerciosSyncTimer) return;
+      comerciosSyncTimer=setTimeout(()=>{
+        comerciosSyncTimer=null;
+        syncComercios();
+      },180);
+    };
+
+    const pedidosSub=subscribePedidos(()=>queuePedidosSync());
+    const comerciosSub=subscribeComercios(()=>queueComerciosSync());
+
     return ()=>{
       cancelled=true;
-      clearInterval(timer);
+      if(pedidosSyncTimer) clearTimeout(pedidosSyncTimer);
+      if(comerciosSyncTimer) clearTimeout(comerciosSyncTimer);
+      pedidosSub?.unsubscribe?.();
+      comerciosSub?.unsubscribe?.();
     };
   },[dbEnabled,dbReady]);
 
@@ -1711,7 +1767,17 @@ export default function App(){
         </div>
       </div>;
     }
-    return <VistaCliente comercio={comercioPublico} hideBack onBack={()=>{}} onNuevoPedido={onNuevoPedido} orderBackendReady={dbEnabled&&dbReady}/>;
+    return <Suspense fallback={<div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",padding:"28px 16px",color:"var(--color-text-secondary)"}}>Cargando menu...</div>}>
+      <LazyVistaCliente
+        comercio={comercioPublico}
+        hideBack
+        onBack={()=>{}}
+        onNuevoPedido={onNuevoPedido}
+        orderBackendReady={dbEnabled&&dbReady}
+        ui={lazySharedUi}
+        utils={lazySharedUtils}
+      />
+    </Suspense>;
   }
 
   if(!session){
@@ -2068,7 +2134,17 @@ export default function App(){
     </div>)}</div>
   </div>;
 
-  if(appView==="cliente") return <VistaCliente comercio={data.find(c=>c.id===cid)} onBack={()=>session?.role==="comercio"?setAppView("admin-c"):setAppView("home")} backLabel={session?"Panel":"Inicio"} onNuevoPedido={onNuevoPedido} orderBackendReady={dbEnabled&&dbReady}/>;
+  if(appView==="cliente") return <Suspense fallback={<div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",padding:"28px 16px",color:"var(--color-text-secondary)"}}>Cargando vista cliente...</div>}>
+    <LazyVistaCliente
+      comercio={data.find(c=>c.id===cid)}
+      onBack={()=>session?.role==="comercio"?setAppView("admin-c"):setAppView("home")}
+      backLabel={session?"Panel":"Inicio"}
+      onNuevoPedido={onNuevoPedido}
+      orderBackendReady={dbEnabled&&dbReady}
+      ui={lazySharedUi}
+      utils={lazySharedUtils}
+    />
+  </Suspense>;
 
   //  SUPER ADMIN 
   if(appView==="admin-sa") return <div style={{padding:isMobile?"16px 0":"24px 0",maxWidth:640,margin:"0 auto"}}>
@@ -2124,7 +2200,18 @@ export default function App(){
     <ResponsiveTabs tabs={TABS} value={tab} onChange={setTab} sx={{mb:2.75}}/>
 
     {/* PEDIDOS */}
-    {tab==="pedidos"&&<VistaPedidos comercioId={cid} comercioNombre={comercio?.nombre} pedidos={pedidos} onUpdatePedido={onUpdatePedido} isMobile={isMobile}/>}
+    {tab==="pedidos"&&<Suspense fallback={<div style={{...S.card,padding:"16px",fontSize:13,color:"var(--color-text-secondary)"}}>Cargando pedidos...</div>}>
+      <LazyVistaPedidos
+        comercioId={cid}
+        comercioNombre={comercio?.nombre}
+        pedidos={pedidos}
+        onUpdatePedido={onUpdatePedido}
+        isMobile={isMobile}
+        estados={ESTADOS}
+        ui={lazySharedUi}
+        utils={lazySharedUtils}
+      />
+    </Suspense>}
 
     {/* CLIENTES */}
     {tab==="clientes"&&<div style={{display:"grid",gap:12}}>
