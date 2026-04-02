@@ -7,6 +7,8 @@ import {
   fetchComercios,
   fetchPanelUsers,
   fetchPedidos,
+  setPanelRequestAuth,
+  setPublicTrackingPedidoId,
   seedIfEmpty,
   createPedido,
   subscribeComercios,
@@ -1371,6 +1373,8 @@ export default function App(){
   const [trackingPedidoId,setTrackingPedidoId]=useState(()=>typeof window!=="undefined"?getTrackingPedidoIdFromPath(window.location.pathname):null);
   const [menuTrackingPedidoId,setMenuTrackingPedidoId]=useState(()=>typeof window!=="undefined"?getTrackingFromSearch(window.location.search):null);
   const [lastTrackingByComercio,setLastTrackingByComercio]=useState({});
+  const hasPanelAuth=Boolean(session?.usuario&&session?.authPassword);
+  const shouldLoadPedidos=hasPanelAuth||Boolean(trackingPedidoId);
   const dbInitDoneRef=useRef(false);
   const syncPedidosNowRef=useRef(()=>{});
   const syncComerciosNowRef=useRef(()=>{});
@@ -1419,6 +1423,25 @@ export default function App(){
   },[users,usersReady]);
 
   useEffect(()=>{
+    if(hasPanelAuth){
+      setPanelRequestAuth({
+        usuario:String(session?.usuario||""),
+        password:String(session?.authPassword||""),
+      });
+    }else{
+      setPanelRequestAuth(null);
+    }
+  },[hasPanelAuth,session?.usuario,session?.authPassword]);
+
+  useEffect(()=>{
+    if(!hasPanelAuth&&trackingPedidoId){
+      setPublicTrackingPedidoId(trackingPedidoId);
+    }else{
+      setPublicTrackingPedidoId(null);
+    }
+  },[hasPanelAuth,trackingPedidoId]);
+
+  useEffect(()=>{
     if(typeof window==="undefined") return;
     const onResize=()=>setIsMobile(window.innerWidth<=760);
     onResize();
@@ -1445,7 +1468,8 @@ export default function App(){
           if(seed.error) console.error("Error inicializando Supabase:",seed.error.message);
         }
 
-        const [comerciosRes,pedidosRes]=await Promise.all([fetchComercios(),fetchPedidos()]);
+        const pedidosPromise=shouldLoadPedidos?fetchPedidos():Promise.resolve({data:[],error:null});
+        const [comerciosRes,pedidosRes]=await Promise.all([fetchComercios(),pedidosPromise]);
         if(cancelled) return;
 
         if(comerciosRes.error) console.error("Error cargando comercios:",comerciosRes.error.message);
@@ -1480,7 +1504,7 @@ export default function App(){
 
     initDb();
     return ()=>{cancelled=true;};
-  },[usersReady]);
+  },[usersReady,shouldLoadPedidos]);
 
   useEffect(()=>{
     if(!usersReady) return;
@@ -1526,8 +1550,10 @@ export default function App(){
     let comerciosSyncTimer=null;
     let syncingPedidos=false;
     let syncingComercios=false;
+    const allowPedidosSync=hasPanelAuth||Boolean(trackingPedidoId);
 
     const syncPedidos=async()=>{
+      if(!allowPedidosSync) return;
       if(syncingPedidos) return;
       syncingPedidos=true;
       const pedidosRes=await fetchPedidos();
@@ -1568,16 +1594,16 @@ export default function App(){
       },180);
     };
 
-    const pedidosSub=subscribePedidos(()=>queuePedidosSync());
+    const pedidosSub=allowPedidosSync?subscribePedidos(()=>queuePedidosSync()):null;
     const comerciosSub=subscribeComercios(()=>queueComerciosSync());
-    const pedidosPoll=setInterval(()=>queuePedidosSync(),2000);
+    const pedidosPoll=allowPedidosSync?setInterval(()=>queuePedidosSync(),2000):null;
     const comerciosPoll=setInterval(()=>queueComerciosSync(),7000);
 
     syncPedidosNowRef.current=queuePedidosSync;
     syncComerciosNowRef.current=queueComerciosSync;
 
     const onWake=()=>{
-      queuePedidosSync();
+      if(allowPedidosSync) queuePedidosSync();
       queueComerciosSync();
     };
     const onVisibility=()=>{
@@ -1595,7 +1621,7 @@ export default function App(){
       cancelled=true;
       if(pedidosSyncTimer) clearTimeout(pedidosSyncTimer);
       if(comerciosSyncTimer) clearTimeout(comerciosSyncTimer);
-      clearInterval(pedidosPoll);
+      if(pedidosPoll) clearInterval(pedidosPoll);
       clearInterval(comerciosPoll);
       if(typeof window!=="undefined"){
         window.removeEventListener("focus",onWake);
@@ -1608,7 +1634,7 @@ export default function App(){
       pedidosSub?.unsubscribe?.();
       comerciosSub?.unsubscribe?.();
     };
-  },[dbEnabled,dbReady]);
+  },[dbEnabled,dbReady,hasPanelAuth,trackingPedidoId]);
 
   useEffect(()=>{
     if(!dbEnabled||!dbReady||!trackingPedidoId) return;

@@ -12,6 +12,7 @@ Este script crea:
 
 Si ya tenias tablas creadas de antes y falla eliminar comercio, ejecuta tambien:
 1. `supabase/fix_delete_policies.sql`
+2. `supabase/rls_comercio_scope.sql` (scope por comercio para panel admin)
 
 ## 1.1) Edge Function segura para acciones de admin
 Para mover altas/bajas de comercios y cambio de contrasena al backend:
@@ -25,6 +26,18 @@ La funcion esta en:
 
 Configuracion incluida:
 - `supabase/config.toml` con `verify_jwt = false` (la funcion valida usuario/contrasena de `panel_users` internamente).
+
+## 1.2) Activar RLS por comercio
+Para que cada comercio solo vea/edite lo suyo (y superadmin vea todo), ejecuta:
+
+- `supabase/rls_comercio_scope.sql`
+
+Este script usa headers internos del panel:
+- `x-panel-user`
+- `x-panel-password`
+
+Tambien mantiene seguimiento publico acotado por:
+- `x-tracking-pedido-id`
 
 ## 2) Variables de entorno (Vite)
 Crea un archivo `.env` en la raiz del proyecto con:

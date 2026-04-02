@@ -1,8 +1,45 @@
-import { isSupabaseConfigured, supabase } from "./supabaseClient";
+import { createScopedSupabaseClient, isSupabaseConfigured, supabase } from "./supabaseClient";
 
 // panel_users is optional. Keep it disabled by default to avoid hard failures
 // when the table is not present in Supabase projects.
 let panelUsersUnavailable = import.meta.env.VITE_USE_PANEL_USERS !== "true";
+let panelRequestAuth = null;
+let publicTrackingPedidoId = null;
+
+function normalizePanelAuth(auth) {
+  const usuario = String(auth?.usuario || "").trim().toLowerCase();
+  const password = String(auth?.password || "");
+  if (!usuario || !password) return null;
+  return { usuario, password };
+}
+
+export function setPanelRequestAuth(auth) {
+  panelRequestAuth = normalizePanelAuth(auth);
+}
+
+export function setPublicTrackingPedidoId(pedidoId) {
+  const next = String(pedidoId || "").trim();
+  publicTrackingPedidoId = next || null;
+}
+
+function getScopedHeaders(extraHeaders = {}) {
+  const headers = { ...(extraHeaders || {}) };
+  if (panelRequestAuth?.usuario && panelRequestAuth?.password) {
+    headers["x-panel-user"] = panelRequestAuth.usuario;
+    headers["x-panel-password"] = panelRequestAuth.password;
+  }
+  if (!panelRequestAuth && publicTrackingPedidoId) {
+    headers["x-tracking-pedido-id"] = publicTrackingPedidoId;
+  }
+  return headers;
+}
+
+function getDbClient(extraHeaders = {}) {
+  if (!isSupabaseConfigured) return null;
+  const headers = getScopedHeaders(extraHeaders);
+  if (Object.keys(headers).length === 0) return supabase;
+  return createScopedSupabaseClient(headers);
+}
 
 function isPanelUsersMissingError(error) {
   const msg = String(error?.message || "");
@@ -120,7 +157,7 @@ function mapPanelUserModelToRow(user) {
 }
 
 export function canUseDb() {
-  return isSupabaseConfigured && Boolean(supabase);
+  return isSupabaseConfigured;
 }
 
 function noopSubscription() {
@@ -129,8 +166,10 @@ function noopSubscription() {
 
 export function subscribePedidos(onChange) {
   if (!canUseDb()) return noopSubscription();
+  const client = getDbClient();
+  if (!client) return noopSubscription();
   const channelName = `rt-pedidos-${Math.random().toString(36).slice(2, 10)}`;
-  const channel = supabase
+  const channel = client
     .channel(channelName)
     .on(
       "postgres_changes",
@@ -152,7 +191,7 @@ export function subscribePedidos(onChange) {
   return {
     unsubscribe: () => {
       try {
-        supabase.removeChannel(channel);
+        client.removeChannel(channel);
       } catch {
         // ignore
       }
@@ -162,8 +201,10 @@ export function subscribePedidos(onChange) {
 
 export function subscribeComercios(onChange) {
   if (!canUseDb()) return noopSubscription();
+  const client = getDbClient();
+  if (!client) return noopSubscription();
   const channelName = `rt-comercios-${Math.random().toString(36).slice(2, 10)}`;
-  const channel = supabase
+  const channel = client
     .channel(channelName)
     .on(
       "postgres_changes",
@@ -185,7 +226,7 @@ export function subscribeComercios(onChange) {
   return {
     unsubscribe: () => {
       try {
-        supabase.removeChannel(channel);
+        client.removeChannel(channel);
       } catch {
         // ignore
       }
@@ -195,14 +236,18 @@ export function subscribeComercios(onChange) {
 
 export async function fetchComercios() {
   if (!canUseDb()) return { data: null, error: null };
-  const { data, error } = await supabase.from("comercios").select("*").order("id");
+  const client = getDbClient();
+  if (!client) return { data: null, error: null };
+  const { data, error } = await client.from("comercios").select("*").order("id");
   if (error) return { data: null, error };
   return { data: (data || []).map(mapComercioRowToModel), error: null };
 }
 
 export async function fetchPedidos() {
   if (!canUseDb()) return { data: null, error: null };
-  const { data, error } = await supabase
+  const client = getDbClient();
+  if (!client) return { data: null, error: null };
+  const { data, error } = await client
     .from("pedidos")
     .select("*")
     .order("hora", { ascending: false });
@@ -212,8 +257,10 @@ export async function fetchPedidos() {
 
 export async function upsertComercio(comercio) {
   if (!canUseDb()) return { error: null };
+  const client = getDbClient();
+  if (!client) return { error: null };
   const row = mapComercioModelToRow(comercio);
-  const { error } = await supabase
+  const { error } = await client
     .from("comercios")
     .upsert(row, { onConflict: "id" });
   return { error };
@@ -221,8 +268,10 @@ export async function upsertComercio(comercio) {
 
 export async function upsertPedido(pedido) {
   if (!canUseDb()) return { error: null };
+  const client = getDbClient();
+  if (!client) return { error: null };
   const row = mapPedidoModelToRow(pedido);
-  const { error } = await supabase
+  const { error } = await client
     .from("pedidos")
     .upsert(row, { onConflict: "id" });
   return { error };
@@ -230,8 +279,10 @@ export async function upsertPedido(pedido) {
 
 export async function createPedido(pedido) {
   if (!canUseDb()) return { error: null, data: null };
+  const client = getDbClient();
+  if (!client) return { error: null, data: null };
   const row = mapPedidoModelToRow(pedido);
-  const { data, error } = await supabase
+  const { data, error } = await client
     .from("pedidos")
     .insert(row)
     .select("id")
@@ -242,7 +293,9 @@ export async function createPedido(pedido) {
 export async function fetchPanelUsers() {
   if (!canUseDb()) return { data: null, error: null };
   if (panelUsersUnavailable) return { data: [], error: null };
-  const { data, error } = await supabase.from("panel_users").select("*").order("usuario");
+  const client = getDbClient();
+  if (!client) return { data: null, error: null };
+  const { data, error } = await client.from("panel_users").select("*").order("usuario");
   if (error) {
     if (isPanelUsersMissingError(error)) {
       panelUsersUnavailable = true;
@@ -256,8 +309,10 @@ export async function fetchPanelUsers() {
 export async function upsertPanelUser(user) {
   if (!canUseDb()) return { error: null };
   if (panelUsersUnavailable) return { error: null };
+  const client = getDbClient();
+  if (!client) return { error: null };
   const row = mapPanelUserModelToRow(user);
-  const { error } = await supabase
+  const { error } = await client
     .from("panel_users")
     .upsert(row, { onConflict: "user_id" });
   if (error && isPanelUsersMissingError(error)) {
@@ -270,7 +325,9 @@ export async function upsertPanelUser(user) {
 export async function deletePanelUserByComercio(comercioId) {
   if (!canUseDb()) return { error: null };
   if (panelUsersUnavailable) return { error: null };
-  const { error } = await supabase
+  const client = getDbClient();
+  if (!client) return { error: null };
+  const { error } = await client
     .from("panel_users")
     .delete()
     .eq("role", "comercio")
@@ -284,6 +341,8 @@ export async function deletePanelUserByComercio(comercioId) {
 
 export async function updatePedido(id, changes) {
   if (!canUseDb()) return { error: null };
+  const client = getDbClient();
+  if (!client) return { error: null };
 
   const row = {};
   if (Object.hasOwn(changes, "comercioId")) row.comercio_id = changes.comercioId;
@@ -296,13 +355,15 @@ export async function updatePedido(id, changes) {
   if (Object.hasOwn(changes, "total")) row.total = changes.total;
 
   if (Object.keys(row).length === 0) return { error: null };
-  const { error } = await supabase.from("pedidos").update(row).eq("id", id);
+  const { error } = await client.from("pedidos").update(row).eq("id", id);
   return { error };
 }
 
 export async function deletePedidosByComercio(comercioId) {
   if (!canUseDb()) return { error: null };
-  const { error } = await supabase
+  const client = getDbClient();
+  if (!client) return { error: null };
+  const { error } = await client
     .from("pedidos")
     .delete()
     .eq("comercio_id", comercioId);
@@ -311,8 +372,10 @@ export async function deletePedidosByComercio(comercioId) {
 
 export async function deleteComercioById(comercioId) {
   if (!canUseDb()) return { error: null };
+  const client = getDbClient();
+  if (!client) return { error: null };
   const id = toNumber(comercioId, comercioId);
-  const { error } = await supabase
+  const { error } = await client
     .from("comercios")
     .delete()
     .eq("id", id);
@@ -320,7 +383,7 @@ export async function deleteComercioById(comercioId) {
 
   // Verify persisted state explicitly. Some Supabase/RLS setups can return no delete
   // effect without a hard error, so we must ensure the row is truly gone.
-  const { data: remaining, error: verifyError } = await supabase
+  const { data: remaining, error: verifyError } = await client
     .from("comercios")
     .select("id")
     .eq("id", id)
@@ -339,9 +402,11 @@ export async function deleteComercioById(comercioId) {
 
 export async function seedIfEmpty({ comercios, pedidos, users }) {
   if (!canUseDb()) return { error: null, seeded: false };
+  const client = getDbClient();
+  if (!client) return { error: null, seeded: false };
   let seeded = false;
 
-  const { count, error: countError } = await supabase
+  const { count, error: countError } = await client
     .from("comercios")
     .select("id", { count: "exact", head: true });
 
@@ -350,12 +415,12 @@ export async function seedIfEmpty({ comercios, pedidos, users }) {
     const comerciosRows = comercios.map(mapComercioModelToRow);
     const pedidosRows = pedidos.map(mapPedidoModelToRow);
 
-    const { error: insertComerciosError } = await supabase
+    const { error: insertComerciosError } = await client
       .from("comercios")
       .upsert(comerciosRows, { onConflict: "id" });
     if (insertComerciosError) return { error: insertComerciosError, seeded: false };
 
-    const { error: insertPedidosError } = await supabase
+    const { error: insertPedidosError } = await client
       .from("pedidos")
       .upsert(pedidosRows, { onConflict: "id" });
     if (insertPedidosError) return { error: insertPedidosError, seeded: false };
@@ -365,7 +430,7 @@ export async function seedIfEmpty({ comercios, pedidos, users }) {
   if (Array.isArray(users) && users.length > 0) {
     if (panelUsersUnavailable) return { error: null, seeded };
 
-    const { count: usersCount, error: usersCountError } = await supabase
+    const { count: usersCount, error: usersCountError } = await client
       .from("panel_users")
       .select("user_id", { count: "exact", head: true });
     if (usersCountError) {
@@ -378,7 +443,7 @@ export async function seedIfEmpty({ comercios, pedidos, users }) {
 
     if ((usersCount || 0) === 0) {
       const usersRows = users.map(mapPanelUserModelToRow);
-      const { error: insertUsersError } = await supabase
+      const { error: insertUsersError } = await client
         .from("panel_users")
         .upsert(usersRows, { onConflict: "user_id" });
       if (insertUsersError) {
