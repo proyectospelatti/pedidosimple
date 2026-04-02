@@ -1,8 +1,9 @@
 import { createScopedSupabaseClient, isSupabaseConfigured, supabase } from "./supabaseClient";
 
-// panel_users is optional. Keep it disabled by default to avoid hard failures
-// when the table is not present in Supabase projects.
-let panelUsersUnavailable = import.meta.env.VITE_USE_PANEL_USERS !== "true";
+// panel_users is enabled by default and only disabled explicitly with
+// VITE_USE_PANEL_USERS=false. If the table/schema is missing, we disable it
+// at runtime after the first detectable error.
+let panelUsersUnavailable = String(import.meta.env.VITE_USE_PANEL_USERS || "").toLowerCase() === "false";
 let panelRequestAuth = null;
 let publicTrackingPedidoId = null;
 

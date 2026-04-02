@@ -47,8 +47,6 @@ const LazyVistaSeguimiento = lazy(() => import("./views/VistaSeguimiento"));
 //  DATA 
 const USERS_INIT = [
   { id:"sa", role:"superadmin", usuario:"admin",    password:"admin123",    nombre:"Super Admin" },
-  { id:1,    role:"comercio",   usuario:"parrilla", password:"parrilla123", nombre:"La Parrilla del Sur" },
-  { id:2,    role:"comercio",   usuario:"pizzeria", password:"pizza123",    nombre:"Pizzeria Napolitana" },
 ];
 
 const USERS_STORAGE_KEY = "delivery_admin_users_v1";
@@ -265,6 +263,9 @@ function toSessionUser(user,password=""){
     usuario:user.usuario,
     comercioId:user.role==="comercio"?Number(user.comercioId??user.id):null,
     authPassword:String(password||""),
+    passwordHash:String(user?.passwordHash||""),
+    passwordSalt:String(user?.passwordSalt||""),
+    activo:user?.activo!==false,
   };
 }
 function isComercioSoftDeleted(comercio){
@@ -1724,22 +1725,32 @@ export default function App(){
         const comerciosDesdeDb=Array.isArray(comerciosRes.data)?comerciosRes.data:[];
         const comerciosNoEliminados=comerciosDesdeDb.filter(c=>!isComercioSoftDeleted(c));
         const comercioUsersDesdeComercios=comerciosNoEliminados.map(getComercioAdminUser).filter(Boolean);
-        const faltanUsuariosComercio=comerciosNoEliminados.length>comercioUsersDesdeComercios.length;
-
-        let usersRes={data:null,error:null};
-        if(faltanUsuariosComercio){
-          usersRes=await fetchPanelUsers();
-          if(cancelled) return;
-          if(usersRes.error) console.error("Error cargando usuarios:",usersRes.error.message);
-        }
+        const usersRes=await fetchPanelUsers();
+        if(cancelled) return;
+        if(usersRes.error) console.error("Error cargando usuarios:",usersRes.error.message);
 
         if(Array.isArray(comerciosRes.data)) setData(comerciosRes.data.map(normalizeComercioModel));
         if(Array.isArray(pedidosRes.data)) setPedidos(pedidosRes.data.map(normalizePedidoModel));
-        if(Array.isArray(usersRes.data)&&usersRes.data.length>0){
-          setUsers(usersRes.data);
-        }else if(Array.isArray(comerciosRes.data)){
-          const superAdmins=users.filter(u=>u.role!=="comercio");
-          if(comercioUsersDesdeComercios.length>0) setUsers([...superAdmins,...comercioUsersDesdeComercios]);
+        if(Array.isArray(usersRes.data)){
+          const usersDesdeDb=usersRes.data;
+          const superAdminsDesdeDb=usersDesdeDb.filter(u=>u.role!=="comercio");
+          const superAdminsFallback=users.filter(u=>u.role!=="comercio");
+          const superAdmins=superAdminsDesdeDb.length>0?superAdminsDesdeDb:superAdminsFallback;
+          const comercioUsersMap=new Map();
+          for(const user of usersDesdeDb){
+            if(user.role!=="comercio") continue;
+            const key=Number(user.comercioId??user.id);
+            if(Number.isFinite(key)&&key>0) comercioUsersMap.set(key,user);
+          }
+          for(const user of comercioUsersDesdeComercios){
+            const key=Number(user.comercioId??user.id);
+            if(Number.isFinite(key)&&key>0&&!comercioUsersMap.has(key)){
+              comercioUsersMap.set(key,user);
+            }
+          }
+          const comercioUsers=[...comercioUsersMap.values()];
+          const merged=[...superAdmins,...comercioUsers];
+          if(merged.length>0) setUsers(merged);
         }
       }catch(error){
         console.error("Error durante la inicializacion de datos:",error?.message||error);
@@ -1751,6 +1762,22 @@ export default function App(){
     initDb();
     return ()=>{cancelled=true;};
   },[usersReady,shouldLoadPedidos]);
+
+  useEffect(()=>{
+    if(!dbEnabled||!dbReady||!usersReady||users.length===0) return;
+    let cancelled=false;
+    (async()=>{
+      for(const user of users){
+        if(cancelled) return;
+        if(!user?.usuario||!user?.passwordHash||!user?.passwordSalt) continue;
+        const { error } = await upsertPanelUser(user);
+        if(error){
+          console.error(`Error sincronizando usuario ${user.usuario} en panel_users:`, error.message || error);
+        }
+      }
+    })();
+    return ()=>{cancelled=true;};
+  },[dbEnabled,dbReady,usersReady,users]);
 
   useEffect(()=>{
     if(!usersReady) return;
