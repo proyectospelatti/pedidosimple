@@ -21,6 +21,7 @@ import {
   createComercioSecure,
   deleteComercioSecure,
   getMercadoPagoConfigSecure,
+  rejectPedidoSecure,
   upsertMercadoPagoConfigSecure,
   updateComercioPasswordSecure,
 } from "./lib/panelAdminApi";
@@ -405,6 +406,36 @@ function withMenuCategoria(comercio,categoria){
     },
   };
 }
+function resolveReplacementCategoria(categorias,categoriaAEliminar){
+  const key=normalizeText(categoriaAEliminar);
+  const candidatas=uniqueCategorias(categorias).filter(cat=>normalizeText(cat)!==key);
+  if(candidatas.length>0) return candidatas[0];
+  if(key!=="otros") return "Otros";
+  if(key!=="principales") return "Principales";
+  return "General";
+}
+function withoutMenuCategoria(comercio,categoria,replacementCategoria=null){
+  const key=normalizeText(categoria);
+  const menuOriginal=Array.isArray(comercio?.menu)?comercio.menu:[];
+  const replacement=normalizeCategoriaNombre(replacementCategoria);
+  const menu=(replacement
+    ? menuOriginal.map(item=>normalizeText(item?.cat)===key?{...item,cat:replacement}:item)
+    : menuOriginal
+  );
+  const stored=getStoredMenuCategorias(comercio).filter(cat=>normalizeText(cat)!==key);
+  const merged=uniqueCategorias([
+    ...stored,
+    ...menu.map(i=>i?.cat),
+  ]);
+  return {
+    ...comercio,
+    menu,
+    contacto:{
+      ...(comercio?.contacto||{}),
+      menuCategorias:merged,
+    },
+  };
+}
 
 function parseHorario(s){
   if(!s) return null;
@@ -560,7 +591,7 @@ function normalizePedidoEstado(estado){
   const key=normalizeText(estado).replace(/\s+/g,"_");
   if(key==="preparando") return "preparado";
   if(key==="en_camino"||key==="encamino") return "en_camino";
-  if(key==="pendiente"||key==="preparado"||key==="listo"||key==="entregado") return key;
+  if(key==="pendiente"||key==="preparado"||key==="listo"||key==="entregado"||key==="rechazado") return key;
   return "pendiente";
 }
 function normalizePagoEstado(estado,metodo){
@@ -596,6 +627,13 @@ function normalizePedidoModel(pedido){
     estado:normalizePedidoEstado(pedido?.estado),
     pago:normalizePagoModel(pedido?.pago),
   };
+}
+function isPedidoRechazado(pedido){
+  return normalizePedidoEstado(pedido?.estado)==="rechazado"||pedido?.rechazado===true;
+}
+function isPedidoFinalizado(pedido){
+  const estado=normalizePedidoEstado(pedido?.estado);
+  return estado==="entregado"||estado==="rechazado"||pedido?.rechazado===true;
 }
 function generatePedidoId(){
   return Number(`${Date.now()}${Math.floor(Math.random()*1000).toString().padStart(3,"0")}`);
@@ -2011,6 +2049,32 @@ export default function App(){
     });
     setNewCatName("");
   }
+  function requestDeleteMenuCategoria(rawCategoria){
+    if(!menuEditMode) return;
+    const categoria=normalizeCategoriaNombre(rawCategoria);
+    if(!categoria) return;
+    const key=normalizeText(categoria);
+    const productosEnCategoria=(comercio?.menu||[]).filter(item=>normalizeText(item?.cat)===key).length;
+    const reemplazo=resolveReplacementCategoria(getMenuCategorias(comercio),categoria);
+    const mensaje=productosEnCategoria>0
+      ? `La categoria \"${categoria}\" tiene ${productosEnCategoria} producto${productosEnCategoria===1?"":"s"}. Se moveran a \"${reemplazo}\" para no perderlos.`
+      : `Se eliminara la categoria \"${categoria}\".`;
+
+    askConfirm({
+      title:"Eliminar categoria",
+      message:mensaje,
+      confirmLabel:"Eliminar categoria",
+      onConfirm:()=>upd(cid,c=>{
+        const productosActuales=(c?.menu||[]).filter(item=>normalizeText(item?.cat)===key).length;
+        if(productosActuales>0){
+          const fallback=resolveReplacementCategoria(getMenuCategorias(c),categoria);
+          return withoutMenuCategoria(c,categoria,fallback);
+        }
+        return withoutMenuCategoria(c,categoria,null);
+      }),
+      danger:true,
+    });
+  }
   function moveIngrediente(itemId,fromIndex,delta){
     if(!menuEditMode) return;
     updItem(itemId,i=>{
@@ -2081,6 +2145,36 @@ export default function App(){
     if(Object.hasOwn(normalizedChanges,"pago")){
       normalizedChanges.pago=normalizePagoModel(normalizedChanges.pago);
     }
+    const esRechazo=normalizePedidoEstado(normalizedChanges?.estado)==="rechazado"||normalizedChanges?.rechazado===true;
+
+    if(esRechazo&&dbEnabled&&dbReady&&panelAdminAuth){
+      const {data,error}=await rejectPedidoSecure({
+        auth:panelAdminAuth,
+        pedidoId:id,
+      });
+      if(error){
+        notify(`No se pudo rechazar el pedido: ${error.message||error}`, "error");
+        return;
+      }
+      const patch={
+        estado:"rechazado",
+        rechazado:true,
+      };
+      if(data?.pago) patch.pago=normalizePagoModel(data.pago);
+      setPedidos(prev=>prev.map(x=>x.id===id?normalizePedidoModel({...x,...patch}):x));
+      syncPedidosNowRef.current?.();
+      if(data?.refunded===true){
+        notify("Pedido rechazado y dinero devuelto por Mercado Pago.", "success");
+      }else{
+        notify("Pedido rechazado.", "success");
+      }
+      return;
+    }
+    if(esRechazo&&dbEnabled&&dbReady&&!panelAdminAuth){
+      notify("No se pudo rechazar: sesion administrativa invalida para devolver el pago.", "error");
+      return;
+    }
+
     setPedidos(p=>p.map(x=>x.id===id?normalizePedidoModel({...x,...normalizedChanges}):x));
     const result=await persistPedidoChanges(id,normalizedChanges);
     if(!result.ok&&typeof window!=="undefined"){
@@ -2400,7 +2494,9 @@ export default function App(){
     return withToasts(<LoginScreen users={users} onLogin={user=>{setSession(user);if(user.role==="superadmin"){setCid(null);setAppView("admin-sa");}else{setCid(Number(user.comercioId??user.id));setTab("pedidos");setEditTab("menu");setMenuEditMode(false);setAppView("admin-c");}}}/>);
   }
 
-  const misPedidosActivos = session.role==="comercio" ? pedidos.filter(p=>p.comercioId===Number(session.comercioId??session.id)&&p.estado!=="entregado").length : 0;
+  const misPedidosActivos = session.role==="comercio"
+    ? pedidos.filter(p=>p.comercioId===Number(session.comercioId??session.id)&&!isPedidoFinalizado(p)).length
+    : 0;
   const panelAdminAuth=session?.usuario&&session?.authPassword
     ? {usuario:String(session.usuario||""),password:String(session.authPassword||"")}
     : null;
@@ -2893,7 +2989,7 @@ export default function App(){
     <SectionHeader title="Comercios" subtitle={`${comerciosVisibles.length} comercios registrados, ${pedidosVisibles.length} pedidos totales`} sx={{mb:2.25}} actions={<PrimaryButton small onClick={()=>{setForm({nombre:"",siglas:"",descripcion:"",color:PALETA[0].color,textColor:PALETA[0].text});setModal("addComercio");}}>+ Nuevo comercio</PrimaryButton>}/>
     <div style={{display:"grid",gap:10,marginBottom:24}}>{comerciosVisibles.map(c=><AppCard key={c.id} sx={{p:"16px 18px",display:"flex",alignItems:isMobile?"flex-start":"center",flexWrap:isMobile?"wrap":"nowrap",gap:1.75}}>
       <Avatar siglas={c.siglas} color={c.color} textColor={c.textColor}/>
-      <div style={{flex:1,minWidth:0}}><div style={{fontWeight:500,fontSize:15,marginBottom:5}}>{c.nombre}</div><div style={{display:"flex",gap:5,flexWrap:"wrap"}}><Chip c="gray" small>{c.menu.length} productos</Chip><Chip c="gray" small>{pedidosVisibles.filter(p=>p.comercioId===c.id&&p.estado!=="entregado").length} pedidos activos</Chip><Chip c={c.activo?"green":"red"} small>{c.activo?"Activo":"Inactivo"}</Chip></div></div>
+      <div style={{flex:1,minWidth:0}}><div style={{fontWeight:500,fontSize:15,marginBottom:5}}>{c.nombre}</div><div style={{display:"flex",gap:5,flexWrap:"wrap"}}><Chip c="gray" small>{c.menu.length} productos</Chip><Chip c="gray" small>{pedidosVisibles.filter(p=>p.comercioId===c.id&&!isPedidoFinalizado(p)).length} pedidos activos</Chip><Chip c={c.activo?"green":"red"} small>{c.activo?"Activo":"Inactivo"}</Chip></div></div>
       <div style={{display:"flex",alignItems:"center",gap:8,flexShrink:0,flexWrap:"wrap",width:isMobile?"100%":"auto",justifyContent:isMobile?"flex-end":"flex-start"}}>
         <Toggle val={c.activo} onChange={v=>upd(c.id,x=>({...x,activo:v}))}/>
         <Btn small onClick={()=>{setForm({nombre:c.nombre,siglas:c.siglas,descripcion:c.descripcion||"",color:c.color,textColor:c.textColor});setEditId(c.id);setModal("editComercio");}}>Editar</Btn>
@@ -3027,7 +3123,13 @@ export default function App(){
             </div>
           </div>
           <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
-            {cats.map(cat=><Chip key={cat} c="gray" small>{cat}</Chip>)}
+            {cats.map(cat=>{
+              const count=(comercio.menu||[]).filter(item=>normalizeText(item?.cat)===normalizeText(cat)).length;
+              return <div key={cat} style={{display:"inline-flex",alignItems:"center",gap:2}}>
+                <Chip c="gray" small>{count>0?`${cat} (${count})`:cat}</Chip>
+                {menuEditMode&&<IconBtn danger title={`Eliminar categoria ${cat}`} onClick={()=>requestDeleteMenuCategoria(cat)}>x</IconBtn>}
+              </div>;
+            })}
           </div>
         </div>
         <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:isMobile?"wrap":"nowrap",gap:isMobile?8:0,marginBottom:16}}><span style={{fontSize:13,color:"var(--color-text-secondary)"}}>{comercio.menu.length} productos  {comercio.menu.filter(i=>i.on).length} disponibles</span><Btn small disabled={!menuEditMode} onClick={()=>{if(!menuEditMode)return;setForm({nombre:"",cat:cats[0]||CATS[0],descripcion:"",precio:"",minIngredientes:"",maxIngredientes:""});setModal("addItem");}}>+ Producto</Btn></div>

@@ -5,6 +5,7 @@ export default function VistaSeguimiento({ pedido, comercio, estados, ui, utils,
   const { timeAgo, getPagoEstadoInfo } = utils;
 
   const estadoActual = pedido?.estado;
+  const pedidoRechazado = String(estadoActual || "").toLowerCase() === "rechazado" || pedido?.rechazado === true;
   const pagoInfo = typeof getPagoEstadoInfo === "function"
     ? getPagoEstadoInfo(pedido?.pago?.estado)
     : { label: "", color: "gray" };
@@ -58,28 +59,48 @@ export default function VistaSeguimiento({ pedido, comercio, estados, ui, utils,
         </div>
       </div>
       <Divider m="12px 0" />
-      <div style={{ display: "grid", gap: 8 }}>
-        {(estados || []).map((estado, i) => {
-          const done = i < idxActual;
-          const current = i === idxActual;
-          return <div key={estado.id} style={{
-            border: current ? "1px solid var(--color-text-primary)" : "1px solid var(--color-border-tertiary)",
-            borderRadius: 12,
-            padding: "10px 12px",
-            display: "flex",
-            alignItems: "center",
-            gap: 10,
-            background: current ? "var(--color-background-secondary)" : "var(--color-background-primary)",
-            opacity: done || current ? 1 : 0.65,
-          }}>
-            <div style={{ width: 18, display: "flex", justifyContent: "center", flexShrink: 0 }}>
-              {done ? <DoneIcon /> : <Dot color={current ? "#1D9E75" : "var(--color-border-secondary)"} />}
+      {pedidoRechazado ? (
+        <div style={{
+          border: "1px solid var(--color-border-danger)",
+          borderRadius: 12,
+          padding: "12px 14px",
+          background: "var(--color-background-danger)",
+          display: "grid",
+          gap: 6,
+        }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <Dot color="#E5484D" />
+            <span style={{ fontSize: 14, fontWeight: 600 }}>Pedido rechazado</span>
+            <Chip c="red" small>Actual</Chip>
+          </div>
+          <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>
+            El comercio marco este pedido como rechazado.
+          </div>
+        </div>
+      ) : (
+        <div style={{ display: "grid", gap: 8 }}>
+          {(estados || []).map((estado, i) => {
+            const done = i < idxActual;
+            const current = i === idxActual;
+            return <div key={estado.id} style={{
+              border: current ? "1px solid var(--color-text-primary)" : "1px solid var(--color-border-tertiary)",
+              borderRadius: 12,
+              padding: "10px 12px",
+              display: "flex",
+              alignItems: "center",
+              gap: 10,
+              background: current ? "var(--color-background-secondary)" : "var(--color-background-primary)",
+              opacity: done || current ? 1 : 0.65,
+            }}>
+              <div style={{ width: 18, display: "flex", justifyContent: "center", flexShrink: 0 }}>
+                {done ? <DoneIcon /> : <Dot color={current ? "#1D9E75" : "var(--color-border-secondary)"} />}
+              </div>
+              <div style={{ flex: 1, fontSize: 14 }}>{estado.label}</div>
+              {current && <Chip c={estado.color || "gray"} small>Actual</Chip>}
             </div>
-            <div style={{ flex: 1, fontSize: 14 }}>{estado.label}</div>
-            {current && <Chip c={estado.color || "gray"} small>Actual</Chip>}
-          </div>;
-        })}
-      </div>
+          })}
+        </div>
+      )}
     </div>
 
     <div style={{ ...S.card, padding: "16px 18px", marginBottom: 12 }}>

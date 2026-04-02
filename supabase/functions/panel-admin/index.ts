@@ -47,6 +47,20 @@ function toLowerTrim(value: unknown) {
   return String(value ?? "").trim().toLowerCase();
 }
 
+function normalizeText(value: unknown) {
+  return String(value ?? "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function parsePositiveNumber(value: unknown) {
+  const num = Number(value);
+  return Number.isFinite(num) && num > 0 ? num : 0;
+}
+
 function isPanelUsersMissingError(error: unknown) {
   const msg = String((error as { message?: string })?.message || error || "");
   return msg.includes("Could not find the table 'public.panel_users'");
@@ -340,6 +354,121 @@ async function handleUpsertMercadoPagoConfig(
   };
 }
 
+async function handleRejectPedido(
+  admin: ReturnType<typeof createClient>,
+  payload: Record<string, unknown>,
+  actor: { role: string; comercioId: number | null },
+) {
+  const pedidoId = Number(payload?.pedidoId || 0);
+  if (!Number.isFinite(pedidoId) || pedidoId <= 0) return { error: "pedidoId invalido.", status: 400 };
+
+  const { data: pedido, error: pedidoError } = await admin
+    .from("pedidos")
+    .select("id, comercio_id, estado, pago, total")
+    .eq("id", pedidoId)
+    .maybeSingle();
+  if (pedidoError) return { error: pedidoError.message, status: 400 };
+  if (!pedido) return { error: "Pedido no encontrado.", status: 404 };
+
+  const comercioId = Number(pedido.comercio_id || 0);
+  if (!canManageComercio(actor, comercioId)) return { error: "No autorizado para rechazar este pedido.", status: 403 };
+
+  const estadoActual = normalizeText(pedido.estado).replace(/\s+/g, "_");
+  if (estadoActual === "rechazado") {
+    return {
+      data: {
+        pedidoId,
+        comercioId,
+        refunded: false,
+        alreadyRejected: true,
+        pago: pedido.pago || {},
+      },
+    };
+  }
+
+  const pagoActual = (pedido.pago || {}) as Record<string, unknown>;
+  const metodoPago = normalizeText(pagoActual?.metodo);
+  const estadoPago = normalizeText(pagoActual?.estado).replace(/\s+/g, "_");
+  const mpPaymentStatus = normalizeText(pagoActual?.mpPaymentStatus);
+  const paymentId = parsePositiveNumber(pagoActual?.mpPaymentId);
+
+  let refunded = false;
+  let refundId: string | null = null;
+  let refundStatus = "";
+  let refundAmount = 0;
+
+  const necesitaDevolucion = metodoPago === "mercado pago"
+    && (estadoPago === "acreditado" || mpPaymentStatus === "approved");
+
+  if (necesitaDevolucion) {
+    if (paymentId <= 0) {
+      return { error: "No se pudo devolver el pago: falta mpPaymentId en el pedido.", status: 400 };
+    }
+
+    const { data: cfg, error: cfgError } = await admin
+      .from("comercio_payment_settings")
+      .select("mp_access_token")
+      .eq("comercio_id", comercioId)
+      .maybeSingle();
+    if (cfgError) return { error: cfgError.message, status: 400 };
+
+    const accessToken = String(cfg?.mp_access_token || "").trim();
+    if (!accessToken) {
+      return { error: "No se pudo devolver el pago: falta Access Token de Mercado Pago.", status: 400 };
+    }
+
+    const refundRes = await fetch(`https://api.mercadopago.com/v1/payments/${paymentId}/refunds`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({}),
+    });
+    const refundData = await refundRes.json().catch(() => ({}));
+    if (!refundRes.ok) {
+      const reason = String((refundData as Record<string, unknown>)?.message || "Error de Mercado Pago.");
+      return { error: `No se pudo devolver el pago en Mercado Pago (${reason}).`, status: 400 };
+    }
+
+    refunded = true;
+    refundId = String((refundData as Record<string, unknown>)?.id || "");
+    refundStatus = String((refundData as Record<string, unknown>)?.status || "");
+    refundAmount = parsePositiveNumber((refundData as Record<string, unknown>)?.amount || pedido.total);
+  }
+
+  const pagoActualizado = {
+    ...pagoActual,
+    estado: "rechazado",
+    ...(refunded ? { mpPaymentStatus: "refunded" } : {}),
+    ...(refunded ? { mpRefundId: refundId } : {}),
+    ...(refunded ? { mpRefundStatus: refundStatus || "approved" } : {}),
+    ...(refunded ? { mpRefundAmount: refundAmount } : {}),
+    ...(refunded ? { mpRefundedAt: new Date().toISOString() } : {}),
+    mpUpdatedAt: new Date().toISOString(),
+  };
+
+  const { error: updateError } = await admin
+    .from("pedidos")
+    .update({
+      estado: "rechazado",
+      pago: pagoActualizado,
+    })
+    .eq("id", pedidoId)
+    .eq("comercio_id", comercioId);
+  if (updateError) return { error: updateError.message, status: 400 };
+
+  return {
+    data: {
+      pedidoId,
+      comercioId,
+      refunded,
+      alreadyRejected: false,
+      pago: pagoActualizado,
+    },
+  };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return fail("Metodo no permitido.", 405);
@@ -405,6 +534,12 @@ Deno.serve(async (req) => {
 
   if (action === "upsert_mercadopago_config") {
     const result = await handleUpsertMercadoPagoConfig(admin, payload, actor);
+    if (result.error) return fail(result.error, result.status || 400);
+    return json({ ok: true, data: result.data });
+  }
+
+  if (action === "reject_pedido") {
+    const result = await handleRejectPedido(admin, payload, actor);
     if (result.error) return fail(result.error, result.status || 400);
     return json({ ok: true, data: result.data });
   }

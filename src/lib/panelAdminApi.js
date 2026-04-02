@@ -57,3 +57,7 @@ export async function upsertMercadoPagoConfigSecure({ auth, comercioId, publicKe
     auth,
   );
 }
+
+export async function rejectPedidoSecure({ auth, pedidoId }) {
+  return invokePanelAdmin("reject_pedido", { pedidoId }, auth);
+}

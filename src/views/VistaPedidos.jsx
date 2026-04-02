@@ -21,10 +21,12 @@ export default function VistaPedidos({
   const ESTADOS = estados || [];
   const { Btn, Chip, Divider, Modal, notify } = ui;
   const { timeAgo, getPagoEstadoInfo } = utils;
+  const isRejected = (p) => String(p?.estado || "").toLowerCase() === "rechazado" || p?.rechazado === true;
+  const isClosed = (p) => String(p?.estado || "").toLowerCase() === "entregado" || isRejected(p);
 
   const misPedidos = pedidos.filter((p) => p.comercioId === comercioId);
-  const activos = misPedidos.filter((p) => p.estado !== "entregado");
-  const historial = misPedidos.filter((p) => p.estado === "entregado");
+  const activos = misPedidos.filter((p) => !isClosed(p));
+  const historial = misPedidos.filter((p) => isClosed(p));
   const visibles = filtro === "activos" ? activos : historial;
   const now = Date.now();
 
@@ -37,7 +39,7 @@ export default function VistaPedidos({
       fecha.getDate() === hoy.getDate()
     );
   });
-  const activosHoy = pedidosHoy.filter((p) => p.estado !== "entregado");
+  const activosHoy = pedidosHoy.filter((p) => !isClosed(p));
   const nuevosHoy = pedidosHoy.filter((p) => p.estado === "pendiente").length;
   const enCursoHoy = pedidosHoy.filter((p) => p.estado === "preparado" || p.estado === "listo").length;
   const enCaminoHoy = pedidosHoy.filter((p) => p.estado === "en_camino").length;
@@ -51,7 +53,7 @@ export default function VistaPedidos({
     onUpdatePedido(pedido.id, { estado: est.next });
   }
   function rechazar(id) {
-    onUpdatePedido(id, { estado: "entregado", rechazado: true });
+    onUpdatePedido(id, { estado: "rechazado", rechazado: true });
   }
   function fmtMoney(v) {
     return Number(v || 0).toLocaleString("es-AR");
@@ -142,8 +144,9 @@ export default function VistaPedidos({
   }
 
   const estadoChip = (p) => {
+    if (isRejected(p)) return <Chip c="red">Rechazado</Chip>;
     const e = ESTADOS.find((x) => x.id === p.estado);
-    return <Chip c={p.rechazado ? "red" : e?.color || "gray"}>{p.rechazado ? "Rechazado" : e?.label || p.estado}</Chip>;
+    return <Chip c={e?.color || "gray"}>{e?.label || p.estado}</Chip>;
   };
 
   const pendientes = activos.filter((p) => p.estado === "pendiente").length;
@@ -209,13 +212,13 @@ export default function VistaPedidos({
             </div>
           </div>
 
-          {!ped.rechazado && ped.estado !== "entregado" && <div style={{ borderTop: "0.5px solid var(--color-border-tertiary)", padding: "10px 16px", display: "flex", gap: 8, alignItems: "center", flexWrap: isMobile ? "wrap" : "nowrap", background: "var(--color-background-secondary)" }}>
+          {!isClosed(ped) && <div style={{ borderTop: "0.5px solid var(--color-border-tertiary)", padding: "10px 16px", display: "flex", gap: 8, alignItems: "center", flexWrap: isMobile ? "wrap" : "nowrap", background: "var(--color-background-secondary)" }}>
             <SecondaryButton small onClick={() => setDetalle(ped)} sx={{ width: isMobile ? "100%" : "auto" }}>Ver detalle</SecondaryButton>
             {!isMobile && <div style={{ flex: 1 }} />}
             {ped.estado === "pendiente" && <Btn small danger ghost onClick={() => rechazar(ped.id)}>Rechazar</Btn>}
             {est?.next && <Btn small primary onClick={() => nextEstado(ped)}>{est.nextLabel}</Btn>}
           </div>}
-          {ped.estado === "entregado" && !ped.rechazado && <div style={{ borderTop: "0.5px solid var(--color-border-tertiary)", padding: "10px 16px", background: "var(--color-background-secondary)" }}>
+          {isClosed(ped) && <div style={{ borderTop: "0.5px solid var(--color-border-tertiary)", padding: "10px 16px", background: "var(--color-background-secondary)" }}>
             <SecondaryButton small onClick={() => setDetalle(ped)} sx={{ width: isMobile ? "100%" : "auto" }}>Ver detalle</SecondaryButton>
           </div>}
         </AppCard>;
@@ -266,7 +269,7 @@ export default function VistaPedidos({
         {Number(detalle.pago?.cambio) > 0 && <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, padding: "2px 0" }}><span style={{ color: "var(--color-text-secondary)" }}>Cambio</span><span>$ {Number(detalle.pago.cambio).toLocaleString("es-AR")}</span></div>}
         <div style={{ display: "flex", justifyContent: "space-between", fontSize: 16, fontWeight: 500, paddingTop: 8 }}><span>Total</span><span>$ {detalle.total.toLocaleString("es-AR")}</span></div>
         <div style={{ paddingTop: 8 }}><Btn full onClick={() => imprimirTicket(detalle)}>Imprimir ticket</Btn></div>
-        {!detalle.rechazado && detalle.estado !== "entregado" && (() => {
+        {!isClosed(detalle) && (() => {
           const est = ESTADOS.find((e) => e.id === detalle.estado);
           return <div style={{ display: "flex", gap: 8, paddingTop: 8 }}>
             {detalle.estado === "pendiente" && <Btn danger full onClick={() => { rechazar(detalle.id); setDetalle(null); }}>Rechazar pedido</Btn>}
