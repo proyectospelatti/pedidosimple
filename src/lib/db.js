@@ -1,6 +1,8 @@
 import { isSupabaseConfigured, supabase } from "./supabaseClient";
 
-let panelUsersUnavailable = false;
+// panel_users is optional. Keep it disabled by default to avoid hard failures
+// when the table is not present in Supabase projects.
+let panelUsersUnavailable = import.meta.env.VITE_USE_PANEL_USERS !== "true";
 
 function isPanelUsersMissingError(error) {
   const msg = String(error?.message || "");
@@ -239,10 +241,15 @@ export async function deletePedidosByComercio(comercioId) {
 
 export async function deleteComercioById(comercioId) {
   if (!canUseDb()) return { error: null };
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("comercios")
     .delete()
-    .eq("id", comercioId);
+    .eq("id", comercioId)
+    .select("id");
+  if (error) return { error };
+  if (!Array.isArray(data) || data.length === 0) {
+    return { error: new Error("No se elimino el comercio en la base de datos.") };
+  }
   return { error };
 }
 

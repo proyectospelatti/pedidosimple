@@ -229,6 +229,33 @@ function normalizeText(s){
 function getUserComercioId(user){
   return Number(user?.comercioId ?? user?.id ?? 0);
 }
+function userSame(a,b){
+  const roleA=a?.role==="comercio"?"comercio":"superadmin";
+  const roleB=b?.role==="comercio"?"comercio":"superadmin";
+  if(roleA!==roleB) return false;
+  const comercioIdA=roleA==="comercio"?getUserComercioId(a):null;
+  const comercioIdB=roleB==="comercio"?getUserComercioId(b):null;
+  const idA=roleA==="comercio"?Number(a?.id??comercioIdA??0):String(a?.id??"");
+  const idB=roleB==="comercio"?Number(b?.id??comercioIdB??0):String(b?.id??"");
+  return (
+    idA===idB &&
+    roleA===roleB &&
+    comercioIdA===comercioIdB &&
+    String(a?.usuario||"")===String(b?.usuario||"") &&
+    String(a?.nombre||"")===String(b?.nombre||"") &&
+    String(a?.passwordHash||"")===String(b?.passwordHash||"") &&
+    String(a?.passwordSalt||"")===String(b?.passwordSalt||"") &&
+    (a?.activo!==false)===(b?.activo!==false)
+  );
+}
+function usersListSame(a,b){
+  if(a===b) return true;
+  if(!Array.isArray(a)||!Array.isArray(b)||a.length!==b.length) return false;
+  for(let i=0;i<a.length;i+=1){
+    if(!userSame(a[i],b[i])) return false;
+  }
+  return true;
+}
 function stripTarjetaCredito(pagos){
   return (pagos||[]).filter(p=>normalizeText(p?.metodo)!=="tarjeta de credito");
 }
@@ -256,6 +283,44 @@ function normalizeIngredientLimits(minRaw,maxRaw){
     maxIngredientes=minIngredientes;
   }
   return {minIngredientes,maxIngredientes};
+}
+function normalizeCategoriaNombre(value){
+  return String(value||"").replace(/\s+/g," ").trim();
+}
+function uniqueCategorias(values){
+  const seen=new Set();
+  const out=[];
+  for(const raw of values||[]){
+    const cat=normalizeCategoriaNombre(raw);
+    if(!cat) continue;
+    const key=normalizeText(cat);
+    if(seen.has(key)) continue;
+    seen.add(key);
+    out.push(cat);
+  }
+  return out;
+}
+function getStoredMenuCategorias(comercio){
+  return uniqueCategorias(comercio?.contacto?.menuCategorias||[]);
+}
+function getMenuCategorias(comercio){
+  const fromStored=getStoredMenuCategorias(comercio);
+  const fromMenu=uniqueCategorias((comercio?.menu||[]).map(i=>i?.cat));
+  return uniqueCategorias([...fromStored,...fromMenu]);
+}
+function withMenuCategoria(comercio,categoria){
+  const merged=uniqueCategorias([
+    ...getStoredMenuCategorias(comercio),
+    ...((comercio?.menu||[]).map(i=>i?.cat)),
+    categoria,
+  ]);
+  return {
+    ...comercio,
+    contacto:{
+      ...(comercio?.contacto||{}),
+      menuCategorias:merged,
+    },
+  };
 }
 
 function parseHorario(s){
@@ -403,6 +468,25 @@ function getHorarioHoy(hs){
 }
 function isAbierto(hs){const hoy=getHorarioHoy(hs);if(!hoy?.parsed)return false;const now=new Date(),mins=now.getHours()*60+now.getMinutes(),{open,close}=hoy.parsed;return close<open?mins>=open||mins<close:mins>=open&&mins<close;}
 function timeAgo(iso){const diff=Math.floor((Date.now()-new Date(iso))/1000);if(diff<60)return`hace ${diff}s`;if(diff<3600)return`hace ${Math.floor(diff/60)}min`;return`hace ${Math.floor(diff/3600)}h`;}
+function normalizeInstagramHandle(value){
+  return String(value||"").trim().replace(/^@+/,"").replace(/\s+/g,"");
+}
+function getInstagramUrl(handle){
+  const clean=normalizeInstagramHandle(handle);
+  if(!clean) return "";
+  return `https://www.instagram.com/${encodeURIComponent(clean)}`;
+}
+function getWhatsAppUrl(phone,message){
+  let digits=String(phone||"").replace(/\D+/g,"");
+  if(!digits) return "";
+  if(digits.startsWith("00")) digits=digits.slice(2);
+  if(!digits.startsWith("54")&&(digits.length===10||digits.length===11)){
+    digits=`54${digits.replace(/^0+/,"")}`;
+  }
+  if(digits.length<8) return "";
+  const text=String(message||"Hola! Quiero hacer una consulta.").trim();
+  return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
+}
 
 //  DESIGN TOKENS 
 const R={sm:"8px",md:"10px",lg:"14px",xl:"18px"};
@@ -435,7 +519,20 @@ function Modal({title,onClose,children,size}){return <div style={{position:"fixe
 function HorarioStatus({horarios}){const a=isAbierto(horarios),h=getHorarioHoy(horarios);return <div style={{display:"flex",alignItems:"center",gap:6}}><Dot color={a?"#1D9E75":"#E24B4A"}/><span style={{fontSize:13,color:a?"#27500A":"#791F1F",fontWeight:500}}>{a?"Abierto ahora":"Cerrado ahora"}</span>{h?.franja?.hora&&<span style={{fontSize:12,color:"var(--color-text-secondary)"}}> Hoy {h.franja.hora}</span>}</div>;}
 
 //  INFO ROW 
-function InfoRow({icon,bg,label}){return <div style={{display:"flex",alignItems:"center",gap:10}}><div style={{width:28,height:28,borderRadius:8,background:bg,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>{icon}</div><span style={{fontSize:14}}>{label}</span></div>;}
+function InfoActionLink({href,label,tone="gray",icon}){
+  if(!href) return null;
+  const tones={
+    gray:{bg:"var(--color-background-primary)",border:"var(--color-border-secondary)",color:"var(--color-text-secondary)"},
+    pink:{bg:"#FBEAF0",border:"#F0CBD9",color:"#72243E"},
+    green:{bg:"#E1F5EE",border:"#BFE8D9",color:"#085041"},
+  };
+  const t=tones[tone]||tones.gray;
+  return <a href={href} target="_blank" rel="noreferrer" style={{display:"inline-flex",alignItems:"center",gap:6,padding:"5px 9px",borderRadius:999,border:`1px solid ${t.border}`,background:t.bg,color:t.color,textDecoration:"none",fontSize:12,fontWeight:500,lineHeight:1}}>
+    {icon}
+    <span>{label}</span>
+  </a>;
+}
+function InfoRow({icon,bg,label,actions}){return <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,flexWrap:"wrap"}}><div style={{display:"flex",alignItems:"center",gap:10,flex:"1 1 220px",minWidth:0}}><div style={{width:28,height:28,borderRadius:8,background:bg,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>{icon}</div><span style={{fontSize:14,wordBreak:"break-word"}}>{label}</span></div>{actions&&<div style={{display:"flex",alignItems:"center",gap:6,marginLeft:"auto"}}>{actions}</div>}</div>;}
 
 //  CONTACTO PANEL (admin) 
 function ContactoPanel({comercio,onSave}){
@@ -531,6 +628,8 @@ function ContactoPanel({comercio,onSave}){
   }
 
   const c=comercio.contacto||{};
+  const instagramUrl=getInstagramUrl(c.instagram);
+  const whatsappUrl=getWhatsAppUrl(c.telefono,`Hola! Te escribo desde el menu de ${comercio?.nombre||"tu comercio"}.`);
   const hasInfo=c.instagram||c.telefono||c.banner||c.horarios?.length>0;
   return <div style={{...S.card,overflow:"hidden"}}>
     <div onClick={()=>setOpen(o=>!o)} style={{display:"flex",alignItems:"center",gap:12,padding:"13px 16px",cursor:"pointer",userSelect:"none"}}>
@@ -541,8 +640,8 @@ function ContactoPanel({comercio,onSave}){
     {open&&!editing&&<div style={{borderTop:"0.5px solid var(--color-border-tertiary)",padding:"14px 16px",background:"var(--color-background-secondary)"}}>
       {!hasInfo&&<p style={{fontSize:13,color:"var(--color-text-secondary)",margin:"0 0 12px"}}>Sin informacion cargada.</p>}
       {hasInfo&&<div style={{display:"grid",gap:10,marginBottom:14}}>
-        {c.instagram&&<InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><rect x="2" y="2" width="20" height="20" rx="5" stroke="#72243E" strokeWidth="1.8"/><circle cx="12" cy="12" r="5" stroke="#72243E" strokeWidth="1.8"/><circle cx="17.5" cy="6.5" r="1" fill="#72243E"/></svg>} bg="#FBEAF0" label={`@${c.instagram}`}/>}
-        {c.telefono&&<InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07A19.5 19.5 0 013.85 13 19.79 19.79 0 01.77 4.38 2 2 0 012.76 2.2h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L6.91 9.91a16 16 0 006.06 6.06l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z" stroke="#085041" strokeWidth="1.8"/></svg>} bg="#E1F5EE" label={c.telefono}/>}
+        {c.instagram&&<InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><rect x="2" y="2" width="20" height="20" rx="5" stroke="#72243E" strokeWidth="1.8"/><circle cx="12" cy="12" r="5" stroke="#72243E" strokeWidth="1.8"/><circle cx="17.5" cy="6.5" r="1" fill="#72243E"/></svg>} bg="#FBEAF0" label={`@${c.instagram}`} actions={<InfoActionLink href={instagramUrl} label="Instagram" tone="pink" icon={<svg width="12" height="12" viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="18" height="18" rx="4" stroke="currentColor" strokeWidth="2"/><circle cx="12" cy="12" r="4" stroke="currentColor" strokeWidth="2"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/></svg>}/>}/>}
+        {c.telefono&&<InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07A19.5 19.5 0 013.85 13 19.79 19.79 0 01.77 4.38 2 2 0 012.76 2.2h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L6.91 9.91a16 16 0 006.06 6.06l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z" stroke="#085041" strokeWidth="1.8"/></svg>} bg="#E1F5EE" label={c.telefono} actions={<InfoActionLink href={whatsappUrl} label="WhatsApp" tone="green" icon={<svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M20 11.5a8.5 8.5 0 10-15.5 4.8L4 21l4.9-1.3A8.5 8.5 0 1020 11.5z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/><path d="M9.6 8.9c.2-.4.4-.4.6-.4h.5c.2 0 .4 0 .6.4.2.5.8 1.9.9 2 .1.2.1.4 0 .6l-.4.5c-.1.1-.2.3-.1.5.2.3.7 1.2 1.8 1.9 1.4.9 2.5 1.2 2.8 1.3.3.1.5.1.7-.1l.8-.9c.2-.2.4-.3.7-.2.2.1 1.6.8 1.9.9.3.1.4.2.5.3.1.1.1.7-.2 1.3-.3.6-1.6 1.2-2.2 1.3-.6.1-1.4.1-2.3-.2-.5-.2-1.1-.5-1.9-.9-3.4-1.9-5.6-5.1-5.8-5.3-.2-.2-1.4-1.8-1.4-3.4 0-1.6.8-2.4 1.1-2.7z" fill="currentColor"/></svg>}/>}/>}
         {c.banner&&<InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><rect x="3" y="5" width="18" height="14" rx="2" stroke="#0C447C" strokeWidth="1.8"/><circle cx="9" cy="10" r="1.5" fill="#0C447C"/><path d="M5 16l4-4 3 3 3-2 4 3" stroke="#0C447C" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>} bg="#E6F1FB" label="Banner cargado"/>}
         {c.horarios?.length>0&&<div style={{display:"flex",gap:10}}><div style={{width:28,height:28,borderRadius:8,background:"#E6F1FB",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,marginTop:1}}><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="#0C447C" strokeWidth="1.8"/><path d="M12 6v6l4 2" stroke="#0C447C" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg></div><div style={{display:"grid",gap:2}}>{c.horarios.map((h,i)=><div key={i} style={{fontSize:13}}><span style={{color:"var(--color-text-secondary)"}}>{h.dia}: </span><span>{h.hora}</span></div>)}</div></div>}
       </div>}
@@ -603,11 +702,13 @@ function ContactoPanel({comercio,onSave}){
 //  CONTACTO PANEL (cliente) 
 function ContactoClientePanel({contacto}){
   const [open,setOpen]=useState(false);const c=contacto||{};
+  const instagramUrl=getInstagramUrl(c.instagram);
+  const whatsappUrl=getWhatsAppUrl(c.telefono,"Hola! Quiero hacer una consulta.");
   return <div style={{...S.card,overflow:"hidden",marginBottom:16}}>
     <div onClick={()=>setOpen(o=>!o)} style={{display:"flex",alignItems:"center",gap:10,padding:"12px 16px",cursor:"pointer",userSelect:"none"}}><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" stroke="var(--color-text-secondary)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/><circle cx="12" cy="10" r="3" stroke="var(--color-text-secondary)" strokeWidth="1.8"/></svg><span style={{flex:1,fontSize:14,color:"var(--color-text-secondary)"}}>Contacto y horarios</span><svg width="13" height="13" viewBox="0 0 12 12" fill="none" style={{transition:"transform .2s",transform:open?"rotate(180deg)":"rotate(0)"}}><path d="M2 4l4 4 4-4" stroke="var(--color-text-secondary)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg></div>
     {open&&<div style={{borderTop:"0.5px solid var(--color-border-tertiary)",padding:"14px 16px",background:"var(--color-background-secondary)",display:"grid",gap:10}}>
-      {c.instagram&&<InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><rect x="2" y="2" width="20" height="20" rx="5" stroke="#72243E" strokeWidth="1.8"/><circle cx="12" cy="12" r="5" stroke="#72243E" strokeWidth="1.8"/><circle cx="17.5" cy="6.5" r="1" fill="#72243E"/></svg>} bg="#FBEAF0" label={`@${c.instagram}`}/>}
-      {c.telefono&&<InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07A19.5 19.5 0 013.85 13 19.79 19.79 0 01.77 4.38 2 2 0 012.76 2.2h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L6.91 9.91a16 16 0 006.06 6.06l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z" stroke="#085041" strokeWidth="1.8"/></svg>} bg="#E1F5EE" label={c.telefono}/>}
+      {c.instagram&&<InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><rect x="2" y="2" width="20" height="20" rx="5" stroke="#72243E" strokeWidth="1.8"/><circle cx="12" cy="12" r="5" stroke="#72243E" strokeWidth="1.8"/><circle cx="17.5" cy="6.5" r="1" fill="#72243E"/></svg>} bg="#FBEAF0" label={`@${c.instagram}`} actions={<InfoActionLink href={instagramUrl} label="Instagram" tone="pink" icon={<svg width="12" height="12" viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="18" height="18" rx="4" stroke="currentColor" strokeWidth="2"/><circle cx="12" cy="12" r="4" stroke="currentColor" strokeWidth="2"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/></svg>}/>}/>}
+      {c.telefono&&<InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07A19.5 19.5 0 013.85 13 19.79 19.79 0 01.77 4.38 2 2 0 012.76 2.2h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L6.91 9.91a16 16 0 006.06 6.06l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z" stroke="#085041" strokeWidth="1.8"/></svg>} bg="#E1F5EE" label={c.telefono} actions={<InfoActionLink href={whatsappUrl} label="WhatsApp" tone="green" icon={<svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M20 11.5a8.5 8.5 0 10-15.5 4.8L4 21l4.9-1.3A8.5 8.5 0 1020 11.5z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/><path d="M9.6 8.9c.2-.4.4-.4.6-.4h.5c.2 0 .4 0 .6.4.2.5.8 1.9.9 2 .1.2.1.4 0 .6l-.4.5c-.1.1-.2.3-.1.5.2.3.7 1.2 1.8 1.9 1.4.9 2.5 1.2 2.8 1.3.3.1.5.1.7-.1l.8-.9c.2-.2.4-.3.7-.2.2.1 1.6.8 1.9.9.3.1.4.2.5.3.1.1.1.7-.2 1.3-.3.6-1.6 1.2-2.2 1.3-.6.1-1.4.1-2.3-.2-.5-.2-1.1-.5-1.9-.9-3.4-1.9-5.6-5.1-5.8-5.3-.2-.2-1.4-1.8-1.4-3.4 0-1.6.8-2.4 1.1-2.7z" fill="currentColor"/></svg>}/>}/>}
       {c.horarios?.length>0&&<div style={{display:"flex",gap:10}}><div style={{width:28,height:28,borderRadius:8,background:"#E6F1FB",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,marginTop:1}}><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="#0C447C" strokeWidth="1.8"/><path d="M12 6v6l4 2" stroke="#0C447C" strokeWidth="1.8" strokeLinecap="round"/></svg></div><div style={{display:"grid",gap:3}}>{c.horarios.map((h,i)=><div key={i} style={{fontSize:13}}><span style={{color:"var(--color-text-secondary)"}}>{h.dia}: </span><span>{h.hora}</span></div>)}</div></div>}
     </div>}
   </div>;
@@ -623,7 +724,7 @@ function AIAgent({comercio,onUpdateComercio,onClose}){
     const sys=`Sos un asistente para "${comercio.nombre}". Estado: ${JSON.stringify({menu:comercio.menu.map(i=>({id:i.id,nombre:i.nombre,cat:i.cat,precio:i.precio,activo:i.on,minIngredientes:i.minIngredientes||null,maxIngredientes:i.maxIngredientes||null})),envios:comercio.envios,pagos:comercio.pagos})}. Acciones: toggle_item{itemId,on}, toggle_envio{envioId,on}, toggle_pago{pagoId,on}, update_precio{itemId,precio}, add_item{nombre,cat,precio,descripcion,minIngredientes,maxIngredientes,ingredientes:[{nombre,on,removable}]}. Formato: <action>{...}</action>. Responde en espanol.`;
     try{const res=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:"claude-sonnet-4-20250514",max_tokens:800,system:sys,messages:[...msgs.filter((_,i)=>i>0).map(m=>({role:m.role,content:m.text})),{role:"user",content:userMsg}]})});
       const d=await res.json();const full=d.content?.[0]?.text||"Sin respuesta.";const am=full.match(/<action>([\s\S]*?)<\/action>/);const text=full.replace(/<action>[\s\S]*?<\/action>/g,"").trim();
-      if(am){try{const a=JSON.parse(am[1].trim());let u={...comercio};if(a.type==="toggle_item")u={...u,menu:u.menu.map(i=>i.id===a.itemId?{...i,on:a.on}:i)};else if(a.type==="toggle_envio")u={...u,envios:u.envios.map(e=>e.id===a.envioId?{...e,on:a.on}:e)};else if(a.type==="toggle_pago")u={...u,pagos:u.pagos.map(p=>p.id===a.pagoId?{...p,on:a.on}:p)};else if(a.type==="update_precio")u={...u,menu:u.menu.map(i=>i.id===a.itemId?{...i,precio:a.precio}:i)};else if(a.type==="add_item"){const id=Math.max(0,...u.menu.map(i=>i.id))+1;const {minIngredientes,maxIngredientes}=normalizeIngredientLimits(a.minIngredientes,a.maxIngredientes);u={...u,menu:[...u.menu,{id,cat:a.cat||"Principales",nombre:a.nombre,precio:a.precio||0,on:true,descripcion:a.descripcion||"",minIngredientes,maxIngredientes,ingredientes:(a.ingredientes||[]).map((g,j)=>({id:j+1,nombre:g.nombre,on:g.on!==false,removable:g.removable!==false}))}]};} onUpdateComercio(u);}catch(e){}}
+      if(am){try{const a=JSON.parse(am[1].trim());let u={...comercio};if(a.type==="toggle_item")u={...u,menu:u.menu.map(i=>i.id===a.itemId?{...i,on:a.on}:i)};else if(a.type==="toggle_envio")u={...u,envios:u.envios.map(e=>e.id===a.envioId?{...e,on:a.on}:e)};else if(a.type==="toggle_pago")u={...u,pagos:u.pagos.map(p=>p.id===a.pagoId?{...p,on:a.on}:p)};else if(a.type==="update_precio")u={...u,menu:u.menu.map(i=>i.id===a.itemId?{...i,precio:a.precio}:i)};else if(a.type==="add_item"){const id=Math.max(0,...u.menu.map(i=>i.id))+1;const {minIngredientes,maxIngredientes}=normalizeIngredientLimits(a.minIngredientes,a.maxIngredientes);u={...u,menu:[...u.menu,{id,cat:a.cat||getMenuCategorias(u)[0]||"Principales",nombre:a.nombre,precio:a.precio||0,on:true,descripcion:a.descripcion||"",minIngredientes,maxIngredientes,ingredientes:(a.ingredientes||[]).map((g,j)=>({id:j+1,nombre:g.nombre,on:g.on!==false,removable:g.removable!==false}))}]};} onUpdateComercio(u);}catch(e){}}
       setMsgs(p=>[...p,{role:"assistant",text}]);}catch(e){setMsgs(p=>[...p,{role:"assistant",text:"Error. Intenta de nuevo."}]);}setLoading(false);
   }
   function renderText(t){return t.split(/(\*\*[^*]+\*\*)/g).map((p,i)=>p.startsWith("**")&&p.endsWith("**")?<strong key={i}>{p.slice(2,-2)}</strong>:<span key={i}>{p}</span>);}
@@ -761,6 +862,8 @@ function VistaPedidos({comercioId, comercioNombre, pedidos, onUpdatePedido, isMo
     <div class="row"><span>Envio</span><span>${esc(pedido.envio?.tipo||"-")}</span></div>
     <div class="row"><span>Costo envio</span><span>${pedido.envio?.costo===0?"Gratis":`$ ${fmtMoney(pedido.envio?.costo)}`}</span></div>
     <div class="row"><span>Pago</span><span>${esc(pedido.pago?.metodo||"-")}</span></div>
+    ${Number(pedido.pago?.montoCon)>0?`<div class="row"><span>Paga con</span><span>$ ${fmtMoney(pedido.pago?.montoCon)}</span></div>`:""}
+    ${Number(pedido.pago?.cambio)>0?`<div class="row"><span>Cambio</span><span>$ ${fmtMoney(pedido.pago?.cambio)}</span></div>`:""}
     <div class="sep"></div>
     <div class="row total"><span>Total</span><span>$ ${fmtMoney(pedido.total)}</span></div>
     <div class="foot">Gracias</div>
@@ -859,6 +962,8 @@ function VistaPedidos({comercioId, comercioNombre, pedidos, onUpdatePedido, isMo
         <Divider m="4px 0 10px"/>
         <div style={{display:"flex",justifyContent:"space-between",fontSize:13,padding:"2px 0"}}><span style={{color:"var(--color-text-secondary)"}}>Envio  {detalle.envio.tipo}</span><span>{detalle.envio.costo===0?"Gratis":`$ ${detalle.envio.costo.toLocaleString("es-AR")}`}</span></div>
         <div style={{display:"flex",justifyContent:"space-between",fontSize:13,padding:"2px 0"}}><span style={{color:"var(--color-text-secondary)"}}>Metodo de pago</span><span>{detalle.pago.metodo}</span></div>
+        {Number(detalle.pago?.montoCon)>0&&<div style={{display:"flex",justifyContent:"space-between",fontSize:13,padding:"2px 0"}}><span style={{color:"var(--color-text-secondary)"}}>Paga con</span><span>$ {Number(detalle.pago.montoCon).toLocaleString("es-AR")}</span></div>}
+        {Number(detalle.pago?.cambio)>0&&<div style={{display:"flex",justifyContent:"space-between",fontSize:13,padding:"2px 0"}}><span style={{color:"var(--color-text-secondary)"}}>Cambio</span><span>$ {Number(detalle.pago.cambio).toLocaleString("es-AR")}</span></div>}
         <div style={{display:"flex",justifyContent:"space-between",fontSize:16,fontWeight:500,paddingTop:8}}><span>Total</span><span>$ {detalle.total.toLocaleString("es-AR")}</span></div>
         <div style={{paddingTop:8}}><Btn full onClick={()=>imprimirTicket(detalle)}>Imprimir ticket</Btn></div>
         {!detalle.rechazado&&detalle.estado!=="entregado"&&(()=>{const est=ESTADOS.find(e=>e.id===detalle.estado);return <div style={{display:"flex",gap:8,paddingTop:8}}>
@@ -879,10 +984,24 @@ function VistaCliente({comercio,onBack,onNuevoPedido,hideBack=false,backLabel="V
   const [sendingPedido,setSendingPedido]=useState(false);
   const [envioSel,setEnvioSel]=useState(null);
   const [pagoSel,setPagoSel]=useState(null);
+  const [efectivoCon,setEfectivoCon]=useState("");
   const [catActiva,setCatActiva]=useState(null);
+  const [busqueda,setBusqueda]=useState("");
   const [clienteForm,setClienteForm]=useState({nombre:"",telefono:"",direccion:""});
 
-  const cats=[...new Set(comercio.menu.filter(i=>i.on).map(i=>i.cat))];
+  const menuActivos=comercio.menu.filter(i=>i.on);
+  const busquedaNorm=normalizeText(busqueda);
+  const menuFiltrado=menuActivos.filter(item=>{
+    if(!busquedaNorm) return true;
+    const ingredientes=(item.ingredientes||[]).map(g=>g?.nombre||"").join(" ");
+    const texto=normalizeText(`${item.nombre||""} ${item.descripcion||""} ${item.cat||""} ${ingredientes}`);
+    return texto.includes(busquedaNorm);
+  });
+  const cats=[...new Set(menuActivos.map(i=>i.cat))];
+  const categoriasVisibles=cats.filter(cat=>{
+    if(catActiva&&cat!==catActiva) return false;
+    return menuFiltrado.some(i=>i.cat===cat);
+  });
   const totalItems=carrito.reduce((a,i)=>a+i.qty,0);
   const subtotal=carrito.reduce((a,i)=>a+i.precio*i.qty,0);
   const enviosActivos=(comercio.envios||[]).filter(e=>e.on).map(e=>{
@@ -895,6 +1014,9 @@ function VistaCliente({comercio,onBack,onNuevoPedido,hideBack=false,backLabel="V
   const envioSelActual=envioSel?enviosActivos.find(e=>e.id===envioSel.id)||null:null;
   const envioSeleccionado=envioSelActual||envioSel||null;
   const total=subtotal+Number(envioSeleccionado?.costo??0);
+  const pagoEsEfectivo=normalizeText(pagoSel?.metodo)==="efectivo";
+  const montoEfectivo=Number(efectivoCon||0);
+  const montoEfectivoValido=!pagoEsEfectivo||(Number.isFinite(montoEfectivo)&&montoEfectivo>=total);
   const cerrado=comercio.contacto?.horarios?.length>0&&!isAbierto(comercio.contacto.horarios);
   const hoy=getHorarioHoy(comercio.contacto?.horarios||[]);
   const bannerUrl=String(comercio.contacto?.banner||"").trim();
@@ -1027,14 +1149,23 @@ function VistaCliente({comercio,onBack,onNuevoPedido,hideBack=false,backLabel="V
       <div><div style={{fontWeight:500,fontSize:18}}>{comercio.nombre}</div>{comercio.descripcion&&<div style={{fontSize:13,color:"var(--color-text-secondary)",marginTop:2,marginBottom:4}}>{comercio.descripcion}</div>}{comercio.contacto?.horarios?.length>0&&<HorarioStatus horarios={comercio.contacto.horarios}/>}</div>
     </div>
     {(comercio.contacto?.instagram||comercio.contacto?.telefono||comercio.contacto?.horarios?.length>0)&&<ContactoClientePanel contacto={comercio.contacto}/>}
+    <div style={{marginBottom:12}}>
+      <div style={{display:"flex",alignItems:"center",gap:8,border:"0.5px solid var(--color-border-secondary)",borderRadius:12,padding:"0 10px",background:"var(--color-background-primary)"}}>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" style={{color:"var(--color-text-secondary)",flexShrink:0}}><circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="1.8"/><path d="M20 20l-3.5-3.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>
+        <input value={busqueda} onChange={e=>setBusqueda(e.target.value)} placeholder="Buscar productos..." style={{border:"none",background:"transparent",outline:"none",fontSize:14,height:36,flex:1,minWidth:0,padding:0}}/>
+        {busqueda&&<button aria-label="Limpiar busqueda" onClick={()=>setBusqueda("")} style={{border:"none",background:"none",color:"var(--color-text-secondary)",cursor:"pointer",fontSize:16,lineHeight:1,padding:2}}>x</button>}
+      </div>
+    </div>
     <div style={{display:"flex",gap:6,overflowX:"auto",paddingBottom:12,scrollbarWidth:"none"}}>
       <button onClick={()=>setCatActiva(null)} style={{flexShrink:0,background:!catActiva?"var(--color-text-primary)":"var(--color-background-secondary)",color:!catActiva?"var(--color-background-primary)":"var(--color-text-secondary)",border:"none",borderRadius:99,fontSize:13,padding:"6px 14px",cursor:"pointer"}}>Todo</button>
       {cats.map(cat=><button key={cat} onClick={()=>setCatActiva(catActiva===cat?null:cat)} style={{flexShrink:0,background:catActiva===cat?"var(--color-text-primary)":"var(--color-background-secondary)",color:catActiva===cat?"var(--color-background-primary)":"var(--color-text-secondary)",border:"none",borderRadius:99,fontSize:13,padding:"6px 14px",cursor:"pointer"}}>{cat}</button>)}
     </div>
-    {cats.filter(c=>!catActiva||c===catActiva).map(cat=><div key={cat} style={{marginBottom:28}}>
+    {menuFiltrado.length===0&&<div style={{...S.card,padding:"14px 16px",marginBottom:16,fontSize:13,color:"var(--color-text-secondary)"}}>No encontramos productos para esa busqueda.</div>}
+    {menuFiltrado.length>0&&categoriasVisibles.length===0&&catActiva&&<div style={{...S.card,padding:"14px 16px",marginBottom:16,fontSize:13,color:"var(--color-text-secondary)"}}>No hay productos en {catActiva} para esa busqueda.</div>}
+    {categoriasVisibles.map(cat=><div key={cat} style={{marginBottom:28}}>
       <div style={{fontSize:11,fontWeight:500,color:"var(--color-text-secondary)",textTransform:"uppercase",letterSpacing:1,margin:"0 0 10px 2px"}}>{cat}</div>
       <div style={{display:"grid",gap:8}}>
-        {comercio.menu.filter(i=>i.on&&i.cat===cat).map(item=>{const enC=carrito.filter(c=>c.itemId===item.id).reduce((a,c)=>a+c.qty,0);return <div key={item.id} style={{...S.card,padding:"14px 16px",display:"flex",alignItems:"center",gap:14,opacity:cerrado?.55:1}}>
+        {menuFiltrado.filter(i=>i.cat===cat).map(item=>{const enC=carrito.filter(c=>c.itemId===item.id).reduce((a,c)=>a+c.qty,0);return <div key={item.id} style={{...S.card,padding:"14px 16px",display:"flex",alignItems:"center",gap:14,opacity:cerrado?.55:1}}>
           <div style={{flex:1,minWidth:0}}><div style={{fontSize:15}}>{item.nombre}</div>{item.descripcion&&<div style={{fontSize:13,color:"var(--color-text-secondary)",marginTop:3,lineHeight:1.4}}>{item.descripcion}</div>}<div style={{display:"flex",alignItems:"center",gap:8,marginTop:6}}><span style={{fontSize:15,fontWeight:500}}>$ {item.precio.toLocaleString("es-AR")}</span>{enC>0&&<Chip c="green">{enC} en pedido</Chip>}</div></div>
           <button onClick={()=>!cerrado&&abrirPersonalizar(item)} style={{flexShrink:0,width:36,height:36,borderRadius:99,background:cerrado?"var(--color-background-secondary)":"var(--color-text-primary)",color:cerrado?"var(--color-text-secondary)":"var(--color-background-primary)",border:"none",cursor:cerrado?"not-allowed":"pointer",fontSize:20,display:"flex",alignItems:"center",justifyContent:"center"}}>+</button>
         </div>;})}
@@ -1120,17 +1251,24 @@ function VistaCliente({comercio,onBack,onNuevoPedido,hideBack=false,backLabel="V
   if(step==="pago") return <div style={{maxWidth:480,margin:"0 auto",padding:"24px 0"}}>
     <StepBar/>
     <div style={{display:"flex",alignItems:"center",gap:12,marginBottom:20}}><Btn ghost small onClick={()=>setStep("envio")}>Atras</Btn><div style={{fontWeight:500,fontSize:18}}>Metodo de pago</div></div>
-    <div style={{display:"grid",gap:8,marginBottom:16}}>{comercio.pagos.filter(p=>p.on).map(p=><div key={p.id} onClick={()=>setPagoSel(p)} style={{...S.card,padding:"14px 16px",cursor:"pointer",display:"flex",alignItems:"center",gap:14,border:pagoSel?.id===p.id?"2px solid var(--color-text-primary)":"0.5px solid var(--color-border-tertiary)"}}><div style={{width:20,height:20,borderRadius:99,border:`2px solid ${pagoSel?.id===p.id?"var(--color-text-primary)":"var(--color-border-secondary)"}`,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>{pagoSel?.id===p.id&&<div style={{width:8,height:8,borderRadius:99,background:"var(--color-text-primary)"}}/>}</div><span style={{flex:1,fontSize:15}}>{p.metodo}</span>{pagoSel?.id===p.id&&<Chip c="green">Seleccionado</Chip>}</div>)}</div>
+    <div style={{display:"grid",gap:8,marginBottom:16}}>{comercio.pagos.filter(p=>p.on).map(p=><div key={p.id} onClick={()=>{setPagoSel(p);if(normalizeText(p.metodo)!=="efectivo")setEfectivoCon("");}} style={{...S.card,padding:"14px 16px",cursor:"pointer",display:"flex",alignItems:"center",gap:14,border:pagoSel?.id===p.id?"2px solid var(--color-text-primary)":"0.5px solid var(--color-border-tertiary)"}}><div style={{width:20,height:20,borderRadius:99,border:`2px solid ${pagoSel?.id===p.id?"var(--color-text-primary)":"var(--color-border-secondary)"}`,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>{pagoSel?.id===p.id&&<div style={{width:8,height:8,borderRadius:99,background:"var(--color-text-primary)"}}/>}</div><span style={{flex:1,fontSize:15}}>{p.metodo}</span>{pagoSel?.id===p.id&&<Chip c="green">Seleccionado</Chip>}</div>)}</div>
     {!envioSeleccionado&&<div style={{...S.card,padding:"14px 16px",marginBottom:16,fontSize:14,color:"var(--color-text-secondary)"}}>Selecciona un tipo de envio disponible para continuar.</div>}
     {!orderBackendReady&&<div style={{...S.card,padding:"14px 16px",marginBottom:16,fontSize:14,color:"var(--color-text-danger)",background:"var(--color-background-danger)",border:"1px solid var(--color-border-danger)"}}>Conexion con base de datos no disponible. No se pueden enviar pedidos ahora.</div>}
     {pagoSel&&envioSeleccionado&&<><div style={{background:"var(--color-background-secondary)",borderRadius:R.lg,padding:"14px 16px",marginBottom:16}}>{carrito.map(c=><div key={c.key} style={{display:"flex",justifyContent:"space-between",fontSize:14,padding:"3px 0"}}><span style={{color:"var(--color-text-secondary)"}}>{c.nombre} {c.qty}</span><span>$ {(c.precio*c.qty).toLocaleString("es-AR")}</span></div>)}<Divider m="8px 0"/><div style={{display:"flex",justifyContent:"space-between",fontSize:14,padding:"3px 0"}}><span style={{color:"var(--color-text-secondary)"}}>{envioSeleccionado?.tipo}</span><span>{envioSeleccionado?.costo===0?"Gratis":`$ ${envioSeleccionado?.costo?.toLocaleString("es-AR")}`}</span></div><div style={{display:"flex",justifyContent:"space-between",fontSize:16,fontWeight:500,paddingTop:8}}><span>Total</span><span>$ {total.toLocaleString("es-AR")}</span></div></div>
-    <Btn primary full disabled={sendingPedido||!orderBackendReady} onClick={async()=>{
+    {pagoEsEfectivo&&<div style={{marginBottom:14}}>
+      <Field label="Pagas con ($)" hint={`Total: $ ${total.toLocaleString("es-AR")}`}>
+        <input type="number" min={total} step="1" value={efectivoCon} onChange={e=>setEfectivoCon(e.target.value)} placeholder={`Ej: ${Math.ceil(total/1000)*1000}`} style={{width:"100%",boxSizing:"border-box"}}/>
+      </Field>
+      {!montoEfectivoValido&&<div style={{fontSize:12,color:"var(--color-text-danger)",marginTop:4}}>Ingresa un monto igual o mayor al total.</div>}
+    </div>}
+    <Btn primary full disabled={sendingPedido||!orderBackendReady||!montoEfectivoValido} onClick={async()=>{
       if(sendingPedido) return;
       setSendingPedido(true);
+      const pagoPedido=pagoEsEfectivo?{...pagoSel,montoCon:montoEfectivo,cambio:Math.max(0,montoEfectivo-total)}:pagoSel;
       const result=await onNuevoPedido({comercioId:comercio.id, estado:"pendiente", hora:new Date().toISOString(),
         cliente:clienteForm,
         items:carrito.map(c=>({nombre:c.nombre,qty:c.qty,precio:c.precio,ingredientes:c.ingredientes.map(g=>g.nombre)})),
-        envio:envioSeleccionado, pago:pagoSel, total});
+        envio:envioSeleccionado, pago:pagoPedido, total});
       setSendingPedido(false);
       if(result?.ok){
         setStep("confirmado");
@@ -1152,7 +1290,7 @@ function VistaCliente({comercio,onBack,onNuevoPedido,hideBack=false,backLabel="V
       <div style={{display:"flex",justifyContent:"space-between",fontSize:14,padding:"3px 0"}}><span style={{color:"var(--color-text-secondary)"}}>{envioSeleccionado?.tipo}</span><span>{envioSeleccionado?.costo===0?"Gratis":`$ ${envioSeleccionado?.costo?.toLocaleString("es-AR")}`}</span></div>
       <div style={{display:"flex",justifyContent:"space-between",fontSize:16,fontWeight:500,paddingTop:8}}><span>Total</span><span>$ {total.toLocaleString("es-AR")}</span></div>
     </div>
-    <Btn full onClick={()=>{setCarrito([]);setStep("menu");setEnvioSel(null);setPagoSel(null);setClienteForm({nombre:"",telefono:"",direccion:""});}}>Hacer otro pedido</Btn>
+    <Btn full onClick={()=>{setCarrito([]);setStep("menu");setEnvioSel(null);setPagoSel(null);setEfectivoCon("");setClienteForm({nombre:"",telefono:"",direccion:""});}}>Hacer otro pedido</Btn>
   </div>;
 }
 
@@ -1173,6 +1311,7 @@ export default function App(){
   const [editId,setEditId]=useState(null);
   const [expandedItem,setExpandedItem]=useState(null);
   const [newIngr,setNewIngr]=useState({});
+  const [newCatName,setNewCatName]=useState("");
   const [editIngr,setEditIngr]=useState(null);
   const [showAI,setShowAI]=useState(false);
   const [newPedidoAlert,setNewPedidoAlert]=useState(false);
@@ -1217,42 +1356,54 @@ export default function App(){
     let cancelled=false;
 
     async function initDb(){
-      if(!canUseDb()){
-        setDbEnabled(false);
-        setDbReady(true);
-        return;
+      try{
+        if(!canUseDb()){
+          setDbEnabled(false);
+          return;
+        }
+
+        setDbEnabled(true);
+
+        if(ENABLE_DB_SEED){
+          const seed=await seedIfEmpty({comercios:INIT,pedidos:PEDIDOS_INIT,users});
+          if(seed.error) console.error("Error inicializando Supabase:",seed.error.message);
+        }
+
+        const [comerciosRes,pedidosRes]=await Promise.all([fetchComercios(),fetchPedidos()]);
+        if(cancelled) return;
+
+        if(comerciosRes.error) console.error("Error cargando comercios:",comerciosRes.error.message);
+        if(pedidosRes.error) console.error("Error cargando pedidos:",pedidosRes.error.message);
+
+        const comerciosDesdeDb=Array.isArray(comerciosRes.data)?comerciosRes.data:[];
+        const comercioUsersDesdeComercios=comerciosDesdeDb.map(getComercioAdminUser).filter(Boolean);
+        const faltanUsuariosComercio=comerciosDesdeDb.length>comercioUsersDesdeComercios.length;
+
+        let usersRes={data:null,error:null};
+        if(faltanUsuariosComercio){
+          usersRes=await fetchPanelUsers();
+          if(cancelled) return;
+          if(usersRes.error) console.error("Error cargando usuarios:",usersRes.error.message);
+        }
+
+        if(Array.isArray(comerciosRes.data)) setData(comerciosRes.data);
+        if(Array.isArray(pedidosRes.data)) setPedidos(pedidosRes.data);
+        if(Array.isArray(usersRes.data)&&usersRes.data.length>0){
+          setUsers(usersRes.data);
+        }else if(Array.isArray(comerciosRes.data)){
+          const superAdmins=users.filter(u=>u.role!=="comercio");
+          if(comercioUsersDesdeComercios.length>0) setUsers([...superAdmins,...comercioUsersDesdeComercios]);
+        }
+      }catch(error){
+        console.error("Error durante la inicializacion de datos:",error?.message||error);
+      }finally{
+        if(!cancelled) setDbReady(true);
       }
-
-      setDbEnabled(true);
-
-      if(ENABLE_DB_SEED){
-        const seed=await seedIfEmpty({comercios:INIT,pedidos:PEDIDOS_INIT,users});
-        if(seed.error) console.error("Error inicializando Supabase:",seed.error.message);
-      }
-
-      const [comerciosRes,pedidosRes,usersRes]=await Promise.all([fetchComercios(),fetchPedidos(),fetchPanelUsers()]);
-      if(cancelled) return;
-
-      if(comerciosRes.error) console.error("Error cargando comercios:",comerciosRes.error.message);
-      if(pedidosRes.error) console.error("Error cargando pedidos:",pedidosRes.error.message);
-      if(usersRes.error) console.error("Error cargando usuarios:",usersRes.error.message);
-
-      if(Array.isArray(comerciosRes.data)) setData(comerciosRes.data);
-      if(Array.isArray(pedidosRes.data)) setPedidos(pedidosRes.data);
-      if(Array.isArray(usersRes.data)&&usersRes.data.length>0){
-        setUsers(usersRes.data);
-      }else if(Array.isArray(comerciosRes.data)){
-        const superAdmins=users.filter(u=>u.role!=="comercio");
-        const comercioUsers=comerciosRes.data.map(getComercioAdminUser).filter(Boolean);
-        if(comercioUsers.length>0) setUsers([...superAdmins,...comercioUsers]);
-      }
-
-      setDbReady(true);
     }
 
     initDb();
     return ()=>{cancelled=true;};
-  },[usersReady,users]);
+  },[usersReady]);
 
   useEffect(()=>{
     if(!usersReady) return;
@@ -1261,15 +1412,13 @@ export default function App(){
 
     if(comercioUsersFromData.length>0){
       const next=[...superAdmins,...comercioUsersFromData];
-      const changed=next.length!==users.length||next.some((u,idx)=>u!==users[idx]);
-      if(changed) setUsers(next);
+      if(!usersListSame(next,users)) setUsers(next);
       return;
     }
 
     const comercioIds=new Set((data||[]).map(c=>Number(c.id)));
     const filtered=users.filter(u=>u.role!=="comercio"||comercioIds.has(getUserComercioId(u)));
-    const changed=filtered.length!==users.length||filtered.some((u,idx)=>u!==users[idx]);
-    if(changed) setUsers(filtered);
+    if(!usersListSame(filtered,users)) setUsers(filtered);
   },[data,users,usersReady]);
 
   useEffect(()=>{
@@ -1378,6 +1527,47 @@ export default function App(){
     const nid=Math.max(0,...item.ingredientes.map(g=>g.id))+1;
     updItem(item.id,i=>({...i,ingredientes:[...i.ingredientes,{id:nid,nombre,on:newIngr[item.id]?.on!==false,removable:newIngr[item.id]?.removable!==false}]}));
     setNewIngr(p=>({...p,[item.id]:{nombre:"",removable:true,on:true}}));
+  }
+  function addMenuCategoria(rawName){
+    if(!menuEditMode) return;
+    const categoria=normalizeCategoriaNombre(rawName);
+    if(!categoria) return;
+    upd(cid,c=>{
+      const existentes=getMenuCategorias(c);
+      const existe=existentes.some(cat=>normalizeText(cat)===normalizeText(categoria));
+      if(existe) return c;
+      return withMenuCategoria(c,categoria);
+    });
+    setNewCatName("");
+  }
+  function moveIngrediente(itemId,fromIndex,delta){
+    if(!menuEditMode) return;
+    updItem(itemId,i=>{
+      if(fromIndex<0||fromIndex>=i.ingredientes.length) return i;
+      const target=fromIndex+delta;
+      if(target<0||target>=i.ingredientes.length) return i;
+      const ingredientes=[...i.ingredientes];
+      [ingredientes[fromIndex],ingredientes[target]]=[ingredientes[target],ingredientes[fromIndex]];
+      return {...i,ingredientes};
+    });
+  }
+  function moveMenuItem(itemId,categoria,delta){
+    if(!menuEditMode) return;
+    upd(cid,c=>{
+      const menu=[...(c.menu||[])];
+      const idxs=[];
+      for(let i=0;i<menu.length;i+=1){
+        if(menu[i]?.cat===categoria) idxs.push(i);
+      }
+      const pos=idxs.findIndex(i=>menu[i]?.id===itemId);
+      if(pos<0) return c;
+      const targetPos=pos+delta;
+      if(targetPos<0||targetPos>=idxs.length) return c;
+      const fromIdx=idxs[pos];
+      const toIdx=idxs[targetPos];
+      [menu[fromIdx],menu[toIdx]]=[menu[toIdx],menu[fromIdx]];
+      return {...c,menu};
+    });
   }
 
   async function onNuevoPedido(pedido){
@@ -1504,6 +1694,14 @@ export default function App(){
   const comercioPublico=publicMenuSlug?data.find(c=>c.slug===publicMenuSlug&&c.activo):null;
 
   if(publicMenuSlug){
+    if(!dbReady){
+      return <div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",padding:"28px 16px"}}>
+        <div style={{...S.card,padding:"20px 22px",maxWidth:420,width:"100%",display:"grid",gap:10,textAlign:"center"}}>
+          <div style={{fontSize:18,fontWeight:600}}>Cargando menu...</div>
+          <div style={{fontSize:14,color:"var(--color-text-secondary)"}}>Sincronizando datos del comercio.</div>
+        </div>
+      </div>;
+    }
     if(!comercioPublico){
       return <div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",padding:"28px 16px"}}>
         <div style={{...S.card,padding:"20px 22px",maxWidth:420,width:"100%",display:"grid",gap:10,textAlign:"center"}}>
@@ -1631,9 +1829,22 @@ export default function App(){
 
     if(modal==="addItem"||modal==="editItem"){
       const isEdit=modal==="editItem";
+      const categoriasDisponibles=getMenuCategorias(comercio);
+      const categoriaInicial=form.cat||categoriasDisponibles[0]||CATS[0];
       return <Modal title={isEdit?"Editar producto":"Nuevo producto"} onClose={()=>setModal(null)}>
         <Field label="Nombre"><input value={form.nombre||""} onChange={e=>setForm(f=>({...f,nombre:e.target.value}))} placeholder="Milanesa napolitana" style={{width:"100%",boxSizing:"border-box"}}/></Field>
-        <Field label="Categoria"><select value={form.cat||CATS[0]} onChange={e=>setForm(f=>({...f,cat:e.target.value}))} style={{width:"100%",boxSizing:"border-box"}}>{CATS.map(c=><option key={c}>{c}</option>)}</select></Field>
+        <Field label="Categoria" hint="Puedes elegir o escribir una nueva">
+          <input
+            list="menu-categorias-list"
+            value={categoriaInicial}
+            onChange={e=>setForm(f=>({...f,cat:e.target.value}))}
+            placeholder="Ej: Empanadas"
+            style={{width:"100%",boxSizing:"border-box"}}
+          />
+          <datalist id="menu-categorias-list">
+            {categoriasDisponibles.map(c=><option key={c} value={c}/>)}
+          </datalist>
+        </Field>
         <Field label="Descripcion"><input value={form.descripcion||""} onChange={e=>setForm(f=>({...f,descripcion:e.target.value}))} placeholder="Descripcion breve" style={{width:"100%",boxSizing:"border-box"}}/></Field>
         <Field label="Precio ($)"><input type="number" value={form.precio||""} onChange={e=>setForm(f=>({...f,precio:e.target.value}))} placeholder="0" style={{width:"100%",boxSizing:"border-box"}}/></Field>
         <Field label="Minimo ingredientes" hint="Vacio o 0 = sin minimo"><input type="number" min="0" step="1" value={form.minIngredientes||""} onChange={e=>setForm(f=>({...f,minIngredientes:e.target.value}))} placeholder="Sin minimo" style={{width:"100%",boxSizing:"border-box"}}/></Field>
@@ -1641,11 +1852,32 @@ export default function App(){
         <Btn primary full onClick={()=>{
           if(!form.nombre||!form.precio)return;
           const {minIngredientes,maxIngredientes}=normalizeIngredientLimits(form.minIngredientes,form.maxIngredientes);
+          const categoriaSeleccionada=normalizeCategoriaNombre(form.cat)||categoriasDisponibles[0]||CATS[0];
           if(isEdit){
-            updItem(editId,i=>({...i,nombre:form.nombre,cat:form.cat||i.cat,descripcion:form.descripcion||"",precio:Number(form.precio),minIngredientes,maxIngredientes}));
+            upd(cid,c=>{
+              const updated=withMenuCategoria(c,categoriaSeleccionada);
+              return {
+                ...updated,
+                menu:updated.menu.map(i=>i.id===editId?{
+                  ...i,
+                  nombre:form.nombre,
+                  cat:categoriaSeleccionada||i.cat,
+                  descripcion:form.descripcion||"",
+                  precio:Number(form.precio),
+                  minIngredientes,
+                  maxIngredientes,
+                }:i),
+              };
+            });
           }else{
             const id=Math.max(0,...comercio.menu.map(i=>i.id))+1;
-            upd(cid,c=>({...c,menu:[...c.menu,{id,cat:form.cat||CATS[0],nombre:form.nombre,descripcion:form.descripcion||"",precio:Number(form.precio),minIngredientes,maxIngredientes,on:true,ingredientes:[]}]}));
+            upd(cid,c=>{
+              const updated=withMenuCategoria(c,categoriaSeleccionada);
+              return {
+                ...updated,
+                menu:[...updated.menu,{id,cat:categoriaSeleccionada,nombre:form.nombre,descripcion:form.descripcion||"",precio:Number(form.precio),minIngredientes,maxIngredientes,on:true,ingredientes:[]}],
+              };
+            });
           }
           setModal(null);
         }}>{isEdit?"Guardar cambios":"Agregar producto"}</Btn>
@@ -1919,7 +2151,7 @@ export default function App(){
 
     {/* MENU */}
     {tab==="edicion"&&editTab==="menu"&&(()=>{
-      const cats=[...new Set(comercio.menu.map(i=>i.cat))];
+      const cats=getMenuCategorias(comercio);
       return <div>
         <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:isMobile?"wrap":"nowrap",gap:isMobile?8:0,marginBottom:12}}>
           <span style={{fontSize:13,color:"var(--color-text-secondary)"}}>Proteccion de cambios del menu</span>
@@ -1928,12 +2160,35 @@ export default function App(){
           </button>
         </div>
         <div style={{marginBottom:20}}><ContactoPanel comercio={comercio} onSave={contacto=>upd(cid,c=>({...c,contacto}))}/></div>
-        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:isMobile?"wrap":"nowrap",gap:isMobile?8:0,marginBottom:16}}><span style={{fontSize:13,color:"var(--color-text-secondary)"}}>{comercio.menu.length} productos  {comercio.menu.filter(i=>i.on).length} disponibles</span><Btn small disabled={!menuEditMode} onClick={()=>{if(!menuEditMode)return;setForm({nombre:"",cat:CATS[0],descripcion:"",precio:"",minIngredientes:"",maxIngredientes:""});setModal("addItem");}}>+ Producto</Btn></div>
+        <div style={{marginBottom:14,display:"grid",gap:8}}>
+          <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:isMobile?"wrap":"nowrap",gap:isMobile?8:0}}>
+            <span style={{fontSize:13,color:"var(--color-text-secondary)"}}>Categorias del menu ({cats.length})</span>
+            <div style={{display:"flex",alignItems:"center",gap:8,width:isMobile?"100%":"auto"}}>
+              <input
+                value={newCatName}
+                onChange={e=>setNewCatName(e.target.value)}
+                onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();addMenuCategoria(newCatName);}}}
+                placeholder="Nueva categoria (ej: Hamburguesas)"
+                disabled={!menuEditMode}
+                style={{fontSize:13,minWidth:isMobile?0:250,flex:isMobile?"1 1 auto":"0 0 250px"}}
+              />
+              <Btn small disabled={!menuEditMode} onClick={()=>addMenuCategoria(newCatName)}>+ Categoria</Btn>
+            </div>
+          </div>
+          <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+            {cats.map(cat=><Chip key={cat} c="gray" small>{cat}</Chip>)}
+          </div>
+        </div>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:isMobile?"wrap":"nowrap",gap:isMobile?8:0,marginBottom:16}}><span style={{fontSize:13,color:"var(--color-text-secondary)"}}>{comercio.menu.length} productos  {comercio.menu.filter(i=>i.on).length} disponibles</span><Btn small disabled={!menuEditMode} onClick={()=>{if(!menuEditMode)return;setForm({nombre:"",cat:cats[0]||CATS[0],descripcion:"",precio:"",minIngredientes:"",maxIngredientes:""});setModal("addItem");}}>+ Producto</Btn></div>
         {cats.length===0&&<div style={{textAlign:"center",padding:"40px 0",color:"var(--color-text-secondary)"}}><div style={{fontSize:28,marginBottom:8,opacity:.3}}></div><div style={{fontSize:13}}>Sin productos.</div></div>}
         {cats.map(cat=><div key={cat} style={{marginBottom:22}}>
+          {(()=>{
+            const itemsCat=comercio.menu.filter(i=>i.cat===cat);
+            return <>
           <div style={{fontSize:11,fontWeight:500,color:"var(--color-text-secondary)",textTransform:"uppercase",letterSpacing:1,marginBottom:8,paddingLeft:2}}>{cat}</div>
           <AppCard sx={{overflow:"hidden"}}>
-            {comercio.menu.filter(i=>i.cat===cat).map((item,idx,arr)=>{
+            {itemsCat.length===0&&<div style={{padding:"14px 16px",fontSize:13,color:"var(--color-text-secondary)"}}>Sin productos en esta categoria.</div>}
+            {itemsCat.map((item,idx,arr)=>{
               const expanded=expandedItem===item.id;
               return <div key={item.id}>
                 <div style={{display:"flex",alignItems:"center",gap:10,padding:"12px 14px"}}>
@@ -1946,14 +2201,16 @@ export default function App(){
                     {!item.on&&<Chip c="red" small>Off</Chip>}
                     <IconBtn onClick={()=>setExpandedItem(expanded?null:item.id)}><svg width="14" height="14" viewBox="0 0 12 12" fill="none" style={{transition:"transform .2s",transform:expanded?"rotate(180deg)":"rotate(0)"}}><path d="M2 4l4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg></IconBtn>
                     <Toggle val={item.on} onChange={v=>{if(!menuEditMode)return;updItem(item.id,i=>({...i,on:v}));}} size={20}/>
+                    {idx>0&&<IconBtn title="Subir producto" onClick={()=>{if(!menuEditMode)return;moveMenuItem(item.id,cat,-1);}}>{"\u2191"}</IconBtn>}
+                    {idx<arr.length-1&&<IconBtn title="Bajar producto" onClick={()=>{if(!menuEditMode)return;moveMenuItem(item.id,cat,1);}}>{"\u2193"}</IconBtn>}
                     <IconBtn onClick={()=>{if(!menuEditMode)return;setForm({nombre:item.nombre,cat:item.cat,descripcion:item.descripcion||"",precio:item.precio,minIngredientes:item.minIngredientes||"",maxIngredientes:item.maxIngredientes||""});setEditId(item.id);setModal("editItem");}}><svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg></IconBtn>
-                    <IconBtn danger title="Eliminar producto" onClick={()=>{if(!menuEditMode)return;upd(cid,c=>({...c,menu:c.menu.filter(i=>i.id!==item.id)}));}}>x</IconBtn>
+                    <IconBtn danger title="Eliminar producto" onClick={()=>{if(!menuEditMode)return;if(typeof window!=="undefined"&&!window.confirm(`Eliminar producto \"${item.nombre}\"?`))return;upd(cid,c=>({...c,menu:c.menu.filter(i=>i.id!==item.id)}));}}>x</IconBtn>
                   </div>
                 </div>
                 {expanded&&<div style={{borderTop:"0.5px solid var(--color-border-tertiary)",background:"var(--color-background-secondary)",padding:"14px 16px"}}>
                   <div style={{fontSize:11,fontWeight:500,color:"var(--color-text-secondary)",textTransform:"uppercase",letterSpacing:.9,marginBottom:8}}>Ingredientes</div>
                   {item.ingredientes.length===0&&<p style={{fontSize:13,color:"var(--color-text-tertiary)",margin:"0 0 10px"}}>Sin ingredientes.</p>}
-                  <div style={{display:"grid",gap:0}}>{item.ingredientes.map((g,gi,ga)=><div key={g.id}>{editIngr?.itemId===item.id&&editIngr?.ingrId===g.id?(<div style={{display:"grid",gap:8,padding:"8px 0"}}><input value={editIngr.nombre} onChange={e=>setEditIngr(p=>({...p,nombre:e.target.value}))} onKeyDown={e=>{if(e.key==="Enter")saveEditIngr();if(e.key==="Escape")setEditIngr(null);}} style={{fontSize:13}} autoFocus/><div style={{display:"grid",gap:6}}><label style={{display:"flex",alignItems:"center",gap:8,cursor:"pointer",userSelect:"none"}}><div onClick={()=>setEditIngr(p=>{const nextRemovable=p?.removable===false?true:false;return {...p,removable:nextRemovable,on:nextRemovable?(p?.on!==false):true};})} style={{width:18,height:18,borderRadius:5,border:`1.5px solid ${editIngr.removable===false?"#1D9E75":"var(--color-border-secondary)"}`,background:editIngr.removable===false?"#1D9E75":"transparent",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,transition:"all .15s"}}>{editIngr.removable===false&&<svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>}</div><span style={{fontSize:13,color:"var(--color-text-secondary)"}}>Ingrediente obligatorio</span></label><label style={{display:"flex",alignItems:"center",gap:8,cursor:editIngr.removable===false?"default":"pointer",userSelect:"none",opacity:editIngr.removable===false?0.6:1}}><div onClick={editIngr.removable===false?undefined:()=>setEditIngr(p=>({...p,on:p?.on===false?true:false}))} style={{width:18,height:18,borderRadius:5,border:`1.5px solid ${editIngr.on!==false?"#1D9E75":"var(--color-border-secondary)"}`,background:editIngr.on!==false?"#1D9E75":"transparent",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,transition:"all .15s"}}>{editIngr.on!==false&&<svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>}</div><span style={{fontSize:13,color:"var(--color-text-secondary)"}}>Seleccionado por defecto</span></label></div><div style={{display:"flex",gap:8,alignItems:"center"}}><Btn small primary onClick={saveEditIngr}>Guardar</Btn><Btn ghost small onClick={()=>setEditIngr(null)}>Cancelar</Btn></div></div>):(<div style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"1px 0"}}><div style={{display:"flex",alignItems:"center",gap:6,flex:1,minWidth:0}}><Checkbox checked={g.on!==false} onChange={()=>{if(!menuEditMode)return;updItem(item.id,i=>({...i,ingredientes:i.ingredientes.map(x=>x.id===g.id?{...x,on:x.on===false}:x)}));}} label={g.nombre} muted={g.on===false}/>{g.removable===false&&<Chip c="amber" small>oblig.</Chip>}<Chip c={g.on===false?"gray":"green"} small>{g.on===false?"por defecto: no":"por defecto: si"}</Chip></div><div style={{display:"flex",alignItems:"center",flexShrink:0}}><IconBtn title="Editar ingrediente" onClick={()=>{if(!menuEditMode)return;setEditIngr({itemId:item.id,ingrId:g.id,nombre:g.nombre,on:g.on!==false,removable:g.removable!==false});}}><svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg></IconBtn><IconBtn title={g.removable===false?"Marcar como opcional":"Marcar como obligatorio"} onClick={()=>{if(!menuEditMode)return;updItem(item.id,i=>({...i,ingredientes:i.ingredientes.map(x=>x.id===g.id?{...x,removable:x.removable===false?true:false}:x)}));}}>{g.removable===false?"Opc.":"Oblig."}</IconBtn><IconBtn danger title="Eliminar ingrediente" onClick={()=>{if(!menuEditMode)return;updItem(item.id,i=>({...i,ingredientes:i.ingredientes.filter(x=>x.id!==g.id)}));}}>x</IconBtn></div></div>)}{gi<ga.length-1&&<Divider/>}</div>)}</div>
+                  <div style={{display:"grid",gap:0}}>{item.ingredientes.map((g,gi,ga)=><div key={g.id}>{editIngr?.itemId===item.id&&editIngr?.ingrId===g.id?(<div style={{display:"grid",gap:8,padding:"8px 0"}}><input value={editIngr.nombre} onChange={e=>setEditIngr(p=>({...p,nombre:e.target.value}))} onKeyDown={e=>{if(e.key==="Enter")saveEditIngr();if(e.key==="Escape")setEditIngr(null);}} style={{fontSize:13}} autoFocus/><div style={{display:"grid",gap:6}}><label style={{display:"flex",alignItems:"center",gap:8,cursor:"pointer",userSelect:"none"}}><div onClick={()=>setEditIngr(p=>{const nextRemovable=p?.removable===false?true:false;return {...p,removable:nextRemovable,on:nextRemovable?(p?.on!==false):true};})} style={{width:18,height:18,borderRadius:5,border:`1.5px solid ${editIngr.removable===false?"#1D9E75":"var(--color-border-secondary)"}`,background:editIngr.removable===false?"#1D9E75":"transparent",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,transition:"all .15s"}}>{editIngr.removable===false&&<svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>}</div><span style={{fontSize:13,color:"var(--color-text-secondary)"}}>Ingrediente obligatorio</span></label><label style={{display:"flex",alignItems:"center",gap:8,cursor:editIngr.removable===false?"default":"pointer",userSelect:"none",opacity:editIngr.removable===false?0.6:1}}><div onClick={editIngr.removable===false?undefined:()=>setEditIngr(p=>({...p,on:p?.on===false?true:false}))} style={{width:18,height:18,borderRadius:5,border:`1.5px solid ${editIngr.on!==false?"#1D9E75":"var(--color-border-secondary)"}`,background:editIngr.on!==false?"#1D9E75":"transparent",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,transition:"all .15s"}}>{editIngr.on!==false&&<svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>}</div><span style={{fontSize:13,color:"var(--color-text-secondary)"}}>Seleccionado por defecto</span></label></div><div style={{display:"flex",gap:8,alignItems:"center"}}><Btn small primary onClick={saveEditIngr}>Guardar</Btn><Btn ghost small onClick={()=>setEditIngr(null)}>Cancelar</Btn></div></div>):(<div style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"1px 0"}}><div style={{display:"flex",alignItems:"center",gap:6,flex:1,minWidth:0}}><Checkbox checked={g.on!==false} onChange={()=>{if(!menuEditMode)return;updItem(item.id,i=>({...i,ingredientes:i.ingredientes.map(x=>x.id===g.id?{...x,on:x.on===false}:x)}));}} label={g.nombre} muted={g.on===false}/>{g.removable===false&&<Chip c="amber" small>oblig.</Chip>}<Chip c={g.on===false?"gray":"green"} small>{g.on===false?"por defecto: no":"por defecto: si"}</Chip></div><div style={{display:"flex",alignItems:"center",flexShrink:0}}><IconBtn title="Editar ingrediente" onClick={()=>{if(!menuEditMode)return;setEditIngr({itemId:item.id,ingrId:g.id,nombre:g.nombre,on:g.on!==false,removable:g.removable!==false});}}><svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg></IconBtn>{gi>0&&<IconBtn title="Subir ingrediente" onClick={()=>{if(!menuEditMode)return;moveIngrediente(item.id,gi,-1);}}>{"\u2191"}</IconBtn>}{gi<ga.length-1&&<IconBtn title="Bajar ingrediente" onClick={()=>{if(!menuEditMode)return;moveIngrediente(item.id,gi,1);}}>{"\u2193"}</IconBtn>}<IconBtn title={g.removable===false?"Marcar como opcional":"Marcar como obligatorio"} onClick={()=>{if(!menuEditMode)return;updItem(item.id,i=>({...i,ingredientes:i.ingredientes.map(x=>x.id===g.id?{...x,removable:x.removable===false?true:false}:x)}));}}>{g.removable===false?"Opc.":"Oblig."}</IconBtn><IconBtn danger title="Eliminar ingrediente" onClick={()=>{if(!menuEditMode)return;if(typeof window!=="undefined"&&!window.confirm(`Eliminar ingrediente "${g.nombre}"?`))return;updItem(item.id,i=>({...i,ingredientes:i.ingredientes.filter(x=>x.id!==g.id)}));}}>x</IconBtn></div></div>)}{gi<ga.length-1&&<Divider/>}</div>)}</div>
                   <div style={{marginTop:12,borderTop:"0.5px solid var(--color-border-tertiary)",paddingTop:12,display:"grid",gap:8}}>
                     <div style={{display:"flex",gap:8}}><input value={newIngr[item.id]?.nombre||""} onChange={e=>setNewIngr(p=>({...p,[item.id]:{...p[item.id],nombre:e.target.value}}))} onKeyDown={e=>{if(e.key==="Enter")addIngrediente(item);}} placeholder="Nuevo ingrediente..." style={{flex:1,fontSize:13}}/><Btn small onClick={()=>addIngrediente(item)}>Agregar</Btn></div>
                     <label style={{display:"flex",alignItems:"center",gap:8,cursor:"pointer",userSelect:"none"}}><div onClick={()=>{if(!menuEditMode)return;setNewIngr(p=>({...p,[item.id]:{...p[item.id],removable:p[item.id]?.removable===false}}));}} style={{width:18,height:18,borderRadius:5,border:`1.5px solid ${newIngr[item.id]?.removable===false?"#1D9E75":"var(--color-border-secondary)"}`,background:newIngr[item.id]?.removable===false?"#1D9E75":"transparent",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,transition:"all .15s"}}>{newIngr[item.id]?.removable===false&&<svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>}</div><span style={{fontSize:13,color:"var(--color-text-secondary)"}}>Ingrediente obligatorio</span></label>
@@ -1964,6 +2221,8 @@ export default function App(){
               </div>;
             })}
           </AppCard>
+            </>;
+          })()}
         </div>)}
       </div>;
     })()}
@@ -1983,14 +2242,15 @@ export default function App(){
             </div>
             <Btn small onClick={()=>{setEditId(e.id);setForm({costo:e.costo,horarios:normalizeHorarioRowsForEditor(horariosEnvio)});setModal("editEnvio");}}>Editar</Btn>
             <Toggle val={e.on} onChange={v=>upd(cid,c=>({...c,envios:c.envios.map(x=>x.id===e.id?{...x,on:v}:x)}))}/>
-            <IconBtn danger title="Eliminar envio" onClick={()=>upd(cid,c=>({...c,envios:c.envios.filter(x=>x.id!==e.id)}))}>x</IconBtn>
+            <IconBtn danger title="Eliminar envio" onClick={()=>{if(typeof window!=="undefined"&&!window.confirm(`Eliminar envio \"${e.tipo}\"?`))return;upd(cid,c=>({...c,envios:c.envios.filter(x=>x.id!==e.id)}));}}>x</IconBtn>
           </div>
           {idx<arr.length-1&&<Divider/>}
         </div>;})}
       </AppCard>
     </div>}
 
-    {tab==="edicion"&&editTab==="pagos"&&(()=>{const disp=PAGOS_OPT.filter(m=>!comercio.pagos.find(p=>p.metodo===m));return <div><div style={{display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:isMobile?"wrap":"nowrap",gap:isMobile?8:0,marginBottom:16}}><span style={{fontSize:13,color:"var(--color-text-secondary)"}}>{comercio.pagos.length} metodos</span>{disp.length>0&&<Btn small onClick={()=>{setForm({metodo:disp[0]});setModal("addPago");}}>+ Metodo</Btn>}</div><AppCard sx={{overflow:"hidden"}}>{comercio.pagos.map((p,idx,arr)=><div key={p.id}><div style={{display:"flex",alignItems:"center",gap:12,padding:"14px 16px",flexWrap:isMobile?"wrap":"nowrap"}}><div style={{flex:1,minWidth:isMobile?"100%":"0",fontSize:14}}>{p.metodo}</div><Toggle val={p.on} onChange={v=>upd(cid,c=>({...c,pagos:c.pagos.map(x=>x.id===p.id?{...x,on:v}:x)}))}/><IconBtn danger title="Eliminar metodo" onClick={()=>upd(cid,c=>({...c,pagos:c.pagos.filter(x=>x.id!==p.id)}))}>x</IconBtn></div>{idx<arr.length-1&&<Divider/>}</div>)}</AppCard></div>;})()}
+    {tab==="edicion"&&editTab==="pagos"&&(()=>{const disp=PAGOS_OPT.filter(m=>!comercio.pagos.find(p=>p.metodo===m));return <div><div style={{display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:isMobile?"wrap":"nowrap",gap:isMobile?8:0,marginBottom:16}}><span style={{fontSize:13,color:"var(--color-text-secondary)"}}>{comercio.pagos.length} metodos</span>{disp.length>0&&<Btn small onClick={()=>{setForm({metodo:disp[0]});setModal("addPago");}}>+ Metodo</Btn>}</div><AppCard sx={{overflow:"hidden"}}>{comercio.pagos.map((p,idx,arr)=><div key={p.id}><div style={{display:"flex",alignItems:"center",gap:12,padding:"14px 16px",flexWrap:isMobile?"wrap":"nowrap"}}><div style={{flex:1,minWidth:isMobile?"100%":"0",fontSize:14}}>{p.metodo}</div><Toggle val={p.on} onChange={v=>upd(cid,c=>({...c,pagos:c.pagos.map(x=>x.id===p.id?{...x,on:v}:x)}))}/><IconBtn danger title="Eliminar metodo" onClick={()=>{if(typeof window!=="undefined"&&!window.confirm(`Eliminar metodo de pago "${p.metodo}"?`))return;upd(cid,c=>({...c,pagos:c.pagos.filter(x=>x.id!==p.id)}));}}>x</IconBtn></div>{idx<arr.length-1&&<Divider/>}</div>)}</AppCard></div>;})()}
   </div>;
 }
+
 
