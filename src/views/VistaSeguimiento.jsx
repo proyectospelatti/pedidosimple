@@ -24,6 +24,14 @@ export default function VistaSeguimiento({ pedido, comercio, estados, ui, utils,
     }
   }
 
+  function DoneIcon() {
+    return (
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M20 6L9 17l-5-5" stroke="#1D9E75" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    );
+  }
+
   return <div style={{ maxWidth: 560, margin: "0 auto", padding: "24px 0" }}>
     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 14, flexWrap: "wrap" }}>
       <Btn ghost small onClick={onBack}>Volver</Btn>
@@ -54,7 +62,7 @@ export default function VistaSeguimiento({ pedido, comercio, estados, ui, utils,
             opacity: done || current ? 1 : 0.65,
           }}>
             <div style={{ width: 18, display: "flex", justifyContent: "center", flexShrink: 0 }}>
-              {done ? <span style={{ color: "#1D9E75", fontSize: 14 }}>?</span> : <Dot color={current ? "#1D9E75" : "var(--color-border-secondary)"} />}
+              {done ? <DoneIcon /> : <Dot color={current ? "#1D9E75" : "var(--color-border-secondary)"} />}
             </div>
             <div style={{ flex: 1, fontSize: 14 }}>{estado.label}</div>
             {current && <Chip c={estado.color || "gray"} small>Actual</Chip>}
