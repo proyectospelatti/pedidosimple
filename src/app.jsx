@@ -78,6 +78,26 @@ function sanitizeTransferenciaInfo(raw){
   };
 }
 
+function isRetiroEnLocalTipo(tipo){
+  return normalizeText(tipo)==="retiro en local";
+}
+
+function normalizeEnvioModel(envio){
+  const base=envio||{};
+  const costoRaw=Number(base.costo||0);
+  const costo=Number.isFinite(costoRaw)?costoRaw:0;
+  return {
+    ...base,
+    tipo:String(base.tipo||""),
+    costo:isRetiroEnLocalTipo(base.tipo)?0:Math.max(0,costo),
+  };
+}
+
+function normalizeEnviosModel(envios){
+  if(!Array.isArray(envios)) return [];
+  return envios.map(normalizeEnvioModel);
+}
+
 function normalizeComercioContacto(contacto){
   const base = contacto || {};
   return {
@@ -97,6 +117,7 @@ function normalizeComercioModel(comercio){
   if(!comercio) return comercio;
   return {
     ...comercio,
+    envios: normalizeEnviosModel(comercio.envios),
     contacto: normalizeComercioContacto(comercio.contacto),
   };
 }
@@ -2741,9 +2762,11 @@ export default function App(){
     if(modal==="addEnvio"){
       const horariosDraft=form.horarios||[];
       const horariosCheck=validateHorarioRows(horariosDraft);
+      const tipoEnvio=form.tipo||ENVIOS_OPT[0];
+      const retiroEnLocal=isRetiroEnLocalTipo(tipoEnvio);
       return <Modal title="Nuevo tipo de envio" onClose={()=>setModal(null)}>
-        <Field label="Tipo"><select value={form.tipo||ENVIOS_OPT[0]} onChange={e=>setForm(f=>({...f,tipo:e.target.value}))} style={{width:"100%",boxSizing:"border-box"}}>{ENVIOS_OPT.map(t=><option key={t}>{t}</option>)}</select></Field>
-        <Field label="Costo ($)"><input type="number" value={form.costo||""} onChange={e=>setForm(f=>({...f,costo:e.target.value}))} placeholder="0" style={{width:"100%",boxSizing:"border-box"}}/></Field>
+        <Field label="Tipo"><select value={tipoEnvio} onChange={e=>setForm(f=>{const nextTipo=e.target.value;return {...f,tipo:nextTipo,costo:isRetiroEnLocalTipo(nextTipo)?"0":(f.costo||"")};})} style={{width:"100%",boxSizing:"border-box"}}>{ENVIOS_OPT.map(t=><option key={t}>{t}</option>)}</select></Field>
+        <Field label="Costo ($)" hint={retiroEnLocal?"Retiro en local siempre es gratis.":undefined}><input type="number" value={retiroEnLocal?"0":(form.costo||"")} onChange={e=>setForm(f=>({...f,costo:e.target.value}))} placeholder="0" disabled={retiroEnLocal} style={{width:"100%",boxSizing:"border-box",opacity:retiroEnLocal?0.7:1,cursor:retiroEnLocal?"not-allowed":"text"}}/></Field>
         <Field label="Horarios para este envio" hint={<button onClick={()=>setForm(f=>({...f,horarios:[...(f.horarios||[]),{dia:"",closed:false,allDay:false,openTime:"08:00",closeTime:"21:00"}]}))} style={{fontSize:12,padding:"2px 9px",borderRadius:R.sm,border:"0.5px solid var(--color-border-secondary)",background:"transparent",cursor:"pointer",color:"var(--color-text-secondary)"}}>+ Agregar</button>}>
           <div style={{display:"grid",gap:7}}>
             {(form.horarios||[]).map((h,i)=><div key={i} style={{display:"flex",gap:7,alignItems:"center",flexWrap:isMobile?"wrap":"nowrap"}}>
@@ -2769,12 +2792,14 @@ export default function App(){
         {horariosCheck.errors.length>0&&<div style={{fontSize:12,color:"var(--color-text-danger)"}}>{horariosCheck.errors[0]}</div>}
         <Btn primary full onClick={()=>{
           const id=Math.max(0,...comercio.envios.map(e=>e.id))+1;
+          const tipo=tipoEnvio;
           if(horariosCheck.errors.length>0){
             notify(horariosCheck.errors[0], "error");
             return;
           }
           const horarios=horariosCheck.horarios;
-          upd(cid,c=>({...c,envios:[...c.envios,{id,tipo:form.tipo||ENVIOS_OPT[0],costo:Number(form.costo||0),horarios,on:true}]}));
+          const costo=retiroEnLocal?0:Number(form.costo||0);
+          upd(cid,c=>({...c,envios:[...c.envios,{id,tipo,costo,horarios,on:true}]}));
           setModal(null);
         }}>Agregar envio</Btn>
       </Modal>;
@@ -2790,10 +2815,11 @@ export default function App(){
 
       const horariosDraft=form.horarios||[];
       const horariosCheck=validateHorarioRows(horariosDraft);
+      const retiroEnLocal=isRetiroEnLocalTipo(envio.tipo);
 
       return <Modal title={`Editar envio - ${envio.tipo}`} onClose={()=>setModal(null)}>
         <Field label="Tipo"><input value={envio.tipo} disabled style={{width:"100%",boxSizing:"border-box",opacity:.7,cursor:"not-allowed"}}/></Field>
-        <Field label="Costo ($)"><input type="number" value={form.costo??envio.costo} onChange={e=>setForm(f=>({...f,costo:e.target.value}))} placeholder="0" style={{width:"100%",boxSizing:"border-box"}}/></Field>
+        <Field label="Costo ($)" hint={retiroEnLocal?"Retiro en local siempre es gratis.":undefined}><input type="number" value={retiroEnLocal?"0":(form.costo??envio.costo)} onChange={e=>setForm(f=>({...f,costo:e.target.value}))} placeholder="0" disabled={retiroEnLocal} style={{width:"100%",boxSizing:"border-box",opacity:retiroEnLocal?0.7:1,cursor:retiroEnLocal?"not-allowed":"text"}}/></Field>
         <Field label="Horarios para este envio" hint={<button onClick={()=>setForm(f=>({...f,horarios:[...(f.horarios||[]),{dia:"",closed:false,allDay:false,openTime:"08:00",closeTime:"21:00"}]}))} style={{fontSize:12,padding:"2px 9px",borderRadius:R.sm,border:"0.5px solid var(--color-border-secondary)",background:"transparent",cursor:"pointer",color:"var(--color-text-secondary)"}}>+ Agregar</button>}>
           <div style={{display:"grid",gap:7}}>
             {(form.horarios||[]).map((h,i)=><div key={i} style={{display:"flex",gap:7,alignItems:"center",flexWrap:isMobile?"wrap":"nowrap"}}>
@@ -2818,7 +2844,7 @@ export default function App(){
         </Field>
         {horariosCheck.errors.length>0&&<div style={{fontSize:12,color:"var(--color-text-danger)"}}>{horariosCheck.errors[0]}</div>}
         <Btn primary full onClick={()=>{
-          const costo=Number((form.costo??envio.costo) || 0);
+          const costo=retiroEnLocal?0:Number((form.costo??envio.costo) || 0);
           if(horariosCheck.errors.length>0){
             notify(horariosCheck.errors[0], "error");
             return;
