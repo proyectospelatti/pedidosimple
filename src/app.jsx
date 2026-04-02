@@ -1510,9 +1510,14 @@ export default function App(){
     let cancelled=false;
     let pedidosSyncTimer=null;
     let comerciosSyncTimer=null;
+    let syncingPedidos=false;
+    let syncingComercios=false;
 
     const syncPedidos=async()=>{
+      if(syncingPedidos) return;
+      syncingPedidos=true;
       const pedidosRes=await fetchPedidos();
+      syncingPedidos=false;
       if(cancelled) return;
       if(pedidosRes.error){
         console.error("Error sincronizando pedidos:",pedidosRes.error.message);
@@ -1522,7 +1527,10 @@ export default function App(){
     };
 
     const syncComercios=async()=>{
+      if(syncingComercios) return;
+      syncingComercios=true;
       const comerciosRes=await fetchComercios();
+      syncingComercios=false;
       if(cancelled) return;
       if(comerciosRes.error){
         console.error("Error sincronizando comercios:",comerciosRes.error.message);
@@ -1548,11 +1556,36 @@ export default function App(){
 
     const pedidosSub=subscribePedidos(()=>queuePedidosSync());
     const comerciosSub=subscribeComercios(()=>queueComerciosSync());
+    const pedidosPoll=setInterval(()=>queuePedidosSync(),4000);
+    const comerciosPoll=setInterval(()=>queueComerciosSync(),12000);
+
+    const onWake=()=>{
+      queuePedidosSync();
+      queueComerciosSync();
+    };
+    const onVisibility=()=>{
+      if(document.visibilityState==="visible") onWake();
+    };
+    if(typeof window!=="undefined"){
+      window.addEventListener("focus",onWake);
+    }
+    if(typeof document!=="undefined"){
+      document.addEventListener("visibilitychange",onVisibility);
+    }
+    onWake();
 
     return ()=>{
       cancelled=true;
       if(pedidosSyncTimer) clearTimeout(pedidosSyncTimer);
       if(comerciosSyncTimer) clearTimeout(comerciosSyncTimer);
+      clearInterval(pedidosPoll);
+      clearInterval(comerciosPoll);
+      if(typeof window!=="undefined"){
+        window.removeEventListener("focus",onWake);
+      }
+      if(typeof document!=="undefined"){
+        document.removeEventListener("visibilitychange",onVisibility);
+      }
       pedidosSub?.unsubscribe?.();
       comerciosSub?.unsubscribe?.();
     };
