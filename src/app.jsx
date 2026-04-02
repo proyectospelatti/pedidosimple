@@ -1793,7 +1793,7 @@ export default function App(){
           console.warn("Tabla panel_users no disponible. Se omite borrado de usuario del comercio.");
         }else{
           console.error("Error eliminando usuario del comercio:",deleteUserError.message);
-          if(typeof window!=="undefined") window.alert("No se pudo eliminar el usuario del comercio en la base de datos.");
+          if(typeof window!=="undefined") window.alert(`No se pudo eliminar el usuario del comercio en la base de datos.\n${deleteUserError.message||""}`.trim());
           return;
         }
       }
@@ -1801,14 +1801,14 @@ export default function App(){
       const { error: deletePedidosError } = await deletePedidosByComercio(comercioAEliminar.id);
       if(deletePedidosError){
         console.error("Error eliminando pedidos del comercio:",deletePedidosError.message);
-        if(typeof window!=="undefined") window.alert("No se pudieron eliminar los pedidos del comercio en la base de datos.");
+        if(typeof window!=="undefined") window.alert(`No se pudieron eliminar los pedidos del comercio en la base de datos.\n${deletePedidosError.message||""}`.trim());
         return;
       }
 
       const { error: deleteComercioError } = await deleteComercioById(comercioAEliminar.id);
       if(deleteComercioError){
         console.error("Error eliminando comercio:",deleteComercioError.message);
-        if(typeof window!=="undefined") window.alert("No se pudo eliminar el comercio en la base de datos.");
+        if(typeof window!=="undefined") window.alert(`No se pudo eliminar el comercio en la base de datos.\n${deleteComercioError.message||""}`.trim());
         return;
       }
     }

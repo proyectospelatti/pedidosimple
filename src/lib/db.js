@@ -311,16 +311,30 @@ export async function deletePedidosByComercio(comercioId) {
 
 export async function deleteComercioById(comercioId) {
   if (!canUseDb()) return { error: null };
-  const { data, error } = await supabase
+  const id = toNumber(comercioId, comercioId);
+  const { error } = await supabase
     .from("comercios")
     .delete()
-    .eq("id", comercioId)
-    .select("id");
+    .eq("id", id);
   if (error) return { error };
-  if (!Array.isArray(data) || data.length === 0) {
-    return { error: new Error("No se elimino el comercio en la base de datos.") };
+
+  // Verify persisted state explicitly. Some Supabase/RLS setups can return no delete
+  // effect without a hard error, so we must ensure the row is truly gone.
+  const { data: remaining, error: verifyError } = await supabase
+    .from("comercios")
+    .select("id")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (verifyError && verifyError.code !== "PGRST116") {
+    return { error: verifyError };
   }
-  return { error };
+  if (remaining?.id != null) {
+    return {
+      error: new Error("No se elimino el comercio en la base de datos. Verifica la policy DELETE en Supabase."),
+    };
+  }
+  return { error: null };
 }
 
 export async function seedIfEmpty({ comercios, pedidos, users }) {
