@@ -636,6 +636,8 @@ function VistaCliente({comercio,onBack,onNuevoPedido,hideBack=false,backLabel="V
   const [pagoSel,setPagoSel]=useState(null);
   const [catActiva,setCatActiva]=useState(null);
   const [clienteForm,setClienteForm]=useState({nombre:"",telefono:"",direccion:""});
+  const [geoLoading,setGeoLoading]=useState(false);
+  const [geoError,setGeoError]=useState("");
 
   const cats=[...new Set(comercio.menu.filter(i=>i.on).map(i=>i.cat))];
   const totalItems=carrito.reduce((a,i)=>a+i.qty,0);
@@ -665,6 +667,79 @@ function VistaCliente({comercio,onBack,onNuevoPedido,hideBack=false,backLabel="V
       setEnvioSel(null);
     }
   },[comercio.envios,envioSel?.id]);
+
+  function formatDireccionFromGeoResponse(data,lat,lon){
+    const address=data?.address||{};
+    const street=address.road||address.pedestrian||address.footway||address.residential||"";
+    const number=address.house_number||"";
+    const area=address.suburb||address.neighbourhood||"";
+    const city=address.city||address.town||address.village||address.state_district||"";
+    const state=address.state||"";
+    const firstLine=[street,number].filter(Boolean).join(" ").trim();
+    const secondLine=[area,city||state].filter(Boolean).join(", ").trim();
+    if(firstLine&&secondLine) return `${firstLine}, ${secondLine}`;
+    if(firstLine) return firstLine;
+    if(typeof data?.display_name==="string"&&data.display_name.trim()){
+      return data.display_name.split(",").slice(0,4).join(",").trim();
+    }
+    return `Ubicacion aproximada (${lat.toFixed(5)}, ${lon.toFixed(5)})`;
+  }
+
+  async function usarUbicacionActual(){
+    if(typeof window==="undefined") return;
+    if(!window.isSecureContext){
+      setGeoError("La geolocalizacion requiere HTTPS.");
+      return;
+    }
+    if(!("geolocation" in navigator)){
+      setGeoError("Este navegador no soporta geolocalizacion.");
+      return;
+    }
+
+    setGeoError("");
+    setGeoLoading(true);
+
+    const getPosition=()=>new Promise((resolve,reject)=>{
+      navigator.geolocation.getCurrentPosition(resolve,reject,{
+        enableHighAccuracy:true,
+        timeout:12000,
+        maximumAge:120000,
+      });
+    });
+
+    try{
+      const position=await getPosition();
+      const lat=Number(position?.coords?.latitude);
+      const lon=Number(position?.coords?.longitude);
+      if(!Number.isFinite(lat)||!Number.isFinite(lon)){
+        setGeoError("No se pudo obtener la ubicacion.");
+        return;
+      }
+
+      let direccion=`Ubicacion aproximada (${lat.toFixed(5)}, ${lon.toFixed(5)})`;
+      try{
+        const resp=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&accept-language=es`);
+        if(resp.ok){
+          const geoData=await resp.json();
+          direccion=formatDireccionFromGeoResponse(geoData,lat,lon);
+        }
+      }catch{
+        // Si falla el geocoding, dejamos coordenadas como fallback.
+      }
+
+      setClienteForm(prev=>({...prev,direccion}));
+    }catch(err){
+      if(err?.code===1){
+        setGeoError("Permiso denegado para acceder a la ubicacion.");
+      }else if(err?.code===3){
+        setGeoError("La ubicacion tardo demasiado. Intenta nuevamente.");
+      }else{
+        setGeoError("No se pudo obtener la ubicacion actual.");
+      }
+    }finally{
+      setGeoLoading(false);
+    }
+  }
 
   function abrirPersonalizar(item){
     const limite=parsePositiveInt(item.maxIngredientes);
@@ -822,7 +897,13 @@ function VistaCliente({comercio,onBack,onNuevoPedido,hideBack=false,backLabel="V
     <div style={{display:"grid",gap:14,marginBottom:20}}>
       <Field label="Nombre completo"><input value={clienteForm.nombre} onChange={e=>setClienteForm(f=>({...f,nombre:e.target.value}))} placeholder="Maria Garcia" style={{width:"100%",boxSizing:"border-box"}}/></Field>
       <Field label="Telefono"><input type="tel" value={clienteForm.telefono||""} onChange={e=>setClienteForm(f=>({...f,telefono:e.target.value}))} placeholder="11 4567-8901" style={{width:"100%",boxSizing:"border-box"}}/></Field>
-      <Field label="Direccion / referencia"><input value={clienteForm.direccion} onChange={e=>setClienteForm(f=>({...f,direccion:e.target.value}))} placeholder="Av. Corrientes 1234, CABA" style={{width:"100%",boxSizing:"border-box"}}/></Field>
+      <Field label="Direccion / referencia">
+        <input value={clienteForm.direccion} onChange={e=>setClienteForm(f=>({...f,direccion:e.target.value}))} placeholder="Av. Corrientes 1234, CABA" style={{width:"100%",boxSizing:"border-box"}}/>
+        <div style={{display:"flex",alignItems:"center",gap:8,marginTop:8,flexWrap:"wrap"}}>
+          <Btn ghost small disabled={geoLoading} onClick={usarUbicacionActual}>{geoLoading?"Buscando ubicacion...":"Usar mi ubicacion"}</Btn>
+          {geoError&&<span style={{fontSize:12,color:"var(--color-text-danger)"}}>{geoError}</span>}
+        </div>
+      </Field>
     </div>
     <Btn primary full disabled={!clienteForm.nombre.trim()||!clienteForm.telefono?.trim()||!clienteForm.direccion.trim()} onClick={()=>setStep("envio")}>Continuar </Btn>
   </div>;
