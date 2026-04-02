@@ -1361,6 +1361,8 @@ export default function App(){
   const [menuTrackingPedidoId,setMenuTrackingPedidoId]=useState(()=>typeof window!=="undefined"?getTrackingFromSearch(window.location.search):null);
   const [lastTrackingByComercio,setLastTrackingByComercio]=useState({});
   const dbInitDoneRef=useRef(false);
+  const syncPedidosNowRef=useRef(()=>{});
+  const syncComerciosNowRef=useRef(()=>{});
   const lazySharedUi={
     Btn,
     Chip,
@@ -1556,8 +1558,11 @@ export default function App(){
 
     const pedidosSub=subscribePedidos(()=>queuePedidosSync());
     const comerciosSub=subscribeComercios(()=>queueComerciosSync());
-    const pedidosPoll=setInterval(()=>queuePedidosSync(),4000);
-    const comerciosPoll=setInterval(()=>queueComerciosSync(),12000);
+    const pedidosPoll=setInterval(()=>queuePedidosSync(),2000);
+    const comerciosPoll=setInterval(()=>queueComerciosSync(),7000);
+
+    syncPedidosNowRef.current=queuePedidosSync;
+    syncComerciosNowRef.current=queueComerciosSync;
 
     const onWake=()=>{
       queuePedidosSync();
@@ -1586,15 +1591,26 @@ export default function App(){
       if(typeof document!=="undefined"){
         document.removeEventListener("visibilitychange",onVisibility);
       }
+      syncPedidosNowRef.current=()=>{};
+      syncComerciosNowRef.current=()=>{};
       pedidosSub?.unsubscribe?.();
       comerciosSub?.unsubscribe?.();
     };
   },[dbEnabled,dbReady]);
 
+  useEffect(()=>{
+    if(!dbEnabled||!dbReady||!trackingPedidoId) return;
+    const timer=setInterval(()=>{
+      syncPedidosNowRef.current?.();
+    },1200);
+    return ()=>clearInterval(timer);
+  },[dbEnabled,dbReady,trackingPedidoId]);
+
   function persistComercio(comercio){
     if(!dbEnabled || !dbReady) return;
     upsertComercio(comercio).then(({error})=>{
       if(error) console.error("Error guardando comercio:",error.message);
+      else syncComerciosNowRef.current?.();
     });
   }
 
@@ -1607,6 +1623,7 @@ export default function App(){
       console.error("Error guardando pedido:",error.message);
       return {ok:false,error};
     }
+    syncPedidosNowRef.current?.();
     return {ok:true};
   }
 
@@ -1617,6 +1634,7 @@ export default function App(){
       console.error("Error actualizando pedido:",error.message);
       return {ok:false,error};
     }
+    syncPedidosNowRef.current?.();
     return {ok:true};
   }
 
