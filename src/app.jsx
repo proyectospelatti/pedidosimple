@@ -103,6 +103,7 @@ const PALETA=[{color:"#E6F1FB",text:"#0C447C"},{color:"#E1F5EE",text:"#085041"},
 const CATS=["Entradas","Principales","Pizzas","Empanadas","Bebidas","Postres","Otros"];
 const ENVIOS_OPT=["Delivery propio","Retiro en local","PedidosYa","Rappi","iFood"];
 const PAGOS_OPT=["Efectivo","Debito","Mercado Pago","Transferencia","Naranja X"];
+const ENABLE_DB_SEED=String(import.meta.env.VITE_ENABLE_DB_SEED||"").toLowerCase()==="true";
 
 const ESTADOS = [
   { id:"pendiente",   label:"Pendiente",    color:"amber",  next:"preparando", nextLabel:"Tomar pedido" },
@@ -1199,8 +1200,10 @@ export default function App(){
 
       setDbEnabled(true);
 
-      const seed=await seedIfEmpty({comercios:INIT,pedidos:PEDIDOS_INIT,users});
-      if(seed.error) console.error("Error inicializando Supabase:",seed.error.message);
+      if(ENABLE_DB_SEED){
+        const seed=await seedIfEmpty({comercios:INIT,pedidos:PEDIDOS_INIT,users});
+        if(seed.error) console.error("Error inicializando Supabase:",seed.error.message);
+      }
 
       const [comerciosRes,pedidosRes,usersRes]=await Promise.all([fetchComercios(),fetchPedidos(),fetchPanelUsers()]);
       if(cancelled) return;
