@@ -1362,6 +1362,11 @@ export default function App(){
     }
   }
 
+  function isPanelUsersMissingError(error){
+    const msg=String(error?.message||error||"");
+    return msg.includes("Could not find the table 'public.panel_users'");
+  }
+
   async function onChangeUserPassword(userId,newPassword){
     const current=users.find(u=>u.id===userId&&u.role==="comercio");
     if(!current) return false;
@@ -1370,9 +1375,13 @@ export default function App(){
     if(dbEnabled&&dbReady){
       const {error}=await upsertPanelUser(updated);
       if(error){
-        console.error("Error actualizando contrasena:",error.message);
-        if(typeof window!=="undefined") window.alert("No se pudo guardar la contrasena en Supabase.");
-        return false;
+        if(isPanelUsersMissingError(error)){
+          console.warn("Tabla panel_users no disponible. Se guarda la contrasena solo localmente.");
+        }else{
+          console.error("Error actualizando contrasena:",error.message);
+          if(typeof window!=="undefined") window.alert("No se pudo guardar la contrasena en Supabase.");
+          return false;
+        }
       }
     }
     setUsers(prev=>prev.map(u=>u.id===userId?updated:u));
@@ -1400,9 +1409,13 @@ export default function App(){
     if(dbEnabled&&dbReady){
       const { error: deleteUserError } = await deletePanelUserByComercio(comercioAEliminar.id);
       if(deleteUserError){
-        console.error("Error eliminando usuario del comercio:",deleteUserError.message);
-        if(typeof window!=="undefined") window.alert("No se pudo eliminar el usuario del comercio en la base de datos.");
-        return;
+        if(isPanelUsersMissingError(deleteUserError)){
+          console.warn("Tabla panel_users no disponible. Se omite borrado de usuario del comercio.");
+        }else{
+          console.error("Error eliminando usuario del comercio:",deleteUserError.message);
+          if(typeof window!=="undefined") window.alert("No se pudo eliminar el usuario del comercio en la base de datos.");
+          return;
+        }
       }
 
       const { error: deletePedidosError } = await deletePedidosByComercio(comercioAEliminar.id);
@@ -1518,8 +1531,12 @@ export default function App(){
             if(dbEnabled&&dbReady){
               const {error}=await upsertPanelUser(nuevoUser);
               if(error){
-                console.error("Error creando usuario del comercio:",error.message);
-                if(typeof window!=="undefined") window.alert("Comercio creado, pero no se pudo guardar el usuario en Supabase. Se guardo localmente.");
+                if(isPanelUsersMissingError(error)){
+                  console.warn("Tabla panel_users no disponible. Usuario guardado localmente.");
+                }else{
+                  console.error("Error creando usuario del comercio:",error.message);
+                  if(typeof window!=="undefined") window.alert("Comercio creado, pero no se pudo guardar el usuario en Supabase. Se guardo localmente.");
+                }
               }
             }
           }
