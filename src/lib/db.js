@@ -149,6 +149,17 @@ export async function upsertPedido(pedido) {
   return { error };
 }
 
+export async function createPedido(pedido) {
+  if (!canUseDb()) return { error: null, data: null };
+  const row = mapPedidoModelToRow(pedido);
+  const { data, error } = await supabase
+    .from("pedidos")
+    .insert(row)
+    .select("id")
+    .single();
+  return { data, error };
+}
+
 export async function fetchPanelUsers() {
   if (!canUseDb()) return { data: null, error: null };
   const { data, error } = await supabase.from("panel_users").select("*").order("usuario");

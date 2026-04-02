@@ -8,10 +8,10 @@ import {
   fetchPanelUsers,
   fetchPedidos,
   seedIfEmpty,
+  createPedido,
   updatePedido,
   upsertComercio,
   upsertPanelUser,
-  upsertPedido,
 } from "./lib/db";
 import {
   AppCard,
@@ -228,6 +228,9 @@ function getMenuSlugFromPath(pathname){
   }catch{
     return match[1];
   }
+}
+function generatePedidoId(){
+  return Number(`${Date.now()}${Math.floor(Math.random()*1000).toString().padStart(3,"0")}`);
 }
 function getHorarioHoy(hs){
   if(!hs?.length)return null;
@@ -590,6 +593,7 @@ function VistaCliente({comercio,onBack,onNuevoPedido,hideBack=false,backLabel="V
   const [personalizando,setPersonalizando]=useState(null);
   const [ingrTemp,setIngrTemp]=useState({});
   const [step,setStep]=useState("menu");
+  const [sendingPedido,setSendingPedido]=useState(false);
   const [envioSel,setEnvioSel]=useState(null);
   const [pagoSel,setPagoSel]=useState(null);
   const [catActiva,setCatActiva]=useState(null);
@@ -827,13 +831,20 @@ function VistaCliente({comercio,onBack,onNuevoPedido,hideBack=false,backLabel="V
     <div style={{display:"grid",gap:8,marginBottom:16}}>{comercio.pagos.filter(p=>p.on).map(p=><div key={p.id} onClick={()=>setPagoSel(p)} style={{...S.card,padding:"14px 16px",cursor:"pointer",display:"flex",alignItems:"center",gap:14,border:pagoSel?.id===p.id?"2px solid var(--color-text-primary)":"0.5px solid var(--color-border-tertiary)"}}><div style={{width:20,height:20,borderRadius:99,border:`2px solid ${pagoSel?.id===p.id?"var(--color-text-primary)":"var(--color-border-secondary)"}`,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>{pagoSel?.id===p.id&&<div style={{width:8,height:8,borderRadius:99,background:"var(--color-text-primary)"}}/>}</div><span style={{flex:1,fontSize:15}}>{p.metodo}</span>{pagoSel?.id===p.id&&<Chip c="green">Seleccionado</Chip>}</div>)}</div>
     {!envioSeleccionado&&<div style={{...S.card,padding:"14px 16px",marginBottom:16,fontSize:14,color:"var(--color-text-secondary)"}}>Selecciona un tipo de envio disponible para continuar.</div>}
     {pagoSel&&envioSeleccionado&&<><div style={{background:"var(--color-background-secondary)",borderRadius:R.lg,padding:"14px 16px",marginBottom:16}}>{carrito.map(c=><div key={c.key} style={{display:"flex",justifyContent:"space-between",fontSize:14,padding:"3px 0"}}><span style={{color:"var(--color-text-secondary)"}}>{c.nombre} {c.qty}</span><span>$ {(c.precio*c.qty).toLocaleString("es-AR")}</span></div>)}<Divider m="8px 0"/><div style={{display:"flex",justifyContent:"space-between",fontSize:14,padding:"3px 0"}}><span style={{color:"var(--color-text-secondary)"}}>{envioSeleccionado?.tipo}</span><span>{envioSeleccionado?.costo===0?"Gratis":`$ ${envioSeleccionado?.costo?.toLocaleString("es-AR")}`}</span></div><div style={{display:"flex",justifyContent:"space-between",fontSize:16,fontWeight:500,paddingTop:8}}><span>Total</span><span>$ {total.toLocaleString("es-AR")}</span></div></div>
-    <Btn primary full onClick={()=>{
-      onNuevoPedido({comercioId:comercio.id, estado:"pendiente", hora:new Date().toISOString(),
+    <Btn primary full disabled={sendingPedido} onClick={async()=>{
+      if(sendingPedido) return;
+      setSendingPedido(true);
+      const result=await onNuevoPedido({comercioId:comercio.id, estado:"pendiente", hora:new Date().toISOString(),
         cliente:clienteForm,
         items:carrito.map(c=>({nombre:c.nombre,qty:c.qty,precio:c.precio,ingredientes:c.ingredientes.map(g=>g.nombre)})),
         envio:envioSeleccionado, pago:pagoSel, total});
-      setStep("confirmado");
-    }}>Confirmar pedido</Btn></>}
+      setSendingPedido(false);
+      if(result?.ok){
+        setStep("confirmado");
+      }else if(typeof window!=="undefined"){
+        window.alert("No se pudo guardar el pedido. Verifica la conexion e intenta nuevamente.");
+      }
+    }}>{sendingPedido?"Guardando...":"Confirmar pedido"}</Btn></>}
   </div>;
 
   return <div style={{maxWidth:480,margin:"0 auto",padding:"48px 0",textAlign:"center"}}>
@@ -946,6 +957,30 @@ export default function App(){
     return ()=>window.removeEventListener("popstate",syncPath);
   },[]);
 
+  useEffect(()=>{
+    if(!dbEnabled||!dbReady) return;
+    let cancelled=false;
+    const refresh=async()=>{
+      const [comerciosRes,pedidosRes]=await Promise.all([fetchComercios(),fetchPedidos()]);
+      if(cancelled) return;
+      if(comerciosRes.error){
+        console.error("Error sincronizando comercios:",comerciosRes.error.message);
+      }else if(Array.isArray(comerciosRes.data)){
+        setData(comerciosRes.data);
+      }
+      if(pedidosRes.error){
+        console.error("Error sincronizando pedidos:",pedidosRes.error.message);
+      }else if(Array.isArray(pedidosRes.data)){
+        setPedidos(pedidosRes.data);
+      }
+    };
+    const timer=setInterval(refresh,8000);
+    return ()=>{
+      cancelled=true;
+      clearInterval(timer);
+    };
+  },[dbEnabled,dbReady]);
+
   function persistComercio(comercio){
     if(!dbEnabled || !dbReady) return;
     upsertComercio(comercio).then(({error})=>{
@@ -953,18 +988,24 @@ export default function App(){
     });
   }
 
-  function persistPedido(pedido){
-    if(!dbEnabled || !dbReady) return;
-    upsertPedido(pedido).then(({error})=>{
-      if(error) console.error("Error guardando pedido:",error.message);
-    });
+  async function persistPedido(pedido){
+    if(!dbEnabled || !dbReady) return {ok:true,localOnly:true};
+    const {error}=await createPedido(pedido);
+    if(error){
+      console.error("Error guardando pedido:",error.message);
+      return {ok:false,error};
+    }
+    return {ok:true};
   }
 
-  function persistPedidoChanges(id,changes){
-    if(!dbEnabled || !dbReady) return;
-    updatePedido(id,changes).then(({error})=>{
-      if(error) console.error("Error actualizando pedido:",error.message);
-    });
+  async function persistPedidoChanges(id,changes){
+    if(!dbEnabled || !dbReady) return {ok:true,localOnly:true};
+    const {error}=await updatePedido(id,changes);
+    if(error){
+      console.error("Error actualizando pedido:",error.message);
+      return {ok:false,error};
+    }
+    return {ok:true};
   }
 
   useEffect(()=>{
@@ -1013,18 +1054,32 @@ export default function App(){
     setNewIngr(p=>({...p,[item.id]:{nombre:"",removable:true,on:true}}));
   }
 
-  function onNuevoPedido(pedido){
-    const id=Math.max(0,...pedidos.map(p=>p.id))+1;
-    const nuevoPedido={...pedido,id};
-    setPedidos(p=>[...p,nuevoPedido]);
-    persistPedido(nuevoPedido);
-    setNewPedidoAlert(true);
-    setTimeout(()=>setNewPedidoAlert(false),4000);
+  async function onNuevoPedido(pedido){
+    const maxAttempts=(dbEnabled&&dbReady)?4:1;
+    for(let attempt=1;attempt<=maxAttempts;attempt+=1){
+      const nuevoPedido={...pedido,id:generatePedidoId()};
+      const persisted=await persistPedido(nuevoPedido);
+      if(persisted.ok){
+        setPedidos(prev=>[nuevoPedido,...prev]);
+        setNewPedidoAlert(true);
+        setTimeout(()=>setNewPedidoAlert(false),4000);
+        return {ok:true,pedido:nuevoPedido};
+      }
+      const message=String(persisted.error?.message||"");
+      const isDuplicate=message.includes("duplicate key")||message.includes("23505");
+      if(!(dbEnabled&&dbReady&&isDuplicate&&attempt<maxAttempts)){
+        return {ok:false,error:persisted.error||new Error("No se pudo guardar el pedido")};
+      }
+    }
+    return {ok:false,error:new Error("No se pudo generar un ID unico para el pedido")};
   }
 
-  function onUpdatePedido(id,changes){
+  async function onUpdatePedido(id,changes){
     setPedidos(p=>p.map(x=>x.id===id?{...x,...changes}:x));
-    persistPedidoChanges(id,changes);
+    const result=await persistPedidoChanges(id,changes);
+    if(!result.ok&&typeof window!=="undefined"){
+      window.alert("No se pudo actualizar el pedido en la base de datos.");
+    }
   }
 
   async function onChangeUserPassword(userId,newPassword){
