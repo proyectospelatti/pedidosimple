@@ -675,10 +675,6 @@ function LoginScreen({onLogin,users}){
         {err&&<div style={{fontSize:13,color:"var(--color-text-danger)",background:"var(--color-background-danger)",borderRadius:R.md,padding:"9px 12px"}}>{err}</div>}
         <Btn primary full onClick={go} disabled={loading}>{loading?"Ingresando...":"Ingresar"}</Btn>
       </div>
-      <div style={{marginTop:20,background:"var(--color-background-secondary)",borderRadius:R.lg,padding:"14px 16px"}}>
-        <div style={{fontSize:11,fontWeight:500,color:"var(--color-text-secondary)",textTransform:"uppercase",letterSpacing:.9,marginBottom:8}}>Cuentas de prueba</div>
-        {users.map(x=><div key={String(x.id)} onClick={()=>{setU(x.usuario);setErr("");}} style={{display:"flex",justifyContent:"space-between",alignItems:"center",fontSize:12,padding:"5px 0",cursor:"pointer",borderBottom:"0.5px solid var(--color-border-tertiary)"}}><span style={{color:"var(--color-text-primary)"}}>{x.nombre}</span><span style={{color:"var(--color-text-tertiary)",fontFamily:"var(--font-mono)",fontSize:11}}>{x.usuario}</span></div>)}
-      </div>
     </div>
   </div>;
 }
