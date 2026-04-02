@@ -256,6 +256,51 @@ function sanitizeHorarios(horarios){
 
 const DIAS_ES=["domingo","lunes","martes","miercoles","jueves","viernes","sabado"];
 const DIAS_RANGO={"lunes a viernes":[1,2,3,4,5],"lunes a sabado":[1,2,3,4,5,6],"lunes a domingo":[0,1,2,3,4,5,6],"martes a domingo":[2,3,4,5,6,0],"martes a sabado":[2,3,4,5,6],"sabados y domingos":[6,0],"fines de semana":[6,0]};
+const HORARIO_DIA_OPTIONS=[
+  "Lunes",
+  "Martes",
+  "Miercoles",
+  "Jueves",
+  "Viernes",
+  "Sabado",
+  "Domingo",
+  "Lunes a viernes",
+  "Lunes a sabado",
+  "Lunes a domingo",
+  "Martes a sabado",
+  "Martes a domingo",
+  "Sabados y domingos",
+  "Fines de semana",
+];
+const HORARIO_DIA_MAP=HORARIO_DIA_OPTIONS.reduce((acc,label)=>{
+  acc[normalizeText(label)]=label;
+  return acc;
+},{});
+function normalizeDiaLabel(dia){
+  return HORARIO_DIA_MAP[normalizeText(dia)]||"";
+}
+function validateHorarios(horarios){
+  const clean=sanitizeHorarios(horarios);
+  const errors=[];
+  const normalized=clean.map((h,idx)=>{
+    const dia=normalizeDiaLabel(h.dia);
+    const hora=String(h.hora||"").trim();
+    const horaNorm=normalizeText(hora);
+    const horarioParsed=parseHorario(hora);
+    const horaOk=Boolean(horarioParsed||horaNorm==="cerrado"||horaNorm==="closed");
+    if(!dia){
+      errors.push(`Franja ${idx+1}: dia invalido.`);
+    }
+    if(!horaOk){
+      errors.push(`Franja ${idx+1}: hora invalida. Usa formato 08:00 21:00 o "Cerrado".`);
+    }
+    return {dia,diaRaw:h.dia,hora};
+  });
+  return {
+    horarios:normalized.map(h=>({dia:h.dia||h.diaRaw,hora:h.hora})),
+    errors,
+  };
+}
 function getMenuSlugFromPath(pathname){
   const raw=String(pathname||"/");
   const clean=raw.length>1?raw.replace(/\/+$/,""):raw;
@@ -324,16 +369,23 @@ function ContactoPanel({comercio,onSave}){
   const [draft,setDraft]=useState(null);
   const [bannerMsg,setBannerMsg]=useState("");
   const [bannerBusy,setBannerBusy]=useState(false);
+  const [horarioErr,setHorarioErr]=useState("");
 
   function startEdit(){
-    setDraft(JSON.parse(JSON.stringify(comercio.contacto||{instagram:"",telefono:"",banner:"",horarios:[]})));
+    const base=JSON.parse(JSON.stringify(comercio.contacto||{instagram:"",telefono:"",banner:"",horarios:[]}));
+    base.horarios=sanitizeHorarios(base.horarios).map(h=>({
+      dia:normalizeDiaLabel(h.dia)||"",
+      hora:h.hora,
+    }));
+    setDraft(base);
     setBannerMsg("");
     setBannerBusy(false);
+    setHorarioErr("");
     setEditing(true);
   }
-  function addH(){setDraft(d=>({...d,horarios:[...d.horarios,{dia:"",hora:""}]}));}
-  function removeH(i){setDraft(d=>({...d,horarios:d.horarios.filter((_,j)=>j!==i)}));}
-  function updH(i,f,v){setDraft(d=>({...d,horarios:d.horarios.map((h,j)=>j===i?{...h,[f]:v}:h)}));}
+  function addH(){setDraft(d=>({...d,horarios:[...d.horarios,{dia:"",hora:""}]}));setHorarioErr("");}
+  function removeH(i){setDraft(d=>({...d,horarios:d.horarios.filter((_,j)=>j!==i)}));setHorarioErr("");}
+  function updH(i,f,v){setDraft(d=>({...d,horarios:d.horarios.map((h,j)=>j===i?{...h,[f]:v}:h)}));setHorarioErr("");}
 
   function fileToDataUrl(file){
     return new Promise((resolve,reject)=>{
@@ -441,9 +493,28 @@ function ContactoPanel({comercio,onSave}){
         </div>
       </Field>
       <Field label="Horarios" hint={<button onClick={addH} style={{fontSize:12,padding:"2px 9px",borderRadius:R.sm,border:"0.5px solid var(--color-border-secondary)",background:"transparent",cursor:"pointer",color:"var(--color-text-secondary)"}}>+ Agregar</button>}>
-        <div style={{display:"grid",gap:7}}>{draft.horarios.map((h,i)=><div key={i} style={{display:"flex",gap:7,alignItems:"center"}}><input value={h.dia} onChange={e=>updH(i,"dia",e.target.value)} placeholder="Lunes a viernes" style={{flex:1.3,minWidth:0,fontSize:13}}/><input value={h.hora} onChange={e=>updH(i,"hora",e.target.value)} placeholder="12:00  23:00" style={{flex:1,minWidth:0,fontSize:13}}/><IconBtn danger title="Eliminar horario" onClick={()=>removeH(i)}>x</IconBtn></div>)}{draft.horarios.length===0&&<p style={{fontSize:13,color:"var(--color-text-tertiary)",margin:0}}>Sin horarios.</p>}</div>
+        <div style={{display:"grid",gap:7}}>
+          {draft.horarios.map((h,i)=><div key={i} style={{display:"flex",gap:7,alignItems:"center"}}>
+            <select value={h.dia||""} onChange={e=>updH(i,"dia",e.target.value)} style={{flex:1.3,minWidth:0,fontSize:13}}>
+              <option value="">Seleccionar dia</option>
+              {HORARIO_DIA_OPTIONS.map(opt=><option key={opt} value={opt}>{opt}</option>)}
+            </select>
+            <input value={h.hora} onChange={e=>updH(i,"hora",e.target.value)} placeholder='08:00 21:00 o "Cerrado"' style={{flex:1,minWidth:0,fontSize:13}}/>
+            <IconBtn danger title="Eliminar horario" onClick={()=>removeH(i)}>x</IconBtn>
+          </div>)}
+          {draft.horarios.length===0&&<p style={{fontSize:13,color:"var(--color-text-tertiary)",margin:0}}>Sin horarios.</p>}
+        </div>
       </Field>
-      <div style={{display:"flex",gap:8}}><Btn primary full onClick={()=>{onSave({...draft,banner:String(draft.banner||"")});setEditing(false);}}>Guardar</Btn><Btn onClick={()=>setEditing(false)}>Cancelar</Btn></div>
+      {horarioErr&&<div style={{fontSize:12,color:"var(--color-text-danger)"}}>{horarioErr}</div>}
+      <div style={{display:"flex",gap:8}}><Btn primary full onClick={()=>{
+        const checked=validateHorarios(draft.horarios);
+        if(checked.errors.length>0){
+          setHorarioErr(checked.errors[0]);
+          return;
+        }
+        onSave({...draft,banner:String(draft.banner||""),horarios:checked.horarios});
+        setEditing(false);
+      }}>Guardar</Btn><Btn onClick={()=>{setHorarioErr("");setEditing(false);}}>Cancelar</Btn></div>
     </div>}
   </div>;
 }
@@ -1392,22 +1463,32 @@ export default function App(){
     }
 
     if(modal==="addEnvio"){
+      const horariosDraft=form.horarios||[];
+      const horariosCheck=validateHorarios(horariosDraft);
       return <Modal title="Nuevo tipo de envio" onClose={()=>setModal(null)}>
         <Field label="Tipo"><select value={form.tipo||ENVIOS_OPT[0]} onChange={e=>setForm(f=>({...f,tipo:e.target.value}))} style={{width:"100%",boxSizing:"border-box"}}>{ENVIOS_OPT.map(t=><option key={t}>{t}</option>)}</select></Field>
         <Field label="Costo ($)"><input type="number" value={form.costo||""} onChange={e=>setForm(f=>({...f,costo:e.target.value}))} placeholder="0" style={{width:"100%",boxSizing:"border-box"}}/></Field>
         <Field label="Horarios para este envio" hint={<button onClick={()=>setForm(f=>({...f,horarios:[...(f.horarios||[]),{dia:"",hora:""}]}))} style={{fontSize:12,padding:"2px 9px",borderRadius:R.sm,border:"0.5px solid var(--color-border-secondary)",background:"transparent",cursor:"pointer",color:"var(--color-text-secondary)"}}>+ Agregar</button>}>
           <div style={{display:"grid",gap:7}}>
             {(form.horarios||[]).map((h,i)=><div key={i} style={{display:"flex",gap:7,alignItems:"center"}}>
-              <input value={h.dia||""} onChange={e=>setForm(f=>({...f,horarios:(f.horarios||[]).map((x,j)=>j===i?{...x,dia:e.target.value}:x)}))} placeholder="Lunes a viernes" style={{flex:1.3,minWidth:0,fontSize:13}}/>
-              <input value={h.hora||""} onChange={e=>setForm(f=>({...f,horarios:(f.horarios||[]).map((x,j)=>j===i?{...x,hora:e.target.value}:x)}))} placeholder="08:00  21:00" style={{flex:1,minWidth:0,fontSize:13}}/>
+              <select value={h.dia||""} onChange={e=>setForm(f=>({...f,horarios:(f.horarios||[]).map((x,j)=>j===i?{...x,dia:e.target.value}:x)}))} style={{flex:1.3,minWidth:0,fontSize:13}}>
+                <option value="">Seleccionar dia</option>
+                {HORARIO_DIA_OPTIONS.map(opt=><option key={opt} value={opt}>{opt}</option>)}
+              </select>
+              <input value={h.hora||""} onChange={e=>setForm(f=>({...f,horarios:(f.horarios||[]).map((x,j)=>j===i?{...x,hora:e.target.value}:x)}))} placeholder='08:00 21:00 o "Cerrado"' style={{flex:1,minWidth:0,fontSize:13}}/>
               <IconBtn danger title="Eliminar horario" onClick={()=>setForm(f=>({...f,horarios:(f.horarios||[]).filter((_,j)=>j!==i)}))}>x</IconBtn>
             </div>)}
             {(form.horarios||[]).length===0&&<p style={{fontSize:13,color:"var(--color-text-tertiary)",margin:0}}>Sin horario propio. Usa el horario general del comercio.</p>}
           </div>
         </Field>
+        {horariosCheck.errors.length>0&&<div style={{fontSize:12,color:"var(--color-text-danger)"}}>{horariosCheck.errors[0]}</div>}
         <Btn primary full onClick={()=>{
           const id=Math.max(0,...comercio.envios.map(e=>e.id))+1;
-          const horarios=sanitizeHorarios(form.horarios);
+          if(horariosCheck.errors.length>0){
+            if(typeof window!=="undefined") window.alert(horariosCheck.errors[0]);
+            return;
+          }
+          const horarios=horariosCheck.horarios;
           upd(cid,c=>({...c,envios:[...c.envios,{id,tipo:form.tipo||ENVIOS_OPT[0],costo:Number(form.costo||0),horarios,on:true}]}));
           setModal(null);
         }}>Agregar envio</Btn>
@@ -1422,22 +1503,33 @@ export default function App(){
         </Modal>;
       }
 
+      const horariosDraft=form.horarios||[];
+      const horariosCheck=validateHorarios(horariosDraft);
+
       return <Modal title={`Editar envio - ${envio.tipo}`} onClose={()=>setModal(null)}>
         <Field label="Tipo"><input value={envio.tipo} disabled style={{width:"100%",boxSizing:"border-box",opacity:.7,cursor:"not-allowed"}}/></Field>
         <Field label="Costo ($)"><input type="number" value={form.costo??envio.costo} onChange={e=>setForm(f=>({...f,costo:e.target.value}))} placeholder="0" style={{width:"100%",boxSizing:"border-box"}}/></Field>
         <Field label="Horarios para este envio" hint={<button onClick={()=>setForm(f=>({...f,horarios:[...(f.horarios||[]),{dia:"",hora:""}]}))} style={{fontSize:12,padding:"2px 9px",borderRadius:R.sm,border:"0.5px solid var(--color-border-secondary)",background:"transparent",cursor:"pointer",color:"var(--color-text-secondary)"}}>+ Agregar</button>}>
           <div style={{display:"grid",gap:7}}>
             {(form.horarios||[]).map((h,i)=><div key={i} style={{display:"flex",gap:7,alignItems:"center"}}>
-              <input value={h.dia||""} onChange={e=>setForm(f=>({...f,horarios:(f.horarios||[]).map((x,j)=>j===i?{...x,dia:e.target.value}:x)}))} placeholder="Lunes a viernes" style={{flex:1.3,minWidth:0,fontSize:13}}/>
-              <input value={h.hora||""} onChange={e=>setForm(f=>({...f,horarios:(f.horarios||[]).map((x,j)=>j===i?{...x,hora:e.target.value}:x)}))} placeholder="08:00  21:00" style={{flex:1,minWidth:0,fontSize:13}}/>
+              <select value={h.dia||""} onChange={e=>setForm(f=>({...f,horarios:(f.horarios||[]).map((x,j)=>j===i?{...x,dia:e.target.value}:x)}))} style={{flex:1.3,minWidth:0,fontSize:13}}>
+                <option value="">Seleccionar dia</option>
+                {HORARIO_DIA_OPTIONS.map(opt=><option key={opt} value={opt}>{opt}</option>)}
+              </select>
+              <input value={h.hora||""} onChange={e=>setForm(f=>({...f,horarios:(f.horarios||[]).map((x,j)=>j===i?{...x,hora:e.target.value}:x)}))} placeholder='08:00 21:00 o "Cerrado"' style={{flex:1,minWidth:0,fontSize:13}}/>
               <IconBtn danger title="Eliminar horario" onClick={()=>setForm(f=>({...f,horarios:(f.horarios||[]).filter((_,j)=>j!==i)}))}>x</IconBtn>
             </div>)}
             {(form.horarios||[]).length===0&&<p style={{fontSize:13,color:"var(--color-text-tertiary)",margin:0}}>Sin horario propio. Usa el horario general del comercio.</p>}
           </div>
         </Field>
+        {horariosCheck.errors.length>0&&<div style={{fontSize:12,color:"var(--color-text-danger)"}}>{horariosCheck.errors[0]}</div>}
         <Btn primary full onClick={()=>{
           const costo=Number((form.costo??envio.costo) || 0);
-          const horarios=sanitizeHorarios(form.horarios);
+          if(horariosCheck.errors.length>0){
+            if(typeof window!=="undefined") window.alert(horariosCheck.errors[0]);
+            return;
+          }
+          const horarios=horariosCheck.horarios;
           upd(cid,c=>({...c,envios:c.envios.map(x=>x.id===editId?{...x,costo,horarios}:x)}));
           setModal(null);
           setEditId(null);
@@ -1681,7 +1773,7 @@ export default function App(){
               <div style={{fontSize:13,color:"var(--color-text-secondary)",marginTop:2}}>{e.costo===0?"Gratis":`$ ${e.costo.toLocaleString("es-AR")}`}</div>
               {horariosEnvio.length>0&&<div style={{fontSize:12,color:"var(--color-text-secondary)",marginTop:3}}>Horario propio: {horariosEnvio.length} franja{horariosEnvio.length===1?"":"s"}</div>}
             </div>
-            <Btn small onClick={()=>{setEditId(e.id);setForm({costo:e.costo,horarios:horariosEnvio});setModal("editEnvio");}}>Editar</Btn>
+            <Btn small onClick={()=>{setEditId(e.id);setForm({costo:e.costo,horarios:horariosEnvio.map(h=>({dia:normalizeDiaLabel(h.dia)||"",hora:h.hora}))});setModal("editEnvio");}}>Editar</Btn>
             <Toggle val={e.on} onChange={v=>upd(cid,c=>({...c,envios:c.envios.map(x=>x.id===e.id?{...x,on:v}:x)}))}/>
             <IconBtn danger title="Eliminar envio" onClick={()=>upd(cid,c=>({...c,envios:c.envios.filter(x=>x.id!==e.id)}))}>x</IconBtn>
           </div>
