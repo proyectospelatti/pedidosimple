@@ -1,4 +1,8 @@
-﻿*, *::before, *::after {
+@import url("https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap");
+
+*,
+*::before,
+*::after {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
@@ -7,114 +11,166 @@
 html {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  scroll-behavior: smooth;
 }
 
 :root {
-  --color-background-primary: #ffffff;
-  --color-background-secondary: #f5f5f4;
-  --color-background-tertiary: #eeede8;
-  --color-background-info: #e6f1fb;
-  --color-background-success: #eaf3de;
-  --color-background-warning: #faeeda;
-  --color-background-danger: #fcebeb;
+  --color-background-primary: #f8f8f7;
+  --color-background-secondary: #f1f1ef;
+  --color-background-tertiary: #ebebe8;
+  --color-background-info: #ecf2ff;
+  --color-background-success: #edf8f1;
+  --color-background-warning: #fff6e9;
+  --color-background-danger: #fdeeee;
 
-  --color-text-primary: #1a1a18;
-  --color-text-secondary: #6b6b67;
-  --color-text-tertiary: #9b9b96;
-  --color-text-info: #0c447c;
-  --color-text-success: #27500a;
-  --color-text-warning: #633806;
-  --color-text-danger: #791f1f;
+  --color-text-primary: #171716;
+  --color-text-secondary: #474744;
+  --color-text-tertiary: #6d6d68;
+  --color-text-info: #174b8a;
+  --color-text-success: #1a6937;
+  --color-text-warning: #7a520d;
+  --color-text-danger: #8e2323;
 
-  --color-border-tertiary: rgba(0,0,0,0.08);
-  --color-border-secondary: rgba(0,0,0,0.15);
-  --color-border-primary: rgba(0,0,0,0.25);
-  --color-border-info: #85b7eb;
-  --color-border-success: #97c459;
-  --color-border-warning: #ef9f27;
-  --color-border-danger: #f09595;
+  --color-border-tertiary: rgba(32, 32, 30, 0.1);
+  --color-border-secondary: rgba(32, 32, 30, 0.2);
+  --color-border-primary: rgba(32, 32, 30, 0.34);
+  --color-border-info: #b6c8eb;
+  --color-border-success: #a9d8b9;
+  --color-border-warning: #e7c993;
+  --color-border-danger: #e1aaaa;
+  --color-surface-card: #ffffff;
 
-  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-mono: 'SF Mono', 'Fira Code', monospace;
+  --font-sans: "Manrope", "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", "SF Mono", monospace;
 
   --border-radius-sm: 6px;
-  --border-radius-md: 8px;
-  --border-radius-lg: 12px;
-  --border-radius-xl: 16px;
+  --border-radius-md: 10px;
+  --border-radius-lg: 14px;
+  --border-radius-xl: 18px;
+
+  --shadow-sm: 0 1px 3px rgba(14, 14, 14, 0.05);
+  --shadow-md: 0 8px 18px rgba(14, 14, 14, 0.07);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --color-background-primary: #1c1c1a;
-    --color-background-secondary: #242422;
-    --color-background-tertiary: #2a2a28;
-    --color-background-info: #0c2a4a;
-    --color-background-success: #0f2a05;
-    --color-background-warning: #2a1800;
-    --color-background-danger: #2a0a0a;
+    --color-background-primary: #121211;
+    --color-background-secondary: #1b1b19;
+    --color-background-tertiary: #232320;
+    --color-background-info: #192436;
+    --color-background-success: #18281f;
+    --color-background-warning: #302516;
+    --color-background-danger: #2f1a1a;
 
-    --color-text-primary: #f0efea;
-    --color-text-secondary: #9b9b96;
-    --color-text-tertiary: #6b6b67;
-    --color-text-info: #85b7eb;
-    --color-text-success: #c0dd97;
-    --color-text-warning: #fac775;
-    --color-text-danger: #f09595;
+    --color-text-primary: #f3f3f0;
+    --color-text-secondary: #c9c9c3;
+    --color-text-tertiary: #a4a49d;
+    --color-text-info: #c6daf7;
+    --color-text-success: #c3e4cf;
+    --color-text-warning: #f3d5a6;
+    --color-text-danger: #efc2c2;
 
-    --color-border-tertiary: rgba(255,255,255,0.07);
-    --color-border-secondary: rgba(255,255,255,0.14);
-    --color-border-primary: rgba(255,255,255,0.22);
+    --color-border-tertiary: rgba(241, 241, 236, 0.13);
+    --color-border-secondary: rgba(241, 241, 236, 0.24);
+    --color-border-primary: rgba(241, 241, 236, 0.38);
+    --color-surface-card: #1a1a18;
   }
 }
 
 body {
   font-family: var(--font-sans);
-  font-size: 16px;
+  font-size: 15px;
   line-height: 1.5;
   color: var(--color-text-primary);
   background: var(--color-background-primary);
-  padding: 0 16px;
-  max-width: 700px;
+  padding: 0 clamp(12px, 2vw, 20px);
+  max-width: 900px;
   margin: 0 auto;
+  min-height: 100vh;
+  overflow-x: hidden;
 }
 
-input, select, textarea {
+#root {
+  min-height: 100vh;
+  padding: 10px 0 24px;
+}
+
+input,
+select,
+textarea {
   font-family: var(--font-sans);
   font-size: 14px;
   color: var(--color-text-primary);
-  background: var(--color-background-primary);
-  border: 0.5px solid var(--color-border-secondary);
+  background: var(--color-surface-card);
+  border: 1px solid var(--color-border-secondary);
   border-radius: var(--border-radius-md);
   padding: 0 12px;
-  height: 36px;
+  min-height: 40px;
   outline: none;
-  transition: border-color 0.15s;
+  box-shadow: none;
+  transition: border-color 0.14s, background-color 0.14s;
 }
 
-input:focus, select:focus, textarea:focus {
-  border-color: var(--color-border-primary);
-  box-shadow: 0 0 0 3px rgba(0,0,0,0.06);
+input::placeholder,
+textarea::placeholder {
+  color: var(--color-text-tertiary);
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  border-color: #6893d4;
+  background: var(--color-surface-card);
+}
+
+input:disabled,
+select:disabled,
+textarea:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
 }
 
 button {
-  transition: opacity 0.15s, transform 0.1s;
-}
-
-button:active {
-  transform: scale(0.97);
-}
-
-button {
+  transition: filter 0.14s, opacity 0.14s;
+  min-height: 36px;
   font-family: var(--font-sans);
   font-size: 14px;
   cursor: pointer;
 }
 
-select { cursor: pointer; }
+button:hover {
+  filter: brightness(0.98);
+}
+
+button[disabled] {
+  opacity: 0.58;
+  cursor: not-allowed;
+  filter: none;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid rgba(93, 132, 191, 0.58);
+  outline-offset: 1px;
+}
+
+select {
+  cursor: pointer;
+}
 
 textarea {
-  height: auto;
+  min-height: 90px;
   padding: 10px 12px;
   resize: vertical;
+}
+
+@media (max-width: 760px) {
+  body {
+    padding: 0 12px;
+  }
+
+  #root {
+    padding: 8px 0 calc(18px + env(safe-area-inset-bottom, 0px));
+  }
 }

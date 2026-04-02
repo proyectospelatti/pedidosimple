@@ -1,0 +1,256 @@
+import { isSupabaseConfigured, supabase } from "./supabaseClient";
+
+function toNumber(value, fallback = 0) {
+  const parsed = Number(value);
+  return Number.isNaN(parsed) ? fallback : parsed;
+}
+
+function mapComercioRowToModel(row) {
+  return {
+    id: toNumber(row.id),
+    nombre: row.nombre,
+    siglas: row.siglas,
+    slug: row.slug,
+    color: row.color,
+    textColor: row.text_color,
+    activo: Boolean(row.activo),
+    descripcion: row.descripcion || "",
+    contacto: row.contacto || { instagram: "", telefono: "", horarios: [] },
+    menu: row.menu || [],
+    envios: row.envios || [],
+    pagos: row.pagos || [],
+  };
+}
+
+function mapComercioModelToRow(comercio) {
+  return {
+    id: comercio.id,
+    nombre: comercio.nombre,
+    siglas: comercio.siglas,
+    slug: comercio.slug,
+    color: comercio.color,
+    text_color: comercio.textColor,
+    activo: comercio.activo,
+    descripcion: comercio.descripcion || "",
+    contacto: comercio.contacto || { instagram: "", telefono: "", horarios: [] },
+    menu: comercio.menu || [],
+    envios: comercio.envios || [],
+    pagos: comercio.pagos || [],
+  };
+}
+
+function mapPedidoRowToModel(row) {
+  return {
+    id: toNumber(row.id),
+    comercioId: toNumber(row.comercio_id),
+    estado: row.estado,
+    hora: row.hora,
+    cliente: row.cliente || {},
+    items: row.items || [],
+    envio: row.envio || {},
+    pago: row.pago || {},
+    total: toNumber(row.total),
+  };
+}
+
+function mapPedidoModelToRow(pedido) {
+  return {
+    id: pedido.id,
+    comercio_id: pedido.comercioId,
+    estado: pedido.estado,
+    hora: pedido.hora,
+    cliente: pedido.cliente || {},
+    items: pedido.items || [],
+    envio: pedido.envio || {},
+    pago: pedido.pago || {},
+    total: pedido.total || 0,
+  };
+}
+
+function normalizePanelUserId(role, id, comercioId) {
+  if (role === "comercio") {
+    const cid = toNumber(comercioId ?? id, 0);
+    return `comercio:${cid}`;
+  }
+  return String(id ?? "sa");
+}
+
+function mapPanelUserRowToModel(row) {
+  const role = row.role === "comercio" ? "comercio" : "superadmin";
+  const comercioId = row.comercio_id != null ? toNumber(row.comercio_id, null) : null;
+  const fallbackComercioId = role === "comercio" && String(row.user_id || "").startsWith("comercio:")
+    ? toNumber(String(row.user_id).split(":")[1], null)
+    : null;
+  const resolvedComercioId = role === "comercio" ? (comercioId ?? fallbackComercioId) : null;
+  const id = role === "comercio" ? resolvedComercioId : row.user_id;
+  return {
+    id,
+    role,
+    comercioId: resolvedComercioId,
+    nombre: row.nombre,
+    usuario: row.usuario,
+    passwordHash: row.password_hash || "",
+    passwordSalt: row.password_salt || "",
+    activo: row.activo !== false,
+  };
+}
+
+function mapPanelUserModelToRow(user) {
+  const role = user.role === "comercio" ? "comercio" : "superadmin";
+  const comercioId = role === "comercio" ? toNumber(user.comercioId ?? user.id, null) : null;
+  return {
+    user_id: normalizePanelUserId(role, user.id, comercioId),
+    role,
+    comercio_id: comercioId,
+    nombre: user.nombre,
+    usuario: user.usuario,
+    password_hash: user.passwordHash || "",
+    password_salt: user.passwordSalt || "",
+    activo: user.activo !== false,
+  };
+}
+
+export function canUseDb() {
+  return isSupabaseConfigured && Boolean(supabase);
+}
+
+export async function fetchComercios() {
+  if (!canUseDb()) return { data: null, error: null };
+  const { data, error } = await supabase.from("comercios").select("*").order("id");
+  if (error) return { data: null, error };
+  return { data: (data || []).map(mapComercioRowToModel), error: null };
+}
+
+export async function fetchPedidos() {
+  if (!canUseDb()) return { data: null, error: null };
+  const { data, error } = await supabase
+    .from("pedidos")
+    .select("*")
+    .order("hora", { ascending: false });
+  if (error) return { data: null, error };
+  return { data: (data || []).map(mapPedidoRowToModel), error: null };
+}
+
+export async function upsertComercio(comercio) {
+  if (!canUseDb()) return { error: null };
+  const row = mapComercioModelToRow(comercio);
+  const { error } = await supabase
+    .from("comercios")
+    .upsert(row, { onConflict: "id" });
+  return { error };
+}
+
+export async function upsertPedido(pedido) {
+  if (!canUseDb()) return { error: null };
+  const row = mapPedidoModelToRow(pedido);
+  const { error } = await supabase
+    .from("pedidos")
+    .upsert(row, { onConflict: "id" });
+  return { error };
+}
+
+export async function fetchPanelUsers() {
+  if (!canUseDb()) return { data: null, error: null };
+  const { data, error } = await supabase.from("panel_users").select("*").order("usuario");
+  if (error) return { data: null, error };
+  return { data: (data || []).map(mapPanelUserRowToModel), error: null };
+}
+
+export async function upsertPanelUser(user) {
+  if (!canUseDb()) return { error: null };
+  const row = mapPanelUserModelToRow(user);
+  const { error } = await supabase
+    .from("panel_users")
+    .upsert(row, { onConflict: "user_id" });
+  return { error };
+}
+
+export async function deletePanelUserByComercio(comercioId) {
+  if (!canUseDb()) return { error: null };
+  const { error } = await supabase
+    .from("panel_users")
+    .delete()
+    .eq("role", "comercio")
+    .eq("comercio_id", comercioId);
+  return { error };
+}
+
+export async function updatePedido(id, changes) {
+  if (!canUseDb()) return { error: null };
+
+  const row = {};
+  if (Object.hasOwn(changes, "comercioId")) row.comercio_id = changes.comercioId;
+  if (Object.hasOwn(changes, "estado")) row.estado = changes.estado;
+  if (Object.hasOwn(changes, "hora")) row.hora = changes.hora;
+  if (Object.hasOwn(changes, "cliente")) row.cliente = changes.cliente;
+  if (Object.hasOwn(changes, "items")) row.items = changes.items;
+  if (Object.hasOwn(changes, "envio")) row.envio = changes.envio;
+  if (Object.hasOwn(changes, "pago")) row.pago = changes.pago;
+  if (Object.hasOwn(changes, "total")) row.total = changes.total;
+
+  if (Object.keys(row).length === 0) return { error: null };
+  const { error } = await supabase.from("pedidos").update(row).eq("id", id);
+  return { error };
+}
+
+export async function deletePedidosByComercio(comercioId) {
+  if (!canUseDb()) return { error: null };
+  const { error } = await supabase
+    .from("pedidos")
+    .delete()
+    .eq("comercio_id", comercioId);
+  return { error };
+}
+
+export async function deleteComercioById(comercioId) {
+  if (!canUseDb()) return { error: null };
+  const { error } = await supabase
+    .from("comercios")
+    .delete()
+    .eq("id", comercioId);
+  return { error };
+}
+
+export async function seedIfEmpty({ comercios, pedidos, users }) {
+  if (!canUseDb()) return { error: null, seeded: false };
+  let seeded = false;
+
+  const { count, error: countError } = await supabase
+    .from("comercios")
+    .select("id", { count: "exact", head: true });
+
+  if (countError) return { error: countError, seeded: false };
+  if ((count || 0) === 0) {
+    const comerciosRows = comercios.map(mapComercioModelToRow);
+    const pedidosRows = pedidos.map(mapPedidoModelToRow);
+
+    const { error: insertComerciosError } = await supabase
+      .from("comercios")
+      .upsert(comerciosRows, { onConflict: "id" });
+    if (insertComerciosError) return { error: insertComerciosError, seeded: false };
+
+    const { error: insertPedidosError } = await supabase
+      .from("pedidos")
+      .upsert(pedidosRows, { onConflict: "id" });
+    if (insertPedidosError) return { error: insertPedidosError, seeded: false };
+    seeded = true;
+  }
+
+  if (Array.isArray(users) && users.length > 0) {
+    const { count: usersCount, error: usersCountError } = await supabase
+      .from("panel_users")
+      .select("user_id", { count: "exact", head: true });
+    if (usersCountError) return { error: usersCountError, seeded: false };
+
+    if ((usersCount || 0) === 0) {
+      const usersRows = users.map(mapPanelUserModelToRow);
+      const { error: insertUsersError } = await supabase
+        .from("panel_users")
+        .upsert(usersRows, { onConflict: "user_id" });
+      if (insertUsersError) return { error: insertUsersError, seeded: false };
+      seeded = true;
+    }
+  }
+
+  return { error: null, seeded };
+}
