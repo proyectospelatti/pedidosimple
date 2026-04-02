@@ -19,13 +19,20 @@ Para mover altas/bajas de comercios y cambio de contrasena al backend:
 
 ```bash
 supabase functions deploy panel-admin --project-ref YOUR_PROJECT_REF
+supabase functions deploy mercadopago-checkout --project-ref YOUR_PROJECT_REF
+supabase functions deploy mercadopago-webhook --project-ref YOUR_PROJECT_REF
 ```
 
 La funcion esta en:
 - `supabase/functions/panel-admin/index.ts`
+- `supabase/functions/mercadopago-checkout/index.ts`
+- `supabase/functions/mercadopago-webhook/index.ts`
 
 Configuracion incluida:
-- `supabase/config.toml` con `verify_jwt = false` (la funcion valida usuario/contrasena de `panel_users` internamente).
+- `supabase/config.toml` con `verify_jwt = false`.
+- `panel-admin` valida usuario/contrasena de `panel_users` internamente para acciones de admin.
+- `mercadopago-checkout` crea preferencia de MP para pedidos.
+- `mercadopago-webhook` acredita pago en tiempo real cuando MP notifica.
 
 ## 1.2) Activar RLS por comercio
 Para que cada comercio solo vea/edite lo suyo (y superadmin vea todo), ejecuta:
@@ -64,6 +71,20 @@ En tu proyecto de Hostinger agrega estas variables:
 - `VITE_SUPABASE_ANON_KEY`
 
 Luego haz `Save and redeploy`.
+
+## 5) Mercado Pago por comercio
+1. Ingresa al panel del comercio.
+2. Ve a `Edicion -> Pagos`.
+3. Activa/agrega `Mercado Pago` y toca `Configurar Mercado Pago`.
+4. Carga al menos:
+   - `Access Token` (requerido)
+   - `Public Key` (opcional)
+   - `Sandbox/Test` segun corresponda.
+
+Cuando el cliente paga con Mercado Pago:
+- se crea preferencia,
+- se redirige a MP,
+- el webhook actualiza `pago.estado` (`pendiente_acreditacion`, `acreditado`, `rechazado`) en tiempo real.
 
 ## Nota importante de seguridad
 Este proyecto sigue en modo demo: usa `anon` desde frontend con politicas amplias.

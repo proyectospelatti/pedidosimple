@@ -19,13 +19,31 @@ export default function VistaPedidos({
   const [filtro, setFiltro] = useState("activos");
   const [detalle, setDetalle] = useState(null);
   const ESTADOS = estados || [];
-  const { Btn, Chip, Divider, Modal } = ui;
-  const { timeAgo } = utils;
+  const { Btn, Chip, Divider, Modal, notify } = ui;
+  const { timeAgo, getPagoEstadoInfo } = utils;
 
   const misPedidos = pedidos.filter((p) => p.comercioId === comercioId);
   const activos = misPedidos.filter((p) => p.estado !== "entregado");
   const historial = misPedidos.filter((p) => p.estado === "entregado");
   const visibles = filtro === "activos" ? activos : historial;
+  const now = Date.now();
+
+  const pedidosHoy = misPedidos.filter((p) => {
+    const fecha = new Date(p.hora);
+    const hoy = new Date();
+    return (
+      fecha.getFullYear() === hoy.getFullYear() &&
+      fecha.getMonth() === hoy.getMonth() &&
+      fecha.getDate() === hoy.getDate()
+    );
+  });
+  const activosHoy = pedidosHoy.filter((p) => p.estado !== "entregado");
+  const nuevosHoy = pedidosHoy.filter((p) => p.estado === "pendiente").length;
+  const enCursoHoy = pedidosHoy.filter((p) => p.estado === "preparado" || p.estado === "listo").length;
+  const enCaminoHoy = pedidosHoy.filter((p) => p.estado === "en_camino").length;
+  const tiempoPromedio = activosHoy.length > 0
+    ? Math.max(1, Math.round(activosHoy.reduce((acc, p) => acc + ((now - new Date(p.hora).getTime()) / 60000), 0) / activosHoy.length))
+    : 0;
 
   function nextEstado(pedido) {
     const est = ESTADOS.find((e) => e.id === pedido.estado);
@@ -45,7 +63,11 @@ export default function VistaPedidos({
     if (typeof window === "undefined") return;
     const win = window.open("", "_blank", "width=420,height=760");
     if (!win) {
-      window.alert("No se pudo abrir la ventana de impresion. Habilita popups para esta pagina.");
+      if (typeof notify === "function") {
+        notify("No se pudo abrir la ventana de impresion. Habilita popups para esta pagina.", "error");
+      } else {
+        window.alert("No se pudo abrir la ventana de impresion. Habilita popups para esta pagina.");
+      }
       return;
     }
 
@@ -96,6 +118,7 @@ export default function VistaPedidos({
     <div><span class="strong">Cliente:</span> ${esc(pedido.cliente?.nombre || "-")}</div>
     <div class="muted">Tel: ${esc(pedido.cliente?.telefono || "-")}</div>
     <div class="muted">${esc(pedido.cliente?.direccion || "-")}</div>
+    ${String(pedido.cliente?.comentario || "").trim() ? `<div class="muted"><span class="strong">Comentario:</span> ${esc(String(pedido.cliente?.comentario || "").trim())}</div>` : ""}
     <div class="sep"></div>
     <div class="row"><span>Items</span><span>${totalItems}</span></div>
     ${itemsHtml}
@@ -129,6 +152,22 @@ export default function VistaPedidos({
   return <div>
     <SectionHeader title="Pedidos" subtitle={pendientes > 0 ? `${pendientes} nuevo${pendientes > 1 ? "s" : ""}` : "Sin pendientes nuevos"} sx={{ mb: 1.5 }} />
     <ResponsiveTabs tabs={PEDIDOS_TABS} value={filtro} onChange={setFiltro} sx={{ mb: 2.25 }} />
+    <div style={{ display: "grid", gap: 8, gridTemplateColumns: isMobile ? "1fr 1fr" : "repeat(4, 1fr)", marginBottom: 14 }}>
+      {[
+        { label: "Nuevos", value: nuevosHoy, tone: "amber", hint: "pendientes" },
+        { label: "En curso", value: enCursoHoy, tone: "blue", hint: "preparando/listo" },
+        { label: "En camino", value: enCaminoHoy, tone: "teal", hint: "despachados" },
+        { label: "Tiempo promedio", value: `${tiempoPromedio} min`, tone: "gray", hint: "activos de hoy" },
+      ].map((card) => (
+        <AppCard key={card.label} sx={{ p: "10px 12px", display: "grid", gap: 0.6 }}>
+          <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>{card.label}</div>
+          <div style={{ fontSize: 19, fontWeight: 700, lineHeight: 1.1 }}>{card.value}</div>
+          <div style={{ display: "flex", justifyContent: "flex-start" }}>
+            <Chip c={card.tone} small>{card.hint}</Chip>
+          </div>
+        </AppCard>
+      ))}
+    </div>
 
     {visibles.length === 0 && <div style={{ textAlign: "center", padding: "40px 0", color: "var(--color-text-secondary)" }}>
       <div style={{ fontSize: 32, marginBottom: 8, opacity: .25 }}></div>
@@ -138,6 +177,10 @@ export default function VistaPedidos({
     <div style={{ display: "grid", gap: 10 }}>
       {visibles.sort((a, b) => new Date(b.hora) - new Date(a.hora)).map((ped) => {
         const est = ESTADOS.find((e) => e.id === ped.estado);
+        const comentarioPedido = String(ped.cliente?.comentario || "").trim();
+        const pagoInfo = typeof getPagoEstadoInfo === "function"
+          ? getPagoEstadoInfo(ped.pago?.estado)
+          : { label: "", color: "gray" };
         return <AppCard key={ped.id} sx={{ overflow: "hidden" }}>
           <div style={{ display: "flex", alignItems: "flex-start", gap: 12, padding: "13px 16px" }}>
             <div style={{ flex: 1, minWidth: 0 }}>
@@ -157,7 +200,12 @@ export default function VistaPedidos({
                 <span style={{ fontSize: 14, fontWeight: 500 }}>$ {ped.total.toLocaleString("es-AR")}</span>
                 <Chip c="gray" small>{ped.envio.tipo}</Chip>
                 <Chip c="gray" small>{ped.pago.metodo}</Chip>
+                {pagoInfo?.label && <Chip c={pagoInfo.color || "gray"} small>{pagoInfo.label}</Chip>}
+                {comentarioPedido && <Chip c="amber" small>Comentario</Chip>}
               </div>
+              {comentarioPedido && <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 6, lineHeight: 1.35 }}>
+                {comentarioPedido}
+              </div>}
             </div>
           </div>
 
@@ -185,6 +233,9 @@ export default function VistaPedidos({
         <div style={{ fontSize: 15, fontWeight: 500 }}>{detalle.cliente.nombre}</div>
         {detalle.cliente?.telefono && <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Tel: {detalle.cliente.telefono}</div>}
         <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 8 }}>{detalle.cliente.direccion}</div>
+        {String(detalle.cliente?.comentario || "").trim() && <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 8 }}>
+          <span style={{ color: "var(--color-text-primary)", fontWeight: 500 }}>Comentario:</span> {String(detalle.cliente?.comentario || "").trim()}
+        </div>}
         <Divider m="4px 0 10px" />
         <div style={{ fontSize: 12, fontWeight: 500, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: .8, marginBottom: 6 }}>Productos</div>
         {detalle.items.map((it, i) => <div key={i} style={{ marginBottom: 8 }}>
@@ -199,6 +250,18 @@ export default function VistaPedidos({
         <Divider m="4px 0 10px" />
         <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, padding: "2px 0" }}><span style={{ color: "var(--color-text-secondary)" }}>Envio  {detalle.envio.tipo}</span><span>{detalle.envio.costo === 0 ? "Gratis" : `$ ${detalle.envio.costo.toLocaleString("es-AR")}`}</span></div>
         <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, padding: "2px 0" }}><span style={{ color: "var(--color-text-secondary)" }}>Metodo de pago</span><span>{detalle.pago.metodo}</span></div>
+        {(() => {
+          const pagoInfo = typeof getPagoEstadoInfo === "function" ? getPagoEstadoInfo(detalle.pago?.estado) : null;
+          if (!pagoInfo?.label) return null;
+          return <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, padding: "2px 0" }}>
+            <span style={{ color: "var(--color-text-secondary)" }}>Estado de pago</span>
+            <Chip c={pagoInfo.color || "gray"} small>{pagoInfo.label}</Chip>
+          </div>;
+        })()}
+        {detalle.pago?.mpPreferenceId && <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, padding: "2px 0" }}>
+          <span style={{ color: "var(--color-text-secondary)" }}>Referencia MP</span>
+          <span>{String(detalle.pago.mpPreferenceId)}</span>
+        </div>}
         {Number(detalle.pago?.montoCon) > 0 && <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, padding: "2px 0" }}><span style={{ color: "var(--color-text-secondary)" }}>Paga con</span><span>$ {Number(detalle.pago.montoCon).toLocaleString("es-AR")}</span></div>}
         {Number(detalle.pago?.cambio) > 0 && <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, padding: "2px 0" }}><span style={{ color: "var(--color-text-secondary)" }}>Cambio</span><span>$ {Number(detalle.pago.cambio).toLocaleString("es-AR")}</span></div>}
         <div style={{ display: "flex", justifyContent: "space-between", fontSize: 16, fontWeight: 500, paddingTop: 8 }}><span>Total</span><span>$ {detalle.total.toLocaleString("es-AR")}</span></div>

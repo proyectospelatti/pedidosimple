@@ -42,11 +42,21 @@ create table if not exists public.panel_users (
   updated_at timestamptz not null default now()
 );
 
+create table if not exists public.comercio_payment_settings (
+  comercio_id bigint primary key references public.comercios(id) on delete cascade,
+  mp_public_key text not null default '',
+  mp_access_token text not null default '',
+  mp_use_sandbox boolean not null default false,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
 create index if not exists idx_pedidos_comercio_id on public.pedidos(comercio_id);
 create index if not exists idx_pedidos_estado on public.pedidos(estado);
 create index if not exists idx_pedidos_hora on public.pedidos(hora desc);
 create index if not exists idx_panel_users_comercio_id on public.panel_users(comercio_id);
 create index if not exists idx_panel_users_usuario on public.panel_users(usuario);
+create index if not exists idx_comercio_payment_settings_access_token on public.comercio_payment_settings(comercio_id) where mp_access_token <> '';
 
 create or replace function public.set_updated_at()
 returns trigger
@@ -76,9 +86,16 @@ before update on public.panel_users
 for each row
 execute function public.set_updated_at();
 
+drop trigger if exists trg_comercio_payment_settings_updated_at on public.comercio_payment_settings;
+create trigger trg_comercio_payment_settings_updated_at
+before update on public.comercio_payment_settings
+for each row
+execute function public.set_updated_at();
+
 alter table public.comercios enable row level security;
 alter table public.pedidos enable row level security;
 alter table public.panel_users enable row level security;
+alter table public.comercio_payment_settings enable row level security;
 
 drop policy if exists "comercios_select_all" on public.comercios;
 create policy "comercios_select_all"

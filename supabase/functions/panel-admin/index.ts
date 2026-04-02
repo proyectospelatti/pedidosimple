@@ -104,6 +104,17 @@ function withAdminAuthOnContacto(contacto: Record<string, unknown>, args: {
   };
 }
 
+function canManageComercio(actor: { role: string; comercioId: number | null }, comercioId: number) {
+  return actor.role === "superadmin" || (actor.role === "comercio" && actor.comercioId === comercioId);
+}
+
+function maskToken(value: string) {
+  const token = String(value || "").trim();
+  if (!token) return "";
+  if (token.length <= 8) return `${token.slice(0, 2)}***${token.slice(-2)}`;
+  return `${token.slice(0, 4)}***${token.slice(-4)}`;
+}
+
 async function requireActor(admin: ReturnType<typeof createClient>, auth: PanelAuth) {
   const usuario = toLowerTrim(auth?.usuario);
   const password = String(auth?.password || "");
@@ -255,6 +266,80 @@ async function handleUpdateComercioPassword(admin: ReturnType<typeof createClien
   return { data: { comercioId, usuario, passwordHash, passwordSalt } };
 }
 
+async function handleGetMercadoPagoConfig(
+  admin: ReturnType<typeof createClient>,
+  payload: Record<string, unknown>,
+  actor: { role: string; comercioId: number | null },
+) {
+  const comercioId = Number(payload?.comercioId || 0);
+  if (!Number.isFinite(comercioId) || comercioId <= 0) return { error: "comercioId invalido.", status: 400 };
+  if (!canManageComercio(actor, comercioId)) return { error: "No autorizado para ver esta configuracion.", status: 403 };
+
+  const { data, error } = await admin
+    .from("comercio_payment_settings")
+    .select("comercio_id, mp_public_key, mp_access_token, mp_use_sandbox")
+    .eq("comercio_id", comercioId)
+    .maybeSingle();
+  if (error) return { error: error.message, status: 400 };
+
+  const token = String(data?.mp_access_token || "");
+  return {
+    data: {
+      comercioId,
+      publicKey: String(data?.mp_public_key || ""),
+      useSandbox: Boolean(data?.mp_use_sandbox),
+      hasAccessToken: token.trim().length > 0,
+      accessTokenMasked: maskToken(token),
+    },
+  };
+}
+
+async function handleUpsertMercadoPagoConfig(
+  admin: ReturnType<typeof createClient>,
+  payload: Record<string, unknown>,
+  actor: { role: string; comercioId: number | null },
+) {
+  const comercioId = Number(payload?.comercioId || 0);
+  if (!Number.isFinite(comercioId) || comercioId <= 0) return { error: "comercioId invalido.", status: 400 };
+  if (!canManageComercio(actor, comercioId)) return { error: "No autorizado para guardar esta configuracion.", status: 403 };
+
+  const publicKey = String(payload?.publicKey || "").trim();
+  const accessTokenRaw = String(payload?.accessToken || "").trim();
+  const useSandbox = payload?.useSandbox === true;
+
+  const { data: current, error: fetchError } = await admin
+    .from("comercio_payment_settings")
+    .select("mp_access_token")
+    .eq("comercio_id", comercioId)
+    .maybeSingle();
+  if (fetchError) return { error: fetchError.message, status: 400 };
+
+  const accessToken = accessTokenRaw || String(current?.mp_access_token || "").trim();
+  if (!accessToken) {
+    return { error: "Debes cargar un Access Token de Mercado Pago.", status: 400 };
+  }
+
+  const { error } = await admin
+    .from("comercio_payment_settings")
+    .upsert({
+      comercio_id: comercioId,
+      mp_public_key: publicKey,
+      mp_access_token: accessToken,
+      mp_use_sandbox: useSandbox,
+    }, { onConflict: "comercio_id" });
+  if (error) return { error: error.message, status: 400 };
+
+  return {
+    data: {
+      comercioId,
+      publicKey,
+      useSandbox,
+      hasAccessToken: true,
+      accessTokenMasked: maskToken(accessToken),
+    },
+  };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return fail("Metodo no permitido.", 405);
@@ -312,6 +397,17 @@ Deno.serve(async (req) => {
     return json({ ok: true, data: result.data });
   }
 
+  if (action === "get_mercadopago_config") {
+    const result = await handleGetMercadoPagoConfig(admin, payload, actor);
+    if (result.error) return fail(result.error, result.status || 400);
+    return json({ ok: true, data: result.data });
+  }
+
+  if (action === "upsert_mercadopago_config") {
+    const result = await handleUpsertMercadoPagoConfig(admin, payload, actor);
+    if (result.error) return fail(result.error, result.status || 400);
+    return json({ ok: true, data: result.data });
+  }
+
   return fail("Accion no soportada.", 400);
 });
-

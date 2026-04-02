@@ -4,6 +4,7 @@ export default function VistaCliente({
   comercio,
   onBack,
   onNuevoPedido,
+  onCreateMercadoPagoCheckout,
   onOpenTracking,
   lastTrackingPedidoId = null,
   hideBack = false,
@@ -12,8 +13,8 @@ export default function VistaCliente({
   ui,
   utils,
 }) {
-  const { Btn, Chip, Dot, Avatar, Divider, Checkbox, Field, ContactoClientePanel, HorarioStatus, S, R } = ui;
-  const { normalizeText, sanitizeHorarios, isAbierto, getHorarioHoy, parsePositiveInt } = utils;
+  const { Btn, Chip, Dot, Avatar, Divider, Checkbox, Field, ContactoClientePanel, HorarioStatus, notify, S, R } = ui;
+  const { normalizeText, sanitizeHorarios, isAbierto, getHorarioHoy, parsePositiveInt, getWhatsAppComprobanteUrl } = utils;
 
   const [carrito, setCarrito] = useState([]);
   const [personalizando, setPersonalizando] = useState(null);
@@ -26,6 +27,7 @@ export default function VistaCliente({
   const [catActiva, setCatActiva] = useState(null);
   const [busqueda, setBusqueda] = useState("");
   const [clienteForm, setClienteForm] = useState({ nombre: "", telefono: "", direccion: "" });
+  const [comentarioPedido, setComentarioPedido] = useState("");
   const [pedidoConfirmadoId, setPedidoConfirmadoId] = useState(null);
   const trackingFromUrl = typeof window !== "undefined" ? (new URLSearchParams(window.location.search).get("seguimiento") || "").trim() : "";
   const trackingDisponible = (lastTrackingPedidoId || trackingFromUrl || "").trim();
@@ -56,8 +58,30 @@ export default function VistaCliente({
   const envioSeleccionado = envioSelActual || envioSel || null;
   const total = subtotal + Number(envioSeleccionado?.costo ?? 0);
   const pagoEsEfectivo = normalizeText(pagoSel?.metodo) === "efectivo";
+  const pagoEsMercadoPago = normalizeText(pagoSel?.metodo) === "mercado pago";
+  const pagoEsTransferencia = normalizeText(pagoSel?.metodo) === "transferencia";
   const montoEfectivo = Number(efectivoCon || 0);
   const montoEfectivoValido = !pagoEsEfectivo || (Number.isFinite(montoEfectivo) && montoEfectivo >= total);
+  const transferencia = comercio.contacto?.transferencia || {};
+  const transferenciaInfo = {
+    titular: String(transferencia?.titular || "").trim(),
+    alias: String(transferencia?.alias || "").trim(),
+    cbu: String(transferencia?.cbu || "").trim(),
+    cuit: String(transferencia?.cuit || "").trim(),
+    whatsappComprobante: String(transferencia?.whatsappComprobante || "").trim(),
+  };
+  const transferenciaConfigurada = Boolean(
+    transferenciaInfo.titular ||
+    transferenciaInfo.alias ||
+    transferenciaInfo.cbu ||
+    transferenciaInfo.cuit,
+  );
+  const transferenciaWhatsapp = typeof getWhatsAppComprobanteUrl === "function"
+    ? getWhatsAppComprobanteUrl(
+      transferenciaInfo.whatsappComprobante,
+      `Hola! Te envio mi comprobante de transferencia para ${comercio.nombre}.`,
+    )
+    : "";
   const cerrado = comercio.contacto?.horarios?.length > 0 && !isAbierto(comercio.contacto.horarios);
   const hoy = getHorarioHoy(comercio.contacto?.horarios || []);
   const bannerUrl = String(comercio.contacto?.banner || "").trim();
@@ -261,6 +285,16 @@ export default function VistaCliente({
       <Field label="Nombre completo"><input value={clienteForm.nombre} onChange={(e) => setClienteForm((f) => ({ ...f, nombre: e.target.value }))} placeholder="Maria Garcia" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
       <Field label="Telefono"><input type="tel" value={clienteForm.telefono || ""} onChange={(e) => setClienteForm((f) => ({ ...f, telefono: e.target.value }))} placeholder="11 4567-8901" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
       <Field label="Direccion / referencia"><input value={clienteForm.direccion} onChange={(e) => setClienteForm((f) => ({ ...f, direccion: e.target.value }))} placeholder="Av. Corrientes 1234, CABA" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
+      <Field label="Comentario para el pedido (opcional)">
+        <textarea
+          value={comentarioPedido}
+          onChange={(e) => setComentarioPedido(e.target.value)}
+          placeholder="Ej: Sin cebolla, tocar timbre 2 veces, etc."
+          rows={3}
+          maxLength={280}
+          style={{ width: "100%", boxSizing: "border-box", resize: "vertical", minHeight: 72, fontFamily: "inherit" }}
+        />
+      </Field>
     </div>
     <Btn primary full disabled={!clienteForm.nombre.trim() || !clienteForm.telefono?.trim() || !clienteForm.direccion.trim()} onClick={() => setStep("envio")}>Continuar </Btn>
   </div>;
@@ -314,21 +348,61 @@ export default function VistaCliente({
         </Field>
         {!montoEfectivoValido && <div style={{ fontSize: 12, color: "var(--color-text-danger)", marginTop: 4 }}>Ingresa un monto igual o mayor al total.</div>}
       </div>}
+      {pagoEsMercadoPago && <div style={{ marginBottom: 14, ...S.card, padding: "12px 14px", background: "var(--color-background-secondary)" }}>
+        <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>
+          Al confirmar, te redirigimos a Mercado Pago para completar el pago.
+        </div>
+      </div>}
+      {pagoEsTransferencia && <div style={{ marginBottom: 14, ...S.card, padding: "12px 14px", background: "var(--color-background-secondary)" }}>
+        <div style={{ fontSize: 12, fontWeight: 600, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: .7, marginBottom: 8 }}>Datos para transferencia</div>
+        {!transferenciaConfigurada && <div style={{ fontSize: 12, color: "var(--color-text-danger)" }}>Este comercio aun no configuro alias/CBU/CUIT.</div>}
+        {transferenciaInfo.titular && <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 13, padding: "2px 0" }}><span style={{ color: "var(--color-text-secondary)" }}>Titular</span><span style={{ textAlign: "right" }}>{transferenciaInfo.titular}</span></div>}
+        {transferenciaInfo.alias && <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 13, padding: "2px 0" }}><span style={{ color: "var(--color-text-secondary)" }}>Alias</span><span style={{ textAlign: "right" }}>{transferenciaInfo.alias}</span></div>}
+        {transferenciaInfo.cbu && <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 13, padding: "2px 0" }}><span style={{ color: "var(--color-text-secondary)" }}>CBU</span><span style={{ textAlign: "right" }}>{transferenciaInfo.cbu}</span></div>}
+        {transferenciaInfo.cuit && <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 13, padding: "2px 0" }}><span style={{ color: "var(--color-text-secondary)" }}>CUIT</span><span style={{ textAlign: "right" }}>{transferenciaInfo.cuit}</span></div>}
+        {transferenciaWhatsapp && <div style={{ marginTop: 8 }}>
+          <a href={transferenciaWhatsapp} target="_blank" rel="noreferrer" style={{ fontSize: 13, textDecoration: "none", color: "#085041", fontWeight: 600 }}>
+            Enviar comprobante por WhatsApp
+          </a>
+        </div>}
+      </div>}
       <Btn primary full disabled={sendingPedido || !orderBackendReady || !montoEfectivoValido} onClick={async () => {
         if (sendingPedido) return;
         setSendingPedido(true);
-        const pagoPedido = pagoEsEfectivo ? { ...pagoSel, montoCon: montoEfectivo, cambio: Math.max(0, montoEfectivo - total) } : pagoSel;
+        const pagoPedido = pagoEsEfectivo
+          ? { ...pagoSel, montoCon: montoEfectivo, cambio: Math.max(0, montoEfectivo - total) }
+          : pagoEsMercadoPago
+            ? { ...pagoSel, estado: "pendiente_acreditacion", mpPaymentStatus: "pending" }
+          : pagoEsTransferencia
+            ? { ...pagoSel, transferencia: transferenciaInfo, comprobanteWhatsapp: transferenciaWhatsapp, estado: "pendiente_comprobante" }
+            : pagoSel;
+        const comentario = String(comentarioPedido || "").trim();
         const result = await onNuevoPedido({ comercioId: comercio.id, estado: "pendiente", hora: new Date().toISOString(),
-          cliente: clienteForm,
+          cliente: { ...clienteForm, comentario },
           items: carrito.map((c) => ({ nombre: c.nombre, qty: c.qty, precio: c.precio, ingredientes: c.ingredientes.map((g) => g.nombre) })),
           envio: envioSeleccionado, pago: pagoPedido, total });
-        setSendingPedido(false);
         if (result?.ok) {
+          if (pagoEsMercadoPago && typeof onCreateMercadoPagoCheckout === "function") {
+            const checkout = await onCreateMercadoPagoCheckout({ pedidoId: result?.pedido?.id, comercioId: comercio.id });
+            if (checkout?.ok && checkout?.data?.initPoint && typeof window !== "undefined") {
+              setSendingPedido(false);
+              window.location.href = checkout.data.initPoint;
+              return;
+            }
+            if (typeof notify === "function") {
+              notify("Pedido creado, pero no se pudo iniciar Mercado Pago. Reintenta desde el panel del comercio.", "error");
+            }
+          }
           setPedidoConfirmadoId(result?.pedido?.id ?? null);
           setStep("confirmado");
-        } else if (typeof window !== "undefined") {
-          window.alert("No se pudo guardar el pedido. Verifica la conexion e intenta nuevamente.");
+        } else {
+          if (typeof notify === "function") {
+            notify("No se pudo guardar el pedido. Verifica la conexion e intenta nuevamente.", "error");
+          } else if (typeof window !== "undefined") {
+            window.alert("No se pudo guardar el pedido. Verifica la conexion e intenta nuevamente.");
+          }
         }
+        setSendingPedido(false);
       }}>{sendingPedido ? "Guardando..." : "Confirmar pedido"}</Btn></>}
   </div>;
 
@@ -339,12 +413,34 @@ export default function VistaCliente({
     <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 28 }}>El comercio lo esta revisando.</div>
     <div style={{ ...S.card, padding: "18px 20px", marginBottom: 20, textAlign: "left" }}>
       <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 8 }}>Para: {clienteForm.nombre}  Tel: {clienteForm.telefono}  {clienteForm.direccion}</div>
+      {String(comentarioPedido || "").trim() && <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 10 }}><span style={{ color: "var(--color-text-primary)", fontWeight: 500 }}>Comentario:</span> {String(comentarioPedido).trim()}</div>}
+      {pagoEsMercadoPago && <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 10 }}>
+        <span style={{ color: "var(--color-text-primary)", fontWeight: 500 }}>Mercado Pago:</span> pago pendiente de acreditacion.
+      </div>}
+      {pagoEsTransferencia && <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 10 }}>
+        <span style={{ color: "var(--color-text-primary)", fontWeight: 500 }}>Transferencia:</span> envia el comprobante al comercio.
+        {transferenciaWhatsapp && <> <a href={transferenciaWhatsapp} target="_blank" rel="noreferrer" style={{ color: "#085041", fontWeight: 600 }}>Abrir WhatsApp</a></>}
+      </div>}
       {carrito.map((c) => <div key={c.key} style={{ display: "flex", justifyContent: "space-between", fontSize: 14, padding: "4px 0" }}><span>{c.nombre} {c.qty}</span><span style={{ color: "var(--color-text-secondary)" }}>$ {(c.precio * c.qty).toLocaleString("es-AR")}</span></div>)}
       <Divider m="10px 0" />
       <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, padding: "3px 0" }}><span style={{ color: "var(--color-text-secondary)" }}>{envioSeleccionado?.tipo}</span><span>{envioSeleccionado?.costo === 0 ? "Gratis" : `$ ${envioSeleccionado?.costo?.toLocaleString("es-AR")}`}</span></div>
       <div style={{ display: "flex", justifyContent: "space-between", fontSize: 16, fontWeight: 500, paddingTop: 8 }}><span>Total</span><span>$ {total.toLocaleString("es-AR")}</span></div>
     </div>
+    {pagoEsMercadoPago && pedidoConfirmadoId && typeof onCreateMercadoPagoCheckout === "function" && (
+      <Btn full primary onClick={async () => {
+        const checkout = await onCreateMercadoPagoCheckout({ pedidoId: pedidoConfirmadoId, comercioId: comercio.id });
+        if (checkout?.ok && checkout?.data?.initPoint && typeof window !== "undefined") {
+          window.location.href = checkout.data.initPoint;
+          return;
+        }
+        if (typeof notify === "function") {
+          notify("No se pudo abrir Mercado Pago. Intenta nuevamente en unos segundos.", "error");
+        }
+      }}>
+        Pagar con Mercado Pago
+      </Btn>
+    )}
     {pedidoConfirmadoId&&typeof onOpenTracking==="function"&&<Btn full primary onClick={() => onOpenTracking(pedidoConfirmadoId)}>Ver seguimiento en vivo</Btn>}
-    <Btn full onClick={() => { setCarrito([]); setStep("menu"); setEnvioSel(null); setPagoSel(null); setEfectivoCon(""); setPedidoConfirmadoId(null); setClienteForm({ nombre: "", telefono: "", direccion: "" }); }}>Hacer otro pedido</Btn>
+    <Btn full onClick={() => { setCarrito([]); setStep("menu"); setEnvioSel(null); setPagoSel(null); setEfectivoCon(""); setComentarioPedido(""); setPedidoConfirmadoId(null); setClienteForm({ nombre: "", telefono: "", direccion: "" }); }}>Hacer otro pedido</Btn>
   </div>;
 }

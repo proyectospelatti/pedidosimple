@@ -71,6 +71,9 @@ const paletteByMode = {
 
 export function createAppTheme(mode = "light") {
   const palette = paletteByMode[mode] || paletteByMode.light;
+  const primaryGradient = mode === "dark"
+    ? "linear-gradient(135deg, #6f97d4 0%, #5f86be 100%)"
+    : "linear-gradient(135deg, #4a78c0 0%, #3a63a4 100%)";
 
   return createTheme({
     palette: {
@@ -78,13 +81,36 @@ export function createAppTheme(mode = "light") {
       ...palette,
     },
     shape: {
-      borderRadius: 10,
+      borderRadius: 12,
     },
     typography: {
       fontFamily: '"Manrope", "Segoe UI", sans-serif',
+      h4: {
+        fontWeight: 800,
+        lineHeight: 1.15,
+        letterSpacing: -0.4,
+      },
+      h5: {
+        fontWeight: 760,
+        lineHeight: 1.18,
+        letterSpacing: -0.2,
+      },
+      h6: {
+        fontWeight: 720,
+        lineHeight: 1.22,
+      },
+      body1: {
+        fontSize: "1rem",
+        lineHeight: 1.55,
+      },
+      body2: {
+        fontSize: "0.92rem",
+        lineHeight: 1.5,
+      },
       button: {
         textTransform: "none",
         fontWeight: 700,
+        letterSpacing: 0.1,
       },
     },
     components: {
@@ -107,20 +133,22 @@ export function createAppTheme(mode = "light") {
         },
         styleOverrides: {
           root: {
-            borderRadius: 10,
-            minHeight: 40,
-            paddingInline: 14,
+            borderRadius: 12,
+            minHeight: 44,
+            paddingInline: 16,
+            fontWeight: 700,
             '&:focus-visible': {
-              outline: `2px solid ${alpha(palette.primary.main, 0.55)}`,
-              outlineOffset: 1,
+              outline: `3px solid ${alpha(palette.primary.main, 0.4)}`,
+              outlineOffset: 2,
             },
           },
           containedPrimary: {
-            background: palette.primary.main,
+            background: primaryGradient,
             color: palette.primary.contrastText,
             border: `1px solid ${alpha(palette.primary.dark, 0.52)}`,
             '&:hover': {
-              background: palette.primary.dark,
+              filter: "brightness(0.97)",
+              background: primaryGradient,
             },
             '&.Mui-disabled': {
               background: alpha(palette.primary.main, 0.5),
@@ -134,6 +162,10 @@ export function createAppTheme(mode = "light") {
               borderColor: alpha(palette.text.secondary, 0.62),
               backgroundColor: mode === "dark" ? alpha("#fff", 0.05) : "#fff",
             },
+          },
+          sizeSmall: {
+            minHeight: 38,
+            paddingInline: 12,
           },
         },
       },

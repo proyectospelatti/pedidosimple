@@ -1,10 +1,13 @@
 import { useMemo } from "react";
 
 export default function VistaSeguimiento({ pedido, comercio, estados, ui, utils, onBack }) {
-  const { Btn, Chip, Avatar, Divider, Dot, S } = ui;
-  const { timeAgo } = utils;
+  const { Btn, Chip, Avatar, Divider, Dot, notify, S } = ui;
+  const { timeAgo, getPagoEstadoInfo } = utils;
 
   const estadoActual = pedido?.estado;
+  const pagoInfo = typeof getPagoEstadoInfo === "function"
+    ? getPagoEstadoInfo(pedido?.pago?.estado)
+    : { label: "", color: "gray" };
   const ordenEstados = useMemo(() => (estados || []).map((e) => e.id), [estados]);
   const idxActual = Math.max(0, ordenEstados.findIndex((id) => id === estadoActual));
   const total = Number(pedido?.total || 0);
@@ -18,9 +21,17 @@ export default function VistaSeguimiento({ pedido, comercio, estados, ui, utils,
     if (typeof window === "undefined") return;
     try {
       await navigator.clipboard.writeText(window.location.href);
-      window.alert("Enlace de seguimiento copiado.");
+      if (typeof notify === "function") {
+        notify("Enlace de seguimiento copiado.", "success");
+      } else {
+        window.alert("Enlace de seguimiento copiado.");
+      }
     } catch {
-      window.alert("No se pudo copiar el enlace.");
+      if (typeof notify === "function") {
+        notify("No se pudo copiar el enlace.", "error");
+      } else {
+        window.alert("No se pudo copiar el enlace.");
+      }
     }
   }
 
@@ -80,6 +91,10 @@ export default function VistaSeguimiento({ pedido, comercio, estados, ui, utils,
       <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14 }}>
         <span style={{ color: "var(--color-text-secondary)" }}>Total</span>
         <span style={{ fontWeight: 500 }}>$ {total.toLocaleString("es-AR")}</span>
+      </div>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 13, marginTop: 8 }}>
+        <span style={{ color: "var(--color-text-secondary)" }}>Pago ({pedido?.pago?.metodo || "-"})</span>
+        {pagoInfo?.label ? <Chip c={pagoInfo.color || "gray"} small>{pagoInfo.label}</Chip> : <span>-</span>}
       </div>
     </div>
 

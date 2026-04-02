@@ -20,8 +20,11 @@ import {
 import {
   createComercioSecure,
   deleteComercioSecure,
+  getMercadoPagoConfigSecure,
+  upsertMercadoPagoConfigSecure,
   updateComercioPasswordSecure,
 } from "./lib/panelAdminApi";
+import { createMercadoPagoCheckout } from "./lib/mercadoPagoApi";
 import {
   AppCard,
   DangerButton,
@@ -31,6 +34,11 @@ import {
   SectionHeader,
   StatusChip,
 } from "./ui/designSystem";
+import KeyboardArrowUpRoundedIcon from "@mui/icons-material/KeyboardArrowUpRounded";
+import KeyboardArrowDownRoundedIcon from "@mui/icons-material/KeyboardArrowDownRounded";
+import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
+import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
+import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 
 const LazyVistaPedidos = lazy(() => import("./views/VistaPedidos"));
 const LazyVistaCliente = lazy(() => import("./views/VistaCliente"));
@@ -51,6 +59,48 @@ const LEGACY_LOCAL_KEYS = [
   "pedidos",
   "comercios",
 ];
+
+const EMPTY_TRANSFERENCIA_INFO = {
+  titular: "",
+  alias: "",
+  cbu: "",
+  cuit: "",
+  whatsappComprobante: "",
+};
+
+function sanitizeTransferenciaInfo(raw){
+  const base = raw || {};
+  return {
+    titular: String(base.titular || "").trim(),
+    alias: String(base.alias || "").trim(),
+    cbu: String(base.cbu || "").trim(),
+    cuit: String(base.cuit || "").trim(),
+    whatsappComprobante: String(base.whatsappComprobante || "").trim(),
+  };
+}
+
+function normalizeComercioContacto(contacto){
+  const base = contacto || {};
+  return {
+    instagram: String(base.instagram || ""),
+    telefono: String(base.telefono || ""),
+    banner: String(base.banner || ""),
+    horarios: Array.isArray(base.horarios) ? base.horarios : [],
+    transferencia: sanitizeTransferenciaInfo(base.transferencia || EMPTY_TRANSFERENCIA_INFO),
+    menuCategorias: Array.isArray(base.menuCategorias) ? base.menuCategorias : [],
+    ...(base._deleted ? {_deleted:true} : {}),
+    ...(base._deletedAt ? {_deletedAt:base._deletedAt} : {}),
+    ...(base.adminAuth ? {adminAuth:base.adminAuth} : {}),
+  };
+}
+
+function normalizeComercioModel(comercio){
+  if(!comercio) return comercio;
+  return {
+    ...comercio,
+    contacto: normalizeComercioContacto(comercio.contacto),
+  };
+}
 
 function clearLegacyLocalOrderStorage(){
   if(typeof window==="undefined") return;
@@ -73,7 +123,13 @@ function clearLegacyLocalOrderStorage(){
 const INIT = [
   { id:1, nombre:"La Parrilla del Sur", siglas:"PS", slug:"parrilla-del-sur", color:"#E6F1FB", textColor:"#0C447C", activo:true,
     descripcion:"Parrilla tradicional argentina con cortes premium.",
-    contacto:{instagram:"laparrilladelsur", telefono:"11 4523-8899", banner:"", horarios:[{dia:"Lunes a viernes",hora:"12:00  23:00"},{dia:"Sabados",hora:"12:00  00:00"},{dia:"Domingos",hora:"13:00  22:00"}]},
+    contacto:{
+      instagram:"laparrilladelsur",
+      telefono:"11 4523-8899",
+      banner:"",
+      horarios:[{dia:"Lunes a viernes",hora:"12:00  23:00"},{dia:"Sabados",hora:"12:00  00:00"},{dia:"Domingos",hora:"13:00  22:00"}],
+      transferencia: {...EMPTY_TRANSFERENCIA_INFO},
+    },
     menu:[
       {id:1,cat:"Entradas",nombre:"Empanadas x6",precio:2800,on:true,descripcion:"Rellenas de carne cortada a cuchillo.",ingredientes:[{id:1,nombre:"Carne picada",on:true,removable:true},{id:2,nombre:"Cebolla",on:true,removable:true},{id:3,nombre:"Huevo duro",on:true,removable:true},{id:4,nombre:"Aceitunas",on:true,removable:false}]},
       {id:2,cat:"Principales",nombre:"Bife de chorizo",precio:7500,on:true,descripcion:"400g de bife jugoso a las brasas.",ingredientes:[{id:1,nombre:"Bife de chorizo",on:true,removable:false},{id:2,nombre:"Chimichurri",on:true,removable:true},{id:3,nombre:"Papas fritas",on:true,removable:true},{id:4,nombre:"Ensalada mixta",on:true,removable:true}]},
@@ -85,7 +141,13 @@ const INIT = [
   },
   { id:2, nombre:"Pizzeria Napolitana", siglas:"PN", slug:"pizzeria-napolitana", color:"#E1F5EE", textColor:"#085041", activo:true,
     descripcion:"Pizzas artesanales con masa madre e ingredientes importados.",
-    contacto:{instagram:"pizzerianapolitana", telefono:"11 3087-4421", banner:"", horarios:[{dia:"Martes a domingo",hora:"18:00  00:00"},{dia:"Lunes",hora:"Cerrado"}]},
+    contacto:{
+      instagram:"pizzerianapolitana",
+      telefono:"11 3087-4421",
+      banner:"",
+      horarios:[{dia:"Martes a domingo",hora:"18:00  00:00"},{dia:"Lunes",hora:"Cerrado"}],
+      transferencia: {...EMPTY_TRANSFERENCIA_INFO},
+    },
     menu:[
       {id:1,cat:"Pizzas",nombre:"Mozzarella",precio:5200,on:true,descripcion:"Clasica con salsa casera.",ingredientes:[{id:1,nombre:"Salsa de tomate",on:true,removable:false},{id:2,nombre:"Mozzarella",on:true,removable:false},{id:3,nombre:"Oregano",on:true,removable:true}]},
       {id:2,cat:"Pizzas",nombre:"Napolitana",precio:5800,on:true,descripcion:"Con tomate fresco y ajo confitado.",ingredientes:[{id:1,nombre:"Salsa de tomate",on:true,removable:false},{id:2,nombre:"Mozzarella",on:true,removable:false},{id:3,nombre:"Tomate en rodajas",on:true,removable:true},{id:4,nombre:"Ajo",on:true,removable:true}]},
@@ -500,8 +562,39 @@ function normalizePedidoEstado(estado){
   if(key==="pendiente"||key==="preparado"||key==="listo"||key==="entregado") return key;
   return "pendiente";
 }
+function normalizePagoEstado(estado,metodo){
+  const key=normalizeText(estado).replace(/\s+/g,"_");
+  if(key==="acreditado"||key==="pendiente_acreditacion"||key==="pendiente_comprobante"||key==="pendiente_entrega"||key==="rechazado"){
+    return key;
+  }
+  const metodoKey=normalizeText(metodo);
+  if(metodoKey==="transferencia") return "pendiente_comprobante";
+  if(metodoKey==="mercado pago") return "pendiente_acreditacion";
+  if(metodoKey==="efectivo") return "pendiente_entrega";
+  return "";
+}
+function normalizePagoModel(pago){
+  const base={...(pago||{})};
+  return {
+    ...base,
+    estado:normalizePagoEstado(base.estado,base.metodo),
+  };
+}
+function getPagoEstadoInfo(estado){
+  const key=normalizeText(estado).replace(/\s+/g,"_");
+  if(key==="acreditado") return {id:"acreditado",label:"Acreditado",color:"green"};
+  if(key==="pendiente_acreditacion") return {id:"pendiente_acreditacion",label:"Pendiente acreditacion",color:"amber"};
+  if(key==="pendiente_comprobante") return {id:"pendiente_comprobante",label:"Pendiente comprobante",color:"amber"};
+  if(key==="pendiente_entrega") return {id:"pendiente_entrega",label:"Pendiente entrega",color:"gray"};
+  if(key==="rechazado") return {id:"rechazado",label:"Rechazado",color:"red"};
+  return {id:"",label:"Sin estado",color:"gray"};
+}
 function normalizePedidoModel(pedido){
-  return {...pedido,estado:normalizePedidoEstado(pedido?.estado)};
+  return {
+    ...pedido,
+    estado:normalizePedidoEstado(pedido?.estado),
+    pago:normalizePagoModel(pedido?.pago),
+  };
 }
 function generatePedidoId(){
   return Number(`${Date.now()}${Math.floor(Math.random()*1000).toString().padStart(3,"0")}`);
@@ -538,6 +631,12 @@ function getWhatsAppUrl(phone,message){
   const text=String(message||"Hola! Quiero hacer una consulta.").trim();
   return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
 }
+function getWhatsAppComprobanteUrl(value,message){
+  const raw=String(value||"").trim();
+  if(!raw) return "";
+  if(/^https?:\/\//i.test(raw)) return raw;
+  return getWhatsAppUrl(raw,message);
+}
 
 //  DESIGN TOKENS 
 const R={sm:"8px",md:"10px",lg:"14px",xl:"18px"};
@@ -554,17 +653,63 @@ function Dot({color}){return <span style={{display:"inline-block",width:7,height
 function Avatar({siglas,color,textColor,size=40}){return <div style={{width:size,height:size,borderRadius:size*.28,background:color,color:textColor,display:"flex",alignItems:"center",justifyContent:"center",fontSize:size*.28,fontWeight:500,flexShrink:0,letterSpacing:.5,boxShadow:"0 2px 8px rgba(0,0,0,0.1)"}}>{siglas}</div>;}
 function Divider({m}){return <div style={{height:"0.5px",background:"var(--color-border-tertiary)",margin:m||0}}/>;}
 function Checkbox({checked,onChange,label,muted,disabled}){return <label style={{display:"flex",alignItems:"center",gap:9,cursor:disabled?"default":"pointer",userSelect:"none",opacity:disabled?.5:1,padding:"7px 0"}}><div onClick={disabled?undefined:onChange} style={{width:18,height:18,borderRadius:5,border:`1.5px solid ${checked?"#1D9E75":"var(--color-border-secondary)"}`,background:checked?"#1D9E75":"transparent",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,transition:"all .15s"}}>{checked&&<svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>}</div><span style={{fontSize:14,color:muted?"var(--color-text-tertiary)":"var(--color-text-primary)",textDecoration:"none",lineHeight:1.4}}>{label}</span></label>;}
-function IconBtn({onClick,children,danger,title}){return <button title={title} onClick={onClick} style={{background:"none",border:"none",cursor:"pointer",padding:"6px 8px",borderRadius:R.sm,color:danger?"var(--color-text-danger)":"var(--color-text-secondary)",fontSize:13,lineHeight:1,minHeight:28,minWidth:28}}>{children}</button>;}
+function IconBtn({onClick,children,danger,title}){
+  const label=String(title||"");
+  const l=label.toLowerCase();
+  let icon=children;
+  if(l.includes("subir")) icon=<KeyboardArrowUpRoundedIcon sx={{fontSize:18}}/>;
+  else if(l.includes("bajar")) icon=<KeyboardArrowDownRoundedIcon sx={{fontSize:18}}/>;
+  else if(l.includes("editar")) icon=<EditOutlinedIcon sx={{fontSize:16}}/>;
+  else if(l.includes("eliminar")) icon=<DeleteOutlineRoundedIcon sx={{fontSize:16}}/>;
+  else if(l.includes("cerrar")) icon=<CloseRoundedIcon sx={{fontSize:16}}/>;
+
+  return <button
+    title={title}
+    aria-label={title}
+    onClick={onClick}
+    style={{
+      background:"none",
+      border:"none",
+      cursor:"pointer",
+      padding:"7px 9px",
+      borderRadius:R.sm,
+      color:danger?"var(--color-text-danger)":"var(--color-text-secondary)",
+      fontSize:13,
+      lineHeight:1,
+      minHeight:34,
+      minWidth:34,
+      display:"inline-flex",
+      alignItems:"center",
+      justifyContent:"center",
+    }}
+  >{icon}</button>;
+}
 function Btn({onClick,children,small,danger,ghost,primary,full,disabled}){
   if(primary) return <PrimaryButton onClick={onClick} small={small} full={full} disabled={disabled}>{children}</PrimaryButton>;
   if(danger) return <DangerButton onClick={onClick} small={small} full={full} disabled={disabled} ghost={ghost}>{children}</DangerButton>;
   if(ghost) return <SecondaryButton onClick={onClick} small={small} full={full} disabled={disabled} sx={{borderColor:"transparent",backgroundColor:"transparent"}}>{children}</SecondaryButton>;
   return <SecondaryButton onClick={onClick} small={small} full={full} disabled={disabled}>{children}</SecondaryButton>;
 }
-function Field({label,hint,children}){return <div><div style={{display:"flex",justifyContent:"space-between",marginBottom:6,alignItems:"baseline",flexWrap:"wrap",gap:6}}><span style={{fontSize:12,fontWeight:500,color:"var(--color-text-secondary)"}}>{label}</span>{hint&&<span style={{fontSize:11,color:"var(--color-text-tertiary)"}}>{hint}</span>}</div>{children}</div>;}
+function Field({label,hint,children}){return <div><div style={{display:"flex",justifyContent:"space-between",marginBottom:6,alignItems:"baseline",flexWrap:"wrap",gap:6}}><span style={{fontSize:13,fontWeight:600,color:"var(--color-text-secondary)"}}>{label}</span>{hint&&<span style={{fontSize:12,color:"var(--color-text-tertiary)"}}>{hint}</span>}</div>{children}</div>;}
 
 //  MODAL 
 function Modal({title,onClose,children,size}){return <div style={{position:"fixed",inset:0,zIndex:200,display:"flex",alignItems:"center",justifyContent:"center",padding:16,background:"rgba(0,0,0,.4)",backdropFilter:"blur(4px)"}}><div style={{background:"var(--color-background-primary)",borderRadius:20,border:"0.5px solid var(--color-border-secondary)",width:"100%",maxWidth:size||460,maxHeight:"88vh",display:"flex",flexDirection:"column",overflow:"hidden",boxShadow:"0 20px 60px rgba(0,0,0,0.16), 0 4px 16px rgba(0,0,0,0.08)"}}><div style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"17px 22px 16px",borderBottom:"0.5px solid var(--color-border-tertiary)"}}><span style={{fontWeight:500,fontSize:16}}>{title}</span><button aria-label="Cerrar" onClick={onClose} style={{background:"var(--color-background-secondary)",border:"none",width:28,height:28,borderRadius:99,cursor:"pointer",color:"var(--color-text-secondary)",fontSize:16,display:"flex",alignItems:"center",justifyContent:"center"}}>x</button></div><div style={{padding:"20px 22px",overflowY:"auto",overflowX:"hidden",flex:1,display:"grid",gap:16}}>{children}</div></div></div>;}
+
+function ToastStack({toasts,onClose}){
+  if(!Array.isArray(toasts)||toasts.length===0) return null;
+  return <div style={{position:"fixed",top:14,right:14,left:14,zIndex:360,display:"grid",gap:8,pointerEvents:"none"}}>
+    {toasts.map(t=>{
+      const tone=t.tone||"info";
+      const bg=tone==="success"?"#EAF6EE":tone==="error"?"#FCEBEB":"#ECF2FF";
+      const border=tone==="success"?"#9CCFB1":tone==="error"?"#E7A6A6":"#B8CBEA";
+      const fg=tone==="success"?"#14522A":tone==="error"?"#7C1C1C":"#184A87";
+      return <div key={t.id} style={{pointerEvents:"auto",marginLeft:"auto",maxWidth:520,width:"100%",background:bg,color:fg,border:`1px solid ${border}`,borderRadius:12,padding:"10px 12px",display:"flex",alignItems:"center",gap:10,boxShadow:"0 10px 26px rgba(0,0,0,0.14)"}}>
+        <span style={{fontSize:13,lineHeight:1.45,flex:1}}>{t.message}</span>
+        <button onClick={()=>onClose(t.id)} aria-label="Cerrar notificacion" style={{border:"none",background:"transparent",color:fg,cursor:"pointer",fontSize:16,lineHeight:1,padding:2}}>x</button>
+      </div>;
+    })}
+  </div>;
+}
 
 //  HORARIO STATUS 
 function HorarioStatus({horarios}){const a=isAbierto(horarios),h=getHorarioHoy(horarios);return <div style={{display:"flex",alignItems:"center",gap:6}}><Dot color={a?"#1D9E75":"#E24B4A"}/><span style={{fontSize:13,color:a?"#27500A":"#791F1F",fontWeight:500}}>{a?"Abierto ahora":"Cerrado ahora"}</span>{h?.franja?.hora&&<span style={{fontSize:12,color:"var(--color-text-secondary)"}}> Hoy {h.franja.hora}</span>}</div>;}
@@ -595,8 +740,9 @@ function ContactoPanel({comercio,onSave}){
   const [horarioErr,setHorarioErr]=useState("");
 
   function startEdit(){
-    const base=JSON.parse(JSON.stringify(comercio.contacto||{instagram:"",telefono:"",banner:"",horarios:[]}));
+    const base=JSON.parse(JSON.stringify(normalizeComercioContacto(comercio.contacto)));
     base.horarios=normalizeHorarioRowsForEditor(base.horarios);
+    base.transferencia=sanitizeTransferenciaInfo(base.transferencia);
     setDraft(base);
     setBannerMsg("");
     setBannerBusy(false);
@@ -678,14 +824,20 @@ function ContactoPanel({comercio,onSave}){
     setBannerMsg("Banner eliminado.");
   }
 
-  const c=comercio.contacto||{};
+  const c=normalizeComercioContacto(comercio.contacto);
+  const transferencia=sanitizeTransferenciaInfo(c.transferencia);
   const instagramUrl=getInstagramUrl(c.instagram);
   const whatsappUrl=getWhatsAppUrl(c.telefono,`Hola! Te escribo desde el menu de ${comercio?.nombre||"tu comercio"}.`);
-  const hasInfo=c.instagram||c.telefono||c.banner||c.horarios?.length>0;
+  const whatsappComprobanteUrl=getWhatsAppComprobanteUrl(
+    transferencia.whatsappComprobante,
+    `Hola! Te envio el comprobante de transferencia para ${comercio?.nombre||"el pedido"}.`,
+  );
+  const hasTransferInfo=Boolean(transferencia.titular||transferencia.alias||transferencia.cbu||transferencia.cuit||transferencia.whatsappComprobante);
+  const hasInfo=c.instagram||c.telefono||c.banner||c.horarios?.length>0||hasTransferInfo;
   return <div style={{...S.card,overflow:"hidden"}}>
     <div onClick={()=>setOpen(o=>!o)} style={{display:"flex",alignItems:"center",gap:12,padding:"13px 16px",cursor:"pointer",userSelect:"none"}}>
       <div style={{width:32,height:32,borderRadius:9,background:"var(--color-background-secondary)",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}><svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" stroke="var(--color-text-secondary)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/><circle cx="12" cy="10" r="3" stroke="var(--color-text-secondary)" strokeWidth="1.8"/></svg></div>
-      <div style={{flex:1}}><div style={{fontSize:14}}>Informacion de contacto</div>{!open&&hasInfo&&<div style={{fontSize:12,color:"var(--color-text-secondary)",marginTop:2}}>{[c.instagram&&`@${c.instagram}`,c.telefono,c.banner&&"banner cargado"].filter(Boolean).join("  ")}</div>}</div>
+      <div style={{flex:1}}><div style={{fontSize:14}}>Informacion de contacto</div>{!open&&hasInfo&&<div style={{fontSize:12,color:"var(--color-text-secondary)",marginTop:2}}>{[c.instagram&&`@${c.instagram}`,c.telefono,c.banner&&"banner cargado",hasTransferInfo&&"transferencia configurada"].filter(Boolean).join("  ")}</div>}</div>
       <svg width="14" height="14" viewBox="0 0 12 12" fill="none" style={{transition:"transform .2s",transform:open?"rotate(180deg)":"rotate(0)",flexShrink:0}}><path d="M2 4l4 4 4-4" stroke="var(--color-text-secondary)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
     </div>
     {open&&!editing&&<div style={{borderTop:"0.5px solid var(--color-border-tertiary)",padding:"14px 16px",background:"var(--color-background-secondary)"}}>
@@ -693,6 +845,21 @@ function ContactoPanel({comercio,onSave}){
       {hasInfo&&<div style={{display:"grid",gap:10,marginBottom:14}}>
         {c.instagram&&<InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><rect x="2" y="2" width="20" height="20" rx="5" stroke="#72243E" strokeWidth="1.8"/><circle cx="12" cy="12" r="5" stroke="#72243E" strokeWidth="1.8"/><circle cx="17.5" cy="6.5" r="1" fill="#72243E"/></svg>} bg="#FBEAF0" label={`@${c.instagram}`} actions={<InfoActionLink href={instagramUrl} label="Instagram" tone="pink" icon={<svg width="12" height="12" viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="18" height="18" rx="4" stroke="currentColor" strokeWidth="2"/><circle cx="12" cy="12" r="4" stroke="currentColor" strokeWidth="2"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/></svg>}/>}/>}
         {c.telefono&&<InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07A19.5 19.5 0 013.85 13 19.79 19.79 0 01.77 4.38 2 2 0 012.76 2.2h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L6.91 9.91a16 16 0 006.06 6.06l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z" stroke="#085041" strokeWidth="1.8"/></svg>} bg="#E1F5EE" label={c.telefono} actions={<InfoActionLink href={whatsappUrl} label="WhatsApp" tone="green" icon={<svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M20 11.5a8.5 8.5 0 10-15.5 4.8L4 21l4.9-1.3A8.5 8.5 0 1020 11.5z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/><path d="M9.6 8.9c.2-.4.4-.4.6-.4h.5c.2 0 .4 0 .6.4.2.5.8 1.9.9 2 .1.2.1.4 0 .6l-.4.5c-.1.1-.2.3-.1.5.2.3.7 1.2 1.8 1.9 1.4.9 2.5 1.2 2.8 1.3.3.1.5.1.7-.1l.8-.9c.2-.2.4-.3.7-.2.2.1 1.6.8 1.9.9.3.1.4.2.5.3.1.1.1.7-.2 1.3-.3.6-1.6 1.2-2.2 1.3-.6.1-1.4.1-2.3-.2-.5-.2-1.1-.5-1.9-.9-3.4-1.9-5.6-5.1-5.8-5.3-.2-.2-1.4-1.8-1.4-3.4 0-1.6.8-2.4 1.1-2.7z" fill="currentColor"/></svg>}/>}/>}
+        {hasTransferInfo&&<div style={{display:"grid",gap:7,padding:"10px 12px",borderRadius:R.md,border:"0.5px solid var(--color-border-tertiary)",background:"var(--color-background-primary)"}}>
+          <div style={{fontSize:12,fontWeight:600,color:"var(--color-text-secondary)",textTransform:"uppercase",letterSpacing:.8}}>Transferencia bancaria</div>
+          {transferencia.titular&&<div style={{fontSize:13}}><span style={{color:"var(--color-text-secondary)"}}>Titular: </span><span>{transferencia.titular}</span></div>}
+          {transferencia.alias&&<div style={{fontSize:13}}><span style={{color:"var(--color-text-secondary)"}}>Alias: </span><span>{transferencia.alias}</span></div>}
+          {transferencia.cbu&&<div style={{fontSize:13}}><span style={{color:"var(--color-text-secondary)"}}>CBU: </span><span>{transferencia.cbu}</span></div>}
+          {transferencia.cuit&&<div style={{fontSize:13}}><span style={{color:"var(--color-text-secondary)"}}>CUIT: </span><span>{transferencia.cuit}</span></div>}
+          {whatsappComprobanteUrl&&<div>
+            <InfoActionLink
+              href={whatsappComprobanteUrl}
+              label="WhatsApp comprobante"
+              tone="green"
+              icon={<svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M20 11.5a8.5 8.5 0 10-15.5 4.8L4 21l4.9-1.3A8.5 8.5 0 1020 11.5z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/><path d="M9.6 8.9c.2-.4.4-.4.6-.4h.5c.2 0 .4 0 .6.4.2.5.8 1.9.9 2 .1.2.1.4 0 .6l-.4.5c-.1.1-.2.3-.1.5.2.3.7 1.2 1.8 1.9 1.4.9 2.5 1.2 2.8 1.3.3.1.5.1.7-.1l.8-.9c.2-.2.4-.3.7-.2.2.1 1.6.8 1.9.9.3.1.4.2.5.3.1.1.1.7-.2 1.3-.3.6-1.6 1.2-2.2 1.3-.6.1-1.4.1-2.3-.2-.5-.2-1.1-.5-1.9-.9-3.4-1.9-5.6-5.1-5.8-5.3-.2-.2-1.4-1.8-1.4-3.4 0-1.6.8-2.4 1.1-2.7z" fill="currentColor"/></svg>}
+            />
+          </div>}
+        </div>}
         {c.banner&&<InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><rect x="3" y="5" width="18" height="14" rx="2" stroke="#0C447C" strokeWidth="1.8"/><circle cx="9" cy="10" r="1.5" fill="#0C447C"/><path d="M5 16l4-4 3 3 3-2 4 3" stroke="#0C447C" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>} bg="#E6F1FB" label="Banner cargado"/>}
         {c.horarios?.length>0&&<div style={{display:"flex",gap:10}}><div style={{width:28,height:28,borderRadius:8,background:"#E6F1FB",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,marginTop:1}}><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="#0C447C" strokeWidth="1.8"/><path d="M12 6v6l4 2" stroke="#0C447C" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg></div><div style={{display:"grid",gap:2}}>{c.horarios.map((h,i)=><div key={i} style={{fontSize:13}}><span style={{color:"var(--color-text-secondary)"}}>{h.dia}: </span><span>{h.hora}</span></div>)}</div></div>}
       </div>}
@@ -712,6 +879,40 @@ function ContactoPanel({comercio,onSave}){
           {draft.banner&&<div style={{border:"0.5px solid var(--color-border-tertiary)",borderRadius:R.md,overflow:"hidden",background:"var(--color-background-primary)"}}>
             <img src={draft.banner} alt="Preview del banner" style={{display:"block",width:"100%",height:110,objectFit:"cover"}}/>
           </div>}
+        </div>
+      </Field>
+      <Field label="Transferencia bancaria" hint="Visible para clientes en pago por transferencia">
+        <div style={{display:"grid",gap:10}}>
+          <input
+            value={draft.transferencia?.titular||""}
+            onChange={e=>setDraft(d=>({...d,transferencia:{...sanitizeTransferenciaInfo(d.transferencia),titular:e.target.value}}))}
+            placeholder="Titular de la cuenta"
+            style={{width:"100%",boxSizing:"border-box"}}
+          />
+          <input
+            value={draft.transferencia?.alias||""}
+            onChange={e=>setDraft(d=>({...d,transferencia:{...sanitizeTransferenciaInfo(d.transferencia),alias:e.target.value}}))}
+            placeholder="Alias"
+            style={{width:"100%",boxSizing:"border-box"}}
+          />
+          <input
+            value={draft.transferencia?.cbu||""}
+            onChange={e=>setDraft(d=>({...d,transferencia:{...sanitizeTransferenciaInfo(d.transferencia),cbu:e.target.value}}))}
+            placeholder="CBU"
+            style={{width:"100%",boxSizing:"border-box"}}
+          />
+          <input
+            value={draft.transferencia?.cuit||""}
+            onChange={e=>setDraft(d=>({...d,transferencia:{...sanitizeTransferenciaInfo(d.transferencia),cuit:e.target.value}}))}
+            placeholder="CUIT"
+            style={{width:"100%",boxSizing:"border-box"}}
+          />
+          <input
+            value={draft.transferencia?.whatsappComprobante||""}
+            onChange={e=>setDraft(d=>({...d,transferencia:{...sanitizeTransferenciaInfo(d.transferencia),whatsappComprobante:e.target.value}}))}
+            placeholder="WhatsApp para comprobantes (link o numero)"
+            style={{width:"100%",boxSizing:"border-box"}}
+          />
         </div>
       </Field>
       <Field label="Horarios" hint={<button onClick={addH} style={{fontSize:12,padding:"2px 9px",borderRadius:R.sm,border:"0.5px solid var(--color-border-secondary)",background:"transparent",cursor:"pointer",color:"var(--color-text-secondary)"}}>+ Agregar</button>}>
@@ -743,7 +944,13 @@ function ContactoPanel({comercio,onSave}){
           setHorarioErr(checked.errors[0]);
           return;
         }
-        onSave({...draft,banner:String(draft.banner||""),horarios:checked.horarios});
+        const cleaned=normalizeComercioContacto({
+          ...draft,
+          banner:String(draft.banner||""),
+          horarios:checked.horarios,
+          transferencia:sanitizeTransferenciaInfo(draft.transferencia),
+        });
+        onSave(cleaned);
         setEditing(false);
       }}>Guardar</Btn><Btn onClick={()=>{setHorarioErr("");setEditing(false);}}>Cancelar</Btn></div>
     </div>}
@@ -855,7 +1062,7 @@ function VistaPedidos({comercioId, comercioNombre, pedidos, onUpdatePedido, isMo
     if(typeof window==="undefined") return;
     const win=window.open("","_blank","width=420,height=760");
     if(!win){
-      window.alert("No se pudo abrir la ventana de impresion. Habilita popups para esta pagina.");
+      console.error("No se pudo abrir la ventana de impresion. Habilita popups para esta pagina.");
       return;
     }
 
@@ -1324,7 +1531,7 @@ function VistaCliente({comercio,onBack,onNuevoPedido,hideBack=false,backLabel="V
       if(result?.ok){
         setStep("confirmado");
       }else if(typeof window!=="undefined"){
-        window.alert("No se pudo guardar el pedido. Verifica la conexion e intenta nuevamente.");
+        console.error("No se pudo guardar el pedido. Verifica la conexion e intenta nuevamente.");
       }
     }}>{sendingPedido?"Guardando...":"Confirmar pedido"}</Btn></>}
   </div>;
@@ -1347,7 +1554,7 @@ function VistaCliente({comercio,onBack,onNuevoPedido,hideBack=false,backLabel="V
 
 //  APP 
 export default function App(){
-  const [data,setData]=useState(INIT);
+  const [data,setData]=useState(INIT.map(normalizeComercioModel));
   const [pedidos,setPedidos]=useState(PEDIDOS_INIT.map(normalizePedidoModel));
   const [users,setUsers]=useState([]);
   const [usersReady,setUsersReady]=useState(false);
@@ -1373,11 +1580,47 @@ export default function App(){
   const [trackingPedidoId,setTrackingPedidoId]=useState(()=>typeof window!=="undefined"?getTrackingPedidoIdFromPath(window.location.pathname):null);
   const [menuTrackingPedidoId,setMenuTrackingPedidoId]=useState(()=>typeof window!=="undefined"?getTrackingFromSearch(window.location.search):null);
   const [lastTrackingByComercio,setLastTrackingByComercio]=useState({});
+  const [confirmAction,setConfirmAction]=useState(null);
+  const [toasts,setToasts]=useState([]);
   const hasPanelAuth=Boolean(session?.usuario&&session?.authPassword);
   const shouldLoadPedidos=hasPanelAuth||Boolean(trackingPedidoId);
   const dbInitDoneRef=useRef(false);
   const syncPedidosNowRef=useRef(()=>{});
   const syncComerciosNowRef=useRef(()=>{});
+  function notify(message,tone="info"){
+    const text=String(message||"").trim();
+    if(!text) return;
+    const id=`${Date.now()}_${Math.random().toString(16).slice(2,8)}`;
+    setToasts(prev=>[...prev,{id,message:text,tone}].slice(-4));
+    if(typeof window!=="undefined"){
+      window.setTimeout(()=>setToasts(prev=>prev.filter(t=>t.id!==id)),4200);
+    }
+  }
+  function closeToast(id){
+    setToasts(prev=>prev.filter(t=>t.id!==id));
+  }
+  function askConfirm({title,message,confirmLabel,cancelLabel,onConfirm,danger=true}){
+    setConfirmAction({
+      title:String(title||"Confirmar accion"),
+      message:String(message||""),
+      confirmLabel:String(confirmLabel||"Confirmar"),
+      cancelLabel:String(cancelLabel||"Cancelar"),
+      onConfirm:typeof onConfirm==="function"?onConfirm:()=>{},
+      danger:danger!==false,
+    });
+  }
+  async function runConfirmAction(){
+    const action=confirmAction;
+    if(!action) return;
+    try{
+      await action.onConfirm();
+    }finally{
+      setConfirmAction(null);
+    }
+  }
+  function withToasts(node){
+    return <>{node}<ToastStack toasts={toasts} onClose={closeToast}/></>;
+  }
   const lazySharedUi={
     Btn,
     Chip,
@@ -1389,6 +1632,7 @@ export default function App(){
     Modal,
     ContactoClientePanel,
     HorarioStatus,
+    notify,
     S,
     R,
   };
@@ -1399,6 +1643,8 @@ export default function App(){
     isAbierto,
     getHorarioHoy,
     parsePositiveInt,
+    getWhatsAppComprobanteUrl,
+    getPagoEstadoInfo,
   };
 
   useEffect(()=>{
@@ -1487,7 +1733,7 @@ export default function App(){
           if(usersRes.error) console.error("Error cargando usuarios:",usersRes.error.message);
         }
 
-        if(Array.isArray(comerciosRes.data)) setData(comerciosRes.data);
+        if(Array.isArray(comerciosRes.data)) setData(comerciosRes.data.map(normalizeComercioModel));
         if(Array.isArray(pedidosRes.data)) setPedidos(pedidosRes.data.map(normalizePedidoModel));
         if(Array.isArray(usersRes.data)&&usersRes.data.length>0){
           setUsers(usersRes.data);
@@ -1575,7 +1821,7 @@ export default function App(){
       if(comerciosRes.error){
         console.error("Error sincronizando comercios:",comerciosRes.error.message);
       }else if(Array.isArray(comerciosRes.data)){
-        setData(comerciosRes.data);
+        setData(comerciosRes.data.map(normalizeComercioModel));
       }
     };
 
@@ -1646,7 +1892,8 @@ export default function App(){
 
   function persistComercio(comercio){
     if(!dbEnabled || !dbReady) return;
-    upsertComercio(comercio).then(({error})=>{
+    const normalized=normalizeComercioModel(comercio);
+    upsertComercio(normalized).then(({error})=>{
       if(error) console.error("Error guardando comercio:",error.message);
       else syncComerciosNowRef.current?.();
     });
@@ -1682,7 +1929,7 @@ export default function App(){
       const pagosLimpios=stripTarjetaCredito(c.pagos);
       const pagosNormalizados=ensureTransferenciaPago(pagosLimpios);
       if(JSON.stringify(c.pagos||[])===JSON.stringify(pagosNormalizados)) return c;
-      const actualizado={...c,pagos:pagosNormalizados};
+      const actualizado=normalizeComercioModel({...c,pagos:pagosNormalizados});
       changed.push(actualizado);
       return actualizado;
     });
@@ -1698,7 +1945,7 @@ export default function App(){
     let updated=null;
     const next=prev.map(c=>{
       if(c.id!==id) return c;
-      updated=fn(c);
+      updated=normalizeComercioModel(fn(c));
       return updated;
     });
     if(updated) persistComercio(updated);
@@ -1773,7 +2020,12 @@ export default function App(){
     }
     const maxAttempts=(dbEnabled&&dbReady)?4:1;
     for(let attempt=1;attempt<=maxAttempts;attempt+=1){
-      const nuevoPedido={...pedido,id:generatePedidoId(),estado:normalizePedidoEstado(pedido?.estado)};
+      const nuevoPedido=normalizePedidoModel({
+        ...pedido,
+        id:generatePedidoId(),
+        estado:normalizePedidoEstado(pedido?.estado),
+        pago:normalizePagoModel(pedido?.pago),
+      });
       const persisted=await persistPedido(nuevoPedido);
       if(persisted.ok){
         const normalizedPedido=normalizePedidoModel(nuevoPedido);
@@ -1799,11 +2051,52 @@ export default function App(){
     if(Object.hasOwn(normalizedChanges,"estado")){
       normalizedChanges.estado=normalizePedidoEstado(normalizedChanges.estado);
     }
+    if(Object.hasOwn(normalizedChanges,"pago")){
+      normalizedChanges.pago=normalizePagoModel(normalizedChanges.pago);
+    }
     setPedidos(p=>p.map(x=>x.id===id?normalizePedidoModel({...x,...normalizedChanges}):x));
     const result=await persistPedidoChanges(id,normalizedChanges);
     if(!result.ok&&typeof window!=="undefined"){
-      window.alert("No se pudo actualizar el pedido en la base de datos.");
+      notify("No se pudo actualizar el pedido en la base de datos.", "error");
     }
+  }
+
+  async function onCreateMercadoPagoCheckout({pedidoId,comercioId}){
+    if(!dbEnabled||!dbReady){
+      return {ok:false,error:new Error("Base de datos no disponible")};
+    }
+    const baseUrl=typeof window!=="undefined"?window.location.origin:"";
+    const {data,error}=await createMercadoPagoCheckout({pedidoId,comercioId,baseUrl});
+    if(error){
+      console.error("Error creando checkout Mercado Pago:",error.message||error);
+      return {ok:false,error};
+    }
+    if(!data?.initPoint){
+      return {ok:false,error:new Error("Mercado Pago no devolvio URL de pago.")};
+    }
+    syncPedidosNowRef.current?.();
+    return {ok:true,data};
+  }
+
+  async function openMercadoPagoConfigModal(comercioId){
+    if(!panelAdminAuth){
+      notify("Debes iniciar sesion para configurar Mercado Pago.", "error");
+      return;
+    }
+    const {data,error}=await getMercadoPagoConfigSecure({auth:panelAdminAuth,comercioId});
+    if(error){
+      notify(`No se pudo cargar configuracion de Mercado Pago: ${error.message||error}`, "error");
+      return;
+    }
+    setEditId(comercioId);
+    setForm({
+      mpPublicKey:data?.publicKey||"",
+      mpAccessToken:"",
+      mpUseSandbox:data?.useSandbox===true,
+      mpHasAccessToken:data?.hasAccessToken===true,
+      mpAccessTokenMasked:data?.accessTokenMasked||"",
+    });
+    setModal("mercadoPagoConfig");
   }
 
   function isPanelUsersMissingError(error){
@@ -1853,7 +2146,7 @@ export default function App(){
           console.warn("Tabla panel_users no disponible. Se guarda la contrasena solo localmente.");
         }else{
           console.error("Error actualizando contrasena:",error.message);
-          if(typeof window!=="undefined") window.alert("No se pudo guardar la contrasena en Supabase.");
+          notify("No se pudo guardar la contrasena en Supabase.", "error");
           return false;
         }
       }
@@ -1869,6 +2162,7 @@ export default function App(){
       return next;
     });
     setUsers(prev=>prev.map(u=>u.id===userId?updated:u));
+    notify("Contrasena actualizada correctamente.", "success");
     return true;
   }
 
@@ -1921,6 +2215,7 @@ export default function App(){
         setModal(null);
         setEditId(null);
         setForm({});
+        notify("Comercio eliminado correctamente.", "success");
         return;
       }
       console.warn("No se pudo eliminar comercio por Edge Function. Se usa fallback.",error.message||error);
@@ -1961,12 +2256,12 @@ export default function App(){
           const { error: softDeleteError } = await upsertComercio(softDeleted);
           if(softDeleteError){
             console.error("Error marcando comercio como eliminado:",softDeleteError.message);
-            if(typeof window!=="undefined") window.alert(`No se pudo eliminar el comercio en la base de datos.\n${softDeleteError.message||""}`.trim());
+            notify(`No se pudo eliminar el comercio en la base de datos.\n${softDeleteError.message||""}`.trim(), "error");
             return;
           }
         }else{
           console.error("Error eliminando comercio:",deleteComercioError.message);
-          if(typeof window!=="undefined") window.alert(`No se pudo eliminar el comercio en la base de datos.\n${deleteComercioError.message||""}`.trim());
+          notify(`No se pudo eliminar el comercio en la base de datos.\n${deleteComercioError.message||""}`.trim(), "error");
           return;
         }
       }
@@ -1982,20 +2277,21 @@ export default function App(){
     setModal(null);
     setEditId(null);
     setForm({});
+    notify("Comercio eliminado correctamente.", "success");
   }
 
   if(trackingPedidoId){
     if(!dbReady){
-      return <div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",padding:"28px 16px"}}>
+      return withToasts(<div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",padding:"28px 16px"}}>
         <div style={{...S.card,padding:"20px 22px",maxWidth:420,width:"100%",display:"grid",gap:10,textAlign:"center"}}>
           <div style={{fontSize:18,fontWeight:600}}>Cargando seguimiento...</div>
           <div style={{fontSize:14,color:"var(--color-text-secondary)"}}>Sincronizando estado del pedido en tiempo real.</div>
         </div>
-      </div>;
+      </div>);
     }
     const pedidoSeguimiento=pedidos.find(p=>String(p.id)===String(trackingPedidoId));
     if(!pedidoSeguimiento){
-      return <div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",padding:"28px 16px"}}>
+      return withToasts(<div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",padding:"28px 16px"}}>
         <div style={{...S.card,padding:"20px 22px",maxWidth:420,width:"100%",display:"grid",gap:10,textAlign:"center"}}>
           <div style={{fontSize:18,fontWeight:600}}>Pedido no encontrado</div>
           <div style={{fontSize:14,color:"var(--color-text-secondary)"}}>El enlace de seguimiento no existe o el pedido ya no esta disponible.</div>
@@ -2006,10 +2302,10 @@ export default function App(){
             setTrackingPedidoId(null);
           }}>Ir al inicio</Btn>
         </div>
-      </div>;
+      </div>);
     }
     const comercioPedido=data.find(c=>Number(c.id)===Number(pedidoSeguimiento.comercioId));
-    return <Suspense fallback={<div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",padding:"28px 16px",color:"var(--color-text-secondary)"}}>Cargando seguimiento...</div>}>
+    return withToasts(<Suspense fallback={<div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",padding:"28px 16px",color:"var(--color-text-secondary)"}}>Cargando seguimiento...</div>}>
       <LazyVistaSeguimiento
         pedido={pedidoSeguimiento}
         comercio={comercioPedido||null}
@@ -2031,49 +2327,50 @@ export default function App(){
         setPublicMenuSlug(comercioPedido?.slug||null);
       }}
     />
-    </Suspense>;
+    </Suspense>);
   }
 
   const comercioPublico=publicMenuSlug?data.find(c=>c.slug===publicMenuSlug&&c.activo):null;
 
   if(publicMenuSlug){
     if(!dbReady){
-      return <div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",padding:"28px 16px"}}>
+      return withToasts(<div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",padding:"28px 16px"}}>
         <div style={{...S.card,padding:"20px 22px",maxWidth:420,width:"100%",display:"grid",gap:10,textAlign:"center"}}>
           <div style={{fontSize:18,fontWeight:600}}>Cargando menu...</div>
           <div style={{fontSize:14,color:"var(--color-text-secondary)"}}>Sincronizando datos del comercio.</div>
         </div>
-      </div>;
+      </div>);
     }
     if(!comercioPublico){
-      return <div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",padding:"28px 16px"}}>
+      return withToasts(<div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",padding:"28px 16px"}}>
         <div style={{...S.card,padding:"20px 22px",maxWidth:420,width:"100%",display:"grid",gap:10,textAlign:"center"}}>
           <div style={{fontSize:18,fontWeight:600}}>Menu no disponible</div>
           <div style={{fontSize:14,color:"var(--color-text-secondary)"}}>El enlace solicitado no existe o el comercio esta inactivo.</div>
           <Btn onClick={()=>{if(typeof window!=="undefined") window.location.href="/";}}>Ir al inicio</Btn>
         </div>
-      </div>;
+      </div>);
     }
-    return <Suspense fallback={<div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",padding:"28px 16px",color:"var(--color-text-secondary)"}}>Cargando menu...</div>}>
+    return withToasts(<Suspense fallback={<div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",padding:"28px 16px",color:"var(--color-text-secondary)"}}>Cargando menu...</div>}>
       <LazyVistaCliente
         comercio={comercioPublico}
         hideBack
         onBack={()=>{}}
         onNuevoPedido={onNuevoPedido}
+        onCreateMercadoPagoCheckout={onCreateMercadoPagoCheckout}
         onOpenTracking={openTrackingPedido}
         lastTrackingPedidoId={menuTrackingPedidoId||lastTrackingByComercio[String(comercioPublico.id)]||null}
         orderBackendReady={dbEnabled&&dbReady}
         ui={lazySharedUi}
         utils={lazySharedUtils}
       />
-    </Suspense>;
+    </Suspense>);
   }
 
   if(!session){
     if(!usersReady){
-      return <div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",padding:"32px 16px",background:"var(--color-background-secondary)",color:"var(--color-text-secondary)"}}>Cargando acceso seguro...</div>;
+      return withToasts(<div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",padding:"32px 16px",background:"var(--color-background-secondary)",color:"var(--color-text-secondary)"}}>Cargando acceso seguro...</div>);
     }
-    return <LoginScreen users={users} onLogin={user=>{setSession(user);if(user.role==="superadmin"){setCid(null);setAppView("admin-sa");}else{setCid(Number(user.comercioId??user.id));setTab("pedidos");setEditTab("menu");setMenuEditMode(false);setAppView("admin-c");}}}/>;
+    return withToasts(<LoginScreen users={users} onLogin={user=>{setSession(user);if(user.role==="superadmin"){setCid(null);setAppView("admin-sa");}else{setCid(Number(user.comercioId??user.id));setTab("pedidos");setEditTab("menu");setMenuEditMode(false);setAppView("admin-c");}}}/>);
   }
 
   const misPedidosActivos = session.role==="comercio" ? pedidos.filter(p=>p.comercioId===Number(session.comercioId??session.id)&&p.estado!=="entregado").length : 0;
@@ -2153,7 +2450,7 @@ export default function App(){
               ...users.filter(u=>u.role==="comercio").map(u=>getUserComercioId(u)||0),
             );
             const id=maxComercioId+1;
-            const nuevoComercio={id,nombre:form.nombre,siglas:form.siglas,slug,descripcion:form.descripcion||"",color:form.color||PALETA[0].color,textColor:form.textColor||PALETA[0].text,activo:true,menu:[],envios:[],pagos:[],contacto:{instagram:"",telefono:"",banner:"",horarios:[]}};
+            const nuevoComercio={id,nombre:form.nombre,siglas:form.siglas,slug,descripcion:form.descripcion||"",color:form.color||PALETA[0].color,textColor:form.textColor||PALETA[0].text,activo:true,menu:[],envios:[],pagos:[],contacto:{instagram:"",telefono:"",banner:"",horarios:[],transferencia:{...EMPTY_TRANSFERENCIA_INFO}}};
             let creds=await createPasswordCredentials(passNuevo);
             let createdWithEdge=false;
 
@@ -2184,8 +2481,9 @@ export default function App(){
               activo:true,
             };
             const nuevoComercioConAdmin=withComercioAdminAuth(nuevoComercio,nuevoUser);
-            setData(p=>[...p,nuevoComercioConAdmin]);
+            setData(p=>[...p,normalizeComercioModel(nuevoComercioConAdmin)]);
             setUsers(prev=>[...prev,nuevoUser]);
+            notify("Comercio creado correctamente.", "success");
 
             if(dbEnabled&&dbReady&&!createdWithEdge){
               persistComercio(nuevoComercioConAdmin);
@@ -2195,7 +2493,7 @@ export default function App(){
                   console.warn("Tabla panel_users no disponible. Usuario guardado localmente.");
                 }else{
                   console.error("Error creando usuario del comercio:",error.message);
-                  if(typeof window!=="undefined") window.alert("Comercio creado, pero no se pudo guardar el usuario en Supabase. Se guardo localmente.");
+                  notify("Comercio creado, pero no se pudo guardar el usuario en Supabase. Se guardo localmente.", "error");
                 }
               }
             }
@@ -2310,7 +2608,7 @@ export default function App(){
         <Btn primary full onClick={()=>{
           const id=Math.max(0,...comercio.envios.map(e=>e.id))+1;
           if(horariosCheck.errors.length>0){
-            if(typeof window!=="undefined") window.alert(horariosCheck.errors[0]);
+            notify(horariosCheck.errors[0], "error");
             return;
           }
           const horarios=horariosCheck.horarios;
@@ -2360,7 +2658,7 @@ export default function App(){
         <Btn primary full onClick={()=>{
           const costo=Number((form.costo??envio.costo) || 0);
           if(horariosCheck.errors.length>0){
-            if(typeof window!=="undefined") window.alert(horariosCheck.errors[0]);
+            notify(horariosCheck.errors[0], "error");
             return;
           }
           const horarios=horariosCheck.horarios;
@@ -2381,6 +2679,75 @@ export default function App(){
           upd(cid,c=>({...c,pagos:[...c.pagos,{id,metodo:form.metodo||disp[0],on:true}]}));
           setModal(null);
         }}>Agregar metodo</Btn>
+      </Modal>;
+    }
+
+    if(modal==="mercadoPagoConfig"){
+      const comercioId=Number(editId||cid||0);
+      const publicKey=String(form.mpPublicKey||"").trim();
+      const accessToken=String(form.mpAccessToken||"").trim();
+      const useSandbox=form.mpUseSandbox===true;
+      const hasAccessToken=form.mpHasAccessToken===true;
+      const masked=String(form.mpAccessTokenMasked||"").trim();
+      const needsToken=!hasAccessToken&&accessToken.length===0;
+
+      return <Modal title="Configurar Mercado Pago" onClose={()=>setModal(null)}>
+        <Field label="Public key (opcional)">
+          <input
+            value={form.mpPublicKey||""}
+            onChange={e=>setForm(f=>({...f,mpPublicKey:e.target.value}))}
+            placeholder="APP_USR-..."
+            style={{width:"100%",boxSizing:"border-box"}}
+          />
+        </Field>
+        <Field label="Access token" hint="Requerido para cobrar">
+          <input
+            value={form.mpAccessToken||""}
+            onChange={e=>setForm(f=>({...f,mpAccessToken:e.target.value}))}
+            placeholder={hasAccessToken?"Deja vacio para mantener el actual":"APP_USR-..."}
+            style={{width:"100%",boxSizing:"border-box"}}
+          />
+          {hasAccessToken&&<div style={{fontSize:12,color:"var(--color-text-secondary)",marginTop:6}}>
+            Token actual guardado: {masked||"configurado"}
+          </div>}
+        </Field>
+        <label style={{display:"flex",alignItems:"center",gap:8,fontSize:13,color:"var(--color-text-secondary)"}}>
+          <input
+            type="checkbox"
+            checked={useSandbox}
+            onChange={e=>setForm(f=>({...f,mpUseSandbox:e.target.checked}))}
+          />
+          Usar entorno Sandbox/Test
+        </label>
+        {needsToken&&<div style={{fontSize:12,color:"var(--color-text-danger)"}}>Debes ingresar un Access Token para habilitar Mercado Pago.</div>}
+        <Btn primary full disabled={!panelAdminAuth||needsToken} onClick={async()=>{
+          if(!panelAdminAuth){
+            notify("Sesion invalida para guardar Mercado Pago.", "error");
+            return;
+          }
+          const {data,error}=await upsertMercadoPagoConfigSecure({
+            auth:panelAdminAuth,
+            comercioId,
+            publicKey,
+            accessToken,
+            useSandbox,
+          });
+          if(error){
+            notify(`No se pudo guardar Mercado Pago: ${error.message||error}`, "error");
+            return;
+          }
+          setForm({
+            mpPublicKey:data?.publicKey||publicKey,
+            mpAccessToken:"",
+            mpUseSandbox:data?.useSandbox===true,
+            mpHasAccessToken:data?.hasAccessToken===true,
+            mpAccessTokenMasked:data?.accessTokenMasked||"",
+          });
+          notify("Configuracion de Mercado Pago guardada.", "success");
+          setModal(null);
+        }}>
+          Guardar configuracion
+        </Btn>
       </Modal>;
     }
 
@@ -2445,10 +2812,26 @@ export default function App(){
 
     return null;
   }
+
+  function renderConfirmActionModal(){
+    if(!confirmAction) return null;
+    return <Modal title={confirmAction.title} onClose={()=>setConfirmAction(null)} size={420}>
+      <div style={{fontSize:14,color:"var(--color-text-secondary)",lineHeight:1.5}}>
+        {confirmAction.message}
+      </div>
+      <div style={{display:"flex",gap:10}}>
+        <Btn full onClick={()=>setConfirmAction(null)}>{confirmAction.cancelLabel||"Cancelar"}</Btn>
+        <Btn danger={confirmAction.danger} primary={!confirmAction.danger} full onClick={runConfirmAction}>
+          {confirmAction.confirmLabel||"Confirmar"}
+        </Btn>
+      </div>
+    </Modal>;
+  }
   //  HOME 
   if(appView==="home"&&session?.role==="comercio"){setCid(Number(session.comercioId??session.id));setTab("pedidos");setEditTab("menu");setMenuEditMode(false);setAppView("admin-c");}
-  if(appView==="home") return <div style={{padding:isMobile?"18px 0":"32px 0",maxWidth:520,margin:"0 auto"}}>
-    <div style={{marginBottom:28}}><div style={{fontSize:11,fontWeight:500,letterSpacing:1.2,color:"var(--color-text-secondary)",textTransform:"uppercase",marginBottom:8}}>Plataforma de delivery</div><div style={{fontSize:26,fontWeight:500,marginBottom:4}}>Bienvenido</div><div style={{fontSize:14,color:"var(--color-text-secondary)"}}>Explora el menu de nuestros comercios.</div></div>
+  if(appView==="home") return withToasts(<div style={{padding:isMobile?"18px 0":"32px 0",maxWidth:520,margin:"0 auto"}}>
+    <div style={{marginBottom:6,fontSize:11,fontWeight:600,letterSpacing:1.2,color:"var(--color-text-secondary)",textTransform:"uppercase"}}>Plataforma de delivery</div>
+    <SectionHeader title="Bienvenido" subtitle="Explora el menu de nuestros comercios o entra al panel de administracion." sx={{mb:2.5}} />
     <div onClick={()=>{if(session?.role==="superadmin")setAppView("admin-sa");else if(session?.role==="comercio"){setCid(Number(session.comercioId??session.id));setTab("pedidos");setEditTab("menu");setMenuEditMode(false);setAppView("admin-c");}else setSession(null);}} style={{...S.card,cursor:"pointer",padding:"18px 20px",display:"flex",alignItems:"center",gap:16,marginBottom:24}}>
       <div style={{width:44,height:44,borderRadius:12,background:"#EEEDFE",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><rect x="3" y="11" width="18" height="11" rx="2" stroke="#3C3489" strokeWidth="1.8"/><path d="M7 11V7a5 5 0 0110 0v4" stroke="#3C3489" strokeWidth="1.8" strokeLinecap="round"/></svg></div>
       <div style={{flex:1}}><div style={{fontWeight:500,fontSize:16}}>{session?"Ir al panel":"Acceso administradores"}</div><div style={{fontSize:13,color:"var(--color-text-secondary)",marginTop:3}}>{session?`Sesion: ${session.nombre}`:"Ingresa con tu usuario y contrasena"}</div></div>
@@ -2460,26 +2843,27 @@ export default function App(){
       <div style={{flex:1,minWidth:0}}><div style={{fontWeight:500,fontSize:15}}>{c.nombre}</div><div style={{fontSize:13,color:"var(--color-text-secondary)",marginTop:2,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{c.descripcion}</div><div style={{display:"flex",gap:6,marginTop:6,flexWrap:"wrap"}}><Chip c="gray" small>{c.menu.filter(i=>i.on).length} productos</Chip>{c.contacto?.horarios?.length>0&&<HorarioStatus horarios={c.contacto.horarios}/>}</div></div>
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M6 4l4 4-4 4" stroke="var(--color-text-tertiary)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
     </div>)}</div>
-  </div>;
+  </div>);
 
-  if(appView==="cliente") return <Suspense fallback={<div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",padding:"28px 16px",color:"var(--color-text-secondary)"}}>Cargando vista cliente...</div>}>
+  if(appView==="cliente") return withToasts(<Suspense fallback={<div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",padding:"28px 16px",color:"var(--color-text-secondary)"}}>Cargando vista cliente...</div>}>
     <LazyVistaCliente
       comercio={data.find(c=>c.id===cid)}
       onBack={()=>session?.role==="comercio"?setAppView("admin-c"):setAppView("home")}
       backLabel={session?"Panel":"Inicio"}
       onNuevoPedido={onNuevoPedido}
+      onCreateMercadoPagoCheckout={onCreateMercadoPagoCheckout}
       onOpenTracking={openTrackingPedido}
       lastTrackingPedidoId={menuTrackingPedidoId||lastTrackingByComercio[String(data.find(c=>c.id===cid)?.id)]||null}
       orderBackendReady={dbEnabled&&dbReady}
       ui={lazySharedUi}
       utils={lazySharedUtils}
     />
-  </Suspense>;
+  </Suspense>);
 
   //  SUPER ADMIN 
-  if(appView==="admin-sa") return <div style={{padding:isMobile?"16px 0":"24px 0",maxWidth:640,margin:"0 auto"}}>
-    {renderModal()}<Topbar/>
-    <SectionHeader title="Comercios" subtitle="Gestion general y estado operativo" sx={{mb:2.25}} actions={<PrimaryButton small onClick={()=>{setForm({nombre:"",siglas:"",descripcion:"",color:PALETA[0].color,textColor:PALETA[0].text});setModal("addComercio");}}>+ Nuevo comercio</PrimaryButton>}/>
+  if(appView==="admin-sa") return withToasts(<div style={{padding:isMobile?"16px 0":"24px 0",maxWidth:640,margin:"0 auto"}}>
+    {renderModal()}{renderConfirmActionModal()}<Topbar/>
+    <SectionHeader title="Comercios" subtitle={`${comerciosVisibles.length} comercios registrados, ${pedidosVisibles.length} pedidos totales`} sx={{mb:2.25}} actions={<PrimaryButton small onClick={()=>{setForm({nombre:"",siglas:"",descripcion:"",color:PALETA[0].color,textColor:PALETA[0].text});setModal("addComercio");}}>+ Nuevo comercio</PrimaryButton>}/>
     <div style={{display:"grid",gap:10,marginBottom:24}}>{comerciosVisibles.map(c=><AppCard key={c.id} sx={{p:"16px 18px",display:"flex",alignItems:isMobile?"flex-start":"center",flexWrap:isMobile?"wrap":"nowrap",gap:1.75}}>
       <Avatar siglas={c.siglas} color={c.color} textColor={c.textColor}/>
       <div style={{flex:1,minWidth:0}}><div style={{fontWeight:500,fontSize:15,marginBottom:5}}>{c.nombre}</div><div style={{display:"flex",gap:5,flexWrap:"wrap"}}><Chip c="gray" small>{c.menu.length} productos</Chip><Chip c="gray" small>{pedidosVisibles.filter(p=>p.comercioId===c.id&&p.estado!=="entregado").length} pedidos activos</Chip><Chip c={c.activo?"green":"red"} small>{c.activo?"Activo":"Inactivo"}</Chip></div></div>
@@ -2492,7 +2876,7 @@ export default function App(){
       </div>
     </AppCard>)}</div>
     <div style={{display:"grid",gridTemplateColumns:isMobile?"1fr":"repeat(3,1fr)",gap:10}}>{[["Activos",comerciosVisibles.filter(c=>c.activo).length],["Pedidos hoy",pedidosVisibles.length],["Preparados",pedidosVisibles.filter(p=>p.estado==="preparado").length]].map(([l,v])=><div key={l} style={{background:"var(--color-background-secondary)",borderRadius:R.lg,padding:"16px"}}><div style={{fontSize:26,fontWeight:500,marginBottom:4}}>{v}</div><div style={{fontSize:12,color:"var(--color-text-secondary)"}}>{l}</div></div>)}</div>
-  </div>;
+  </div>);
 
   //  ADMIN COMERCIO 
   const TABS=[
@@ -2501,8 +2885,9 @@ export default function App(){
     {id:"clientes",label:"Clientes"},
   ];
   const EDIT_TABS=[{id:"menu",label:"Menu"},{id:"envios",label:"Envios"},{id:"pagos",label:"Pagos"}];
-  return <div style={{padding:isMobile?"16px 0":"24px 0",maxWidth:640,margin:"0 auto"}}>
+  return withToasts(<div style={{padding:isMobile?"16px 0":"24px 0",maxWidth:640,margin:"0 auto"}}>
     {renderModal()}
+    {renderConfirmActionModal()}
     {showAI&&<AIAgent comercio={comercio} onUpdateComercio={u=>{setData(p=>p.map(c=>c.id===cid?u:c));persistComercio(u);}} onClose={()=>setShowAI(false)}/>}
     <Topbar/>
 
@@ -2525,6 +2910,34 @@ export default function App(){
       </div>
     </div>
     </AppCard>
+
+    {tab==="edicion"&&editTab==="menu"&&(
+      <AppCard sx={{
+        mb:2,
+        p:"12px 14px",
+        borderColor:menuEditMode?"#8EBC68":"divider",
+        background:menuEditMode?"linear-gradient(135deg, rgba(29,158,117,0.14), rgba(138,194,95,0.14))":"background.paper",
+      }}>
+        <div style={{display:"flex",alignItems:isMobile?"flex-start":"center",gap:10,flexDirection:isMobile?"column":"row"}}>
+          <div style={{display:"grid",gap:2,flex:1}}>
+            <div style={{fontSize:14,fontWeight:600,color:menuEditMode?"#1D5D3B":"var(--color-text-primary)"}}>
+              {menuEditMode?"Modo edicion activado":"Modo edicion desactivado"}
+            </div>
+            <div style={{fontSize:13,color:"var(--color-text-secondary)"}}>
+              Solo afecta cambios del menu. Los pedidos no se modifican.
+            </div>
+          </div>
+          <PrimaryButton
+            small
+            color={menuEditMode?"success":"primary"}
+            onClick={()=>setMenuEditMode(v=>!v)}
+            sx={{width:isMobile?"100%":"auto"}}
+          >
+            {menuEditMode?"Desactivar":"Activar modo edicion"}
+          </PrimaryButton>
+        </div>
+      </AppCard>
+    )}
 
     {/* Tabs */}
     <ResponsiveTabs tabs={TABS} value={tab} onChange={setTab} sx={{mb:2.75}}/>
@@ -2569,13 +2982,7 @@ export default function App(){
     {/* MENU */}
     {tab==="edicion"&&editTab==="menu"&&(()=>{
       const cats=getMenuCategorias(comercio);
-      return <div>
-        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:isMobile?"wrap":"nowrap",gap:isMobile?8:0,marginBottom:12}}>
-          <span style={{fontSize:13,color:"var(--color-text-secondary)"}}>Proteccion de cambios del menu</span>
-          <button onClick={()=>setMenuEditMode(v=>!v)} style={{background:menuEditMode?"#EAF3DE":"var(--color-background-secondary)",color:menuEditMode?"#27500A":"var(--color-text-secondary)",border:menuEditMode?"0.5px solid #97C459":"0.5px solid var(--color-border-secondary)",borderRadius:R.md,padding:"6px 10px",cursor:"pointer",fontSize:12,fontWeight:500}}>
-            {menuEditMode?"Modo edicion: ON":"Modo edicion: OFF"}
-          </button>
-        </div>
+      return <div style={menuEditMode?{background:"rgba(29,158,117,0.06)",border:"1px solid rgba(29,158,117,0.2)",borderRadius:R.lg,padding:12}:{}}>
         <div style={{marginBottom:20}}><ContactoPanel comercio={comercio} onSave={contacto=>upd(cid,c=>({...c,contacto}))}/></div>
         <div style={{marginBottom:14,display:"grid",gap:8}}>
           <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:isMobile?"wrap":"nowrap",gap:isMobile?8:0}}>
@@ -2620,14 +3027,14 @@ export default function App(){
                     <Toggle val={item.on} onChange={v=>{if(!menuEditMode)return;updItem(item.id,i=>({...i,on:v}));}} size={20}/>
                     {idx>0&&<IconBtn title="Subir producto" onClick={()=>{if(!menuEditMode)return;moveMenuItem(item.id,cat,-1);}}>{"\u2191"}</IconBtn>}
                     {idx<arr.length-1&&<IconBtn title="Bajar producto" onClick={()=>{if(!menuEditMode)return;moveMenuItem(item.id,cat,1);}}>{"\u2193"}</IconBtn>}
-                    <IconBtn onClick={()=>{if(!menuEditMode)return;setForm({nombre:item.nombre,cat:item.cat,descripcion:item.descripcion||"",precio:item.precio,minIngredientes:item.minIngredientes||"",maxIngredientes:item.maxIngredientes||""});setEditId(item.id);setModal("editItem");}}><svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg></IconBtn>
-                    <IconBtn danger title="Eliminar producto" onClick={()=>{if(!menuEditMode)return;if(typeof window!=="undefined"&&!window.confirm(`Eliminar producto \"${item.nombre}\"?`))return;upd(cid,c=>({...c,menu:c.menu.filter(i=>i.id!==item.id)}));}}>x</IconBtn>
+                    <IconBtn title="Editar producto" onClick={()=>{if(!menuEditMode)return;setForm({nombre:item.nombre,cat:item.cat,descripcion:item.descripcion||"",precio:item.precio,minIngredientes:item.minIngredientes||"",maxIngredientes:item.maxIngredientes||""});setEditId(item.id);setModal("editItem");}}><svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg></IconBtn>
+                    <IconBtn danger title="Eliminar producto" onClick={()=>{if(!menuEditMode)return;askConfirm({title:"Eliminar producto",message:`Se eliminara \"${item.nombre}\" del menu. Esta accion no se puede deshacer.`,confirmLabel:"Eliminar producto",onConfirm:()=>upd(cid,c=>({...c,menu:c.menu.filter(i=>i.id!==item.id)})),danger:true});}}>x</IconBtn>
                   </div>
                 </div>
                 {expanded&&<div style={{borderTop:"0.5px solid var(--color-border-tertiary)",background:"var(--color-background-secondary)",padding:"14px 16px"}}>
                   <div style={{fontSize:11,fontWeight:500,color:"var(--color-text-secondary)",textTransform:"uppercase",letterSpacing:.9,marginBottom:8}}>Ingredientes</div>
                   {item.ingredientes.length===0&&<p style={{fontSize:13,color:"var(--color-text-tertiary)",margin:"0 0 10px"}}>Sin ingredientes.</p>}
-                  <div style={{display:"grid",gap:0}}>{item.ingredientes.map((g,gi,ga)=><div key={g.id}>{editIngr?.itemId===item.id&&editIngr?.ingrId===g.id?(<div style={{display:"grid",gap:8,padding:"8px 0"}}><input value={editIngr.nombre} onChange={e=>setEditIngr(p=>({...p,nombre:e.target.value}))} onKeyDown={e=>{if(e.key==="Enter")saveEditIngr();if(e.key==="Escape")setEditIngr(null);}} style={{fontSize:13}} autoFocus/><div style={{display:"grid",gap:6}}><label style={{display:"flex",alignItems:"center",gap:8,cursor:"pointer",userSelect:"none"}}><div onClick={()=>setEditIngr(p=>{const nextRemovable=p?.removable===false?true:false;return {...p,removable:nextRemovable,on:nextRemovable?(p?.on!==false):true};})} style={{width:18,height:18,borderRadius:5,border:`1.5px solid ${editIngr.removable===false?"#1D9E75":"var(--color-border-secondary)"}`,background:editIngr.removable===false?"#1D9E75":"transparent",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,transition:"all .15s"}}>{editIngr.removable===false&&<svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>}</div><span style={{fontSize:13,color:"var(--color-text-secondary)"}}>Ingrediente obligatorio</span></label><label style={{display:"flex",alignItems:"center",gap:8,cursor:editIngr.removable===false?"default":"pointer",userSelect:"none",opacity:editIngr.removable===false?0.6:1}}><div onClick={editIngr.removable===false?undefined:()=>setEditIngr(p=>({...p,on:p?.on===false?true:false}))} style={{width:18,height:18,borderRadius:5,border:`1.5px solid ${editIngr.on!==false?"#1D9E75":"var(--color-border-secondary)"}`,background:editIngr.on!==false?"#1D9E75":"transparent",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,transition:"all .15s"}}>{editIngr.on!==false&&<svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>}</div><span style={{fontSize:13,color:"var(--color-text-secondary)"}}>Seleccionado por defecto</span></label></div><div style={{display:"flex",gap:8,alignItems:"center"}}><Btn small primary onClick={saveEditIngr}>Guardar</Btn><Btn ghost small onClick={()=>setEditIngr(null)}>Cancelar</Btn></div></div>):(<div style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"1px 0"}}><div style={{display:"flex",alignItems:"center",gap:6,flex:1,minWidth:0}}><Checkbox checked={g.on!==false} onChange={()=>{if(!menuEditMode)return;updItem(item.id,i=>({...i,ingredientes:i.ingredientes.map(x=>x.id===g.id?{...x,on:x.on===false}:x)}));}} label={g.nombre} muted={g.on===false}/>{g.removable===false&&<Chip c="amber" small>oblig.</Chip>}<Chip c={g.on===false?"gray":"green"} small>{g.on===false?"por defecto: no":"por defecto: si"}</Chip></div><div style={{display:"flex",alignItems:"center",flexShrink:0}}><IconBtn title="Editar ingrediente" onClick={()=>{if(!menuEditMode)return;setEditIngr({itemId:item.id,ingrId:g.id,nombre:g.nombre,on:g.on!==false,removable:g.removable!==false});}}><svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg></IconBtn>{gi>0&&<IconBtn title="Subir ingrediente" onClick={()=>{if(!menuEditMode)return;moveIngrediente(item.id,gi,-1);}}>{"\u2191"}</IconBtn>}{gi<ga.length-1&&<IconBtn title="Bajar ingrediente" onClick={()=>{if(!menuEditMode)return;moveIngrediente(item.id,gi,1);}}>{"\u2193"}</IconBtn>}<IconBtn title={g.removable===false?"Marcar como opcional":"Marcar como obligatorio"} onClick={()=>{if(!menuEditMode)return;updItem(item.id,i=>({...i,ingredientes:i.ingredientes.map(x=>x.id===g.id?{...x,removable:x.removable===false?true:false}:x)}));}}>{g.removable===false?"Opc.":"Oblig."}</IconBtn><IconBtn danger title="Eliminar ingrediente" onClick={()=>{if(!menuEditMode)return;if(typeof window!=="undefined"&&!window.confirm(`Eliminar ingrediente "${g.nombre}"?`))return;updItem(item.id,i=>({...i,ingredientes:i.ingredientes.filter(x=>x.id!==g.id)}));}}>x</IconBtn></div></div>)}{gi<ga.length-1&&<Divider/>}</div>)}</div>
+                  <div style={{display:"grid",gap:0}}>{item.ingredientes.map((g,gi,ga)=><div key={g.id}>{editIngr?.itemId===item.id&&editIngr?.ingrId===g.id?(<div style={{display:"grid",gap:8,padding:"8px 0"}}><input value={editIngr.nombre} onChange={e=>setEditIngr(p=>({...p,nombre:e.target.value}))} onKeyDown={e=>{if(e.key==="Enter")saveEditIngr();if(e.key==="Escape")setEditIngr(null);}} style={{fontSize:13}} autoFocus/><div style={{display:"grid",gap:6}}><label style={{display:"flex",alignItems:"center",gap:8,cursor:"pointer",userSelect:"none"}}><div onClick={()=>setEditIngr(p=>{const nextRemovable=p?.removable===false?true:false;return {...p,removable:nextRemovable,on:nextRemovable?(p?.on!==false):true};})} style={{width:18,height:18,borderRadius:5,border:`1.5px solid ${editIngr.removable===false?"#1D9E75":"var(--color-border-secondary)"}`,background:editIngr.removable===false?"#1D9E75":"transparent",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,transition:"all .15s"}}>{editIngr.removable===false&&<svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>}</div><span style={{fontSize:13,color:"var(--color-text-secondary)"}}>Ingrediente obligatorio</span></label><label style={{display:"flex",alignItems:"center",gap:8,cursor:editIngr.removable===false?"default":"pointer",userSelect:"none",opacity:editIngr.removable===false?0.6:1}}><div onClick={editIngr.removable===false?undefined:()=>setEditIngr(p=>({...p,on:p?.on===false?true:false}))} style={{width:18,height:18,borderRadius:5,border:`1.5px solid ${editIngr.on!==false?"#1D9E75":"var(--color-border-secondary)"}`,background:editIngr.on!==false?"#1D9E75":"transparent",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,transition:"all .15s"}}>{editIngr.on!==false&&<svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>}</div><span style={{fontSize:13,color:"var(--color-text-secondary)"}}>Seleccionado por defecto</span></label></div><div style={{display:"flex",gap:8,alignItems:"center"}}><Btn small primary onClick={saveEditIngr}>Guardar</Btn><Btn ghost small onClick={()=>setEditIngr(null)}>Cancelar</Btn></div></div>):(<div style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"1px 0"}}><div style={{display:"flex",alignItems:"center",gap:6,flex:1,minWidth:0}}><Checkbox checked={g.on!==false} onChange={()=>{if(!menuEditMode)return;updItem(item.id,i=>({...i,ingredientes:i.ingredientes.map(x=>x.id===g.id?{...x,on:x.on===false}:x)}));}} label={g.nombre} muted={g.on===false}/>{g.removable===false&&<Chip c="amber" small>oblig.</Chip>}<Chip c={g.on===false?"gray":"green"} small>{g.on===false?"por defecto: no":"por defecto: si"}</Chip></div><div style={{display:"flex",alignItems:"center",flexShrink:0}}><IconBtn title="Editar ingrediente" onClick={()=>{if(!menuEditMode)return;setEditIngr({itemId:item.id,ingrId:g.id,nombre:g.nombre,on:g.on!==false,removable:g.removable!==false});}}><svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg></IconBtn>{gi>0&&<IconBtn title="Subir ingrediente" onClick={()=>{if(!menuEditMode)return;moveIngrediente(item.id,gi,-1);}}>{"\u2191"}</IconBtn>}{gi<ga.length-1&&<IconBtn title="Bajar ingrediente" onClick={()=>{if(!menuEditMode)return;moveIngrediente(item.id,gi,1);}}>{"\u2193"}</IconBtn>}<IconBtn title={g.removable===false?"Marcar como opcional":"Marcar como obligatorio"} onClick={()=>{if(!menuEditMode)return;updItem(item.id,i=>({...i,ingredientes:i.ingredientes.map(x=>x.id===g.id?{...x,removable:x.removable===false?true:false}:x)}));}}>{g.removable===false?"Opc.":"Oblig."}</IconBtn><IconBtn danger title="Eliminar ingrediente" onClick={()=>{if(!menuEditMode)return;askConfirm({title:"Eliminar ingrediente",message:`Se eliminara el ingrediente \"${g.nombre}\" de ${item.nombre}.`,confirmLabel:"Eliminar ingrediente",onConfirm:()=>updItem(item.id,i=>({...i,ingredientes:i.ingredientes.filter(x=>x.id!==g.id)})),danger:true});}}>x</IconBtn></div></div>)}{gi<ga.length-1&&<Divider/>}</div>)}</div>
                   <div style={{marginTop:12,borderTop:"0.5px solid var(--color-border-tertiary)",paddingTop:12,display:"grid",gap:8}}>
                     <div style={{display:"flex",gap:8}}><input value={newIngr[item.id]?.nombre||""} onChange={e=>setNewIngr(p=>({...p,[item.id]:{...p[item.id],nombre:e.target.value}}))} onKeyDown={e=>{if(e.key==="Enter")addIngrediente(item);}} placeholder="Nuevo ingrediente..." style={{flex:1,fontSize:13}}/><Btn small onClick={()=>addIngrediente(item)}>Agregar</Btn></div>
                     <label style={{display:"flex",alignItems:"center",gap:8,cursor:"pointer",userSelect:"none"}}><div onClick={()=>{if(!menuEditMode)return;setNewIngr(p=>({...p,[item.id]:{...p[item.id],removable:p[item.id]?.removable===false}}));}} style={{width:18,height:18,borderRadius:5,border:`1.5px solid ${newIngr[item.id]?.removable===false?"#1D9E75":"var(--color-border-secondary)"}`,background:newIngr[item.id]?.removable===false?"#1D9E75":"transparent",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,transition:"all .15s"}}>{newIngr[item.id]?.removable===false&&<svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>}</div><span style={{fontSize:13,color:"var(--color-text-secondary)"}}>Ingrediente obligatorio</span></label>
@@ -2659,15 +3066,43 @@ export default function App(){
             </div>
             <Btn small onClick={()=>{setEditId(e.id);setForm({costo:e.costo,horarios:normalizeHorarioRowsForEditor(horariosEnvio)});setModal("editEnvio");}}>Editar</Btn>
             <Toggle val={e.on} onChange={v=>upd(cid,c=>({...c,envios:c.envios.map(x=>x.id===e.id?{...x,on:v}:x)}))}/>
-            <IconBtn danger title="Eliminar envio" onClick={()=>{if(typeof window!=="undefined"&&!window.confirm(`Eliminar envio \"${e.tipo}\"?`))return;upd(cid,c=>({...c,envios:c.envios.filter(x=>x.id!==e.id)}));}}>x</IconBtn>
+            <IconBtn danger title="Eliminar envio" onClick={()=>{askConfirm({title:"Eliminar envio",message:`Se eliminara el tipo de envio \"${e.tipo}\".`,confirmLabel:"Eliminar envio",onConfirm:()=>upd(cid,c=>({...c,envios:c.envios.filter(x=>x.id!==e.id)})),danger:true});}}>x</IconBtn>
           </div>
           {idx<arr.length-1&&<Divider/>}
         </div>;})}
       </AppCard>
     </div>}
 
-    {tab==="edicion"&&editTab==="pagos"&&(()=>{const disp=PAGOS_OPT.filter(m=>!comercio.pagos.find(p=>p.metodo===m));return <div><div style={{display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:isMobile?"wrap":"nowrap",gap:isMobile?8:0,marginBottom:16}}><span style={{fontSize:13,color:"var(--color-text-secondary)"}}>{comercio.pagos.length} metodos</span>{disp.length>0&&<Btn small onClick={()=>{setForm({metodo:disp[0]});setModal("addPago");}}>+ Metodo</Btn>}</div><AppCard sx={{overflow:"hidden"}}>{comercio.pagos.map((p,idx,arr)=><div key={p.id}><div style={{display:"flex",alignItems:"center",gap:12,padding:"14px 16px",flexWrap:isMobile?"wrap":"nowrap"}}><div style={{flex:1,minWidth:isMobile?"100%":"0",fontSize:14}}>{p.metodo}</div><Toggle val={p.on} onChange={v=>upd(cid,c=>({...c,pagos:c.pagos.map(x=>x.id===p.id?{...x,on:v}:x)}))}/><IconBtn danger title="Eliminar metodo" onClick={()=>{if(typeof window!=="undefined"&&!window.confirm(`Eliminar metodo de pago "${p.metodo}"?`))return;upd(cid,c=>({...c,pagos:c.pagos.filter(x=>x.id!==p.id)}));}}>x</IconBtn></div>{idx<arr.length-1&&<Divider/>}</div>)}</AppCard></div>;})()}
-  </div>;
+    {tab==="edicion"&&editTab==="pagos"&&(()=>{
+      const disp=PAGOS_OPT.filter(m=>!comercio.pagos.find(p=>p.metodo===m));
+      const tieneMercadoPago=comercio.pagos.some(p=>normalizeText(p?.metodo)==="mercado pago");
+      return <div>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:isMobile?"wrap":"nowrap",gap:isMobile?8:0,marginBottom:16}}>
+          <span style={{fontSize:13,color:"var(--color-text-secondary)"}}>{comercio.pagos.length} metodos</span>
+          <div style={{display:"flex",gap:8,flexWrap:"wrap",justifyContent:isMobile?"flex-end":"flex-start"}}>
+            {tieneMercadoPago&&<Btn small onClick={()=>openMercadoPagoConfigModal(cid)}>Configurar Mercado Pago</Btn>}
+            {disp.length>0&&<Btn small onClick={()=>{setForm({metodo:disp[0]});setModal("addPago");}}>+ Metodo</Btn>}
+          </div>
+        </div>
+        {tieneMercadoPago&&<AppCard sx={{p:"12px 14px",mb:1.5,display:"grid",gap:0.8}}>
+          <div style={{fontSize:13,fontWeight:500}}>Mercado Pago</div>
+          <div style={{fontSize:12,color:"var(--color-text-secondary)"}}>
+            Configura credenciales por comercio para generar links de pago y acreditar automaticamente por webhook.
+          </div>
+        </AppCard>}
+        <AppCard sx={{overflow:"hidden"}}>
+          {comercio.pagos.map((p,idx,arr)=><div key={p.id}>
+            <div style={{display:"flex",alignItems:"center",gap:12,padding:"14px 16px",flexWrap:isMobile?"wrap":"nowrap"}}>
+              <div style={{flex:1,minWidth:isMobile?"100%":"0",fontSize:14}}>{p.metodo}</div>
+              <Toggle val={p.on} onChange={v=>upd(cid,c=>({...c,pagos:c.pagos.map(x=>x.id===p.id?{...x,on:v}:x)}))}/>
+              <IconBtn danger title="Eliminar metodo" onClick={()=>{askConfirm({title:"Eliminar metodo de pago",message:`Se eliminara \"${p.metodo}\" de las opciones disponibles.`,confirmLabel:"Eliminar metodo",onConfirm:()=>upd(cid,c=>({...c,pagos:c.pagos.filter(x=>x.id!==p.id)})),danger:true});}}>x</IconBtn>
+            </div>
+            {idx<arr.length-1&&<Divider/>}
+          </div>)}
+        </AppCard>
+      </div>;
+    })()}
+  </div>);
 }
 
 

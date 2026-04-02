@@ -46,3 +46,14 @@ export async function updateComercioPasswordSecure({ auth, comercioId, newPasswo
   return invokePanelAdmin("update_comercio_password", { comercioId, newPassword, usuario }, auth);
 }
 
+export async function getMercadoPagoConfigSecure({ auth, comercioId }) {
+  return invokePanelAdmin("get_mercadopago_config", { comercioId }, auth);
+}
+
+export async function upsertMercadoPagoConfigSecure({ auth, comercioId, publicKey, accessToken, useSandbox }) {
+  return invokePanelAdmin(
+    "upsert_mercadopago_config",
+    { comercioId, publicKey, accessToken, useSandbox },
+    auth,
+  );
+}

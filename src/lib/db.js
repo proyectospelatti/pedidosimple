@@ -51,6 +51,36 @@ function toNumber(value, fallback = 0) {
   return Number.isNaN(parsed) ? fallback : parsed;
 }
 
+const EMPTY_TRANSFERENCIA_INFO = {
+  titular: "",
+  alias: "",
+  cbu: "",
+  cuit: "",
+  whatsappComprobante: "",
+};
+
+function normalizeComercioContacto(contacto) {
+  const base = contacto || {};
+  const transferencia = base.transferencia || {};
+  return {
+    instagram: String(base.instagram || ""),
+    telefono: String(base.telefono || ""),
+    banner: String(base.banner || ""),
+    horarios: Array.isArray(base.horarios) ? base.horarios : [],
+    transferencia: {
+      titular: String(transferencia.titular || EMPTY_TRANSFERENCIA_INFO.titular).trim(),
+      alias: String(transferencia.alias || EMPTY_TRANSFERENCIA_INFO.alias).trim(),
+      cbu: String(transferencia.cbu || EMPTY_TRANSFERENCIA_INFO.cbu).trim(),
+      cuit: String(transferencia.cuit || EMPTY_TRANSFERENCIA_INFO.cuit).trim(),
+      whatsappComprobante: String(transferencia.whatsappComprobante || EMPTY_TRANSFERENCIA_INFO.whatsappComprobante).trim(),
+    },
+    menuCategorias: Array.isArray(base.menuCategorias) ? base.menuCategorias : [],
+    ...(base._deleted ? { _deleted: true } : {}),
+    ...(base._deletedAt ? { _deletedAt: base._deletedAt } : {}),
+    ...(base.adminAuth ? { adminAuth: base.adminAuth } : {}),
+  };
+}
+
 function mapComercioRowToModel(row) {
   return {
     id: toNumber(row.id),
@@ -61,7 +91,7 @@ function mapComercioRowToModel(row) {
     textColor: row.text_color,
     activo: Boolean(row.activo),
     descripcion: row.descripcion || "",
-    contacto: row.contacto || { instagram: "", telefono: "", banner: "", horarios: [] },
+    contacto: normalizeComercioContacto(row.contacto),
     menu: row.menu || [],
     envios: row.envios || [],
     pagos: row.pagos || [],
@@ -78,7 +108,7 @@ function mapComercioModelToRow(comercio) {
     text_color: comercio.textColor,
     activo: comercio.activo,
     descripcion: comercio.descripcion || "",
-    contacto: comercio.contacto || { instagram: "", telefono: "", banner: "", horarios: [] },
+    contacto: normalizeComercioContacto(comercio.contacto),
     menu: comercio.menu || [],
     envios: comercio.envios || [],
     pagos: comercio.pagos || [],

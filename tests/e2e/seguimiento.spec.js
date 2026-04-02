@@ -22,7 +22,7 @@ test('cliente puede abrir seguimiento en vivo desde pedido confirmado', async ({
   await page.getByRole('button', { name: 'Ver seguimiento en vivo' }).click()
 
   await expect(page.getByText('Tiempo real')).toBeVisible()
-  await expect(page.getByText('Pendiente')).toBeVisible()
+  await expect(page.getByText('Pendiente', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Copiar enlace de seguimiento' })).toBeVisible()
 
   await page.getByRole('button', { name: 'Volver' }).click()

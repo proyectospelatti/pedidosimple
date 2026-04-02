@@ -10,7 +10,11 @@ export function PrimaryButton({ children, small, full, disabled, onClick, sx, ..
       fullWidth={!!full}
       disabled={disabled}
       onClick={onClick}
-      sx={{ minHeight: small ? 36 : 42, ...sx }}
+      sx={{
+        minHeight: small ? 40 : 44,
+        fontWeight: 700,
+        ...sx,
+      }}
       {...rest}
     >
       {children}
@@ -28,9 +32,10 @@ export function SecondaryButton({ children, small, full, disabled, onClick, sx, 
       disabled={disabled}
       onClick={onClick}
       sx={{
-        minHeight: small ? 36 : 42,
+        minHeight: small ? 40 : 44,
         color: "text.primary",
         borderColor: "divider",
+        fontWeight: 650,
         '&:hover': { borderColor: "text.secondary" },
         ...sx,
       }}
@@ -51,7 +56,7 @@ export function DangerButton({ children, small, full, disabled, onClick, ghost, 
         fullWidth={!!full}
         disabled={disabled}
         onClick={onClick}
-        sx={{ minHeight: small ? 36 : 42, ...sx }}
+        sx={{ minHeight: small ? 40 : 44, fontWeight: 700, ...sx }}
         {...rest}
       >
         {children}
@@ -68,10 +73,11 @@ export function DangerButton({ children, small, full, disabled, onClick, ghost, 
       disabled={disabled}
       onClick={onClick}
       sx={{
-        minHeight: small ? 36 : 42,
+        minHeight: small ? 40 : 44,
         backgroundColor: (theme) => alpha(theme.palette.error.main, theme.palette.mode === "dark" ? 0.16 : 0.1),
         borderColor: (theme) => alpha(theme.palette.error.main, 0.45),
         color: "error.main",
+        fontWeight: 700,
         '&:hover': {
           backgroundColor: (theme) => alpha(theme.palette.error.main, theme.palette.mode === "dark" ? 0.22 : 0.14),
           borderColor: (theme) => alpha(theme.palette.error.main, 0.62),
@@ -147,11 +153,11 @@ export function SectionHeader({ title, subtitle, actions, sx }) {
       sx={sx}
     >
       <Box>
-        <Typography variant="h6" sx={{ fontWeight: 700, lineHeight: 1.24 }}>
+        <Typography variant="h5" sx={{ fontWeight: 760, lineHeight: 1.16 }}>
           {title}
         </Typography>
         {subtitle && (
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.35 }}>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.4 }}>
             {subtitle}
           </Typography>
         )}
