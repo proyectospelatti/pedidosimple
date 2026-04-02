@@ -27,6 +27,7 @@ import {
 
 const LazyVistaPedidos = lazy(() => import("./views/VistaPedidos"));
 const LazyVistaCliente = lazy(() => import("./views/VistaCliente"));
+const LazyVistaSeguimiento = lazy(() => import("./views/VistaSeguimiento"));
 
 //  DATA 
 const USERS_INIT = [
@@ -94,7 +95,7 @@ const PEDIDOS_INIT = [
     cliente:{nombre:"Maria Garcia", telefono:"11 4567-8901", direccion:"Av. Corrientes 1234, CABA"},
     items:[{nombre:"Bife de chorizo",qty:1,precio:7500,ingredientes:["Bife de chorizo","Chimichurri","Papas fritas"]},{nombre:"Coca-Cola",qty:2,precio:900,ingredientes:[]}],
     envio:{tipo:"Delivery propio",costo:500}, pago:{metodo:"Mercado Pago"}, total:9800 },
-  { id:2, comercioId:1, estado:"preparando", hora: new Date(Date.now()-22*60000).toISOString(),
+  { id:2, comercioId:1, estado:"preparado", hora: new Date(Date.now()-22*60000).toISOString(),
     cliente:{nombre:"Carlos Perez", telefono:"11 3344-5566", direccion:"Retiro en local"},
     items:[{nombre:"Empanadas x6",qty:2,precio:2800,ingredientes:["Carne picada","Cebolla","Aceitunas"]}],
     envio:{tipo:"Retiro en local",costo:0}, pago:{metodo:"Efectivo"}, total:5600 },
@@ -111,9 +112,10 @@ const PAGOS_OPT=["Efectivo","Debito","Mercado Pago","Transferencia","Naranja X"]
 const ENABLE_DB_SEED=String(import.meta.env.VITE_ENABLE_DB_SEED||"").toLowerCase()==="true";
 
 const ESTADOS = [
-  { id:"pendiente",   label:"Pendiente",    color:"amber",  next:"preparando", nextLabel:"Tomar pedido" },
-  { id:"preparando",  label:"Preparando",   color:"blue",   next:"listo",      nextLabel:"Marcar listo" },
-  { id:"listo",       label:"Listo",        color:"green",  next:"entregado",  nextLabel:"Entregar" },
+  { id:"pendiente",   label:"Pendiente",    color:"amber",  next:"preparado",  nextLabel:"Tomar pedido" },
+  { id:"preparado",   label:"Preparado",    color:"blue",   next:"listo",      nextLabel:"Marcar listo" },
+  { id:"listo",       label:"Listo",        color:"green",  next:"en_camino",  nextLabel:"Despachar" },
+  { id:"en_camino",   label:"En camino",    color:"teal",   next:"entregado",  nextLabel:"Marcar entregado" },
   { id:"entregado",   label:"Entregado",    color:"gray",   next:null,         nextLabel:null },
 ];
 
@@ -456,6 +458,28 @@ function getMenuSlugFromPath(pathname){
   }catch{
     return match[1];
   }
+}
+function getTrackingPedidoIdFromPath(pathname){
+  const raw=String(pathname||"/");
+  const clean=raw.length>1?raw.replace(/\/+$/,""):raw;
+  const match=clean.match(/^\/seguimiento\/([^/]+)$/i);
+  if(!match) return null;
+  try{
+    const decoded=decodeURIComponent(match[1]);
+    return /^\d+$/.test(decoded)?String(Number(decoded)):decoded;
+  }catch{
+    return /^\d+$/.test(match[1])?String(Number(match[1])):match[1];
+  }
+}
+function normalizePedidoEstado(estado){
+  const key=normalizeText(estado).replace(/\s+/g,"_");
+  if(key==="preparando") return "preparado";
+  if(key==="en_camino"||key==="encamino") return "en_camino";
+  if(key==="pendiente"||key==="preparado"||key==="listo"||key==="entregado") return key;
+  return "pendiente";
+}
+function normalizePedidoModel(pedido){
+  return {...pedido,estado:normalizePedidoEstado(pedido?.estado)};
 }
 function generatePedidoId(){
   return Number(`${Date.now()}${Math.floor(Math.random()*1000).toString().padStart(3,"0")}`);
@@ -1302,7 +1326,7 @@ function VistaCliente({comercio,onBack,onNuevoPedido,hideBack=false,backLabel="V
 //  APP 
 export default function App(){
   const [data,setData]=useState(INIT);
-  const [pedidos,setPedidos]=useState(PEDIDOS_INIT);
+  const [pedidos,setPedidos]=useState(PEDIDOS_INIT.map(normalizePedidoModel));
   const [users,setUsers]=useState([]);
   const [usersReady,setUsersReady]=useState(false);
   const [session,setSession]=useState(null);
@@ -1324,6 +1348,7 @@ export default function App(){
   const [dbReady,setDbReady]=useState(false);
   const [isMobile,setIsMobile]=useState(()=>typeof window!=="undefined"?window.innerWidth<=760:false);
   const [publicMenuSlug,setPublicMenuSlug]=useState(()=>typeof window!=="undefined"?getMenuSlugFromPath(window.location.pathname):null);
+  const [trackingPedidoId,setTrackingPedidoId]=useState(()=>typeof window!=="undefined"?getTrackingPedidoIdFromPath(window.location.pathname):null);
   const dbInitDoneRef=useRef(false);
   const lazySharedUi={
     Btn,
@@ -1414,7 +1439,7 @@ export default function App(){
         }
 
         if(Array.isArray(comerciosRes.data)) setData(comerciosRes.data);
-        if(Array.isArray(pedidosRes.data)) setPedidos(pedidosRes.data);
+        if(Array.isArray(pedidosRes.data)) setPedidos(pedidosRes.data.map(normalizePedidoModel));
         if(Array.isArray(usersRes.data)&&usersRes.data.length>0){
           setUsers(usersRes.data);
         }else if(Array.isArray(comerciosRes.data)){
@@ -1450,7 +1475,10 @@ export default function App(){
 
   useEffect(()=>{
     if(typeof window==="undefined") return;
-    const syncPath=()=>setPublicMenuSlug(getMenuSlugFromPath(window.location.pathname));
+    const syncPath=()=>{
+      setPublicMenuSlug(getMenuSlugFromPath(window.location.pathname));
+      setTrackingPedidoId(getTrackingPedidoIdFromPath(window.location.pathname));
+    };
     syncPath();
     window.addEventListener("popstate",syncPath);
     return ()=>window.removeEventListener("popstate",syncPath);
@@ -1468,7 +1496,7 @@ export default function App(){
       if(pedidosRes.error){
         console.error("Error sincronizando pedidos:",pedidosRes.error.message);
       }else if(Array.isArray(pedidosRes.data)){
-        setPedidos(pedidosRes.data);
+        setPedidos(pedidosRes.data.map(normalizePedidoModel));
       }
     };
 
@@ -1632,10 +1660,10 @@ export default function App(){
     }
     const maxAttempts=(dbEnabled&&dbReady)?4:1;
     for(let attempt=1;attempt<=maxAttempts;attempt+=1){
-      const nuevoPedido={...pedido,id:generatePedidoId()};
+      const nuevoPedido={...pedido,id:generatePedidoId(),estado:normalizePedidoEstado(pedido?.estado)};
       const persisted=await persistPedido(nuevoPedido);
       if(persisted.ok){
-        setPedidos(prev=>[nuevoPedido,...prev]);
+        setPedidos(prev=>[normalizePedidoModel(nuevoPedido),...prev]);
         setNewPedidoAlert(true);
         setTimeout(()=>setNewPedidoAlert(false),4000);
         return {ok:true,pedido:nuevoPedido};
@@ -1650,8 +1678,12 @@ export default function App(){
   }
 
   async function onUpdatePedido(id,changes){
-    setPedidos(p=>p.map(x=>x.id===id?{...x,...changes}:x));
-    const result=await persistPedidoChanges(id,changes);
+    const normalizedChanges={...changes};
+    if(Object.hasOwn(normalizedChanges,"estado")){
+      normalizedChanges.estado=normalizePedidoEstado(normalizedChanges.estado);
+    }
+    setPedidos(p=>p.map(x=>x.id===id?normalizePedidoModel({...x,...normalizedChanges}):x));
+    const result=await persistPedidoChanges(id,normalizedChanges);
     if(!result.ok&&typeof window!=="undefined"){
       window.alert("No se pudo actualizar el pedido en la base de datos.");
     }
@@ -1705,6 +1737,20 @@ export default function App(){
     setModal("deleteComercio");
   }
 
+  function openTrackingPedido(pedidoId){
+    const rawId=String(pedidoId||"").trim();
+    const id=/^\d+$/.test(rawId)?String(Number(rawId)):rawId;
+    if(!id) return;
+    if(typeof window!=="undefined"){
+      const target=`/seguimiento/${encodeURIComponent(id)}`;
+      if(window.location.pathname!==target){
+        window.history.pushState({}, "", target);
+      }
+      setPublicMenuSlug(null);
+      setTrackingPedidoId(id);
+    }
+  }
+
   async function confirmDeleteComercio(){
     const comercioAEliminar=data.find(c=>c.id===editId);
     if(!comercioAEliminar) return;
@@ -1747,6 +1793,50 @@ export default function App(){
     setForm({});
   }
 
+  if(trackingPedidoId){
+    if(!dbReady){
+      return <div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",padding:"28px 16px"}}>
+        <div style={{...S.card,padding:"20px 22px",maxWidth:420,width:"100%",display:"grid",gap:10,textAlign:"center"}}>
+          <div style={{fontSize:18,fontWeight:600}}>Cargando seguimiento...</div>
+          <div style={{fontSize:14,color:"var(--color-text-secondary)"}}>Sincronizando estado del pedido en tiempo real.</div>
+        </div>
+      </div>;
+    }
+    const pedidoSeguimiento=pedidos.find(p=>String(p.id)===String(trackingPedidoId));
+    if(!pedidoSeguimiento){
+      return <div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",padding:"28px 16px"}}>
+        <div style={{...S.card,padding:"20px 22px",maxWidth:420,width:"100%",display:"grid",gap:10,textAlign:"center"}}>
+          <div style={{fontSize:18,fontWeight:600}}>Pedido no encontrado</div>
+          <div style={{fontSize:14,color:"var(--color-text-secondary)"}}>El enlace de seguimiento no existe o el pedido ya no esta disponible.</div>
+          <Btn onClick={()=>{
+            if(typeof window!=="undefined"){
+              window.history.pushState({}, "", "/");
+            }
+            setTrackingPedidoId(null);
+          }}>Ir al inicio</Btn>
+        </div>
+      </div>;
+    }
+    const comercioPedido=data.find(c=>Number(c.id)===Number(pedidoSeguimiento.comercioId));
+    return <Suspense fallback={<div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",padding:"28px 16px",color:"var(--color-text-secondary)"}}>Cargando seguimiento...</div>}>
+      <LazyVistaSeguimiento
+        pedido={pedidoSeguimiento}
+        comercio={comercioPedido||null}
+        estados={ESTADOS}
+        ui={lazySharedUi}
+        utils={lazySharedUtils}
+        onBack={()=>{
+          if(typeof window!=="undefined"){
+            const target=comercioPedido?.slug?`/menu/${comercioPedido.slug}`:"/";
+            window.history.pushState({}, "", target);
+          }
+          setTrackingPedidoId(null);
+          setPublicMenuSlug(comercioPedido?.slug||null);
+        }}
+      />
+    </Suspense>;
+  }
+
   const comercioPublico=publicMenuSlug?data.find(c=>c.slug===publicMenuSlug&&c.activo):null;
 
   if(publicMenuSlug){
@@ -1773,6 +1863,7 @@ export default function App(){
         hideBack
         onBack={()=>{}}
         onNuevoPedido={onNuevoPedido}
+        onOpenTracking={openTrackingPedido}
         orderBackendReady={dbEnabled&&dbReady}
         ui={lazySharedUi}
         utils={lazySharedUtils}
@@ -1818,6 +1909,7 @@ export default function App(){
         window.history.pushState({}, "", "/");
       }
       setPublicMenuSlug(null);
+      setTrackingPedidoId(null);
     }
   }
 
@@ -2140,6 +2232,7 @@ export default function App(){
       onBack={()=>session?.role==="comercio"?setAppView("admin-c"):setAppView("home")}
       backLabel={session?"Panel":"Inicio"}
       onNuevoPedido={onNuevoPedido}
+      onOpenTracking={openTrackingPedido}
       orderBackendReady={dbEnabled&&dbReady}
       ui={lazySharedUi}
       utils={lazySharedUtils}
@@ -2161,7 +2254,7 @@ export default function App(){
         <Btn small onClick={()=>{setCid(c.id);setTab("pedidos");setEditTab("menu");setMenuEditMode(false);setAppView("admin-c");}}>Gestionar </Btn>
       </div>
     </AppCard>)}</div>
-    <div style={{display:"grid",gridTemplateColumns:isMobile?"1fr":"repeat(3,1fr)",gap:10}}>{[["Activos",data.filter(c=>c.activo).length],["Pedidos hoy",pedidos.length],["En preparacion",pedidos.filter(p=>p.estado==="preparando").length]].map(([l,v])=><div key={l} style={{background:"var(--color-background-secondary)",borderRadius:R.lg,padding:"16px"}}><div style={{fontSize:26,fontWeight:500,marginBottom:4}}>{v}</div><div style={{fontSize:12,color:"var(--color-text-secondary)"}}>{l}</div></div>)}</div>
+    <div style={{display:"grid",gridTemplateColumns:isMobile?"1fr":"repeat(3,1fr)",gap:10}}>{[["Activos",data.filter(c=>c.activo).length],["Pedidos hoy",pedidos.length],["Preparados",pedidos.filter(p=>p.estado==="preparado").length]].map(([l,v])=><div key={l} style={{background:"var(--color-background-secondary)",borderRadius:R.lg,padding:"16px"}}><div style={{fontSize:26,fontWeight:500,marginBottom:4}}>{v}</div><div style={{fontSize:12,color:"var(--color-text-secondary)"}}>{l}</div></div>)}</div>
   </div>;
 
   //  ADMIN COMERCIO 

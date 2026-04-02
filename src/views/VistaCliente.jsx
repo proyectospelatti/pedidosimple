@@ -4,6 +4,7 @@ export default function VistaCliente({
   comercio,
   onBack,
   onNuevoPedido,
+  onOpenTracking,
   hideBack = false,
   backLabel = "Volver",
   orderBackendReady = true,
@@ -24,6 +25,7 @@ export default function VistaCliente({
   const [catActiva, setCatActiva] = useState(null);
   const [busqueda, setBusqueda] = useState("");
   const [clienteForm, setClienteForm] = useState({ nombre: "", telefono: "", direccion: "" });
+  const [pedidoConfirmadoId, setPedidoConfirmadoId] = useState(null);
 
   const menuActivos = comercio.menu.filter((i) => i.on);
   const busquedaNorm = normalizeText(busqueda);
@@ -316,6 +318,7 @@ export default function VistaCliente({
           envio: envioSeleccionado, pago: pagoPedido, total });
         setSendingPedido(false);
         if (result?.ok) {
+          setPedidoConfirmadoId(result?.pedido?.id ?? null);
           setStep("confirmado");
         } else if (typeof window !== "undefined") {
           window.alert("No se pudo guardar el pedido. Verifica la conexion e intenta nuevamente.");
@@ -335,6 +338,7 @@ export default function VistaCliente({
       <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, padding: "3px 0" }}><span style={{ color: "var(--color-text-secondary)" }}>{envioSeleccionado?.tipo}</span><span>{envioSeleccionado?.costo === 0 ? "Gratis" : `$ ${envioSeleccionado?.costo?.toLocaleString("es-AR")}`}</span></div>
       <div style={{ display: "flex", justifyContent: "space-between", fontSize: 16, fontWeight: 500, paddingTop: 8 }}><span>Total</span><span>$ {total.toLocaleString("es-AR")}</span></div>
     </div>
-    <Btn full onClick={() => { setCarrito([]); setStep("menu"); setEnvioSel(null); setPagoSel(null); setEfectivoCon(""); setClienteForm({ nombre: "", telefono: "", direccion: "" }); }}>Hacer otro pedido</Btn>
+    {pedidoConfirmadoId&&typeof onOpenTracking==="function"&&<Btn full primary onClick={() => onOpenTracking(pedidoConfirmadoId)}>Ver seguimiento en vivo</Btn>}
+    <Btn full onClick={() => { setCarrito([]); setStep("menu"); setEnvioSel(null); setPagoSel(null); setEfectivoCon(""); setPedidoConfirmadoId(null); setClienteForm({ nombre: "", telefono: "", direccion: "" }); }}>Hacer otro pedido</Btn>
   </div>;
 }
