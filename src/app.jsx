@@ -25,7 +25,7 @@ import {
   upsertMercadoPagoConfigSecure,
   updateComercioPasswordSecure,
 } from "./lib/panelAdminApi";
-import { createMercadoPagoCheckout } from "./lib/mercadoPagoApi";
+import { createMercadoPagoCheckout, getMercadoPagoCheckoutAvailability } from "./lib/mercadoPagoApi";
 import {
   AppCard,
   DangerButton,
@@ -2118,6 +2118,16 @@ export default function App(){
     if(!dbEnabled || !dbReady){
       return {ok:false,error:new Error("Base de datos no disponible")};
     }
+    if(normalizeText(pedido?.pago?.metodo)==="mercado pago"){
+      const {data,error}=await getMercadoPagoCheckoutAvailability({comercioId:Number(pedido?.comercioId)});
+      if(error){
+        return {ok:false,error:new Error(`No se pudo validar Mercado Pago: ${error.message||error}`)};
+      }
+      if(data?.enabled!==true){
+        const reason=String(data?.reason||"Mercado Pago no esta configurado para este comercio.");
+        return {ok:false,error:new Error(reason)};
+      }
+    }
     if(isTransferenciaMetodo(pedido?.pago?.metodo)){
       const comercioPedido=data.find(c=>Number(c.id)===Number(pedido?.comercioId));
       const comercioConTransferencia=hasTransferenciaDatosValidos(comercioPedido?.contacto?.transferencia);
@@ -2213,6 +2223,17 @@ export default function App(){
       return {ok:false,error:new Error("Mercado Pago no devolvio URL de pago.")};
     }
     syncPedidosNowRef.current?.();
+    return {ok:true,data};
+  }
+
+  async function onCheckMercadoPagoConfig({comercioId}){
+    if(!dbEnabled||!dbReady){
+      return {ok:false,error:new Error("Base de datos no disponible")};
+    }
+    const {data,error}=await getMercadoPagoCheckoutAvailability({comercioId});
+    if(error){
+      return {ok:false,error};
+    }
     return {ok:true,data};
   }
 
@@ -2494,6 +2515,7 @@ export default function App(){
         hideBack
         onBack={()=>{}}
         onNuevoPedido={onNuevoPedido}
+        onCheckMercadoPagoConfig={onCheckMercadoPagoConfig}
         onCreateMercadoPagoCheckout={onCreateMercadoPagoCheckout}
         onOpenTracking={openTrackingPedido}
         lastTrackingPedidoId={menuTrackingPedidoId||lastTrackingByComercio[String(comercioPublico.id)]||null}
@@ -2991,6 +3013,7 @@ export default function App(){
       onBack={()=>session?.role==="comercio"?setAppView("admin-c"):setAppView("home")}
       backLabel={session?"Panel":"Inicio"}
       onNuevoPedido={onNuevoPedido}
+      onCheckMercadoPagoConfig={onCheckMercadoPagoConfig}
       onCreateMercadoPagoCheckout={onCreateMercadoPagoCheckout}
       onOpenTracking={openTrackingPedido}
       lastTrackingPedidoId={menuTrackingPedidoId||lastTrackingByComercio[String(data.find(c=>c.id===cid)?.id)]||null}

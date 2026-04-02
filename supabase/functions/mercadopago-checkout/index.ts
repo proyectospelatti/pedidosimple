@@ -46,6 +46,45 @@ type CreateCheckoutPayload = {
   baseUrl?: string;
 };
 
+type CheckConfigPayload = {
+  comercioId?: number;
+};
+
+async function handleCheckConfig(
+  admin: ReturnType<typeof createClient>,
+  payload: CheckConfigPayload,
+) {
+  const comercioId = Number(payload?.comercioId || 0);
+  if (!Number.isFinite(comercioId) || comercioId <= 0) return { error: "comercioId invalido.", status: 400 };
+
+  const { data: cfg, error: cfgError } = await admin
+    .from("comercio_payment_settings")
+    .select("mp_public_key, mp_access_token, mp_use_sandbox")
+    .eq("comercio_id", comercioId)
+    .maybeSingle();
+  if (cfgError) return { error: cfgError.message, status: 400 };
+
+  const accessToken = String(cfg?.mp_access_token || "").trim();
+  const publicKey = String(cfg?.mp_public_key || "").trim();
+  const hasAccessToken = accessToken.length > 0;
+  const hasPublicKey = publicKey.length > 0;
+  const enabled = hasAccessToken;
+  const reason = enabled
+    ? ""
+    : "Mercado Pago no configurado para este comercio. Carga Access Token en el panel.";
+
+  return {
+    data: {
+      comercioId,
+      enabled,
+      hasAccessToken,
+      hasPublicKey,
+      useSandbox: cfg?.mp_use_sandbox === true,
+      reason,
+    },
+  };
+}
+
 async function handleCreateCheckout(
   admin: ReturnType<typeof createClient>,
   payload: CreateCheckoutPayload,
@@ -213,6 +252,14 @@ Deno.serve(async (req) => {
     if (result.error) {
       const details = (result as { details?: unknown }).details ?? null;
       return fail(result.error, result.status || 400, details);
+    }
+    return json({ ok: true, data: result.data });
+  }
+
+  if (action === "check_config") {
+    const result = await handleCheckConfig(admin, payload);
+    if (result.error) {
+      return fail(result.error, result.status || 400);
     }
     return json({ ok: true, data: result.data });
   }

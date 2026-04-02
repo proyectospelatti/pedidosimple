@@ -27,3 +27,7 @@ async function invokeMercadoPagoCheckout(action, payload) {
 export async function createMercadoPagoCheckout({ pedidoId, comercioId, baseUrl }) {
   return invokeMercadoPagoCheckout("create_checkout", { pedidoId, comercioId, baseUrl });
 }
+
+export async function getMercadoPagoCheckoutAvailability({ comercioId }) {
+  return invokeMercadoPagoCheckout("check_config", { comercioId });
+}

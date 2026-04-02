@@ -4,6 +4,7 @@ export default function VistaCliente({
   comercio,
   onBack,
   onNuevoPedido,
+  onCheckMercadoPagoConfig,
   onCreateMercadoPagoCheckout,
   onOpenTracking,
   lastTrackingPedidoId = null,
@@ -29,6 +30,12 @@ export default function VistaCliente({
   const [clienteForm, setClienteForm] = useState({ nombre: "", telefono: "", direccion: "" });
   const [comentarioPedido, setComentarioPedido] = useState("");
   const [pedidoConfirmadoId, setPedidoConfirmadoId] = useState(null);
+  const [mercadoPagoConfigState, setMercadoPagoConfigState] = useState({
+    loading: false,
+    checked: false,
+    enabled: false,
+    reason: "",
+  });
   const trackingFromUrl = typeof window !== "undefined" ? (new URLSearchParams(window.location.search).get("seguimiento") || "").trim() : "";
   const trackingDisponible = (lastTrackingPedidoId || trackingFromUrl || "").trim();
 
@@ -59,6 +66,7 @@ export default function VistaCliente({
   const total = subtotal + Number(envioSeleccionado?.costo ?? 0);
   const pagoEsEfectivo = normalizeText(pagoSel?.metodo) === "efectivo";
   const pagoEsMercadoPago = normalizeText(pagoSel?.metodo) === "mercado pago";
+  const comercioAceptaMercadoPago = (comercio.pagos || []).some((p) => p.on && normalizeText(p?.metodo) === "mercado pago");
   const isTransferenciaMetodo = (metodo) => {
     const key = normalizeText(metodo);
     return key === "transferencia" || key.includes("transfer");
@@ -66,6 +74,10 @@ export default function VistaCliente({
   const pagoEsTransferencia = isTransferenciaMetodo(pagoSel?.metodo);
   const montoEfectivo = Number(efectivoCon || 0);
   const montoEfectivoValido = !pagoEsEfectivo || (Number.isFinite(montoEfectivo) && montoEfectivo >= total);
+  const mercadoPagoConfigurado = mercadoPagoConfigState.enabled === true;
+  const mercadoPagoMensajeBloqueo = mercadoPagoConfigState.loading
+    ? "Verificando configuracion de Mercado Pago..."
+    : String(mercadoPagoConfigState.reason || "Mercado Pago no esta configurado para este comercio.");
   const transferencia = comercio.contacto?.transferencia || {};
   const transferenciaInfo = {
     titular: String(transferencia?.titular || "").trim(),
@@ -85,6 +97,7 @@ export default function VistaCliente({
     )
     : "";
   const transferenciaBloqueada = pagoEsTransferencia && !transferenciaConfigurada;
+  const mercadoPagoBloqueado = pagoEsMercadoPago && !mercadoPagoConfigurado;
   const cerrado = comercio.contacto?.horarios?.length > 0 && !isAbierto(comercio.contacto.horarios);
   const hoy = getHorarioHoy(comercio.contacto?.horarios || []);
   const bannerUrl = String(comercio.contacto?.banner || "").trim();
@@ -109,6 +122,65 @@ export default function VistaCliente({
       setPagoSel(null);
     }
   }, [pagoSel, transferenciaConfigurada]);
+
+  useEffect(() => {
+    if (!comercioAceptaMercadoPago) {
+      setMercadoPagoConfigState({
+        loading: false,
+        checked: true,
+        enabled: false,
+        reason: "Mercado Pago no esta activo para este comercio.",
+      });
+      return;
+    }
+    let cancelled = false;
+    setMercadoPagoConfigState((prev) => ({
+      ...prev,
+      loading: true,
+      checked: false,
+      enabled: false,
+      reason: "",
+    }));
+    (async () => {
+      if (typeof onCheckMercadoPagoConfig !== "function") {
+        if (cancelled) return;
+        setMercadoPagoConfigState({
+          loading: false,
+          checked: true,
+          enabled: false,
+          reason: "No se pudo validar la configuracion de Mercado Pago.",
+        });
+        return;
+      }
+      const result = await onCheckMercadoPagoConfig({ comercioId: comercio.id });
+      if (cancelled) return;
+      if (!result?.ok) {
+        setMercadoPagoConfigState({
+          loading: false,
+          checked: true,
+          enabled: false,
+          reason: String(result?.error?.message || "No se pudo validar Mercado Pago."),
+        });
+        return;
+      }
+      setMercadoPagoConfigState({
+        loading: false,
+        checked: true,
+        enabled: result?.data?.enabled === true,
+        reason: String(result?.data?.reason || ""),
+      });
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [comercio.id, comercioAceptaMercadoPago, onCheckMercadoPagoConfig]);
+
+  useEffect(() => {
+    if (!pagoSel) return;
+    if (normalizeText(pagoSel.metodo) === "mercado pago" && !mercadoPagoConfigurado) {
+      setPagoSel(null);
+    }
+  }, [pagoSel, mercadoPagoConfigurado, normalizeText]);
 
   useEffect(() => {
     setShowBanner(Boolean(bannerUrl));
@@ -351,13 +423,20 @@ export default function VistaCliente({
     <div style={{ display: "grid", gap: 8, marginBottom: 16 }}>
       {comercio.pagos.filter((p) => p.on).map((p) => {
         const metodoTransferencia = isTransferenciaMetodo(p.metodo);
-        const disabled = metodoTransferencia && !transferenciaConfigurada;
+        const metodoMercadoPago = normalizeText(p.metodo) === "mercado pago";
+        const transferenciaDisabled = metodoTransferencia && !transferenciaConfigurada;
+        const mercadoPagoDisabled = metodoMercadoPago && !mercadoPagoConfigurado;
+        const disabled = transferenciaDisabled || mercadoPagoDisabled;
         return <div
           key={p.id}
           onClick={() => {
             if (disabled) {
               if (typeof notify === "function") {
-                notify("Este comercio no tiene alias o CBU/CVU para transferencia.", "error");
+                if (transferenciaDisabled) {
+                  notify("Este comercio no tiene alias o CBU/CVU para transferencia.", "error");
+                } else if (mercadoPagoDisabled) {
+                  notify(mercadoPagoMensajeBloqueo, "error");
+                }
               }
               return;
             }
@@ -379,7 +458,7 @@ export default function VistaCliente({
             {pagoSel?.id === p.id && <div style={{ width: 8, height: 8, borderRadius: 99, background: "var(--color-text-primary)" }} />}
           </div>
           <span style={{ flex: 1, fontSize: 15 }}>{p.metodo}</span>
-          {disabled && <Chip c="red" small>No disponible</Chip>}
+          {disabled && <Chip c="red" small>{mercadoPagoDisabled && mercadoPagoConfigState.loading ? "Verificando" : "No disponible"}</Chip>}
           {pagoSel?.id === p.id && !disabled && <Chip c="green">Seleccionado</Chip>}
         </div>;
       })}
@@ -397,6 +476,9 @@ export default function VistaCliente({
         <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>
           Al confirmar, te redirigimos a Mercado Pago para completar el pago.
         </div>
+        {mercadoPagoBloqueado && <div style={{ fontSize: 12, color: "var(--color-text-danger)", marginTop: 6 }}>
+          {mercadoPagoMensajeBloqueo}
+        </div>}
       </div>}
       {pagoEsTransferencia && <div style={{ marginBottom: 14, ...S.card, padding: "12px 14px", background: "var(--color-background-secondary)" }}>
         <div style={{ fontSize: 12, fontWeight: 600, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: .7, marginBottom: 8 }}>Datos para transferencia</div>
@@ -411,11 +493,17 @@ export default function VistaCliente({
           </a>
         </div>}
       </div>}
-      <Btn primary full disabled={sendingPedido || !orderBackendReady || !montoEfectivoValido || transferenciaBloqueada} onClick={async () => {
+      <Btn primary full disabled={sendingPedido || !orderBackendReady || !montoEfectivoValido || transferenciaBloqueada || mercadoPagoBloqueado} onClick={async () => {
         if (sendingPedido) return;
         if (transferenciaBloqueada) {
           if (typeof notify === "function") {
             notify("No se puede pagar por transferencia: faltan alias/CBU/CVU del comercio.", "error");
+          }
+          return;
+        }
+        if (mercadoPagoBloqueado) {
+          if (typeof notify === "function") {
+            notify(mercadoPagoMensajeBloqueo, "error");
           }
           return;
         }
@@ -448,7 +536,7 @@ export default function VistaCliente({
           setStep("confirmado");
         } else {
           if (typeof notify === "function") {
-            notify("No se pudo guardar el pedido. Verifica la conexion e intenta nuevamente.", "error");
+            notify(String(result?.error?.message || "No se pudo guardar el pedido. Verifica la conexion e intenta nuevamente."), "error");
           } else if (typeof window !== "undefined") {
             window.alert("No se pudo guardar el pedido. Verifica la conexion e intenta nuevamente.");
           }
