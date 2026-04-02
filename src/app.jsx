@@ -200,6 +200,9 @@ function normalizeText(s){
     .replace(/\s+/g," ")
     .trim();
 }
+function getUserComercioId(user){
+  return Number(user?.comercioId ?? user?.id ?? 0);
+}
 function stripTarjetaCredito(pagos){
   return (pagos||[]).filter(p=>normalizeText(p?.metodo)!=="tarjeta de credito");
 }
@@ -1224,6 +1227,16 @@ export default function App(){
   },[usersReady,users]);
 
   useEffect(()=>{
+    if(!usersReady) return;
+    const comercioIds=new Set((data||[]).map(c=>Number(c.id)));
+    const filtered=users.filter(u=>u.role!=="comercio"||comercioIds.has(getUserComercioId(u)));
+    const changed=filtered.length!==users.length||filtered.some((u,idx)=>u!==users[idx]);
+    if(changed){
+      setUsers(filtered);
+    }
+  },[data,users,usersReady]);
+
+  useEffect(()=>{
     if(typeof window==="undefined") return;
     const syncPath=()=>setPublicMenuSlug(getMenuSlugFromPath(window.location.pathname));
     syncPath();
@@ -1512,7 +1525,12 @@ export default function App(){
             upd(editId,c=>({...c,...form}));
           }else{
             if(invalidNewUser) return;
-            const id=Math.max(0,...data.map(c=>c.id))+1;
+            const maxComercioId=Math.max(
+              0,
+              ...data.map(c=>Number(c.id)||0),
+              ...users.filter(u=>u.role==="comercio").map(u=>getUserComercioId(u)||0),
+            );
+            const id=maxComercioId+1;
             const nuevoComercio={id,nombre:form.nombre,siglas:form.siglas,slug,descripcion:form.descripcion||"",color:form.color||PALETA[0].color,textColor:form.textColor||PALETA[0].text,activo:true,menu:[],envios:[],pagos:[],contacto:{instagram:"",telefono:"",banner:"",horarios:[]}};
             const creds=await createPasswordCredentials(passNuevo);
             const nuevoUser={
