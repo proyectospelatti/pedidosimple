@@ -1534,9 +1534,27 @@ export default function App(){
           <Chip c={session.role==="superadmin"?"purple":"teal"} small>{session.role==="superadmin"?"Super admin":"Comercio"}</Chip>
           <Chip c={dbEnabled?"green":"gray"} small>{dbEnabled?"Supabase":"Local"}</Chip>
         </div>
-        <Btn small onClick={()=>{setSession(null);setAppView("home");setCid(null);}}>Cerrar sesion</Btn>
+        <Btn small onClick={logout}>Cerrar sesion</Btn>
       </div>
     </AppCard>;
+  }
+
+  function logout(){
+    setSession(null);
+    setCid(null);
+    setAppView("home");
+    setTab("pedidos");
+    setEditTab("menu");
+    setMenuEditMode(false);
+    setModal(null);
+    setEditId(null);
+    setForm({});
+    if(typeof window!=="undefined"){
+      if(window.location.pathname!=="/"){
+        window.history.pushState({}, "", "/");
+      }
+      setPublicMenuSlug(null);
+    }
   }
 
   function renderModal(){
