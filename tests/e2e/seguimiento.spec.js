@@ -15,7 +15,8 @@ test('cliente puede abrir seguimiento en vivo desde pedido confirmado', async ({
 
   await page.getByText('Delivery propio').first().click()
   await page.getByRole('button', { name: 'Elegir pago' }).click()
-  await page.getByText('Transferencia').first().click()
+  await page.getByText('Efectivo').first().click()
+  await page.locator('input[type="number"]').fill('1000')
   await page.getByRole('button', { name: 'Confirmar pedido' }).click()
 
   await expect(page.getByRole('button', { name: 'Ver seguimiento en vivo' })).toBeVisible()

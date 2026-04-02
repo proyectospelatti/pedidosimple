@@ -19,7 +19,7 @@ export default function VistaPedidos({
   const [filtro, setFiltro] = useState("activos");
   const [detalle, setDetalle] = useState(null);
   const ESTADOS = estados || [];
-  const { Btn, Chip, Divider, Modal, notify } = ui;
+  const { Btn, Chip, Divider, Modal, notify, askConfirm } = ui;
   const { timeAgo, getPagoEstadoInfo } = utils;
   const isRejected = (p) => String(p?.estado || "").toLowerCase() === "rechazado" || p?.rechazado === true;
   const isClosed = (p) => String(p?.estado || "").toLowerCase() === "entregado" || isRejected(p);
@@ -52,8 +52,28 @@ export default function VistaPedidos({
     if (!est?.next) return;
     onUpdatePedido(pedido.id, { estado: est.next });
   }
-  function rechazar(id) {
-    onUpdatePedido(id, { estado: "rechazado", rechazado: true });
+  function rechazar(id, opts = {}) {
+    const executeReject = () => {
+      onUpdatePedido(id, { estado: "rechazado", rechazado: true });
+      if (typeof opts.onRejected === "function") opts.onRejected();
+    };
+
+    if (typeof askConfirm === "function") {
+      askConfirm({
+        title: "Rechazar pedido",
+        message: "Este pedido se marcara como rechazado. Esta accion no se puede deshacer. Queres continuar?",
+        confirmLabel: "Si, rechazar",
+        cancelLabel: "Cancelar",
+        onConfirm: executeReject,
+        danger: true,
+      });
+      return;
+    }
+
+    const confirmed = typeof window === "undefined"
+      ? true
+      : window.confirm("Este pedido se marcara como rechazado. Esta accion no se puede deshacer. Queres continuar?");
+    if (confirmed) executeReject();
   }
   function fmtMoney(v) {
     return Number(v || 0).toLocaleString("es-AR");
@@ -272,7 +292,7 @@ export default function VistaPedidos({
         {!isClosed(detalle) && (() => {
           const est = ESTADOS.find((e) => e.id === detalle.estado);
           return <div style={{ display: "flex", gap: 8, paddingTop: 8 }}>
-            {detalle.estado === "pendiente" && <Btn danger full onClick={() => { rechazar(detalle.id); setDetalle(null); }}>Rechazar pedido</Btn>}
+            {detalle.estado === "pendiente" && <Btn danger full onClick={() => rechazar(detalle.id, { onRejected: () => setDetalle(null) })}>Rechazar pedido</Btn>}
             {est?.next && <Btn primary full onClick={() => { nextEstado(detalle); setDetalle({ ...detalle, estado: est.next }); }}>  {est.nextLabel}</Btn>}
           </div>;
         })()}

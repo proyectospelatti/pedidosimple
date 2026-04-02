@@ -594,13 +594,21 @@ function normalizePedidoEstado(estado){
   if(key==="pendiente"||key==="preparado"||key==="listo"||key==="entregado"||key==="rechazado") return key;
   return "pendiente";
 }
+function isTransferenciaMetodo(metodo){
+  const key=normalizeText(metodo);
+  return key==="transferencia"||key.includes("transfer");
+}
+function hasTransferenciaDatosValidos(raw){
+  const t=sanitizeTransferenciaInfo(raw);
+  return Boolean(t.alias||t.cbu);
+}
 function normalizePagoEstado(estado,metodo){
   const key=normalizeText(estado).replace(/\s+/g,"_");
   if(key==="acreditado"||key==="pendiente_acreditacion"||key==="pendiente_comprobante"||key==="pendiente_entrega"||key==="rechazado"){
     return key;
   }
   const metodoKey=normalizeText(metodo);
-  if(metodoKey==="transferencia") return "pendiente_comprobante";
+  if(isTransferenciaMetodo(metodoKey)) return "pendiente_comprobante";
   if(metodoKey==="mercado pago") return "pendiente_acreditacion";
   if(metodoKey==="efectivo") return "pendiente_entrega";
   return "";
@@ -1672,6 +1680,7 @@ export default function App(){
     ContactoClientePanel,
     HorarioStatus,
     notify,
+    askConfirm,
     S,
     R,
   };
@@ -2108,6 +2117,14 @@ export default function App(){
   async function onNuevoPedido(pedido){
     if(!dbEnabled || !dbReady){
       return {ok:false,error:new Error("Base de datos no disponible")};
+    }
+    if(isTransferenciaMetodo(pedido?.pago?.metodo)){
+      const comercioPedido=data.find(c=>Number(c.id)===Number(pedido?.comercioId));
+      const comercioConTransferencia=hasTransferenciaDatosValidos(comercioPedido?.contacto?.transferencia);
+      const payloadConTransferencia=hasTransferenciaDatosValidos(pedido?.pago?.transferencia);
+      if(!(comercioConTransferencia&&payloadConTransferencia)){
+        return {ok:false,error:new Error("No se puede crear pedido por transferencia: faltan alias/CBU/CVU del comercio.")};
+      }
     }
     const maxAttempts=(dbEnabled&&dbReady)?4:1;
     for(let attempt=1;attempt<=maxAttempts;attempt+=1){

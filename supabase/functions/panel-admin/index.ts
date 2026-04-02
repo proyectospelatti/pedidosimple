@@ -422,6 +422,7 @@ async function handleRejectPedido(
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${accessToken}`,
+        "X-Idempotency-Key": crypto.randomUUID(),
       },
       body: JSON.stringify({}),
     });

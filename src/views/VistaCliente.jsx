@@ -59,7 +59,11 @@ export default function VistaCliente({
   const total = subtotal + Number(envioSeleccionado?.costo ?? 0);
   const pagoEsEfectivo = normalizeText(pagoSel?.metodo) === "efectivo";
   const pagoEsMercadoPago = normalizeText(pagoSel?.metodo) === "mercado pago";
-  const pagoEsTransferencia = normalizeText(pagoSel?.metodo) === "transferencia";
+  const isTransferenciaMetodo = (metodo) => {
+    const key = normalizeText(metodo);
+    return key === "transferencia" || key.includes("transfer");
+  };
+  const pagoEsTransferencia = isTransferenciaMetodo(pagoSel?.metodo);
   const montoEfectivo = Number(efectivoCon || 0);
   const montoEfectivoValido = !pagoEsEfectivo || (Number.isFinite(montoEfectivo) && montoEfectivo >= total);
   const transferencia = comercio.contacto?.transferencia || {};
@@ -71,10 +75,8 @@ export default function VistaCliente({
     whatsappComprobante: String(transferencia?.whatsappComprobante || "").trim(),
   };
   const transferenciaConfigurada = Boolean(
-    transferenciaInfo.titular ||
     transferenciaInfo.alias ||
-    transferenciaInfo.cbu ||
-    transferenciaInfo.cuit,
+    transferenciaInfo.cbu,
   );
   const transferenciaWhatsapp = typeof getWhatsAppComprobanteUrl === "function"
     ? getWhatsAppComprobanteUrl(
@@ -82,6 +84,7 @@ export default function VistaCliente({
       `Hola! Te envio mi comprobante de transferencia para ${comercio.nombre}.`,
     )
     : "";
+  const transferenciaBloqueada = pagoEsTransferencia && !transferenciaConfigurada;
   const cerrado = comercio.contacto?.horarios?.length > 0 && !isAbierto(comercio.contacto.horarios);
   const hoy = getHorarioHoy(comercio.contacto?.horarios || []);
   const bannerUrl = String(comercio.contacto?.banner || "").trim();
@@ -99,6 +102,13 @@ export default function VistaCliente({
       setEnvioSel(null);
     }
   }, [comercio.envios, envioSel?.id, sanitizeHorarios, isAbierto]);
+
+  useEffect(() => {
+    if (!pagoSel) return;
+    if (isTransferenciaMetodo(pagoSel.metodo) && !transferenciaConfigurada) {
+      setPagoSel(null);
+    }
+  }, [pagoSel, transferenciaConfigurada]);
 
   useEffect(() => {
     setShowBanner(Boolean(bannerUrl));
@@ -338,7 +348,42 @@ export default function VistaCliente({
   if (step === "pago") return <div style={{ maxWidth: 480, margin: "0 auto", padding: "24px 0" }}>
     <StepBar />
     <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}><Btn ghost small onClick={() => setStep("envio")}>Atras</Btn><div style={{ fontWeight: 500, fontSize: 18 }}>Metodo de pago</div></div>
-    <div style={{ display: "grid", gap: 8, marginBottom: 16 }}>{comercio.pagos.filter((p) => p.on).map((p) => <div key={p.id} onClick={() => { setPagoSel(p); if (normalizeText(p.metodo) !== "efectivo") setEfectivoCon(""); }} style={{ ...S.card, padding: "14px 16px", cursor: "pointer", display: "flex", alignItems: "center", gap: 14, border: pagoSel?.id === p.id ? "2px solid var(--color-text-primary)" : "0.5px solid var(--color-border-tertiary)" }}><div style={{ width: 20, height: 20, borderRadius: 99, border: `2px solid ${pagoSel?.id === p.id ? "var(--color-text-primary)" : "var(--color-border-secondary)"}`, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{pagoSel?.id === p.id && <div style={{ width: 8, height: 8, borderRadius: 99, background: "var(--color-text-primary)" }} />}</div><span style={{ flex: 1, fontSize: 15 }}>{p.metodo}</span>{pagoSel?.id === p.id && <Chip c="green">Seleccionado</Chip>}</div>)}</div>
+    <div style={{ display: "grid", gap: 8, marginBottom: 16 }}>
+      {comercio.pagos.filter((p) => p.on).map((p) => {
+        const metodoTransferencia = isTransferenciaMetodo(p.metodo);
+        const disabled = metodoTransferencia && !transferenciaConfigurada;
+        return <div
+          key={p.id}
+          onClick={() => {
+            if (disabled) {
+              if (typeof notify === "function") {
+                notify("Este comercio no tiene alias o CBU/CVU para transferencia.", "error");
+              }
+              return;
+            }
+            setPagoSel(p);
+            if (normalizeText(p.metodo) !== "efectivo") setEfectivoCon("");
+          }}
+          style={{
+            ...S.card,
+            padding: "14px 16px",
+            cursor: disabled ? "not-allowed" : "pointer",
+            display: "flex",
+            alignItems: "center",
+            gap: 14,
+            opacity: disabled ? 0.55 : 1,
+            border: pagoSel?.id === p.id ? "2px solid var(--color-text-primary)" : "0.5px solid var(--color-border-tertiary)",
+          }}
+        >
+          <div style={{ width: 20, height: 20, borderRadius: 99, border: `2px solid ${pagoSel?.id === p.id ? "var(--color-text-primary)" : "var(--color-border-secondary)"}`, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+            {pagoSel?.id === p.id && <div style={{ width: 8, height: 8, borderRadius: 99, background: "var(--color-text-primary)" }} />}
+          </div>
+          <span style={{ flex: 1, fontSize: 15 }}>{p.metodo}</span>
+          {disabled && <Chip c="red" small>No disponible</Chip>}
+          {pagoSel?.id === p.id && !disabled && <Chip c="green">Seleccionado</Chip>}
+        </div>;
+      })}
+    </div>
     {!envioSeleccionado && <div style={{ ...S.card, padding: "14px 16px", marginBottom: 16, fontSize: 14, color: "var(--color-text-secondary)" }}>Selecciona un tipo de envio disponible para continuar.</div>}
     {!orderBackendReady && <div style={{ ...S.card, padding: "14px 16px", marginBottom: 16, fontSize: 14, color: "var(--color-text-danger)", background: "var(--color-background-danger)", border: "1px solid var(--color-border-danger)" }}>Conexion con base de datos no disponible. No se pueden enviar pedidos ahora.</div>}
     {pagoSel && envioSeleccionado && <><div style={{ background: "var(--color-background-secondary)", borderRadius: R.lg, padding: "14px 16px", marginBottom: 16 }}>{carrito.map((c) => <div key={c.key} style={{ display: "flex", justifyContent: "space-between", fontSize: 14, padding: "3px 0" }}><span style={{ color: "var(--color-text-secondary)" }}>{c.nombre} {c.qty}</span><span>$ {(c.precio * c.qty).toLocaleString("es-AR")}</span></div>)}<Divider m="8px 0" /><div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, padding: "3px 0" }}><span style={{ color: "var(--color-text-secondary)" }}>{envioSeleccionado?.tipo}</span><span>{envioSeleccionado?.costo === 0 ? "Gratis" : `$ ${envioSeleccionado?.costo?.toLocaleString("es-AR")}`}</span></div><div style={{ display: "flex", justifyContent: "space-between", fontSize: 16, fontWeight: 500, paddingTop: 8 }}><span>Total</span><span>$ {total.toLocaleString("es-AR")}</span></div></div>
@@ -355,7 +400,7 @@ export default function VistaCliente({
       </div>}
       {pagoEsTransferencia && <div style={{ marginBottom: 14, ...S.card, padding: "12px 14px", background: "var(--color-background-secondary)" }}>
         <div style={{ fontSize: 12, fontWeight: 600, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: .7, marginBottom: 8 }}>Datos para transferencia</div>
-        {!transferenciaConfigurada && <div style={{ fontSize: 12, color: "var(--color-text-danger)" }}>Este comercio aun no configuro alias/CBU/CUIT.</div>}
+        {!transferenciaConfigurada && <div style={{ fontSize: 12, color: "var(--color-text-danger)" }}>Este comercio aun no configuro alias o CBU/CVU.</div>}
         {transferenciaInfo.titular && <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 13, padding: "2px 0" }}><span style={{ color: "var(--color-text-secondary)" }}>Titular</span><span style={{ textAlign: "right" }}>{transferenciaInfo.titular}</span></div>}
         {transferenciaInfo.alias && <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 13, padding: "2px 0" }}><span style={{ color: "var(--color-text-secondary)" }}>Alias</span><span style={{ textAlign: "right" }}>{transferenciaInfo.alias}</span></div>}
         {transferenciaInfo.cbu && <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 13, padding: "2px 0" }}><span style={{ color: "var(--color-text-secondary)" }}>CBU</span><span style={{ textAlign: "right" }}>{transferenciaInfo.cbu}</span></div>}
@@ -366,8 +411,14 @@ export default function VistaCliente({
           </a>
         </div>}
       </div>}
-      <Btn primary full disabled={sendingPedido || !orderBackendReady || !montoEfectivoValido} onClick={async () => {
+      <Btn primary full disabled={sendingPedido || !orderBackendReady || !montoEfectivoValido || transferenciaBloqueada} onClick={async () => {
         if (sendingPedido) return;
+        if (transferenciaBloqueada) {
+          if (typeof notify === "function") {
+            notify("No se puede pagar por transferencia: faltan alias/CBU/CVU del comercio.", "error");
+          }
+          return;
+        }
         setSendingPedido(true);
         const pagoPedido = pagoEsEfectivo
           ? { ...pagoSel, montoCon: montoEfectivo, cambio: Math.max(0, montoEfectivo - total) }

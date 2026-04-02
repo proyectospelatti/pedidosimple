@@ -27,7 +27,30 @@ async function invokePanelAdmin(action, payload, auth) {
     },
   });
 
-  if (error) return { data: null, error };
+  if (error) {
+    let message = String(error?.message || "Error llamando panel-admin.");
+    let details = null;
+    const context = error?.context;
+    if (context && typeof context.json === "function") {
+      try {
+        const payload = await context.json();
+        if (payload && typeof payload === "object") {
+          message = String(payload.error || message);
+          details = payload.details ?? null;
+        }
+      } catch {
+        if (context && typeof context.text === "function") {
+          try {
+            const txt = await context.text();
+            if (txt) message = txt;
+          } catch {
+            // keep original message
+          }
+        }
+      }
+    }
+    return { data: null, error: toError(message, details) };
+  }
   if (data?.ok === false) {
     return { data: null, error: toError(String(data.error || "Error en accion segura."), data.details) };
   }
