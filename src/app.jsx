@@ -2209,20 +2209,35 @@ export default function App(){
     if(modal==="addItem"||modal==="editItem"){
       const isEdit=modal==="editItem";
       const categoriasDisponibles=getMenuCategorias(comercio);
-      const categoriaInicial=form.cat||categoriasDisponibles[0]||CATS[0];
+      const categoriasBase=uniqueCategorias([...categoriasDisponibles,...CATS]);
+      const categoriaActual=normalizeCategoriaNombre(form.cat)||categoriasDisponibles[0]||CATS[0];
+      const categoriaExistente=categoriasBase.find(c=>normalizeText(c)===normalizeText(categoriaActual));
+      const usarNuevaCategoria=form.catCustom===true||(!categoriaExistente&&Boolean(normalizeCategoriaNombre(form.cat)));
+      const categoriaSelectValue=usarNuevaCategoria?"__nueva__":(categoriaExistente||categoriasBase[0]||CATS[0]);
       return <Modal title={isEdit?"Editar producto":"Nuevo producto"} onClose={()=>setModal(null)}>
         <Field label="Nombre"><input value={form.nombre||""} onChange={e=>setForm(f=>({...f,nombre:e.target.value}))} placeholder="Milanesa napolitana" style={{width:"100%",boxSizing:"border-box"}}/></Field>
-        <Field label="Categoria" hint="Puedes elegir o escribir una nueva">
-          <input
-            list="menu-categorias-list"
-            value={categoriaInicial}
-            onChange={e=>setForm(f=>({...f,cat:e.target.value}))}
-            placeholder="Ej: Empanadas"
+        <Field label="Categoria" hint="Selecciona una existente o crea una nueva">
+          <select
+            value={categoriaSelectValue}
+            onChange={e=>{
+              const next=e.target.value;
+              if(next==="__nueva__"){
+                setForm(f=>({...f,catCustom:true,cat:!categoriaExistente?(f.cat||""):""}));
+              }else{
+                setForm(f=>({...f,catCustom:false,cat:next}));
+              }
+            }}
             style={{width:"100%",boxSizing:"border-box"}}
-          />
-          <datalist id="menu-categorias-list">
-            {categoriasDisponibles.map(c=><option key={c} value={c}/>)}
-          </datalist>
+          >
+            {categoriasBase.map(c=><option key={c} value={c}>{c}</option>)}
+            <option value="__nueva__">+ Nueva categoria...</option>
+          </select>
+          {usarNuevaCategoria&&<input
+            value={form.cat||""}
+            onChange={e=>setForm(f=>({...f,cat:e.target.value,catCustom:true}))}
+            placeholder="Ej: Hamburguesas"
+            style={{width:"100%",boxSizing:"border-box",marginTop:8}}
+          />}
         </Field>
         <Field label="Descripcion"><input value={form.descripcion||""} onChange={e=>setForm(f=>({...f,descripcion:e.target.value}))} placeholder="Descripcion breve" style={{width:"100%",boxSizing:"border-box"}}/></Field>
         <Field label="Precio ($)"><input type="number" value={form.precio||""} onChange={e=>setForm(f=>({...f,precio:e.target.value}))} placeholder="0" style={{width:"100%",boxSizing:"border-box"}}/></Field>
