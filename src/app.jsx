@@ -319,12 +319,95 @@ function InfoRow({icon,bg,label}){return <div style={{display:"flex",alignItems:
 
 //  CONTACTO PANEL (admin) 
 function ContactoPanel({comercio,onSave}){
-  const [open,setOpen]=useState(false);const [editing,setEditing]=useState(false);const [draft,setDraft]=useState(null);
-  function startEdit(){setDraft(JSON.parse(JSON.stringify(comercio.contacto||{instagram:"",telefono:"",banner:"",horarios:[]})));setEditing(true);}
+  const [open,setOpen]=useState(false);
+  const [editing,setEditing]=useState(false);
+  const [draft,setDraft]=useState(null);
+  const [bannerMsg,setBannerMsg]=useState("");
+  const [bannerBusy,setBannerBusy]=useState(false);
+
+  function startEdit(){
+    setDraft(JSON.parse(JSON.stringify(comercio.contacto||{instagram:"",telefono:"",banner:"",horarios:[]})));
+    setBannerMsg("");
+    setBannerBusy(false);
+    setEditing(true);
+  }
   function addH(){setDraft(d=>({...d,horarios:[...d.horarios,{dia:"",hora:""}]}));}
   function removeH(i){setDraft(d=>({...d,horarios:d.horarios.filter((_,j)=>j!==i)}));}
   function updH(i,f,v){setDraft(d=>({...d,horarios:d.horarios.map((h,j)=>j===i?{...h,[f]:v}:h)}));}
-  const c=comercio.contacto||{};const hasInfo=c.instagram||c.telefono||c.banner||c.horarios?.length>0;
+
+  function fileToDataUrl(file){
+    return new Promise((resolve,reject)=>{
+      const reader=new FileReader();
+      reader.onload=()=>resolve(String(reader.result||""));
+      reader.onerror=()=>reject(new Error("No se pudo leer el archivo"));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function optimizeBanner(file){
+    const base=await fileToDataUrl(file);
+    if(typeof window==="undefined") return base;
+
+    const img=await new Promise((resolve,reject)=>{
+      const i=new Image();
+      i.onload=()=>resolve(i);
+      i.onerror=()=>reject(new Error("No se pudo cargar la imagen"));
+      i.src=base;
+    });
+
+    const maxWidth=1600;
+    const maxHeight=520;
+    const scale=Math.min(1,maxWidth/img.naturalWidth,maxHeight/img.naturalHeight);
+    const width=Math.max(1,Math.round(img.naturalWidth*scale));
+    const height=Math.max(1,Math.round(img.naturalHeight*scale));
+
+    const canvas=document.createElement("canvas");
+    canvas.width=width;
+    canvas.height=height;
+    const ctx=canvas.getContext("2d");
+    if(!ctx) return base;
+    ctx.drawImage(img,0,0,width,height);
+
+    const format=file.type==="image/png"?"image/png":"image/jpeg";
+    return format==="image/png"
+      ? canvas.toDataURL(format)
+      : canvas.toDataURL(format,0.86);
+  }
+
+  async function onBannerFileChange(e){
+    const file=e.target.files?.[0];
+    e.target.value="";
+    if(!file) return;
+    if(!String(file.type||"").startsWith("image/")){
+      setBannerMsg("El archivo debe ser una imagen.");
+      return;
+    }
+    if(file.size>8*1024*1024){
+      setBannerMsg("La imagen es muy pesada (max. 8MB).");
+      return;
+    }
+
+    setBannerBusy(true);
+    setBannerMsg("");
+    setDraft(d=>({...d,banner:""})); // Al cambiar, se borra el banner anterior.
+    try{
+      const data=await optimizeBanner(file);
+      setDraft(d=>({...d,banner:data}));
+      setBannerMsg("Banner cargado.");
+    }catch{
+      setBannerMsg("No se pudo cargar la imagen.");
+    }finally{
+      setBannerBusy(false);
+    }
+  }
+
+  function clearBanner(){
+    setDraft(d=>({...d,banner:""}));
+    setBannerMsg("Banner eliminado.");
+  }
+
+  const c=comercio.contacto||{};
+  const hasInfo=c.instagram||c.telefono||c.banner||c.horarios?.length>0;
   return <div style={{...S.card,overflow:"hidden"}}>
     <div onClick={()=>setOpen(o=>!o)} style={{display:"flex",alignItems:"center",gap:12,padding:"13px 16px",cursor:"pointer",userSelect:"none"}}>
       <div style={{width:32,height:32,borderRadius:9,background:"var(--color-background-secondary)",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}><svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" stroke="var(--color-text-secondary)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/><circle cx="12" cy="10" r="3" stroke="var(--color-text-secondary)" strokeWidth="1.8"/></svg></div>
@@ -344,16 +427,23 @@ function ContactoPanel({comercio,onSave}){
     {open&&editing&&<div style={{borderTop:"0.5px solid var(--color-border-tertiary)",padding:"16px",background:"var(--color-background-secondary)",display:"grid",gap:14}}>
       <Field label="Instagram"><div style={{display:"flex",border:"0.5px solid var(--color-border-secondary)",borderRadius:R.md,overflow:"hidden",background:"var(--color-background-primary)"}}><span style={{padding:"0 10px",fontSize:14,color:"var(--color-text-secondary)",borderRight:"0.5px solid var(--color-border-tertiary)",height:36,display:"flex",alignItems:"center"}}>@</span><input value={draft.instagram||""} onChange={e=>setDraft(d=>({...d,instagram:e.target.value.replace("@","")}))} placeholder="nombrecomercio" style={{border:"none",flex:1,padding:"0 10px",fontSize:14,background:"transparent",outline:"none",height:36}}/></div></Field>
       <Field label="Telefono"><input value={draft.telefono||""} onChange={e=>setDraft(d=>({...d,telefono:e.target.value}))} placeholder="11 XXXX-XXXX" style={{width:"100%",boxSizing:"border-box"}}/></Field>
-      <Field label="Banner superior (URL)">
-        <input value={draft.banner||""} onChange={e=>setDraft(d=>({...d,banner:e.target.value}))} placeholder="https://tu-sitio.com/banner.jpg" style={{width:"100%",boxSizing:"border-box"}}/>
-        {draft.banner?.trim()&&<div style={{marginTop:8,border:"0.5px solid var(--color-border-tertiary)",borderRadius:R.md,overflow:"hidden",background:"var(--color-background-primary)"}}>
-          <img src={draft.banner.trim()} alt="Preview del banner" style={{display:"block",width:"100%",height:110,objectFit:"cover"}}/>
-        </div>}
+      <Field label="Banner superior (imagen)" hint="JPG / PNG / WebP">
+        <div style={{display:"grid",gap:8}}>
+          <input type="file" accept="image/png,image/jpeg,image/webp" onChange={onBannerFileChange} style={{width:"100%",boxSizing:"border-box"}}/>
+          <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
+            <Btn small onClick={clearBanner} disabled={!draft.banner||bannerBusy}>Quitar banner</Btn>
+            {bannerBusy&&<span style={{fontSize:12,color:"var(--color-text-secondary)"}}>Procesando imagen...</span>}
+            {!bannerBusy&&bannerMsg&&<span style={{fontSize:12,color:"var(--color-text-secondary)"}}>{bannerMsg}</span>}
+          </div>
+          {draft.banner&&<div style={{border:"0.5px solid var(--color-border-tertiary)",borderRadius:R.md,overflow:"hidden",background:"var(--color-background-primary)"}}>
+            <img src={draft.banner} alt="Preview del banner" style={{display:"block",width:"100%",height:110,objectFit:"cover"}}/>
+          </div>}
+        </div>
       </Field>
       <Field label="Horarios" hint={<button onClick={addH} style={{fontSize:12,padding:"2px 9px",borderRadius:R.sm,border:"0.5px solid var(--color-border-secondary)",background:"transparent",cursor:"pointer",color:"var(--color-text-secondary)"}}>+ Agregar</button>}>
         <div style={{display:"grid",gap:7}}>{draft.horarios.map((h,i)=><div key={i} style={{display:"flex",gap:7,alignItems:"center"}}><input value={h.dia} onChange={e=>updH(i,"dia",e.target.value)} placeholder="Lunes a viernes" style={{flex:1.3,minWidth:0,fontSize:13}}/><input value={h.hora} onChange={e=>updH(i,"hora",e.target.value)} placeholder="12:00  23:00" style={{flex:1,minWidth:0,fontSize:13}}/><IconBtn danger title="Eliminar horario" onClick={()=>removeH(i)}>x</IconBtn></div>)}{draft.horarios.length===0&&<p style={{fontSize:13,color:"var(--color-text-tertiary)",margin:0}}>Sin horarios.</p>}</div>
       </Field>
-      <div style={{display:"flex",gap:8}}><Btn primary full onClick={()=>{onSave({...draft,banner:String(draft.banner||"").trim()});setEditing(false);}}>Guardar</Btn><Btn onClick={()=>setEditing(false)}>Cancelar</Btn></div>
+      <div style={{display:"flex",gap:8}}><Btn primary full onClick={()=>{onSave({...draft,banner:String(draft.banner||"")});setEditing(false);}}>Guardar</Btn><Btn onClick={()=>setEditing(false)}>Cancelar</Btn></div>
     </div>}
   </div>;
 }
