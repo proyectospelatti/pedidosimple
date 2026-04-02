@@ -31,6 +31,31 @@ const USERS_INIT = [
 ];
 
 const USERS_STORAGE_KEY = "delivery_admin_users_v1";
+const LEGACY_LOCAL_KEYS = [
+  "delivery_admin_pedidos_v1",
+  "delivery_admin_comercios_v1",
+  "delivery_admin_data_v1",
+  "pedidos",
+  "comercios",
+];
+
+function clearLegacyLocalOrderStorage(){
+  if(typeof window==="undefined") return;
+  try{
+    for(const key of LEGACY_LOCAL_KEYS){
+      window.localStorage.removeItem(key);
+    }
+    for(let i=window.localStorage.length-1;i>=0;i-=1){
+      const k=window.localStorage.key(i);
+      if(!k||k===USERS_STORAGE_KEY) continue;
+      if(k.startsWith("delivery_admin_pedidos_")||k.startsWith("delivery_admin_comercios_")){
+        window.localStorage.removeItem(k);
+      }
+    }
+  }catch{
+    // ignore
+  }
+}
 
 const INIT = [
   { id:1, nombre:"La Parrilla del Sur", siglas:"PS", slug:"parrilla-del-sur", color:"#E6F1FB", textColor:"#0C447C", activo:true,
@@ -888,6 +913,10 @@ export default function App(){
   const [isMobile,setIsMobile]=useState(()=>typeof window!=="undefined"?window.innerWidth<=760:false);
   const [publicMenuSlug,setPublicMenuSlug]=useState(()=>typeof window!=="undefined"?getMenuSlugFromPath(window.location.pathname):null);
   const dbInitDoneRef=useRef(false);
+
+  useEffect(()=>{
+    clearLegacyLocalOrderStorage();
+  },[]);
 
   useEffect(()=>{
     let cancelled=false;
