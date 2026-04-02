@@ -1,5 +1,12 @@
 import { isSupabaseConfigured, supabase } from "./supabaseClient";
 
+let panelUsersUnavailable = false;
+
+function isPanelUsersMissingError(error) {
+  const msg = String(error?.message || "");
+  return msg.includes("public.panel_users") && msg.includes("schema cache");
+}
+
 function toNumber(value, fallback = 0) {
   const parsed = Number(value);
   return Number.isNaN(parsed) ? fallback : parsed;
@@ -162,27 +169,44 @@ export async function createPedido(pedido) {
 
 export async function fetchPanelUsers() {
   if (!canUseDb()) return { data: null, error: null };
+  if (panelUsersUnavailable) return { data: [], error: null };
   const { data, error } = await supabase.from("panel_users").select("*").order("usuario");
-  if (error) return { data: null, error };
+  if (error) {
+    if (isPanelUsersMissingError(error)) {
+      panelUsersUnavailable = true;
+      return { data: [], error: null };
+    }
+    return { data: null, error };
+  }
   return { data: (data || []).map(mapPanelUserRowToModel), error: null };
 }
 
 export async function upsertPanelUser(user) {
   if (!canUseDb()) return { error: null };
+  if (panelUsersUnavailable) return { error: null };
   const row = mapPanelUserModelToRow(user);
   const { error } = await supabase
     .from("panel_users")
     .upsert(row, { onConflict: "user_id" });
+  if (error && isPanelUsersMissingError(error)) {
+    panelUsersUnavailable = true;
+    return { error: null };
+  }
   return { error };
 }
 
 export async function deletePanelUserByComercio(comercioId) {
   if (!canUseDb()) return { error: null };
+  if (panelUsersUnavailable) return { error: null };
   const { error } = await supabase
     .from("panel_users")
     .delete()
     .eq("role", "comercio")
     .eq("comercio_id", comercioId);
+  if (error && isPanelUsersMissingError(error)) {
+    panelUsersUnavailable = true;
+    return { error: null };
+  }
   return { error };
 }
 
@@ -248,17 +272,31 @@ export async function seedIfEmpty({ comercios, pedidos, users }) {
   }
 
   if (Array.isArray(users) && users.length > 0) {
+    if (panelUsersUnavailable) return { error: null, seeded };
+
     const { count: usersCount, error: usersCountError } = await supabase
       .from("panel_users")
       .select("user_id", { count: "exact", head: true });
-    if (usersCountError) return { error: usersCountError, seeded: false };
+    if (usersCountError) {
+      if (isPanelUsersMissingError(usersCountError)) {
+        panelUsersUnavailable = true;
+        return { error: null, seeded };
+      }
+      return { error: usersCountError, seeded: false };
+    }
 
     if ((usersCount || 0) === 0) {
       const usersRows = users.map(mapPanelUserModelToRow);
       const { error: insertUsersError } = await supabase
         .from("panel_users")
         .upsert(usersRows, { onConflict: "user_id" });
-      if (insertUsersError) return { error: insertUsersError, seeded: false };
+      if (insertUsersError) {
+        if (isPanelUsersMissingError(insertUsersError)) {
+          panelUsersUnavailable = true;
+          return { error: null, seeded };
+        }
+        return { error: insertUsersError, seeded: false };
+      }
       seeded = true;
     }
   }
