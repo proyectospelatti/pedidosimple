@@ -1469,23 +1469,59 @@ export default function App(){
 
     if(modal==="addComercio"||modal==="editComercio"){
       const isEdit=modal==="editComercio";
+      const usuarioNuevo=String(form.usuario||"").trim().toLowerCase();
+      const passNuevo=String(form.password||"");
+      const passConfirm=String(form.confirm||"");
+      const duplicateUsuario=!isEdit&&Boolean(usuarioNuevo)&&users.some(u=>String(u.usuario||"").trim().toLowerCase()===usuarioNuevo);
+      const passShort=!isEdit&&passNuevo.length>0&&passNuevo.length<6;
+      const passMismatch=!isEdit&&passConfirm.length>0&&passNuevo!==passConfirm;
+      const invalidNewUser=!isEdit&&(!usuarioNuevo||!passNuevo||passShort||passMismatch||duplicateUsuario);
       return <Modal title={isEdit?"Editar comercio":"Nuevo comercio"} onClose={()=>setModal(null)}>
         <Field label="Nombre"><input value={form.nombre||""} onChange={e=>setForm(f=>({...f,nombre:e.target.value}))} placeholder="La Parrilla del Sur" style={{width:"100%",boxSizing:"border-box"}}/></Field>
         <Field label="Siglas" hint="2 letras"><input value={form.siglas||""} onChange={e=>setForm(f=>({...f,siglas:e.target.value.toUpperCase().slice(0,2)}))} placeholder="PS" style={{width:72}}/></Field>
         <Field label="Descripcion"><input value={form.descripcion||""} onChange={e=>setForm(f=>({...f,descripcion:e.target.value}))} placeholder="Breve descripcion" style={{width:"100%",boxSizing:"border-box"}}/></Field>
+        {!isEdit&&<>
+          <Field label="Usuario administrador" hint="Unico"><input value={form.usuario||""} onChange={e=>setForm(f=>({...f,usuario:e.target.value.toLowerCase()}))} placeholder="parrilla_centro" style={{width:"100%",boxSizing:"border-box"}}/></Field>
+          <Field label="Contrasena" hint="Minimo 6 caracteres"><input type="password" value={form.password||""} onChange={e=>setForm(f=>({...f,password:e.target.value}))} placeholder="Contrasena inicial" style={{width:"100%",boxSizing:"border-box"}}/></Field>
+          <Field label="Repetir contrasena"><input type="password" value={form.confirm||""} onChange={e=>setForm(f=>({...f,confirm:e.target.value}))} placeholder="Repetir contrasena" style={{width:"100%",boxSizing:"border-box"}}/></Field>
+          {duplicateUsuario&&<div style={{fontSize:12,color:"var(--color-text-danger)"}}>Ese usuario ya existe. Elige otro.</div>}
+          {passShort&&<div style={{fontSize:12,color:"var(--color-text-danger)"}}>La contrasena debe tener al menos 6 caracteres.</div>}
+          {passMismatch&&<div style={{fontSize:12,color:"var(--color-text-danger)"}}>Las contrasenas no coinciden.</div>}
+        </>}
         <Field label="Color"><div style={{display:"flex",gap:8,flexWrap:"wrap"}}>{PALETA.map(p=><div key={p.color} onClick={()=>setForm(f=>({...f,color:p.color,textColor:p.text}))} style={{width:32,height:32,borderRadius:9,background:p.color,cursor:"pointer",border:form.color===p.color?"2px solid var(--color-text-primary)":"2px solid transparent"}}/>)}</div></Field>
-        <Btn primary full onClick={()=>{
+        <Btn primary full disabled={!form.nombre||!form.siglas||invalidNewUser} onClick={async()=>{
           if(!form.nombre||!form.siglas)return;
           const slug=form.nombre.toLowerCase().replace(/\s+/g,"-").normalize("NFD").replace(/[\u0300-\u036f]/g,"");
           if(isEdit){
             upd(editId,c=>({...c,...form}));
           }else{
+            if(invalidNewUser) return;
             const id=Math.max(0,...data.map(c=>c.id))+1;
             const nuevoComercio={id,nombre:form.nombre,siglas:form.siglas,slug,descripcion:form.descripcion||"",color:form.color||PALETA[0].color,textColor:form.textColor||PALETA[0].text,activo:true,menu:[],envios:[],pagos:[],contacto:{instagram:"",telefono:"",banner:"",horarios:[]}};
+            const creds=await createPasswordCredentials(passNuevo);
+            const nuevoUser={
+              id,
+              role:"comercio",
+              comercioId:id,
+              nombre:form.nombre,
+              usuario:usuarioNuevo,
+              passwordHash:creds.passwordHash,
+              passwordSalt:creds.passwordSalt,
+              activo:true,
+            };
             setData(p=>[...p,nuevoComercio]);
             persistComercio(nuevoComercio);
+            setUsers(prev=>[...prev,nuevoUser]);
+            if(dbEnabled&&dbReady){
+              const {error}=await upsertPanelUser(nuevoUser);
+              if(error){
+                console.error("Error creando usuario del comercio:",error.message);
+                if(typeof window!=="undefined") window.alert("Comercio creado, pero no se pudo guardar el usuario en Supabase. Se guardo localmente.");
+              }
+            }
           }
           setModal(null);
+          setForm({});
         }}>{isEdit?"Guardar cambios":"Crear comercio"}</Btn>
       </Modal>;
     }
