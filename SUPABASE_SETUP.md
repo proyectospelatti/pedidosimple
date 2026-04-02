@@ -13,6 +13,19 @@ Este script crea:
 Si ya tenias tablas creadas de antes y falla eliminar comercio, ejecuta tambien:
 1. `supabase/fix_delete_policies.sql`
 
+## 1.1) Edge Function segura para acciones de admin
+Para mover altas/bajas de comercios y cambio de contrasena al backend:
+
+```bash
+supabase functions deploy panel-admin --project-ref YOUR_PROJECT_REF
+```
+
+La funcion esta en:
+- `supabase/functions/panel-admin/index.ts`
+
+Configuracion incluida:
+- `supabase/config.toml` con `verify_jwt = false` (la funcion valida usuario/contrasena de `panel_users` internamente).
+
 ## 2) Variables de entorno (Vite)
 Crea un archivo `.env` en la raiz del proyecto con:
 

@@ -16,6 +16,11 @@ import {
   upsertPanelUser,
 } from "./lib/db";
 import {
+  createComercioSecure,
+  deleteComercioSecure,
+  updateComercioPasswordSecure,
+} from "./lib/panelAdminApi";
+import {
   AppCard,
   DangerButton,
   PrimaryButton,
@@ -188,13 +193,14 @@ async function verifyUserPassword(user,password){
   const check=await sha256Hex(`${user.passwordSalt}:${password}`);
   return check===user.passwordHash;
 }
-function toSessionUser(user){
+function toSessionUser(user,password=""){
   return {
     id:user.role==="comercio"?Number(user.comercioId??user.id):user.id,
     role:user.role==="comercio"?"comercio":"superadmin",
     nombre:user.nombre,
     usuario:user.usuario,
     comercioId:user.role==="comercio"?Number(user.comercioId??user.id):null,
+    authPassword:String(password||""),
   };
 }
 function isComercioSoftDeleted(comercio){
@@ -801,7 +807,7 @@ function LoginScreen({onLogin,users}){
     setLoading(false);
     if(ok){
       setErr("");
-      onLogin(toSessionUser(user));
+      onLogin(toSessionUser(user,p));
     }else{
       setErr("Usuario o contrasena incorrectos.");
     }
@@ -1791,9 +1797,30 @@ export default function App(){
   async function onChangeUserPassword(userId,newPassword){
     const current=users.find(u=>u.id===userId&&u.role==="comercio");
     if(!current) return false;
-    const creds=await createPasswordCredentials(newPassword);
+    let creds=null;
+    let edgePasswordUpdated=false;
+
+    if(dbEnabled&&dbReady&&panelAdminAuth){
+      const {data,error}=await updateComercioPasswordSecure({
+        auth:panelAdminAuth,
+        comercioId:userId,
+        newPassword,
+        usuario:current.usuario,
+      });
+      if(error){
+        console.warn("No se pudo actualizar contrasena por Edge Function. Se usa fallback local/db.",error.message||error);
+      }else if(data?.passwordHash&&data?.passwordSalt){
+        creds={passwordHash:data.passwordHash,passwordSalt:data.passwordSalt};
+        edgePasswordUpdated=true;
+      }
+    }
+
+    if(!creds){
+      creds=await createPasswordCredentials(newPassword);
+    }
+
     const updated={...current,...creds};
-    if(dbEnabled&&dbReady){
+    if(dbEnabled&&dbReady&&!edgePasswordUpdated){
       const {error}=await upsertPanelUser(updated);
       if(error){
         if(isPanelUsersMissingError(error)){
@@ -1854,6 +1881,24 @@ export default function App(){
     if(!comercioAEliminar) return;
     const confirmado=(form.confirmNombre||"").trim()===comercioAEliminar.nombre;
     if(!confirmado) return;
+
+    if(dbEnabled&&dbReady&&panelAdminAuth){
+      const {error}=await deleteComercioSecure({
+        auth:panelAdminAuth,
+        comercioId:comercioAEliminar.id,
+      });
+      if(!error){
+        setData(prev=>prev.filter(c=>c.id!==comercioAEliminar.id));
+        setPedidos(prev=>prev.filter(p=>p.comercioId!==comercioAEliminar.id));
+        setUsers(prev=>prev.filter(u=>!(u.role==="comercio"&&u.id===comercioAEliminar.id)));
+        if(cid===comercioAEliminar.id) setCid(null);
+        setModal(null);
+        setEditId(null);
+        setForm({});
+        return;
+      }
+      console.warn("No se pudo eliminar comercio por Edge Function. Se usa fallback.",error.message||error);
+    }
 
     if(dbEnabled&&dbReady){
       const warnings=[];
@@ -2006,6 +2051,9 @@ export default function App(){
   }
 
   const misPedidosActivos = session.role==="comercio" ? pedidos.filter(p=>p.comercioId===Number(session.comercioId??session.id)&&p.estado!=="entregado").length : 0;
+  const panelAdminAuth=session?.usuario&&session?.authPassword
+    ? {usuario:String(session.usuario||""),password:String(session.authPassword||"")}
+    : null;
 
   function Topbar(){
     return <AppCard sx={{mb:3,p:"12px 14px",borderRadius:3}}>
@@ -2080,7 +2128,25 @@ export default function App(){
             );
             const id=maxComercioId+1;
             const nuevoComercio={id,nombre:form.nombre,siglas:form.siglas,slug,descripcion:form.descripcion||"",color:form.color||PALETA[0].color,textColor:form.textColor||PALETA[0].text,activo:true,menu:[],envios:[],pagos:[],contacto:{instagram:"",telefono:"",banner:"",horarios:[]}};
-            const creds=await createPasswordCredentials(passNuevo);
+            let creds=await createPasswordCredentials(passNuevo);
+            let createdWithEdge=false;
+
+            if(dbEnabled&&dbReady&&panelAdminAuth){
+              const {data,error}=await createComercioSecure({
+                auth:panelAdminAuth,
+                comercio:nuevoComercio,
+                adminUser:{usuario:usuarioNuevo,nombre:form.nombre,password:passNuevo},
+              });
+              if(error){
+                console.warn("No se pudo crear comercio por Edge Function. Se usa fallback.",error.message||error);
+              }else{
+                createdWithEdge=true;
+                if(data?.passwordHash&&data?.passwordSalt){
+                  creds={passwordHash:data.passwordHash,passwordSalt:data.passwordSalt};
+                }
+              }
+            }
+
             const nuevoUser={
               id,
               role:"comercio",
@@ -2093,9 +2159,10 @@ export default function App(){
             };
             const nuevoComercioConAdmin=withComercioAdminAuth(nuevoComercio,nuevoUser);
             setData(p=>[...p,nuevoComercioConAdmin]);
-            persistComercio(nuevoComercioConAdmin);
             setUsers(prev=>[...prev,nuevoUser]);
-            if(dbEnabled&&dbReady){
+
+            if(dbEnabled&&dbReady&&!createdWithEdge){
+              persistComercio(nuevoComercioConAdmin);
               const {error}=await upsertPanelUser(nuevoUser);
               if(error){
                 if(isPanelUsersMissingError(error)){

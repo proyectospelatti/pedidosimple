@@ -1,0 +1,48 @@
+import { isSupabaseConfigured, supabase } from "./supabaseClient";
+
+const PANEL_ADMIN_FUNCTION = "panel-admin";
+
+function toError(message, details) {
+  const error = new Error(message);
+  if (details) error.details = details;
+  return error;
+}
+
+async function invokePanelAdmin(action, payload, auth) {
+  if (!isSupabaseConfigured || !supabase) {
+    return { data: null, error: toError("Supabase no configurado.") };
+  }
+  if (!auth?.usuario || !auth?.password) {
+    return { data: null, error: toError("Sesion admin incompleta para accion segura.") };
+  }
+
+  const { data, error } = await supabase.functions.invoke(PANEL_ADMIN_FUNCTION, {
+    body: {
+      action,
+      payload,
+      auth: {
+        usuario: String(auth.usuario || "").trim().toLowerCase(),
+        password: String(auth.password || ""),
+      },
+    },
+  });
+
+  if (error) return { data: null, error };
+  if (data?.ok === false) {
+    return { data: null, error: toError(String(data.error || "Error en accion segura."), data.details) };
+  }
+  return { data: data?.data ?? data ?? null, error: null };
+}
+
+export async function createComercioSecure({ auth, comercio, adminUser }) {
+  return invokePanelAdmin("create_comercio", { comercio, adminUser }, auth);
+}
+
+export async function deleteComercioSecure({ auth, comercioId }) {
+  return invokePanelAdmin("delete_comercio", { comercioId }, auth);
+}
+
+export async function updateComercioPasswordSecure({ auth, comercioId, newPassword, usuario }) {
+  return invokePanelAdmin("update_comercio_password", { comercioId, newPassword, usuario }, auth);
+}
+
