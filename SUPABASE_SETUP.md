@@ -10,6 +10,9 @@ Este script crea:
 - `pedidos`
 - `panel_users` (usuarios admin/comercio con hash + salt)
 
+Si ya tenias tablas creadas de antes y falla eliminar comercio, ejecuta tambien:
+1. `supabase/fix_delete_policies.sql`
+
 ## 2) Variables de entorno (Vite)
 Crea un archivo `.env` en la raiz del proyecto con:
 

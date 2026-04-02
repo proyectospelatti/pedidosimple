@@ -331,7 +331,7 @@ export async function deleteComercioById(comercioId) {
   }
   if (remaining?.id != null) {
     return {
-      error: new Error("No se elimino el comercio en la base de datos. Verifica la policy DELETE en Supabase."),
+      error: new Error("No se elimino el comercio en la base de datos. Verifica la policy DELETE en Supabase y ejecuta supabase/schema.sql."),
     };
   }
   return { error: null };

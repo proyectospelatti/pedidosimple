@@ -197,7 +197,12 @@ function toSessionUser(user){
     comercioId:user.role==="comercio"?Number(user.comercioId??user.id):null,
   };
 }
+function isComercioSoftDeleted(comercio){
+  const contacto=comercio?.contacto||{};
+  return contacto?._deleted===true||Boolean(contacto?._deletedAt);
+}
 function getComercioAdminUser(comercio){
+  if(isComercioSoftDeleted(comercio)) return null;
   const auth=comercio?.contacto?.adminAuth;
   if(!auth||!auth.usuario||!auth.passwordHash||!auth.passwordSalt) return null;
   const id=Number(comercio?.id||0);
@@ -1441,8 +1446,9 @@ export default function App(){
         if(pedidosRes.error) console.error("Error cargando pedidos:",pedidosRes.error.message);
 
         const comerciosDesdeDb=Array.isArray(comerciosRes.data)?comerciosRes.data:[];
-        const comercioUsersDesdeComercios=comerciosDesdeDb.map(getComercioAdminUser).filter(Boolean);
-        const faltanUsuariosComercio=comerciosDesdeDb.length>comercioUsersDesdeComercios.length;
+        const comerciosNoEliminados=comerciosDesdeDb.filter(c=>!isComercioSoftDeleted(c));
+        const comercioUsersDesdeComercios=comerciosNoEliminados.map(getComercioAdminUser).filter(Boolean);
+        const faltanUsuariosComercio=comerciosNoEliminados.length>comercioUsersDesdeComercios.length;
 
         let usersRes={data:null,error:null};
         if(faltanUsuariosComercio){
@@ -1481,7 +1487,7 @@ export default function App(){
       return;
     }
 
-    const comercioIds=new Set((data||[]).map(c=>Number(c.id)));
+    const comercioIds=new Set((data||[]).filter(c=>!isComercioSoftDeleted(c)).map(c=>Number(c.id)));
     const filtered=users.filter(u=>u.role!=="comercio"||comercioIds.has(getUserComercioId(u)));
     if(!usersListSame(filtered,users)) setUsers(filtered);
   },[data,users,usersReady]);
@@ -1667,6 +1673,9 @@ export default function App(){
     return next;
   });
   const comercio=data.find(c=>c.id===cid);
+  const comerciosVisibles=data.filter(c=>!isComercioSoftDeleted(c));
+  const comerciosVisiblesIds=new Set(comerciosVisibles.map(c=>Number(c.id)));
+  const pedidosVisibles=pedidos.filter(p=>comerciosVisiblesIds.has(Number(p?.comercioId)));
   function updItem(iid,fn){upd(cid,c=>({...c,menu:c.menu.map(i=>i.id===iid?fn(i):i)}));}
   function saveEditIngr(){
     if(!menuEditMode) return;
@@ -1769,6 +1778,15 @@ export default function App(){
     const msg=String(error?.message||error||"");
     return msg.includes("Could not find the table 'public.panel_users'");
   }
+  function isComercioDeletePolicyError(error){
+    const msg=String(error?.message||error||"").toLowerCase();
+    return (
+      msg.includes("policy delete")||
+      msg.includes("row-level security")||
+      msg.includes("permission denied")||
+      msg.includes("42501")
+    );
+  }
 
   async function onChangeUserPassword(userId,newPassword){
     const current=users.find(u=>u.id===userId&&u.role==="comercio");
@@ -1838,29 +1856,51 @@ export default function App(){
     if(!confirmado) return;
 
     if(dbEnabled&&dbReady){
+      const warnings=[];
       const { error: deleteUserError } = await deletePanelUserByComercio(comercioAEliminar.id);
       if(deleteUserError){
         if(isPanelUsersMissingError(deleteUserError)){
           console.warn("Tabla panel_users no disponible. Se omite borrado de usuario del comercio.");
         }else{
           console.error("Error eliminando usuario del comercio:",deleteUserError.message);
-          if(typeof window!=="undefined") window.alert(`No se pudo eliminar el usuario del comercio en la base de datos.\n${deleteUserError.message||""}`.trim());
-          return;
+          warnings.push(`Usuario: ${deleteUserError.message||"error desconocido"}`);
         }
       }
 
       const { error: deletePedidosError } = await deletePedidosByComercio(comercioAEliminar.id);
       if(deletePedidosError){
         console.error("Error eliminando pedidos del comercio:",deletePedidosError.message);
-        if(typeof window!=="undefined") window.alert(`No se pudieron eliminar los pedidos del comercio en la base de datos.\n${deletePedidosError.message||""}`.trim());
-        return;
+        warnings.push(`Pedidos: ${deletePedidosError.message||"error desconocido"}`);
       }
 
       const { error: deleteComercioError } = await deleteComercioById(comercioAEliminar.id);
       if(deleteComercioError){
-        console.error("Error eliminando comercio:",deleteComercioError.message);
-        if(typeof window!=="undefined") window.alert(`No se pudo eliminar el comercio en la base de datos.\n${deleteComercioError.message||""}`.trim());
-        return;
+        if(isComercioDeletePolicyError(deleteComercioError)){
+          const contactoPrevio={...(comercioAEliminar.contacto||{})};
+          delete contactoPrevio.adminAuth;
+          const softDeleted={
+            ...comercioAEliminar,
+            activo:false,
+            contacto:{
+              ...contactoPrevio,
+              _deleted:true,
+              _deletedAt:new Date().toISOString(),
+            },
+          };
+          const { error: softDeleteError } = await upsertComercio(softDeleted);
+          if(softDeleteError){
+            console.error("Error marcando comercio como eliminado:",softDeleteError.message);
+            if(typeof window!=="undefined") window.alert(`No se pudo eliminar el comercio en la base de datos.\n${softDeleteError.message||""}`.trim());
+            return;
+          }
+        }else{
+          console.error("Error eliminando comercio:",deleteComercioError.message);
+          if(typeof window!=="undefined") window.alert(`No se pudo eliminar el comercio en la base de datos.\n${deleteComercioError.message||""}`.trim());
+          return;
+        }
+      }
+      if(warnings.length>0){
+        console.warn("El comercio se oculto correctamente, pero hubo advertencias al limpiar datos asociados:",warnings.join(" | "));
       }
     }
 
@@ -2307,7 +2347,7 @@ export default function App(){
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M6 4l4 4-4 4" stroke="var(--color-text-tertiary)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
     </div>
     <div style={{fontSize:11,fontWeight:500,color:"var(--color-text-secondary)",textTransform:"uppercase",letterSpacing:1,marginBottom:12}}>Elegi un comercio</div>
-    <div style={{display:"grid",gap:10}}>{data.filter(c=>c.activo).map(c=><div key={c.id} onClick={()=>{setCid(c.id);setAppView("cliente");}} style={{...S.card,cursor:"pointer",padding:"16px",display:"flex",alignItems:"center",gap:14}}>
+    <div style={{display:"grid",gap:10}}>{comerciosVisibles.filter(c=>c.activo).map(c=><div key={c.id} onClick={()=>{setCid(c.id);setAppView("cliente");}} style={{...S.card,cursor:"pointer",padding:"16px",display:"flex",alignItems:"center",gap:14}}>
       <Avatar siglas={c.siglas} color={c.color} textColor={c.textColor} size={46}/>
       <div style={{flex:1,minWidth:0}}><div style={{fontWeight:500,fontSize:15}}>{c.nombre}</div><div style={{fontSize:13,color:"var(--color-text-secondary)",marginTop:2,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{c.descripcion}</div><div style={{display:"flex",gap:6,marginTop:6,flexWrap:"wrap"}}><Chip c="gray" small>{c.menu.filter(i=>i.on).length} productos</Chip>{c.contacto?.horarios?.length>0&&<HorarioStatus horarios={c.contacto.horarios}/>}</div></div>
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M6 4l4 4-4 4" stroke="var(--color-text-tertiary)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
@@ -2332,9 +2372,9 @@ export default function App(){
   if(appView==="admin-sa") return <div style={{padding:isMobile?"16px 0":"24px 0",maxWidth:640,margin:"0 auto"}}>
     {renderModal()}<Topbar/>
     <SectionHeader title="Comercios" subtitle="Gestion general y estado operativo" sx={{mb:2.25}} actions={<PrimaryButton small onClick={()=>{setForm({nombre:"",siglas:"",descripcion:"",color:PALETA[0].color,textColor:PALETA[0].text});setModal("addComercio");}}>+ Nuevo comercio</PrimaryButton>}/>
-    <div style={{display:"grid",gap:10,marginBottom:24}}>{data.map(c=><AppCard key={c.id} sx={{p:"16px 18px",display:"flex",alignItems:isMobile?"flex-start":"center",flexWrap:isMobile?"wrap":"nowrap",gap:1.75}}>
+    <div style={{display:"grid",gap:10,marginBottom:24}}>{comerciosVisibles.map(c=><AppCard key={c.id} sx={{p:"16px 18px",display:"flex",alignItems:isMobile?"flex-start":"center",flexWrap:isMobile?"wrap":"nowrap",gap:1.75}}>
       <Avatar siglas={c.siglas} color={c.color} textColor={c.textColor}/>
-      <div style={{flex:1,minWidth:0}}><div style={{fontWeight:500,fontSize:15,marginBottom:5}}>{c.nombre}</div><div style={{display:"flex",gap:5,flexWrap:"wrap"}}><Chip c="gray" small>{c.menu.length} productos</Chip><Chip c="gray" small>{pedidos.filter(p=>p.comercioId===c.id&&p.estado!=="entregado").length} pedidos activos</Chip><Chip c={c.activo?"green":"red"} small>{c.activo?"Activo":"Inactivo"}</Chip></div></div>
+      <div style={{flex:1,minWidth:0}}><div style={{fontWeight:500,fontSize:15,marginBottom:5}}>{c.nombre}</div><div style={{display:"flex",gap:5,flexWrap:"wrap"}}><Chip c="gray" small>{c.menu.length} productos</Chip><Chip c="gray" small>{pedidosVisibles.filter(p=>p.comercioId===c.id&&p.estado!=="entregado").length} pedidos activos</Chip><Chip c={c.activo?"green":"red"} small>{c.activo?"Activo":"Inactivo"}</Chip></div></div>
       <div style={{display:"flex",alignItems:"center",gap:8,flexShrink:0,flexWrap:"wrap",width:isMobile?"100%":"auto",justifyContent:isMobile?"flex-end":"flex-start"}}>
         <Toggle val={c.activo} onChange={v=>upd(c.id,x=>({...x,activo:v}))}/>
         <Btn small onClick={()=>{setForm({nombre:c.nombre,siglas:c.siglas,descripcion:c.descripcion||"",color:c.color,textColor:c.textColor});setEditId(c.id);setModal("editComercio");}}>Editar</Btn>
@@ -2343,7 +2383,7 @@ export default function App(){
         <Btn small onClick={()=>{setCid(c.id);setTab("pedidos");setEditTab("menu");setMenuEditMode(false);setAppView("admin-c");}}>Gestionar </Btn>
       </div>
     </AppCard>)}</div>
-    <div style={{display:"grid",gridTemplateColumns:isMobile?"1fr":"repeat(3,1fr)",gap:10}}>{[["Activos",data.filter(c=>c.activo).length],["Pedidos hoy",pedidos.length],["Preparados",pedidos.filter(p=>p.estado==="preparado").length]].map(([l,v])=><div key={l} style={{background:"var(--color-background-secondary)",borderRadius:R.lg,padding:"16px"}}><div style={{fontSize:26,fontWeight:500,marginBottom:4}}>{v}</div><div style={{fontSize:12,color:"var(--color-text-secondary)"}}>{l}</div></div>)}</div>
+    <div style={{display:"grid",gridTemplateColumns:isMobile?"1fr":"repeat(3,1fr)",gap:10}}>{[["Activos",comerciosVisibles.filter(c=>c.activo).length],["Pedidos hoy",pedidosVisibles.length],["Preparados",pedidosVisibles.filter(p=>p.estado==="preparado").length]].map(([l,v])=><div key={l} style={{background:"var(--color-background-secondary)",borderRadius:R.lg,padding:"16px"}}><div style={{fontSize:26,fontWeight:500,marginBottom:4}}>{v}</div><div style={{fontSize:12,color:"var(--color-text-secondary)"}}>{l}</div></div>)}</div>
   </div>;
 
   //  ADMIN COMERCIO 
