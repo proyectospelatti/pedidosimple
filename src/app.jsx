@@ -68,7 +68,7 @@ const INIT = [
       {id:4,cat:"Bebidas",nombre:"Coca-Cola",precio:900,on:true,descripcion:"Lata 354ml.",ingredientes:[]},
     ],
     envios:[{id:1,tipo:"Delivery propio",costo:500,on:true},{id:2,tipo:"Retiro en local",costo:0,on:true}],
-    pagos:[{id:1,metodo:"Efectivo",on:true},{id:2,metodo:"Mercado Pago",on:false}],
+    pagos:[{id:1,metodo:"Efectivo",on:true},{id:2,metodo:"Mercado Pago",on:false},{id:3,metodo:"Transferencia",on:true}],
   },
   { id:2, nombre:"Pizzeria Napolitana", siglas:"PN", slug:"pizzeria-napolitana", color:"#E1F5EE", textColor:"#085041", activo:true,
     descripcion:"Pizzas artesanales con masa madre e ingredientes importados.",
@@ -79,7 +79,7 @@ const INIT = [
       {id:3,cat:"Empanadas",nombre:"Empanada de jamon",precio:650,on:false,descripcion:"Con jamon cocido y queso.",ingredientes:[{id:1,nombre:"Jamon",on:true,removable:false},{id:2,nombre:"Queso",on:true,removable:true}]},
     ],
     envios:[{id:1,tipo:"Delivery propio",costo:400,on:true},{id:2,tipo:"PedidosYa",costo:0,on:true}],
-    pagos:[{id:1,metodo:"Efectivo",on:true},{id:2,metodo:"Debito",on:true},{id:3,metodo:"Mercado Pago",on:true}],
+    pagos:[{id:1,metodo:"Efectivo",on:true},{id:2,metodo:"Debito",on:true},{id:3,metodo:"Mercado Pago",on:true},{id:4,metodo:"Transferencia",on:true}],
   },
 ];
 
@@ -201,6 +201,19 @@ function normalizeText(s){
 }
 function stripTarjetaCredito(pagos){
   return (pagos||[]).filter(p=>normalizeText(p?.metodo)!=="tarjeta de credito");
+}
+function ensureTransferenciaPago(pagos){
+  const list=Array.isArray(pagos)?pagos:[];
+  const idx=list.findIndex(p=>normalizeText(p?.metodo)==="transferencia");
+  if(idx>=0){
+    const found=list[idx]||{};
+    if(found.metodo==="Transferencia"&&found.on===true) return list;
+    const copy=[...list];
+    copy[idx]={...found,metodo:"Transferencia",on:true};
+    return copy;
+  }
+  const nextId=Math.max(0,...list.map(p=>Number(p?.id)||0))+1;
+  return [...list,{id:nextId,metodo:"Transferencia",on:true}];
 }
 function parsePositiveInt(value){
   const n=Number(value);
@@ -1044,8 +1057,9 @@ export default function App(){
     const changed=[];
     const next=data.map(c=>{
       const pagosLimpios=stripTarjetaCredito(c.pagos);
-      if((c.pagos||[]).length===pagosLimpios.length) return c;
-      const actualizado={...c,pagos:pagosLimpios};
+      const pagosNormalizados=ensureTransferenciaPago(pagosLimpios);
+      if(JSON.stringify(c.pagos||[])===JSON.stringify(pagosNormalizados)) return c;
+      const actualizado={...c,pagos:pagosNormalizados};
       changed.push(actualizado);
       return actualizado;
     });
