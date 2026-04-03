@@ -87,7 +87,12 @@ export default function VistaCliente({
     const texto = normalizeText(`${item.nombre || ""} ${item.descripcion || ""} ${item.cat || ""} ${ingredientes}`);
     return texto.includes(busquedaNorm);
   });
-  const cats = [...new Set(menuActivos.map((i) => i.cat))];
+  const isPromocat = (cat) => normalizeText(cat || "").startsWith("promo");
+  const cats = [...new Set(menuActivos.map((i) => i.cat))].sort((a, b) => {
+    if (isPromocat(a) && !isPromocat(b)) return -1;
+    if (!isPromocat(a) && isPromocat(b)) return 1;
+    return 0;
+  });
   const categoriasVisibles = cats.filter((cat) => {
     if (catActiva && cat !== catActiva) return false;
     return menuFiltrado.some((i) => i.cat === cat);
@@ -446,19 +451,25 @@ export default function VistaCliente({
     </div>
     {menuFiltrado.length === 0 && <div style={{ ...S.card, padding: "14px 16px", marginBottom: 16, fontSize: 13, color: "var(--color-text-secondary)" }}>No encontramos productos para esa busqueda.</div>}
     {menuFiltrado.length > 0 && categoriasVisibles.length === 0 && catActiva && <div style={{ ...S.card, padding: "14px 16px", marginBottom: 16, fontSize: 13, color: "var(--color-text-secondary)" }}>No hay productos en {catActiva} para esa busqueda.</div>}
-    {categoriasVisibles.map((cat) => <div key={cat} style={{ marginBottom: 28 }}>
-      <div style={{ fontSize: 11, fontWeight: 500, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: 1, margin: "0 0 10px 2px" }}>{cat}</div>
+    {categoriasVisibles.map((cat) => { const esPromo = isPromocat(cat); return <div key={cat} style={{ marginBottom: 28 }}>
+      {esPromo
+        ? <div style={{ display: "flex", alignItems: "center", gap: 8, margin: "0 0 12px 0", background: "linear-gradient(90deg, #FF6B00, #E8390E)", borderRadius: 10, padding: "8px 14px" }}>
+            <span style={{ fontSize: 15 }}>🔥</span>
+            <span style={{ fontSize: 12, fontWeight: 700, color: "#fff", textTransform: "uppercase", letterSpacing: 1.5 }}>{cat}</span>
+          </div>
+        : <div style={{ fontSize: 11, fontWeight: 500, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: 1, margin: "0 0 10px 2px" }}>{cat}</div>
+      }
       <div style={{ display: "grid", gap: 8 }}>
         {menuFiltrado.filter((i) => i.cat === cat).map((item) => {
           const enC = carrito.filter((c) => c.itemId === item.id).reduce((a, c) => a + c.qty, 0);
-          return <div key={item.id} style={{ ...S.card, padding: "14px 16px", display: "flex", alignItems: "center", gap: 14, opacity: cerrado ? .55 : 1, position: "relative", overflow: "hidden" }}>
+          return <div key={item.id} style={{ ...S.card, padding: "14px 16px", display: "flex", alignItems: "center", gap: 14, opacity: cerrado ? .55 : 1, position: "relative", overflow: "hidden", ...(esPromo ? { borderColor: "#FFAA5E", background: "linear-gradient(135deg, #FFFAF5, #FFF3E8)" } : {}) }}>
             {item.etiqueta && <div style={{ position: "absolute", top: 0, right: 0, background: "#E8390E", color: "#fff", fontSize: 11, fontWeight: 700, padding: "3px 10px", borderBottomLeftRadius: 8, letterSpacing: 0.3 }}>{item.etiqueta}</div>}
             <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 15, paddingRight: item.etiqueta ? 60 : 0 }}>{item.nombre}</div>{item.descripcion && <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3, lineHeight: 1.4 }}>{item.descripcion}</div>}<div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6 }}>{item.precioOriginal > 0 && <span style={{ fontSize: 13, color: "var(--color-text-secondary)", textDecoration: "line-through" }}>$ {formatMoney(item.precioOriginal)}</span>}<span style={{ fontSize: 15, fontWeight: 500, color: item.precioOriginal > 0 ? "#E8390E" : "inherit" }}>{getItemPrecioResumen(item)}</span>{enC > 0 && <Chip c="green">{enC} en pedido</Chip>}</div></div>
             <button onClick={() => !cerrado && abrirPersonalizar(item)} style={{ flexShrink: 0, width: 36, height: 36, borderRadius: 99, background: cerrado ? "var(--color-background-secondary)" : "var(--color-text-primary)", color: cerrado ? "var(--color-text-secondary)" : "var(--color-background-primary)", border: "none", cursor: cerrado ? "not-allowed" : "pointer", fontSize: 20, display: "flex", alignItems: "center", justifyContent: "center" }}>+</button>
           </div>;
         })}
       </div>
-    </div>)}
+    </div>; })}
     {cerrado ? <div style={{ position: "fixed", bottom: 20, left: "50%", transform: "translateX(-50%)", width: "calc(100% - 32px)", maxWidth: 440, zIndex: 50 }}><div style={{ background: "#FCEBEB", border: "0.5px solid #F09595", borderRadius: 14, padding: "14px 18px", display: "flex", alignItems: "center", gap: 12 }}><Dot color="#E24B4A" /><div><div style={{ fontSize: 14, fontWeight: 500, color: "#791F1F" }}>No estamos tomando pedidos ahora</div><div style={{ fontSize: 12, color: "#A32D2D", marginTop: 1 }}>{hoy?.franja?.hora ? `Horario de pedidos hoy: ${formatHorarioDisplay(hoy.franja.hora)}` : "Sin horario de pedidos para hoy"}</div></div></div></div>
       : totalItems > 0 && <div style={{ position: "fixed", bottom: 20, left: "50%", transform: "translateX(-50%)", width: "calc(100% - 32px)", maxWidth: 440, zIndex: 50 }}><button onClick={() => setStep("carrito")} style={{ width: "100%", background: "var(--color-text-primary)", color: "var(--color-background-primary)", border: "none", borderRadius: 16, padding: "15px 20px", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 15, fontWeight: 500, boxShadow: "0 8px 32px rgba(0,0,0,0.22), 0 2px 8px rgba(0,0,0,0.12)" }}><span style={{ background: "rgba(255,255,255,.2)", borderRadius: 99, padding: "3px 11px", fontSize: 13, fontWeight: 400 }}>{totalItems} {totalItems === 1 ? "item" : "items"}</span><span>Ver pedido</span><span>$ {subtotal.toLocaleString("es-AR")}</span></button></div>}
   </div>;
