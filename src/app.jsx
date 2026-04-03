@@ -2343,15 +2343,15 @@ export default function App(){
         const [comerciosRes,pedidosRes]=await Promise.all([fetchComercios(),pedidosPromise]);
         if(cancelled) return;
 
-        if(comerciosRes.error) console.error("Error cargando comercios:",comerciosRes.error.message);
-        if(pedidosRes.error) console.error("Error cargando pedidos:",pedidosRes.error.message);
+        if(comerciosRes.error){ console.error("Error cargando comercios:",comerciosRes.error.message); notify("Error al cargar los comercios. Verifica la conexión.","error"); }
+        if(pedidosRes.error){ console.error("Error cargando pedidos:",pedidosRes.error.message); notify("Error al cargar los pedidos. Verifica la conexión.","error"); }
 
         const comerciosDesdeDb=Array.isArray(comerciosRes.data)?comerciosRes.data:[];
         const comerciosNoEliminados=comerciosDesdeDb.filter(c=>!isComercioSoftDeleted(c));
         const comercioUsersDesdeComercios=comerciosNoEliminados.map(getComercioAdminUser).filter(Boolean);
         const usersRes=await fetchPanelUsers();
         if(cancelled) return;
-        if(usersRes.error) console.error("Error cargando usuarios:",usersRes.error.message);
+        if(usersRes.error){ console.error("Error cargando usuarios:",usersRes.error.message); notify("Error al cargar los usuarios.","error"); }
 
         if(Array.isArray(comerciosRes.data)) setData(comerciosRes.data.map(normalizeComercioModel));
         if(Array.isArray(pedidosRes.data)) setPedidos(pedidosRes.data.map(normalizePedidoModel));
@@ -2592,6 +2592,7 @@ export default function App(){
       navigator.vibrate([90,60,120]);
     }
     if(!notificationsEnabled||notificationPermission!=="granted") return;
+    if(pushEndpoint) return;
 
     const ultimoNuevo=[...nuevosDesdeApertura].sort((a,b)=>{
       const aTs=new Date(a?.createdAt||a?.hora||0).getTime();

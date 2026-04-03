@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   AppCard,
   ResponsiveTabs,
@@ -47,18 +47,18 @@ export default function VistaPedidos({
     return `${y}-${m}-${day}`;
   };
 
-  const misPedidos = pedidos.filter((p) => p.comercioId === comercioId);
-  const activos = misPedidos.filter((p) => !isClosed(p));
-  const historial = misPedidos.filter((p) => isClosed(p));
-  const historialFiltrado = historial.filter((p) => {
+  const misPedidos = useMemo(() => pedidos.filter((p) => p.comercioId === comercioId), [pedidos, comercioId]);
+  const activos = useMemo(() => misPedidos.filter((p) => !isClosed(p)), [misPedidos]);
+  const historial = useMemo(() => misPedidos.filter((p) => isClosed(p)), [misPedidos]);
+  const historialFiltrado = useMemo(() => historial.filter((p) => {
     const key = String(p?.fechaDia || "").trim() || toDateKey(p?.createdAt || p?.hora);
     return key === historialFecha;
-  });
-  const visibles = filtro === "activos" ? activos : historialFiltrado;
-  const informePedidos = misPedidos.filter((p) => {
+  }), [historial, historialFecha]);
+  const visibles = useMemo(() => filtro === "activos" ? activos : historialFiltrado, [filtro, activos, historialFiltrado]);
+  const informePedidos = useMemo(() => misPedidos.filter((p) => {
     const key = String(p?.fechaDia || "").trim() || toDateKey(p?.createdAt || p?.hora);
     return key === historialFecha;
-  });
+  }), [misPedidos, historialFecha]);
   const informeTotalPedidos = informePedidos.length;
   const informeRechazados = informePedidos.filter((p) => isRejected(p)).length;
   const informeAceptados = Math.max(0, informeTotalPedidos - informeRechazados);
@@ -73,13 +73,13 @@ export default function VistaPedidos({
     if (key.includes("efectivo")) return "Efectivo";
     return raw;
   };
-  const informeFacturados = informePedidos.filter((p) => !isRejected(p));
+  const informeFacturados = useMemo(() => informePedidos.filter((p) => !isRejected(p)), [informePedidos]);
   const informeCantidadFacturados = informeFacturados.length;
   const informeMontoFacturado = informeFacturados.reduce((acc, p) => acc + Number(p?.total || 0), 0);
   const informeTicketPromedio = informeCantidadFacturados > 0 ? Math.round(informeMontoFacturado / informeCantidadFacturados) : 0;
   const informeTasaRechazo = informeTotalPedidos > 0 ? Math.round((informeRechazados * 100) / informeTotalPedidos) : 0;
   const informeTasaAceptacion = informeTotalPedidos > 0 ? 100 - informeTasaRechazo : 0;
-  const informeMontosByPago = (() => {
+  const informeMontosByPago = useMemo(() => {
     const priority = new Map([
       ["Mercado Pago", 0],
       ["Transferencia", 1],
@@ -99,7 +99,7 @@ export default function VistaPedidos({
       if (pa !== pb) return pa - pb;
       return b.monto - a.monto;
     });
-  })();
+  }, [informeFacturados]);
 
   const getTopBy = (items, getKey) => {
     const counts = new Map();
@@ -134,7 +134,7 @@ export default function VistaPedidos({
     return "var(--color-border-secondary)";
   };
 
-  const pedidosHoy = misPedidos.filter((p) => {
+  const pedidosHoy = useMemo(() => misPedidos.filter((p) => {
     const fecha = new Date(p.hora);
     const hoy = new Date();
     return (
@@ -142,7 +142,7 @@ export default function VistaPedidos({
       fecha.getMonth() === hoy.getMonth() &&
       fecha.getDate() === hoy.getDate()
     );
-  });
+  }), [misPedidos]);
   const nuevosHoy = pedidosHoy.filter((p) => p.estado === "pendiente").length;
   const enCursoHoy = pedidosHoy.filter((p) => p.estado === "preparado" || p.estado === "listo").length;
   const enCaminoHoy = pedidosHoy.filter((p) => p.estado === "en_camino").length;
