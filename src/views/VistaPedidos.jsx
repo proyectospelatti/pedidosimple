@@ -316,6 +316,7 @@ export default function VistaPedidos({
     }
 
     const fecha = new Date(pedido.hora).toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" });
+    const horaEntrega = pedido.estado === "entregado" ? new Date(pedido.updatedAt || pedido.hora).toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" }) : null;
     const totalItems = (pedido.items || []).reduce((acc, it) => acc + Number(it.qty || 0), 0);
     const itemsHtml = (pedido.items || []).map((it) => {
       const subtotal = Number(it.precio || 0) * Number(it.qty || 0);
@@ -374,6 +375,7 @@ export default function VistaPedidos({
     ${Number(pedido.pago?.cambio) > 0 ? `<div class="row"><span>Cambio</span><span>$ ${fmtMoney(pedido.pago?.cambio)}</span></div>` : ""}
     <div class="sep"></div>
     <div class="row total"><span>Total</span><span>$ ${fmtMoney(pedido.total)}</span></div>
+    ${horaEntrega ? `<div class="sep"></div><div class="t muted">Entregado: ${esc(horaEntrega)}</div>` : ""}
     <div class="foot">Gracias</div>
   </body>
 </html>`);

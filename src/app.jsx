@@ -2706,11 +2706,12 @@ export default function App(){
 
   useEffect(()=>{
     if(!usersReady) return;
-    const superAdmins=users.filter(u=>u.role!=="comercio");
+    const superAdmins=users.filter(u=>u.role!=="comercio"&&u.role!=="delivery");
+    const deliveries=users.filter(u=>u.role==="delivery");
     const comercioUsersFromData=(data||[]).map(getComercioAdminUser).filter(Boolean);
 
     if(comercioUsersFromData.length>0){
-      const next=[...superAdmins,...comercioUsersFromData];
+      const next=[...superAdmins,...deliveries,...comercioUsersFromData];
       if(!usersListSame(next,users)) setUsers(next);
       return;
     }
