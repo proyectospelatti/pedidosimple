@@ -1,9 +1,38 @@
 import { test, expect } from '@playwright/test'
 import { loginAsSuperAdmin } from './helpers'
 
-test('flujo de pedidos: detalle e intercambio de estado', async ({ page }) => {
-  await loginAsSuperAdmin(page)
+const COMERCIO_SLUG = 'pizzeria-test-qa'
 
+test('flujo de pedidos: detalle e intercambio de estado', async ({ page }) => {
+  // Crear un pedido de prueba como cliente (necesario porque ENABLE_DB_SEED=false)
+  await loginAsSuperAdmin(page)
+  await page.goto(`/menu/${COMERCIO_SLUG}`)
+
+  await expect(page.getByRole('button', { name: '+' }).first()).toBeVisible({ timeout: 15000 })
+  await page.getByRole('button', { name: '+' }).first().click()
+  await page.getByRole('button', { name: /Agregar \$/ }).click()
+  await page.getByRole('button', { name: /Ver pedido/ }).click()
+
+  await page.getByRole('button', { name: 'Continuar' }).click({ force: true })
+  await page.getByPlaceholder('Maria Garcia').fill('QA Pedido Flow')
+  await page.getByPlaceholder('11 4567-8901').fill('1122334455')
+  await page.getByPlaceholder('Av. Corrientes 1234, CABA').fill('Calle QA 456')
+  await page.getByRole('button', { name: 'Continuar' }).click({ force: true })
+
+  await page.getByText('Delivery propio').first().click()
+  await page.getByRole('button', { name: 'Elegir pago' }).click({ force: true })
+  await page.getByText('Efectivo').first().click()
+  await page.locator('input[type="number"]').fill('10000')
+  await page.getByRole('button', { name: 'Confirmar pedido' }).click({ force: true })
+
+  await expect(page.getByRole('button', { name: 'Ver seguimiento en vivo' })).toBeVisible({ timeout: 15000 })
+
+  // Volver a la vista admin
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Comercios' })).toBeVisible({ timeout: 10000 })
+  await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
+
+  // Buscar comercio con pedido activo
   const gestionarCount = await page.getByRole('button', { name: 'Gestionar' }).count()
   let comercioConPedidoActivo = false
   for (let i = 0; i < gestionarCount; i += 1) {

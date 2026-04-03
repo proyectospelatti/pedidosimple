@@ -444,24 +444,28 @@ export default function VistaPedidos({
         const pagoInfo = typeof getPagoEstadoInfo === "function"
           ? getPagoEstadoInfo(ped.pago?.estado, ped.pago?.metodo)
           : { label: "", color: "gray" };
-        return <AppCard key={ped.id} sx={{ overflow: "hidden" }}>
-          <div style={{ display: "flex", alignItems: "flex-start", gap: 12, padding: "13px 16px" }}>
+        return <AppCard key={ped.id} sx={{ overflow: "hidden", borderLeft: `4px solid ${est?.color || "#ccc"}` }}>
+          <div style={{ display: "flex", alignItems: "flex-start", gap: 12, padding: "14px 16px" }}>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
-                <span style={{ fontWeight: 500, fontSize: 15 }}>#{String(ped.id).padStart(4, "0")}</span>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
+                <span style={{ fontWeight: 600, fontSize: 15, color: "var(--color-text-primary)" }}>#{String(ped.id).padStart(4, "0")}</span>
                 {estadoChip(ped)}
                 <span style={{ fontSize: 12, color: "var(--color-text-tertiary)", marginLeft: "auto" }}>{timeAgo(ped.hora)}</span>
               </div>
+              <div style={{ fontSize: 14, fontWeight: 500, color: "var(--color-text-primary)", marginBottom: 2 }}>
+                {ped.cliente.nombre}
+              </div>
               <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 2 }}>
-                <span style={{ fontWeight: 400, color: "var(--color-text-primary)" }}>{ped.cliente.nombre}</span>
-                {"  "}{ped.cliente.direccion}
-                {ped.cliente.telefono && <span style={{ marginLeft: 6, color: "var(--color-text-tertiary)" }}>📞 {ped.cliente.telefono}</span>}
+                📍 {ped.cliente.direccion}
               </div>
-              <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>
-                {ped.items.map((i) => `${i.nombre} ${i.qty}`).join(", ")}
+              {ped.cliente.telefono && <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 4 }}>
+                📞 {ped.cliente.telefono}
+              </div>}
+              <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 8, background: "var(--color-background-secondary)", padding: "6px 8px", borderRadius: 6 }}>
+                {ped.items.map((i) => `${i.nombre} x${i.qty}`).join(", ")}
               </div>
-              <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6 }}>
-                <span style={{ fontSize: 14, fontWeight: 500 }}>$ {ped.total.toLocaleString("es-AR")}</span>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <span style={{ fontSize: 16, fontWeight: 700 }}>$ {ped.total.toLocaleString("es-AR")}</span>
                 <Chip c="gray" small>{ped.envio.tipo}</Chip>
                 <Chip c="gray" small>{ped.pago.metodo}</Chip>
                 {ped.deliveryUserId && (() => {
@@ -472,14 +476,22 @@ export default function VistaPedidos({
                 {bloqueoTomarPedido && <Chip c="amber" small>Falta comprobante</Chip>}
                 {comentarioPedido && <Chip c="amber" small>Comentario</Chip>}
               </div>
-              {comentarioPedido && <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 6, lineHeight: 1.35 }}>
-                {comentarioPedido}
+              {comentarioPedido && <div style={{ fontSize: 12, color: "#856404", marginTop: 8, fontStyle: "italic", background: "#FFF3CD", padding: "6px 8px", borderRadius: 6 }}>
+                💬 {comentarioPedido}
               </div>}
             </div>
           </div>
 
           {!isClosed(ped) && <div style={{ borderTop: "0.5px solid var(--color-border-tertiary)", padding: "10px 16px", display: "flex", gap: 8, alignItems: "center", flexWrap: isMobile ? "wrap" : "nowrap", background: "var(--color-background-secondary)" }}>
             <SecondaryButton small onClick={() => setDetalle(ped)} sx={{ width: isMobile ? "100%" : "auto" }}>Ver detalle</SecondaryButton>
+            {ped.cliente?.telefono && (() => {
+              const waUrl = typeof getWhatsAppUrl === "function" ? getWhatsAppUrl(String(ped.cliente.telefono).trim(), `Hola ${ped.cliente.nombre}! Te escribimos de ${comercioNombre || "tu comercio"} por tu pedido #${String(ped.id).padStart(4, "0")}.`) : "";
+              if (!waUrl) return null;
+              return <a href={waUrl} target="_blank" rel="noreferrer" title="Abrir WhatsApp del cliente" style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 13, fontWeight: 600, color: "#fff", background: "#25D366", borderRadius: 8, padding: "6px 10px", textDecoration: "none", flexShrink: 0 }}>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M20 11.5a8.5 8.5 0 10-15.5 4.8L4 21l4.9-1.3A8.5 8.5 0 1020 11.5z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/><path d="M9.6 8.9c.2-.4.4-.4.6-.4h.5c.2 0 .4 0 .6.4.2.5.8 1.9.9 2 .1.2.1.4 0 .6l-.4.5c-.1.1-.2.3-.1.5.2.3.7 1.2 1.8 1.9 1.4.9 2.5 1.2 2.8 1.3.3.1.5.1.7-.1l.8-.9c.2-.2.4-.3.7-.2.2.1 1.6.8 1.9.9.3.1.4.2.5.3.1.1.1.7-.2 1.3-.3.6-1.6 1.2-2.2 1.3-.6.1-1.4.1-2.3-.2-.5-.2-1.1-.5-1.9-.9-3.4-1.9-5.6-5.1-5.8-5.3-.2-.2-1.4-1.8-1.4-3.4 0-1.6.8-2.4 1.1-2.7z" fill="currentColor"/></svg>
+                WA
+              </a>;
+            })()}
             {!isMobile && <div style={{ flex: 1 }} />}
             {ped.estado === "pendiente" && <Btn small danger ghost onClick={() => rechazar(ped.id)}>Rechazar</Btn>}
             {bloqueoTomarPedido && <Btn small primary onClick={() => marcarComprobanteTransferencia(ped, true)}>✓ Comprobante</Btn>}

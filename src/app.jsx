@@ -1610,6 +1610,7 @@ function AIAgent({comercio,onUpdateComercio,onClose}){
 }
 function VistaDelivery({comercio,pedidos,onMarcarEntregado,onLogout,session}){
   const [confirming,setConfirming]=useState(null);
+  const [codigoConfirmar,setCodigoConfirmar]=useState("");
   const [ordenarPor,setOrdenarPor]=useState("antiguo");
   const prevCount = useRef(pedidos.length);
   useEffect(()=>{
@@ -1626,63 +1627,74 @@ function VistaDelivery({comercio,pedidos,onMarcarEntregado,onLogout,session}){
     if(ordenarPor==="reciente")return sorted.sort((a,b)=>new Date(b.hora)-new Date(a.hora));
     return sorted;
   },[pedidos,ordenarPor]);
-  return <div style={{minHeight:"100vh",background:"var(--color-background-secondary)",padding:"16px",maxWidth:480,margin:"0 auto"}}>
-    <div style={{...S.card,padding:"12px 16px",marginBottom:16,display:"flex",alignItems:"center",gap:10}}>
-      <Avatar siglas={comercio?.siglas||"?"} color={comercio?.color||"#e67e22"} textColor={comercio?.textColor||"#fff"} size={32}/>
+  const confirmarPedido = (p) => {
+    const last4 = String(p.id).slice(-4);
+    if (codigoConfirmar === last4) {
+      onMarcarEntregado(p.id);
+      setConfirming(null);
+      setCodigoConfirmar("");
+    }
+  };
+  return <div style={{minHeight:"100vh",background:"#1a1a1a",padding:"12px",maxWidth:420,margin:"0 auto"}}>
+    <div style={{background:"#2d2d2d",borderRadius:12,padding:"14px 16px",marginBottom:12,display:"flex",alignItems:"center",gap:12,boxShadow:"0 1px 3px rgba(0,0,0,0.3)"}}>
+      <Avatar siglas={comercio?.siglas||"?"} color={comercio?.color||"#e67e22"} textColor={comercio?.textColor||"#fff"} size={36}/>
       <div style={{flex:1}}>
-        <div style={{fontSize:14,fontWeight:600}}>{comercio?.nombre||"Comercio"}</div>
-        <div style={{fontSize:12,color:"var(--color-text-secondary)"}}>👤 {session?.nombre||"Repartidor"}</div>
+        <div style={{fontSize:15,fontWeight:600,color:"#fff"}}>{comercio?.nombre||"Comercio"}</div>
+        <div style={{fontSize:12,color:"#aaa"}}>{session?.nombre||"Repartidor"}</div>
       </div>
       <Btn small onClick={onLogout}>Salir</Btn>
     </div>
-    <div style={{...S.card,padding:"10px 12px",marginBottom:12,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
-      <span style={{fontSize:12,color:"var(--color-text-secondary)"}}>Ordenar:</span>
-      <button onClick={()=>setOrdenarPor("antiguo")} style={{padding:"4px 10px",borderRadius:6,border:"1px solid",background:ordenarPor==="antiguo"?"#1D9E75":"transparent",borderColor:ordenarPor==="antiguo"?"#1D9E75":"var(--color-border-secondary)",color:ordenarPor==="antiguo"?"#fff":"var(--color-text-primary)",fontSize:12,cursor:"pointer"}}>⏱️ Antiguo</button>
-      <button onClick={()=>setOrdenarPor("reciente")} style={{padding:"4px 10px",borderRadius:6,border:"1px solid",background:ordenarPor==="reciente"?"#1D9E75":"transparent",borderColor:ordenarPor==="reciente"?"#1D9E75":"var(--color-border-secondary)",color:ordenarPor==="reciente"?"#fff":"var(--color-text-primary)",fontSize:12,cursor:"pointer"}}>🆕 Reciente</button>
+    <div style={{display:"flex",gap:6,marginBottom:12}}>
+      <button onClick={()=>setOrdenarPor("antiguo")} style={{flex:1,padding:"8px",borderRadius:8,border:"none",background:ordenarPor==="antiguo"?"#1D9E75":"#2d2d2d",color:ordenarPor==="antiguo"?"#fff":"#aaa",fontSize:13,fontWeight:500,cursor:"pointer"}}>Mas antiguo</button>
+      <button onClick={()=>setOrdenarPor("reciente")} style={{flex:1,padding:"8px",borderRadius:8,border:"none",background:ordenarPor==="reciente"?"#1D9E75":"#2d2d2d",color:ordenarPor==="reciente"?"#fff":"#aaa",fontSize:13,fontWeight:500,cursor:"pointer"}}>Mas reciente</button>
     </div>
     {pedidos.length===0
-      ? <div style={{...S.card,padding:"40px 16px",textAlign:"center",color:"var(--color-text-secondary)"}}>
-          <div style={{fontSize:32,marginBottom:8}}>🛵</div>
-          <div style={{fontSize:14,fontWeight:500}}>Sin pedidos para entregar</div>
-          <div style={{fontSize:12,marginTop:4}}>Cuando el comercio despache un pedido, aparece acá.</div>
+      ? <div style={{background:"#2d2d2d",borderRadius:12,padding:"40px 16px",textAlign:"center",boxShadow:"0 1px 3px rgba(0,0,0,0.3)"}}>
+          <div style={{fontSize:36,marginBottom:8}}>🛵</div>
+          <div style={{fontSize:15,fontWeight:500,color:"#fff"}}>Sin pedidos</div>
+          <div style={{fontSize:13,color:"#aaa",marginTop:4}}>Esperando...</div>
         </div>
-      : <div style={{display:"grid",gap:12}}>
+      : <div style={{display:"grid",gap:10}}>
           {sortedPedidos.map(p=>{
-            const isConfirming=confirming===p.id;
-            return <div key={p.id} style={{...S.card,padding:"16px",borderRadius:8,borderLeft:`4px solid ${p.estado==="en_camino"?"#F97316":"#22c55e"}`,background:"var(--color-background-primary)"}}>
-              <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:10}}>
-                <div style={{display:"flex",alignItems:"center",gap:8}}>
-                  <span style={{fontSize:15,fontWeight:600}}>{p.cliente?.nombre||"Cliente"}</span>
+            const last4 = String(p.id).slice(-4);
+            return <div key={p.id} style={{background:"#2d2d2d",borderRadius:12,padding:14,boxShadow:"0 1px 3px rgba(0,0,0,0.3)"}}>
+              <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:10}}>
+                <div>
+                  <div style={{fontSize:16,fontWeight:600,color:"#fff"}}>{p.cliente?.nombre||"Cliente"}</div>
+                  <div style={{fontSize:12,color:"#888"}}>Pedido #{String(p.id).padStart(4,"0")}</div>
+                </div>
+                <div style={{textAlign:"right"}}>
+                  <div style={{fontSize:18,fontWeight:700,color:"#fff"}}>${Number(p.total||0).toLocaleString("es-AR")}</div>
                   <Chip c={p.estado==="en_camino"?"teal":"green"}>{p.estado==="en_camino"?"En camino":"Listo"}</Chip>
                 </div>
-                <span style={{fontSize:16,fontWeight:700}}>$ {Number(p.total||0).toLocaleString("es-AR")}</span>
               </div>
-              {p.cliente?.direccion&&<div style={{fontSize:13,color:"var(--color-text-secondary)",marginBottom:6}}>
-                <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.cliente.direccion)}`} target="_blank" rel="noopener noreferrer" style={{color:"inherit",textDecoration:"none",display:"inline-flex",alignItems:"center",gap:4}}>{p.cliente.direccion}</a>
-              </div>}
-              {p.cliente?.telefono&&<div style={{fontSize:13,color:"var(--color-text-secondary)",marginBottom:6,display:"flex",alignItems:"center",gap:8}}>{p.cliente.telefono} <a href={`tel:${p.cliente.telefono}`} style={{color:"#1D9E75",fontWeight:500}}>Llamar</a></div>}
-              {p.cliente?.comentario&&<div style={{fontSize:13,color:"var(--color-text-secondary)",marginBottom:6,fontStyle:"italic"}}>Nota: {p.cliente.comentario}</div>}
-              <div style={{fontSize:12,color:"var(--color-text-tertiary)",marginBottom:8}}>Hace {timeAgo(p.hora)}</div>
-              <div style={{fontSize:13,color:"var(--color-text-secondary)",marginBottom:10}}>
-                {p.items.map(i=>`${i.qty}x ${i.nombre}`).join(", ")}
+              <div style={{display:"flex",gap:6,marginBottom:10}}>
+                {p.cliente?.direccion&&<a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.cliente.direccion)}`} target="_blank" rel="noopener noreferrer" style={{flex:1,display:"flex",alignItems:"center",justifyContent:"center",gap:4,padding:"8px",background:"#404040",borderRadius:8,textDecoration:"none",fontSize:12,fontWeight:500,color:"#fff"}}>Mapa</a>}
+                {p.cliente?.telefono&&<a href={`tel:${p.cliente.telefono}`} style={{flex:1,display:"flex",alignItems:"center",justifyContent:"center",gap:4,padding:"8px",background:"#1D9E75",borderRadius:8,textDecoration:"none",fontSize:12,fontWeight:500,color:"#fff"}}>Llamar</a>}
+                {p.cliente?.telefono&&(()=>{const waUrl=getWhatsAppUrl(String(p.cliente.telefono).trim(),`¡Hola ${p.cliente?.nombre||""}! Tu pedido #${String(p.id).padStart(4,"0")} ya está afuera. 🚪`);return waUrl?<a href={waUrl} target="_blank" rel="noopener noreferrer" style={{flex:1,display:"flex",alignItems:"center",justifyContent:"center",gap:4,padding:"8px",background:"#25D366",borderRadius:8,textDecoration:"none",fontSize:12,fontWeight:500,color:"#fff"}}><svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M20 11.5a8.5 8.5 0 10-15.5 4.8L4 21l4.9-1.3A8.5 8.5 0 1020 11.5z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/><path d="M9.6 8.9c.2-.4.4-.4.6-.4h.5c.2 0 .4 0 .6.4.2.5.8 1.9.9 2 .1.2.1.4 0 .6l-.4.5c-.1.1-.2.3-.1.5.2.3.7 1.2 1.8 1.9 1.4.9 2.5 1.2 2.8 1.3.3.1.5.1.7-.1l.8-.9c.2-.2.4-.3.7-.2.2.1 1.6.8 1.9.9.3.1.4.2.5.3.1.1.1.7-.2 1.3-.3.6-1.6 1.2-2.2 1.3-.6.1-1.4.1-2.3-.2-.5-.2-1.1-.5-1.9-.9-3.4-1.9-5.6-5.1-5.8-5.3-.2-.2-1.4-1.8-1.4-3.4 0-1.6.8-2.4 1.1-2.7z" fill="currentColor"/></svg>Afuera</a>:null;})()}
               </div>
-              <div style={{fontSize:12,color:"var(--color-text-secondary)",marginBottom:12}}>
-                {p.pago?.metodo}{Number(p.pago?.montoCon)>0&&` - Paga: $${Number(p.pago.montoCon).toLocaleString("es-AR")}`}{Number(p.pago?.cambio)>0&&` - Vuelto: $${Number(p.pago.cambio).toLocaleString("es-AR")}`}
-              </div>
-              {isConfirming
-                ? <div style={{display:"flex",gap:8}}>
-                    <Btn small danger ghost onClick={()=>setConfirming(null)} style={{flex:1}}>Cancelar</Btn>
-                    <Btn small primary onClick={()=>{onMarcarEntregado(p.id);setConfirming(null);}} style={{flex:1}}>Confirmar entrega</Btn>
+              {p.cliente?.comentario&&<div style={{fontSize:12,color:"#ccc",fontStyle:"italic",marginBottom:8,padding:"6px 8px",background:"#404040",borderRadius:6}}>{p.cliente.comentario}</div>}
+              {p.cliente?.direccion&&<div style={{fontSize:12,color:"#aaa",marginBottom:6}}>📍 {p.cliente.direccion}</div>}
+              {p.cliente?.telefono&&<div style={{fontSize:12,color:"#aaa",marginBottom:6}}>📞 {p.cliente.telefono}</div>}
+              <div style={{fontSize:12,color:"#888",marginBottom:6}}>{timeAgo(p.hora)} - {p.items.map(i=>`${i.qty}x ${i.nombre}`).join(", ")}</div>
+              <div style={{fontSize:12,color:"#aaa",marginBottom:10}}>{p.pago?.metodo}{Number(p.pago?.montoCon)>0&&` - Paga $${Number(p.pago.montoCon).toLocaleString("es-AR")}`}{Number(p.pago?.cambio)>0&&` - Cambio $${Number(p.pago.cambio).toLocaleString("es-AR")}`}</div>
+              {confirming===p.id
+                ? <div style={{display:"grid",gap:8}}>
+                    <div style={{fontSize:12,color:"#aaa",textAlign:"center"}}>Ingresa los ultimos 4 digitos: <strong>{last4}</strong></div>
+                    <input type="text" maxLength={4} value={codigoConfirmar} onChange={e=>setCodigoConfirmar(e.target.value.replace(/\D/g,""))} placeholder="XXXX" autoFocus style={{width:"100%",padding:"10px",fontSize:18,textAlign:"center",borderRadius:8,border:"2px solid #555",background:"#404040",color:"#fff",letterSpacing:6}}/>
+                    <div style={{display:"flex",gap:6}}>
+                      <Btn full danger ghost onClick={()=>{setConfirming(null);setCodigoConfirmar("");}}>Cancelar</Btn>
+                      <Btn full primary disabled={codigoConfirmar!==last4} onClick={()=>confirmarPedido(p)}>Confirmar</Btn>
+                    </div>
                   </div>
-                : <Btn primary full onClick={()=>setConfirming(p.id)}>Marcar como entregado</Btn>
+                : <Btn primary full onClick={()=>setConfirming(p.id)}>Confirmar entrega</Btn>
               }
             </div>;
           })}
-        </div>
-    }
+        </div>}
   </div>;
 }
-//  LOGIN
+// LOGIN
 function LoginScreen({onLogin,users}){
   const adminUsers=users.filter(x=>x.role!=="delivery");
   const [u,setU]=useState("");const [p,setP]=useState("");const [err,setErr]=useState("");const [show,setShow]=useState(false);const [loading,setLoading]=useState(false);
