@@ -3473,7 +3473,7 @@ export default function App(){
           </div>
         </Field>
         <Field label="Etiqueta de promo" hint="Opcional. Ej: 2x1, 20% OFF, Promo"><input value={form.etiqueta||""} onChange={e=>setForm(f=>({...f,etiqueta:e.target.value.slice(0,20)}))} placeholder="Dejar vacio si no hay promo" style={{width:"100%",boxSizing:"border-box"}}/></Field>
-        <Field label="Precio original ($)" hint="Opcional. Se muestra tachado si hay promo."><input type="number" value={form.precioOriginal||""} onChange={e=>setForm(f=>({...f,precioOriginal:e.target.value}))} placeholder="0" style={{width:"100%",boxSizing:"border-box"}}/></Field>
+        <Field label="Precio original ($)" hint="Opcional. Se muestra tachado si hay promo.">{(()=>{const po=normalizeMoney(form.precioOriginal);const pb=normalizeMoney(form.precio)||(normalizeMoney(form.precioUnidad)||normalizeMoney(form.precioMedia));const invalido=po>0&&pb>0&&po<=pb;return<><input type="number" value={form.precioOriginal||""} onChange={e=>setForm(f=>({...f,precioOriginal:e.target.value}))} placeholder="0" style={{width:"100%",boxSizing:"border-box",borderColor:invalido?"var(--color-text-danger)":undefined}}/>{invalido&&<div style={{fontSize:12,color:"var(--color-text-danger)",marginTop:4}}>El precio original debe ser mayor al precio actual.</div>}</>})()}</Field>
         <Field label="Minimo ingredientes" hint="Vacio o 0 = sin minimo"><input type="number" min="0" step="1" value={form.minIngredientes||""} onChange={e=>setForm(f=>({...f,minIngredientes:e.target.value}))} placeholder="Sin minimo" style={{width:"100%",boxSizing:"border-box"}}/></Field>
         <Field label="Limite ingredientes" hint="Vacio o 0 = sin limite"><input type="number" min="0" step="1" value={form.maxIngredientes||""} onChange={e=>setForm(f=>({...f,maxIngredientes:e.target.value}))} placeholder="Sin limite" style={{width:"100%",boxSizing:"border-box"}}/></Field>
         <Btn primary full onClick={()=>{
@@ -3481,6 +3481,8 @@ export default function App(){
           const precioBase=normalizeMoney(form.precio);
           const precioFinal=precioBase>0?precioBase:(unidades[0]?.precio||0);
           if(!form.nombre||precioFinal<=0)return;
+          const precioOriginalFinal=normalizeMoney(form.precioOriginal);
+          if(precioOriginalFinal>0&&precioOriginalFinal<=precioFinal){notify("El precio original debe ser mayor al precio actual.","error");return;}
           const {minIngredientes,maxIngredientes}=normalizeIngredientLimits(form.minIngredientes,form.maxIngredientes);
           const categoriaSeleccionada=normalizeCategoriaNombre(form.cat);
           if(!categoriaSeleccionada){
