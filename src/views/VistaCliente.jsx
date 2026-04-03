@@ -623,7 +623,8 @@ export default function VistaCliente({
           </a>
         </div>}
       </div>}
-      <Btn primary full disabled={sendingPedido || !orderBackendReady || !montoEfectivoValido || transferenciaBloqueada || mercadoPagoBloqueado} onClick={async () => {
+      {mitadSinCompletar && <div style={{ ...S.card, padding: "12px 16px", marginBottom: 12, fontSize: 13, color: "#7A4F00", background: "#FFF8E1", borderColor: "#F5C842", display: "flex", alignItems: "center", gap: 8 }}>⚠ Te falta 1 mitad para completar el pedido. Volvé al carrito y agregá la otra mitad.</div>}
+      <Btn primary full disabled={sendingPedido || !orderBackendReady || !montoEfectivoValido || transferenciaBloqueada || mercadoPagoBloqueado || mitadSinCompletar} onClick={async () => {
         if (sendingPedido) return;
         if (transferenciaBloqueada) {
           if (typeof notify === "function") {
