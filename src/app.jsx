@@ -3886,8 +3886,8 @@ export default function App(){
       <Avatar siglas={comercio.siglas} color={comercio.color} textColor={comercio.textColor} size={38}/>
       <div style={{flex:1,minWidth:0}}><div style={{fontWeight:500,fontSize:16}}>{comercio.nombre}</div><div style={{fontSize:12,color:"var(--color-text-secondary)",marginTop:1,wordBreak:"break-all"}}>/menu/{comercio.slug}</div></div>
       <div style={{display:"flex",alignItems:"center",gap:8,marginLeft:isMobile?0:"auto",width:isMobile?"100%":"auto",justifyContent:isMobile?"flex-end":"flex-start"}}>
-        <Toggle val={comercio.activo} onChange={v=>upd(cid,c=>({...c,activo:v}))}/>
-        <Chip c={comercio.activo?"green":"red"}>{comercio.activo?"Activo":"Inactivo"}</Chip>
+        {session.role==="superadmin"&&<><Toggle val={comercio.activo} onChange={v=>upd(cid,c=>({...c,activo:v}))}/>
+        <Chip c={comercio.activo?"green":"red"}>{comercio.activo?"Activo":"Inactivo"}</Chip></>}
       </div>
     </div>
     </AppCard>
