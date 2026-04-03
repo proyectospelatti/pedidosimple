@@ -97,7 +97,7 @@ function mapComercioRowToModel(row) {
     menu: row.menu || [],
     envios: row.envios || [],
     pagos: row.pagos || [],
-    mitadItemRequerido: Boolean(row.contacto?.mitadItemRequerido),
+    mitadItemRequerido: Boolean(row.contacto?.mitadItemRequerido || row.contacto?.mitadPizzaRequerida),
   };
 }
 
