@@ -170,7 +170,7 @@ export default function VistaCliente({
     typeof getWhatsAppComprobanteUrl === "function"
       ? getWhatsAppComprobanteUrl(
           transferenciaInfo.whatsappComprobante,
-          `Hola! Te envio mi comprobante de transferencia para ${comercio.nombre}. Pedido N° ${pedidoId}`,
+          `Hola!, te adjunto el comprobante de transferencia, Pedido N° ${pedidoId}`,
         )
       : "";
   const transferenciaBloqueada = pagoEsTransferencia && !transferenciaConfigurada;
