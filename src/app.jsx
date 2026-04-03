@@ -1460,7 +1460,7 @@ function AIAgent({comercio,onUpdateComercio,onClose}){
     </div>
   </Modal>;
 }
-function DeliveryUserCard({comercioId,users,setUsers,notify}){
+function DeliveryUserCard({comercio,comercioId,users,setUsers,notify}){
   const deliveryUsers = users.filter(u => 
     (Number(u.comercioId) === Number(comercioId) && u.role === "delivery") || 
     (String(u.usuario || "").startsWith("d.") && Number(u.comercioId) === Number(comercioId))
@@ -4509,7 +4509,7 @@ export default function App(){
           <Toggle val={Boolean(comercio?.contacto?.tiempoCancelacion)} onChange={v=>{if(!menuEditMode)return;upd(cid,c=>({...c,contacto:{...(c.contacto||{}),tiempoCancelacion:v?5:0}}));}}/>
         </div>
       </AppCard>
-      <DeliveryUserCard comercioId={cid} users={users} setUsers={setUsers} notify={notify}/>
+      <DeliveryUserCard comercio={comercio} comercioId={cid} users={users} setUsers={setUsers} notify={notify}/>
     </div>}
   </div>);
 }
