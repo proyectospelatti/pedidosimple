@@ -88,10 +88,16 @@ export default function VistaCliente({
     return texto.includes(busquedaNorm);
   });
   const isPromocat = (cat) => normalizeText(cat || "").startsWith("promo");
+  const storedCatOrder = comercio.contacto?.menuCategorias || [];
   const cats = [...new Set(menuActivos.map((i) => i.cat))].sort((a, b) => {
     if (isPromocat(a) && !isPromocat(b)) return -1;
     if (!isPromocat(a) && isPromocat(b)) return 1;
-    return 0;
+    const ia = storedCatOrder.findIndex((c) => normalizeText(c) === normalizeText(a));
+    const ib = storedCatOrder.findIndex((c) => normalizeText(c) === normalizeText(b));
+    if (ia === -1 && ib === -1) return 0;
+    if (ia === -1) return 1;
+    if (ib === -1) return -1;
+    return ia - ib;
   });
   const categoriasVisibles = cats.filter((cat) => {
     if (catActiva && cat !== catActiva) return false;

@@ -3981,10 +3981,12 @@ export default function App(){
             </div>
           </div>
           <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
-            {cats.map(cat=>{
+            {cats.map((cat,idx)=>{
               const count=(comercio.menu||[]).filter(item=>normalizeText(item?.cat)===normalizeText(cat)).length;
               return <div key={cat} style={{display:"inline-flex",alignItems:"center",gap:2}}>
                 <Chip c="gray" small>{count>0?`${cat} (${count})`:cat}</Chip>
+                {menuEditMode&&idx>0&&<IconBtn title={`Subir ${cat}`} onClick={()=>{if(!menuEditMode)return;upd(cid,c=>{const arr=getMenuCategorias(c);const i=arr.indexOf(cat);if(i<=0)return c;const next=[...arr];[next[i-1],next[i]]=[next[i],next[i-1]];return{...c,contacto:{...(c.contacto||{}),menuCategorias:next}};});}}>↑</IconBtn>}
+                {menuEditMode&&idx<cats.length-1&&<IconBtn title={`Bajar ${cat}`} onClick={()=>{if(!menuEditMode)return;upd(cid,c=>{const arr=getMenuCategorias(c);const i=arr.indexOf(cat);if(i>=arr.length-1)return c;const next=[...arr];[next[i],next[i+1]]=[next[i+1],next[i]];return{...c,contacto:{...(c.contacto||{}),menuCategorias:next}};});}}>↓</IconBtn>}
                 {menuEditMode&&<IconBtn danger title={`Eliminar categoria ${cat}`} onClick={()=>requestDeleteMenuCategoria(cat)}>x</IconBtn>}
               </div>;
             })}
