@@ -1754,9 +1754,26 @@ function LoginScreen({onLogin,users}){
 }
 
 //  DELIVERY LOGIN
-function DeliveryLoginScreen({onLogin,users,comercioId}){
+function DeliveryLoginScreen({onLogin,users,comercioId,data}){
   const deliveryUsers=users.filter(x=>x.role==="delivery"&&(!comercioId||Number(x.comercioId)===Number(comercioId)));
   const [u,setU]=useState("");const [p,setP]=useState("");const [err,setErr]=useState("");const [show,setShow]=useState(false);const [loading,setLoading]=useState(false);
+
+  if(!comercioId){
+    const comerciosConDelivery=data?.filter(c=>users.some(u=>u.role==="delivery"&&Number(u.comercioId)===Number(c.id)))||[];
+    return <div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",padding:"32px 16px",background:"linear-gradient(145deg, #0f172a 0%, #1e293b 100%)"}}>
+      <div style={{width:"100%",maxWidth:380,textAlign:"center"}}>
+        <div style={{fontSize:22,fontWeight:600,marginBottom:24,color:"#f1f5f9"}}>Seleccioná tu comercio</div>
+        {comerciosConDelivery.length===0?
+          <div style={{color:"#94a3b8"}}>No hay comercios con delivery configurado.</div>:
+          <div style={{display:"grid",gap:10}}>
+            {comerciosConDelivery.map(c=>(
+              <a key={c.id} href={`/delivery/${c.slug||c.id}`} style={{display:"block",padding:"14px 16px",background:"rgba(30,41,59,0.8)",borderRadius:12,color:"#f1f5f9",textDecoration:"none",fontSize:15,fontWeight:500}}>{c.nombre}</a>
+            ))}
+          </div>
+        }
+      </div>
+    </div>;
+  }
   async function go(){
     if(loading) return;
     const inputUser=`d.${u.trim().toLowerCase().replace(/^d\./,"")}`;
@@ -3609,7 +3626,7 @@ export default function App(){
       return withToasts(<div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",padding:"32px 16px",background:isDeliveryRoute?"#0f172a":"var(--color-background-secondary)",color:isDeliveryRoute?"#94a3b8":"var(--color-text-secondary)"}}>Restaurando sesion...</div>);
     }
     if(isDeliveryRoute){
-      return withToasts(<DeliveryLoginScreen users={users} comercioId={deliveryComercioId} onLogin={user=>{setSession(user);setCid(Number(user.comercioId??user.id));setAppView("delivery");if(typeof window!=="undefined") window.history.pushState({},"","/");}}/> );
+      return withToasts(<DeliveryLoginScreen users={users} comercioId={deliveryComercioId} data={data} onLogin={user=>{setSession(user);setCid(Number(user.comercioId??user.id));setAppView("delivery");if(typeof window!=="undefined") window.history.pushState({},"","/");}}/> );
     }
     return withToasts(<LoginScreen users={users.filter(u=>u.role!=="delivery")} onLogin={user=>{setSession(user);if(user.role==="superadmin"){setCid(null);setAppView("admin-sa");}else{setCid(Number(user.comercioId??user.id));setTab("pedidos");setEditTab("menu");setMenuEditMode(false);setAppView("admin-c");}}}/>);
   }
