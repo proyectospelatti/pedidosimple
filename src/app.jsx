@@ -862,7 +862,19 @@ function validateHorarioRows(rows){
 function isDeliveryLoginPath(pathname){
   const raw=String(pathname||"/");
   const clean=raw.length>1?raw.replace(/\/+$/,""):raw;
-  return /^\/delivery$/i.test(clean);
+  return /^\/delivery$/i.test(clean)||/^\/delivery\/[^/]+$/i.test(clean);
+}
+function getDeliveryComercioIdFromPath(pathname,data){
+  const raw=String(pathname||"/");
+  const clean=raw.length>1?raw.replace(/\/+$/,""):raw;
+  const match=clean.match(/^\/delivery\/([^/]+)$/i);
+  if(!match) return null;
+  const valor=match[1];
+  if(!valor) return null;
+  const num=Number(valor);
+  if(Number.isFinite(num)&&num>0) return num;
+  const found=data?.find(c=>String(c.slug)?.toLowerCase()===String(valor).toLowerCase());
+  return found?Number(found.id):null;
 }
 function getMenuSlugFromPath(pathname){
   const raw=String(pathname||"/");
@@ -1481,7 +1493,12 @@ function AIAgent({comercio,onUpdateComercio,onClose}){
     }
     
     const u = ensureDeliveryPrefix(rawInput);
-    const duplicado = users.some(x => x.id !== editId && String(x.usuario||"").trim().toLowerCase() === u);
+    const duplicado = users.some(x => 
+      x.id !== editId && 
+      x.role === "delivery" && 
+      Number(x.comercioId) === Number(comercioId) &&
+      String(x.usuario||"").trim().toLowerCase() === u
+    );
     if(duplicado){
       notify("Ese usuario ya existe","error");
       return;
@@ -1564,7 +1581,7 @@ function AIAgent({comercio,onUpdateComercio,onClose}){
     </div>
     
     <div style={{fontSize:13,color:"var(--color-text-secondary)",marginBottom:12}}>
-      Administrá el personal de delivery. Cada uno tiene su propio acceso en <strong>/delivery</strong>.
+      Administrá el personal de delivery. Cada uno tiene su propio acceso en <strong>/delivery/{comercio?.slug || comercio?.id}</strong>.
     </div>
 
     {mode===null && (
@@ -1737,8 +1754,8 @@ function LoginScreen({onLogin,users}){
 }
 
 //  DELIVERY LOGIN
-function DeliveryLoginScreen({onLogin,users}){
-  const deliveryUsers=users.filter(x=>x.role==="delivery");
+function DeliveryLoginScreen({onLogin,users,comercioId}){
+  const deliveryUsers=users.filter(x=>x.role==="delivery"&&(!comercioId||Number(x.comercioId)===Number(comercioId)));
   const [u,setU]=useState("");const [p,setP]=useState("");const [err,setErr]=useState("");const [show,setShow]=useState(false);const [loading,setLoading]=useState(false);
   async function go(){
     if(loading) return;
@@ -2327,6 +2344,7 @@ export default function App(){
   const [trackingPedidoId,setTrackingPedidoId]=useState(()=>typeof window!=="undefined"?getTrackingPedidoIdFromPath(window.location.pathname):null);
   const [menuTrackingPedidoId,setMenuTrackingPedidoId]=useState(()=>typeof window!=="undefined"?getTrackingFromSearch(window.location.search):null);
   const [isDeliveryRoute,setIsDeliveryRoute]=useState(()=>typeof window!=="undefined"?isDeliveryLoginPath(window.location.pathname):false);
+  const [deliveryComercioId,setDeliveryComercioId]=useState(()=>typeof window!=="undefined"?getDeliveryComercioIdFromPath(window.location.pathname,data):null);
   const [lastTrackingByComercio,setLastTrackingByComercio]=useState({});
   const [confirmAction,setConfirmAction]=useState(null);
   const [toasts,setToasts]=useState([]);
@@ -2727,11 +2745,13 @@ export default function App(){
       setPublicMenuSlug(getMenuSlugFromPath(window.location.pathname));
       setTrackingPedidoId(getTrackingPedidoIdFromPath(window.location.pathname));
       setMenuTrackingPedidoId(getTrackingFromSearch(window.location.search));
+      setIsDeliveryRoute(isDeliveryLoginPath(window.location.pathname));
+      setDeliveryComercioId(getDeliveryComercioIdFromPath(window.location.pathname,data));
     };
     syncPath();
     window.addEventListener("popstate",syncPath);
     return ()=>window.removeEventListener("popstate",syncPath);
-  },[]);
+  },[data]);
 
   useEffect(()=>{
     if(!trackingPedidoId) return;
@@ -3589,7 +3609,7 @@ export default function App(){
       return withToasts(<div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",padding:"32px 16px",background:isDeliveryRoute?"#0f172a":"var(--color-background-secondary)",color:isDeliveryRoute?"#94a3b8":"var(--color-text-secondary)"}}>Restaurando sesion...</div>);
     }
     if(isDeliveryRoute){
-      return withToasts(<DeliveryLoginScreen users={users} onLogin={user=>{setSession(user);setCid(Number(user.comercioId??user.id));setAppView("delivery");if(typeof window!=="undefined") window.history.pushState({},"","/");}}/> );
+      return withToasts(<DeliveryLoginScreen users={users} comercioId={deliveryComercioId} onLogin={user=>{setSession(user);setCid(Number(user.comercioId??user.id));setAppView("delivery");if(typeof window!=="undefined") window.history.pushState({},"","/");}}/> );
     }
     return withToasts(<LoginScreen users={users.filter(u=>u.role!=="delivery")} onLogin={user=>{setSession(user);if(user.role==="superadmin"){setCid(null);setAppView("admin-sa");}else{setCid(Number(user.comercioId??user.id));setTab("pedidos");setEditTab("menu");setMenuEditMode(false);setAppView("admin-c");}}}/>);
   }

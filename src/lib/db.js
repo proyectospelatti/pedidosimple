@@ -203,9 +203,7 @@ function normalizePanelUserId(role, id, comercioId) {
 }
 
 function mapPanelUserModelToRow(user) {
-  let role = "delivery";
-  if (user.role === "comercio") role = "comercio";
-  else if (user.role === "superadmin") role = "superadmin";
+  let role = user.role === "delivery" ? "delivery" : user.role === "comercio" ? "comercio" : "superadmin";
 
   const comercioId = (role === "comercio" || role === "delivery") ? toNumber(user.comercioId ?? user.id, null) : null;
   return {
