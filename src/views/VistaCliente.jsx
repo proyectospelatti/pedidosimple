@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export default function VistaCliente({
   comercio,
@@ -14,8 +14,8 @@ export default function VistaCliente({
   ui,
   utils,
 }) {
-  const { Btn, Chip, Dot, Avatar, Divider, Checkbox, Field, ContactoClientePanel, HorarioStatus, notify, S, R } = ui;
-  const { normalizeText, sanitizeHorarios, isAbierto, getHorarioHoy, parsePositiveInt, getWhatsAppComprobanteUrl } = utils;
+  const { Btn, Chip, Dot, Divider, Checkbox, Field, ContactoClientePanel, HorarioStatus, notify, S, R } = ui;
+  const { normalizeText, sanitizeHorarios, formatHorarioDisplay, isAbierto, getHorarioHoy, parsePositiveInt, getWhatsAppComprobanteUrl } = utils;
   const getIngredienteExtra = (ing) => {
     const parsed = Number(ing?.extra || 0);
     if (!Number.isFinite(parsed) || parsed <= 0) return 0;
@@ -75,6 +75,7 @@ export default function VistaCliente({
     enabled: false,
     reason: "",
   });
+  const onCheckMercadoPagoConfigRef = useRef(onCheckMercadoPagoConfig);
   const trackingFromUrl = typeof window !== "undefined" ? (new URLSearchParams(window.location.search).get("seguimiento") || "").trim() : "";
   const trackingDisponible = (lastTrackingPedidoId || trackingFromUrl || "").trim();
 
@@ -93,13 +94,31 @@ export default function VistaCliente({
   });
   const totalItems = carrito.reduce((a, i) => a + i.qty, 0);
   const subtotal = carrito.reduce((a, i) => a + i.precio * i.qty, 0);
+  const horariosComercio = sanitizeHorarios(comercio.contacto?.horarios || []);
+  const comercioTieneHorario = horariosComercio.length > 0;
+  const comercioAbierto = !comercioTieneHorario || isAbierto(horariosComercio);
+  const cerrado = !comercioAbierto;
+  const hoy = comercioTieneHorario ? getHorarioHoy(horariosComercio) : null;
   const enviosActivos = (comercio.envios || []).filter((e) => e.on).map((e) => {
     const horarios = sanitizeHorarios(e.horarios);
     const usaHorarioPropio = horarios.length > 0;
-    const abierto = usaHorarioPropio ? isAbierto(horarios) : true;
+    const abiertoPorEnvio = usaHorarioPropio ? isAbierto(horarios) : true;
+    const cerradoPorPedidos = !comercioAbierto;
+    const cerradoPorHorarioEnvio = usaHorarioPropio && !abiertoPorEnvio;
+    const abierto = !cerradoPorPedidos && !cerradoPorHorarioEnvio;
     const hoyHorario = usaHorarioPropio ? getHorarioHoy(horarios) : null;
-    return { ...e, horarios, usaHorarioPropio, abierto, hoyHorario };
+    return { ...e, horarios, usaHorarioPropio, abierto, hoyHorario, cerradoPorPedidos, cerradoPorHorarioEnvio };
   });
+  const isRetiroTipo = (tipo) => normalizeText(tipo).includes("retiro");
+  const enviosDeliveryActivos = enviosActivos.filter((e) => !isRetiroTipo(e.tipo));
+  const deliveryDisponible = enviosDeliveryActivos.some((e) => e.abierto);
+  const deliveryMensaje = !comercioAbierto
+    ? (hoy?.franja?.hora ? `Fuera de horario de pedidos. Hoy: ${formatHorarioDisplay(hoy.franja.hora)}` : "Fuera de horario de pedidos.")
+    : enviosDeliveryActivos.length === 0
+      ? "Este comercio no tiene un metodo de delivery activo."
+      : deliveryDisponible
+        ? "Hay envio disponible en este momento."
+        : "Ahora mismo no hay delivery disponible por horario.";
   const envioSelActual = envioSel ? enviosActivos.find((e) => e.id === envioSel.id) || null : null;
   const envioSeleccionado = envioSelActual || envioSel || null;
   const total = subtotal + Number(envioSeleccionado?.costo ?? 0);
@@ -137,13 +156,19 @@ export default function VistaCliente({
     : "";
   const transferenciaBloqueada = pagoEsTransferencia && !transferenciaConfigurada;
   const mercadoPagoBloqueado = pagoEsMercadoPago && !mercadoPagoConfigurado;
-  const cerrado = comercio.contacto?.horarios?.length > 0 && !isAbierto(comercio.contacto.horarios);
-  const hoy = getHorarioHoy(comercio.contacto?.horarios || []);
   const bannerUrl = String(comercio.contacto?.banner || "").trim();
   const [showBanner, setShowBanner] = useState(Boolean(bannerUrl));
 
   useEffect(() => {
+    onCheckMercadoPagoConfigRef.current = onCheckMercadoPagoConfig;
+  }, [onCheckMercadoPagoConfig]);
+
+  useEffect(() => {
     if (!envioSel?.id) return;
+    if (!comercioAbierto) {
+      setEnvioSel(null);
+      return;
+    }
     const vigente = (comercio.envios || []).find((e) => e.id === envioSel.id && e.on);
     if (!vigente) {
       setEnvioSel(null);
@@ -153,7 +178,7 @@ export default function VistaCliente({
     if (horarios.length > 0 && !isAbierto(horarios)) {
       setEnvioSel(null);
     }
-  }, [comercio.envios, envioSel?.id, sanitizeHorarios, isAbierto]);
+  }, [comercio.envios, envioSel?.id, sanitizeHorarios, isAbierto, comercioAbierto]);
 
   useEffect(() => {
     if (!pagoSel) return;
@@ -181,7 +206,8 @@ export default function VistaCliente({
       reason: "",
     }));
     (async () => {
-      if (typeof onCheckMercadoPagoConfig !== "function") {
+      const checkMercadoPago = onCheckMercadoPagoConfigRef.current;
+      if (typeof checkMercadoPago !== "function") {
         if (cancelled) return;
         setMercadoPagoConfigState({
           loading: false,
@@ -191,7 +217,7 @@ export default function VistaCliente({
         });
         return;
       }
-      const result = await onCheckMercadoPagoConfig({ comercioId: comercio.id });
+      const result = await checkMercadoPago({ comercioId: comercio.id });
       if (cancelled) return;
       if (!result?.ok) {
         setMercadoPagoConfigState({
@@ -212,7 +238,7 @@ export default function VistaCliente({
     return () => {
       cancelled = true;
     };
-  }, [comercio.id, comercioAceptaMercadoPago, onCheckMercadoPagoConfig]);
+  }, [comercio.id, comercioAceptaMercadoPago]);
 
   useEffect(() => {
     if (!pagoSel) return;
@@ -384,10 +410,20 @@ export default function VistaCliente({
     </div>}
     <div style={{ padding: "22px 0 16px", display: "flex", alignItems: "center", gap: 14 }}>
       {!hideBack && <Btn ghost small onClick={onBack}>{backLabel}</Btn>}
-      <Avatar siglas={comercio.siglas} color={comercio.color} textColor={comercio.textColor} size={48} />
       <div><div style={{ fontWeight: 500, fontSize: 18 }}>{comercio.nombre}</div>{comercio.descripcion && <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 2, marginBottom: 4 }}>{comercio.descripcion}</div>}{comercio.contacto?.horarios?.length > 0 && <HorarioStatus horarios={comercio.contacto.horarios} />}</div>
     </div>
-    {(comercio.contacto?.instagram || comercio.contacto?.telefono || comercio.contacto?.horarios?.length > 0) && <ContactoClientePanel contacto={comercio.contacto} />}
+    {(comercio.contacto?.instagram || comercio.contacto?.telefono || comercio.contacto?.direccion || comercio.contacto?.horarios?.length > 0) && <ContactoClientePanel contacto={comercio.contacto} />}
+    <div style={{ ...S.card, marginBottom: 12, padding: "12px 14px", display: "flex", alignItems: "center", gap: 10 }}>
+      <Dot color={deliveryDisponible ? "#1D9E75" : "#E24B4A"} />
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontSize: 14, fontWeight: 500, color: deliveryDisponible ? "#0E5A43" : "#8E2626" }}>
+          {deliveryDisponible ? "Delivery disponible" : "Delivery no disponible"}
+        </div>
+        <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 2 }}>
+          {deliveryMensaje}
+        </div>
+      </div>
+    </div>
     {trackingDisponible&&typeof onOpenTracking==="function"&&<div style={{marginBottom:12}}>
       <Btn full onClick={() => onOpenTracking(trackingDisponible)}>Seguir ultimo pedido</Btn>
     </div>}
@@ -416,7 +452,7 @@ export default function VistaCliente({
         })}
       </div>
     </div>)}
-    {cerrado ? <div style={{ position: "fixed", bottom: 20, left: "50%", transform: "translateX(-50%)", width: "calc(100% - 32px)", maxWidth: 440, zIndex: 50 }}><div style={{ background: "#FCEBEB", border: "0.5px solid #F09595", borderRadius: 14, padding: "14px 18px", display: "flex", alignItems: "center", gap: 12 }}><Dot color="#E24B4A" /><div><div style={{ fontSize: 14, fontWeight: 500, color: "#791F1F" }}>Cerrado en este momento</div><div style={{ fontSize: 12, color: "#A32D2D", marginTop: 1 }}>{hoy?.franja?.hora ? `Hoy: ${hoy.franja.hora}` : "Sin horario para hoy"}</div></div></div></div>
+    {cerrado ? <div style={{ position: "fixed", bottom: 20, left: "50%", transform: "translateX(-50%)", width: "calc(100% - 32px)", maxWidth: 440, zIndex: 50 }}><div style={{ background: "#FCEBEB", border: "0.5px solid #F09595", borderRadius: 14, padding: "14px 18px", display: "flex", alignItems: "center", gap: 12 }}><Dot color="#E24B4A" /><div><div style={{ fontSize: 14, fontWeight: 500, color: "#791F1F" }}>No estamos tomando pedidos ahora</div><div style={{ fontSize: 12, color: "#A32D2D", marginTop: 1 }}>{hoy?.franja?.hora ? `Horario de pedidos hoy: ${formatHorarioDisplay(hoy.franja.hora)}` : "Sin horario de pedidos para hoy"}</div></div></div></div>
       : totalItems > 0 && <div style={{ position: "fixed", bottom: 20, left: "50%", transform: "translateX(-50%)", width: "calc(100% - 32px)", maxWidth: 440, zIndex: 50 }}><button onClick={() => setStep("carrito")} style={{ width: "100%", background: "var(--color-text-primary)", color: "var(--color-background-primary)", border: "none", borderRadius: 16, padding: "15px 20px", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 15, fontWeight: 500, boxShadow: "0 8px 32px rgba(0,0,0,0.22), 0 2px 8px rgba(0,0,0,0.12)" }}><span style={{ background: "rgba(255,255,255,.2)", borderRadius: 99, padding: "3px 11px", fontSize: 13, fontWeight: 400 }}>{totalItems} {totalItems === 1 ? "item" : "items"}</span><span>Ver pedido</span><span>$ {subtotal.toLocaleString("es-AR")}</span></button></div>}
   </div>;
 
@@ -491,7 +527,8 @@ export default function VistaCliente({
           <div style={{ flex: 1 }}>
             <div style={{ fontSize: 15 }}>{e.tipo}</div>
             <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 2 }}>{e.costo === 0 ? "Sin costo adicional" : `+ $ ${e.costo.toLocaleString("es-AR")}`}</div>
-            {e.usaHorarioPropio && <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 4 }}>{e.abierto ? "Disponible ahora" : "Cerrado ahora"}{e.hoyHorario?.franja?.hora ? `  Hoy: ${e.hoyHorario.franja.hora}` : ""}</div>}
+            {e.cerradoPorPedidos && <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 4 }}>No disponible fuera del horario de pedidos{hoy?.franja?.hora ? `  Hoy: ${formatHorarioDisplay(hoy.franja.hora)}` : ""}</div>}
+            {!e.cerradoPorPedidos && e.usaHorarioPropio && <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 4 }}>{e.abierto ? "Disponible ahora" : "Cerrado ahora"}{e.hoyHorario?.franja?.hora ? `  Hoy: ${formatHorarioDisplay(e.hoyHorario.franja.hora)}` : ""}</div>}
           </div>
           {envioSelActual?.id === e.id && <Chip c="green">Seleccionado</Chip>}
           {estaCerrado && <Chip c="red">Cerrado</Chip>}
@@ -595,7 +632,7 @@ export default function VistaCliente({
         }
         setSendingPedido(true);
         const pagoPedido = pagoEsEfectivo
-          ? { ...pagoSel, montoCon: montoEfectivo, cambio: Math.max(0, montoEfectivo - total) }
+          ? { ...pagoSel, estado: "pendiente_entrega", montoCon: montoEfectivo, cambio: Math.max(0, montoEfectivo - total) }
           : pagoEsMercadoPago
             ? { ...pagoSel, estado: "pendiente_acreditacion", mpPaymentStatus: "pending" }
           : pagoEsTransferencia
@@ -605,26 +642,31 @@ export default function VistaCliente({
         const result = await onNuevoPedido({ comercioId: comercio.id, estado: "pendiente", hora: new Date().toISOString(),
           cliente: { ...clienteForm, comentario },
           items: carrito.map((c) => ({ nombre: c.nombre, qty: c.qty, precio: c.precio, precioBase: c.precioBase, precioExtras: c.precioExtras, ingredientes: c.ingredientes.map((g) => formatIngredienteTexto(g)).filter(Boolean) })),
-          envio: envioSeleccionado, pago: pagoPedido, total });
+          envio: envioSeleccionado, pago: pagoPedido, total }, { requireMercadoPagoCheckout: pagoEsMercadoPago });
         if (result?.ok) {
-          if (pagoEsMercadoPago && typeof onCreateMercadoPagoCheckout === "function") {
-            const checkout = await onCreateMercadoPagoCheckout({ pedidoId: result?.pedido?.id, comercioId: comercio.id });
-            if (checkout?.ok && checkout?.data?.initPoint && typeof window !== "undefined") {
+          if (pagoEsMercadoPago) {
+            const initPoint = String(result?.checkout?.initPoint || "").trim();
+            if (initPoint && typeof window !== "undefined") {
               setSendingPedido(false);
-              window.location.href = checkout.data.initPoint;
+              window.location.href = initPoint;
               return;
             }
             if (typeof notify === "function") {
-              notify("Pedido creado, pero no se pudo iniciar Mercado Pago. Reintenta desde el panel del comercio.", "error");
+              notify("No se pudo iniciar Mercado Pago. El pedido no se genero. Elegi otro metodo de pago.", "error");
             }
+            setSendingPedido(false);
+            return;
           }
           setPedidoConfirmadoId(result?.pedido?.id ?? null);
           setStep("confirmado");
         } else {
+          const defaultError = pagoEsMercadoPago
+            ? "No se pudo iniciar Mercado Pago. El pedido no se genero. Elegi otro metodo de pago."
+            : "No se pudo guardar el pedido. Verifica la conexion e intenta nuevamente.";
           if (typeof notify === "function") {
-            notify(String(result?.error?.message || "No se pudo guardar el pedido. Verifica la conexion e intenta nuevamente."), "error");
+            notify(String(result?.error?.message || defaultError), "error");
           } else if (typeof window !== "undefined") {
-            window.alert("No se pudo guardar el pedido. Verifica la conexion e intenta nuevamente.");
+            window.alert(defaultError);
           }
         }
         setSendingPedido(false);

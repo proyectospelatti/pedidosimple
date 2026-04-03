@@ -76,7 +76,7 @@ function mapComercioModelToRow(comercio: Record<string, unknown>) {
     text_color: String(comercio.textColor || "#0C447C"),
     activo: comercio.activo !== false,
     descripcion: String(comercio.descripcion || ""),
-    contacto: comercio.contacto || { instagram: "", telefono: "", banner: "", horarios: [] },
+    contacto: comercio.contacto || { instagram: "", telefono: "", direccion: "", banner: "", horarios: [] },
     menu: Array.isArray(comercio.menu) ? comercio.menu : [],
     envios: Array.isArray(comercio.envios) ? comercio.envios : [],
     pagos: Array.isArray(comercio.pagos) ? comercio.pagos : [],

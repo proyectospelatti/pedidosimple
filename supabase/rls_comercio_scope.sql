@@ -52,6 +52,7 @@ $$;
 alter table public.comercios enable row level security;
 alter table public.pedidos enable row level security;
 alter table public.panel_users enable row level security;
+alter table public.push_subscriptions enable row level security;
 
 -- Limpieza de policies previas (modo abierto).
 drop policy if exists "comercios_select_all" on public.comercios;
@@ -68,6 +69,11 @@ drop policy if exists "panel_users_select_all" on public.panel_users;
 drop policy if exists "panel_users_insert_all" on public.panel_users;
 drop policy if exists "panel_users_update_all" on public.panel_users;
 drop policy if exists "panel_users_delete_all" on public.panel_users;
+
+drop policy if exists "push_subscriptions_select_all" on public.push_subscriptions;
+drop policy if exists "push_subscriptions_insert_all" on public.push_subscriptions;
+drop policy if exists "push_subscriptions_update_all" on public.push_subscriptions;
+drop policy if exists "push_subscriptions_delete_all" on public.push_subscriptions;
 
 -- Comercios
 create policy "comercios_select_public_active"
@@ -210,3 +216,74 @@ on public.panel_users
 for delete
 to anon, authenticated
 using (public.panel_actor_role() = 'superadmin');
+
+-- Push subscriptions
+create policy "push_subscriptions_select_scope"
+on public.push_subscriptions
+for select
+to anon, authenticated
+using (
+  public.panel_actor_role() = 'superadmin'
+  or (
+    public.panel_actor_role() = 'comercio'
+    and (
+      comercio_id = public.panel_actor_comercio_id()
+      or lower(coalesce(usuario, '')) = lower(coalesce(public.request_header('x-panel-user'), ''))
+    )
+  )
+);
+
+create policy "push_subscriptions_insert_scope"
+on public.push_subscriptions
+for insert
+to anon, authenticated
+with check (
+  public.panel_actor_role() = 'superadmin'
+  or (
+    public.panel_actor_role() = 'comercio'
+    and (
+      comercio_id = public.panel_actor_comercio_id()
+      or lower(coalesce(usuario, '')) = lower(coalesce(public.request_header('x-panel-user'), ''))
+    )
+  )
+);
+
+create policy "push_subscriptions_update_scope"
+on public.push_subscriptions
+for update
+to anon, authenticated
+using (
+  public.panel_actor_role() = 'superadmin'
+  or (
+    public.panel_actor_role() = 'comercio'
+    and (
+      comercio_id = public.panel_actor_comercio_id()
+      or lower(coalesce(usuario, '')) = lower(coalesce(public.request_header('x-panel-user'), ''))
+    )
+  )
+)
+with check (
+  public.panel_actor_role() = 'superadmin'
+  or (
+    public.panel_actor_role() = 'comercio'
+    and (
+      comercio_id = public.panel_actor_comercio_id()
+      or lower(coalesce(usuario, '')) = lower(coalesce(public.request_header('x-panel-user'), ''))
+    )
+  )
+);
+
+create policy "push_subscriptions_delete_scope"
+on public.push_subscriptions
+for delete
+to anon, authenticated
+using (
+  public.panel_actor_role() = 'superadmin'
+  or (
+    public.panel_actor_role() = 'comercio'
+    and (
+      comercio_id = public.panel_actor_comercio_id()
+      or lower(coalesce(usuario, '')) = lower(coalesce(public.request_header('x-panel-user'), ''))
+    )
+  )
+);

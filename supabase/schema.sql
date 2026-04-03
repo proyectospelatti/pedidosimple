@@ -51,12 +51,35 @@ create table if not exists public.comercio_payment_settings (
   updated_at timestamptz not null default now()
 );
 
+create table if not exists public.push_subscriptions (
+  id bigserial primary key,
+  comercio_id bigint references public.comercios(id) on delete cascade,
+  user_id text,
+  usuario text,
+  endpoint text not null unique,
+  p256dh text not null,
+  auth text not null,
+  enabled boolean not null default true,
+  user_agent text not null default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  last_seen_at timestamptz not null default now()
+);
+
+create table if not exists public.pedido_push_events (
+  pedido_id bigint primary key references public.pedidos(id) on delete cascade,
+  notified_at timestamptz not null default now()
+);
+
 create index if not exists idx_pedidos_comercio_id on public.pedidos(comercio_id);
 create index if not exists idx_pedidos_estado on public.pedidos(estado);
 create index if not exists idx_pedidos_hora on public.pedidos(hora desc);
 create index if not exists idx_panel_users_comercio_id on public.panel_users(comercio_id);
 create index if not exists idx_panel_users_usuario on public.panel_users(usuario);
 create index if not exists idx_comercio_payment_settings_access_token on public.comercio_payment_settings(comercio_id) where mp_access_token <> '';
+create index if not exists idx_push_subscriptions_comercio_id on public.push_subscriptions(comercio_id);
+create index if not exists idx_push_subscriptions_enabled on public.push_subscriptions(enabled);
+create index if not exists idx_push_subscriptions_usuario on public.push_subscriptions(usuario);
 
 create or replace function public.set_updated_at()
 returns trigger
@@ -92,10 +115,18 @@ before update on public.comercio_payment_settings
 for each row
 execute function public.set_updated_at();
 
+drop trigger if exists trg_push_subscriptions_updated_at on public.push_subscriptions;
+create trigger trg_push_subscriptions_updated_at
+before update on public.push_subscriptions
+for each row
+execute function public.set_updated_at();
+
 alter table public.comercios enable row level security;
 alter table public.pedidos enable row level security;
 alter table public.panel_users enable row level security;
 alter table public.comercio_payment_settings enable row level security;
+alter table public.push_subscriptions enable row level security;
+alter table public.pedido_push_events enable row level security;
 
 drop policy if exists "comercios_select_all" on public.comercios;
 create policy "comercios_select_all"
@@ -180,6 +211,35 @@ with check (true);
 drop policy if exists "panel_users_delete_all" on public.panel_users;
 create policy "panel_users_delete_all"
 on public.panel_users
+for delete
+to anon, authenticated
+using (true);
+
+drop policy if exists "push_subscriptions_select_all" on public.push_subscriptions;
+create policy "push_subscriptions_select_all"
+on public.push_subscriptions
+for select
+to anon, authenticated
+using (true);
+
+drop policy if exists "push_subscriptions_insert_all" on public.push_subscriptions;
+create policy "push_subscriptions_insert_all"
+on public.push_subscriptions
+for insert
+to anon, authenticated
+with check (true);
+
+drop policy if exists "push_subscriptions_update_all" on public.push_subscriptions;
+create policy "push_subscriptions_update_all"
+on public.push_subscriptions
+for update
+to anon, authenticated
+using (true)
+with check (true);
+
+drop policy if exists "push_subscriptions_delete_all" on public.push_subscriptions;
+create policy "push_subscriptions_delete_all"
+on public.push_subscriptions
 for delete
 to anon, authenticated
 using (true);

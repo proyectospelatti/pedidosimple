@@ -21,18 +21,21 @@ Para mover altas/bajas de comercios y cambio de contrasena al backend:
 supabase functions deploy panel-admin --project-ref YOUR_PROJECT_REF
 supabase functions deploy mercadopago-checkout --project-ref YOUR_PROJECT_REF
 supabase functions deploy mercadopago-webhook --project-ref YOUR_PROJECT_REF
+supabase functions deploy push-dispatch --project-ref YOUR_PROJECT_REF
 ```
 
 La funcion esta en:
 - `supabase/functions/panel-admin/index.ts`
 - `supabase/functions/mercadopago-checkout/index.ts`
 - `supabase/functions/mercadopago-webhook/index.ts`
+- `supabase/functions/push-dispatch/index.ts`
 
 Configuracion incluida:
 - `supabase/config.toml` con `verify_jwt = false`.
 - `panel-admin` valida usuario/contrasena de `panel_users` internamente para acciones de admin.
 - `mercadopago-checkout` crea preferencia de MP para pedidos.
 - `mercadopago-webhook` acredita pago en tiempo real cuando MP notifica.
+- `push-dispatch` envia Web Push de pedido nuevo a paneles suscriptos.
 
 ## 1.2) Activar RLS por comercio
 Para que cada comercio solo vea/edite lo suyo (y superadmin vea todo), ejecuta:
@@ -52,6 +55,7 @@ Crea un archivo `.env` en la raiz del proyecto con:
 ```env
 VITE_SUPABASE_URL=https://YOUR-PROJECT-ID.supabase.co
 VITE_SUPABASE_ANON_KEY=YOUR_SUPABASE_ANON_KEY
+VITE_WEB_PUSH_PUBLIC_KEY=YOUR_WEB_PUSH_VAPID_PUBLIC_KEY
 ```
 
 Puedes copiar `.env.example` y reemplazar los valores.
@@ -69,8 +73,30 @@ Si faltan variables, veras `Local` y seguira funcionando con datos de ejemplo.
 En tu proyecto de Hostinger agrega estas variables:
 - `VITE_SUPABASE_URL`
 - `VITE_SUPABASE_ANON_KEY`
+- `VITE_WEB_PUSH_PUBLIC_KEY`
 
 Luego haz `Save and redeploy`.
+
+## 4.1) Variables de Edge Function para Web Push
+Genera claves VAPID (ejemplo usando `npx web-push generate-vapid-keys`) y configura en Supabase:
+
+- `WEB_PUSH_VAPID_PUBLIC_KEY`
+- `WEB_PUSH_VAPID_PRIVATE_KEY`
+- `WEB_PUSH_VAPID_SUBJECT` (ej: `mailto:admin@tudominio.com`)
+
+Comandos:
+
+```bash
+supabase secrets set WEB_PUSH_VAPID_PUBLIC_KEY=\"...\" --project-ref YOUR_PROJECT_REF
+supabase secrets set WEB_PUSH_VAPID_PRIVATE_KEY=\"...\" --project-ref YOUR_PROJECT_REF
+supabase secrets set WEB_PUSH_VAPID_SUBJECT=\"mailto:admin@tudominio.com\" --project-ref YOUR_PROJECT_REF
+```
+
+Luego redeploy de la funcion:
+
+```bash
+supabase functions deploy push-dispatch --project-ref YOUR_PROJECT_REF
+```
 
 ## 5) Mercado Pago por comercio
 1. Ingresa al panel del comercio.

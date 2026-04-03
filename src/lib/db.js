@@ -66,6 +66,7 @@ function normalizeComercioContacto(contacto) {
   return {
     instagram: String(base.instagram || ""),
     telefono: String(base.telefono || ""),
+    direccion: String(base.direccion || "").trim(),
     banner: String(base.banner || ""),
     horarios: Array.isArray(base.horarios) ? base.horarios : [],
     transferencia: {
@@ -122,6 +123,8 @@ function mapPedidoRowToModel(row) {
     comercioId: toNumber(row.comercio_id),
     estado: row.estado,
     hora: row.hora,
+    createdAt: row.created_at || row.hora || null,
+    updatedAt: row.updated_at || null,
     cliente: row.cliente || {},
     items: row.items || [],
     envio: row.envio || {},
@@ -131,25 +134,21 @@ function mapPedidoRowToModel(row) {
 }
 
 function mapPedidoModelToRow(pedido) {
-  return {
+  const hora = pedido.hora || pedido.createdAt || new Date().toISOString();
+  const row = {
     id: pedido.id,
     comercio_id: pedido.comercioId,
     estado: pedido.estado,
-    hora: pedido.hora,
+    hora,
     cliente: pedido.cliente || {},
     items: pedido.items || [],
     envio: pedido.envio || {},
     pago: pedido.pago || {},
     total: pedido.total || 0,
   };
-}
-
-function normalizePanelUserId(role, id, comercioId) {
-  if (role === "comercio") {
-    const cid = toNumber(comercioId ?? id, 0);
-    return `comercio:${cid}`;
-  }
-  return String(id ?? "sa");
+  if (pedido.createdAt) row.created_at = pedido.createdAt;
+  if (pedido.updatedAt) row.updated_at = pedido.updatedAt;
+  return row;
 }
 
 function mapPanelUserRowToModel(row) {
@@ -172,6 +171,14 @@ function mapPanelUserRowToModel(row) {
   };
 }
 
+function normalizePanelUserId(role, id, comercioId) {
+  if (role === "comercio") {
+    const cid = toNumber(comercioId ?? id, 0);
+    return `comercio:${cid}`;
+  }
+  return String(id ?? "sa");
+}
+
 function mapPanelUserModelToRow(user) {
   const role = user.role === "comercio" ? "comercio" : "superadmin";
   const comercioId = role === "comercio" ? toNumber(user.comercioId ?? user.id, null) : null;
@@ -184,6 +191,29 @@ function mapPanelUserModelToRow(user) {
     password_hash: user.passwordHash || "",
     password_salt: user.passwordSalt || "",
     activo: user.activo !== false,
+  };
+}
+
+function mapPushSubscriptionModelToRow(input) {
+  const subscription = input?.subscription || {};
+  const keys = subscription?.keys || {};
+  const endpoint = String(subscription?.endpoint || "").trim();
+  const p256dh = String(keys?.p256dh || "").trim();
+  const auth = String(keys?.auth || "").trim();
+  if (!endpoint || !p256dh || !auth) return null;
+  const comercioIdRaw = input?.comercioId;
+  const comercioIdNum = Number(comercioIdRaw);
+  const comercioId = Number.isFinite(comercioIdNum) && comercioIdNum > 0 ? comercioIdNum : null;
+  return {
+    comercio_id: comercioId,
+    user_id: String(input?.userId || "").trim() || null,
+    usuario: String(input?.usuario || "").trim().toLowerCase() || null,
+    endpoint,
+    p256dh,
+    auth,
+    enabled: input?.enabled !== false,
+    user_agent: String(input?.userAgent || (typeof navigator !== "undefined" ? navigator.userAgent : "") || "").slice(0, 500),
+    last_seen_at: new Date().toISOString(),
   };
 }
 
@@ -281,7 +311,7 @@ export async function fetchPedidos() {
   const { data, error } = await client
     .from("pedidos")
     .select("*")
-    .order("hora", { ascending: false });
+    .order("created_at", { ascending: false });
   if (error) return { data: null, error };
   return { data: (data || []).map(mapPedidoRowToModel), error: null };
 }
@@ -316,7 +346,7 @@ export async function createPedido(pedido) {
   const { data, error } = await client
     .from("pedidos")
     .insert(row)
-    .select("id")
+    .select("id, hora, created_at, updated_at")
     .single();
   return { data, error };
 }
@@ -398,6 +428,18 @@ export async function deletePedidosByComercio(comercioId) {
     .from("pedidos")
     .delete()
     .eq("comercio_id", comercioId);
+  return { error };
+}
+
+export async function deletePedidoById(pedidoId) {
+  if (!canUseDb()) return { error: null };
+  const client = getDbClient();
+  if (!client) return { error: null };
+  const id = toNumber(pedidoId, pedidoId);
+  const { error } = await client
+    .from("pedidos")
+    .delete()
+    .eq("id", id);
   return { error };
 }
 
@@ -489,4 +531,32 @@ export async function seedIfEmpty({ comercios, pedidos, users }) {
   }
 
   return { error: null, seeded };
+}
+
+export async function upsertPushSubscription(input) {
+  if (!canUseDb()) return { error: null, data: null };
+  const row = mapPushSubscriptionModelToRow(input);
+  if (!row) return { error: new Error("Suscripcion push invalida."), data: null };
+  const client = getDbClient();
+  if (!client) return { error: null, data: row };
+  const { error } = await client
+    .from("push_subscriptions")
+    .upsert(row, { onConflict: "endpoint" });
+  return { error, data: row };
+}
+
+export async function setPushSubscriptionEnabledByEndpoint(endpoint, enabled) {
+  if (!canUseDb()) return { error: null };
+  const endpointValue = String(endpoint || "").trim();
+  if (!endpointValue) return { error: null };
+  const client = getDbClient();
+  if (!client) return { error: null };
+  const { error } = await client
+    .from("push_subscriptions")
+    .update({
+      enabled: enabled !== false,
+      last_seen_at: new Date().toISOString(),
+    })
+    .eq("endpoint", endpointValue);
+  return { error };
 }

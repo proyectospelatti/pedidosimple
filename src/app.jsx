@@ -2,6 +2,7 @@ import { Suspense, lazy, useState, useEffect, useRef } from "react";
 import {
   canUseDb,
   deleteComercioById,
+  deletePedidoById,
   deletePanelUserByComercio,
   deletePedidosByComercio,
   fetchComercios,
@@ -13,9 +14,11 @@ import {
   createPedido,
   subscribeComercios,
   subscribePedidos,
+  setPushSubscriptionEnabledByEndpoint,
   updatePedido,
   upsertComercio,
   upsertPanelUser,
+  upsertPushSubscription,
 } from "./lib/db";
 import {
   createComercioSecure,
@@ -26,6 +29,13 @@ import {
   updateComercioPasswordSecure,
 } from "./lib/panelAdminApi";
 import { createMercadoPagoCheckout, getMercadoPagoCheckoutAvailability } from "./lib/mercadoPagoApi";
+import { dispatchPushForPedido } from "./lib/pushApi";
+import {
+  canUseWebPush,
+  ensureWebPushSubscription,
+  getExistingWebPushSubscription,
+  getWebPushPublicKey,
+} from "./lib/webPushClient";
 import {
   AppCard,
   DangerButton,
@@ -51,6 +61,8 @@ const USERS_INIT = [
 ];
 
 const USERS_STORAGE_KEY = "delivery_admin_users_v1";
+const SESSION_STORAGE_KEY = "delivery_admin_session_v1";
+const NOTIFICATIONS_STORAGE_KEY = "delivery_admin_notifications_enabled_v1";
 const LEGACY_LOCAL_KEYS = [
   "delivery_admin_pedidos_v1",
   "delivery_admin_comercios_v1",
@@ -58,6 +70,108 @@ const LEGACY_LOCAL_KEYS = [
   "pedidos",
   "comercios",
 ];
+
+function loadNotificationsEnabled(){
+  if(typeof window==="undefined") return true;
+  try{
+    const raw=window.localStorage.getItem(NOTIFICATIONS_STORAGE_KEY);
+    if(raw==null) return true;
+    return raw==="1"||raw==="true";
+  }catch{
+    return true;
+  }
+}
+
+function saveNotificationsEnabled(value){
+  if(typeof window==="undefined") return;
+  try{
+    window.localStorage.setItem(NOTIFICATIONS_STORAGE_KEY,value?"1":"0");
+  }catch{
+    // ignore
+  }
+}
+
+function loadPersistedSession(){
+  if(typeof window==="undefined") return null;
+  try{
+    const raw=window.localStorage.getItem(SESSION_STORAGE_KEY);
+    if(!raw) return null;
+    const parsed=JSON.parse(raw);
+    if(!parsed||typeof parsed!=="object") return null;
+    return parsed;
+  }catch{
+    return null;
+  }
+}
+
+function savePersistedSession(session){
+  if(typeof window==="undefined") return;
+  try{
+    const payload={
+      id:session?.id,
+      role:session?.role,
+      nombre:String(session?.nombre||""),
+      usuario:String(session?.usuario||""),
+      comercioId:session?.comercioId??null,
+      authPassword:String(session?.authPassword||""),
+      at:new Date().toISOString(),
+    };
+    window.localStorage.setItem(SESSION_STORAGE_KEY,JSON.stringify(payload));
+  }catch{
+    // ignore
+  }
+}
+
+function clearPersistedSession(){
+  if(typeof window==="undefined") return;
+  try{
+    window.localStorage.removeItem(SESSION_STORAGE_KEY);
+  }catch{
+    // ignore
+  }
+}
+
+function getBrowserNotificationPermission(){
+  if(typeof window==="undefined"||typeof Notification==="undefined") return "unsupported";
+  return Notification.permission;
+}
+
+async function requestBrowserNotificationPermission(){
+  if(typeof window==="undefined"||typeof Notification==="undefined") return "unsupported";
+  if(Notification.permission!=="default") return Notification.permission;
+  try{
+    return await Notification.requestPermission();
+  }catch{
+    return Notification.permission;
+  }
+}
+
+function showBrowserNotification({title,body,tag}){
+  if(typeof window==="undefined"||typeof Notification==="undefined") return false;
+  if(Notification.permission!=="granted") return false;
+  try{
+    const n=new Notification(String(title||"Nuevo pedido"),{
+      body:String(body||""),
+      tag:String(tag||"pedido_alert"),
+      icon:"/favicon.ico",
+      badge:"/favicon.ico",
+      renotify:true,
+      silent:false,
+    });
+    n.onclick=()=>{
+      try{ window.focus(); }catch{
+        // ignore
+      }
+      n.close();
+    };
+    window.setTimeout(()=>{try{n.close();}catch{
+      // ignore
+    }},12000);
+    return true;
+  }catch{
+    return false;
+  }
+}
 
 const EMPTY_TRANSFERENCIA_INFO = {
   titular: "",
@@ -194,6 +308,7 @@ function normalizeComercioContacto(contacto){
   return {
     instagram: String(base.instagram || ""),
     telefono: String(base.telefono || ""),
+    direccion: String(base.direccion || "").trim(),
     banner: String(base.banner || ""),
     horarios: Array.isArray(base.horarios) ? base.horarios : [],
     transferencia: sanitizeTransferenciaInfo(base.transferencia || EMPTY_TRANSFERENCIA_INFO),
@@ -238,6 +353,7 @@ const INIT = [
     contacto:{
       instagram:"laparrilladelsur",
       telefono:"11 4523-8899",
+      direccion:"Av. Corrientes 1234, CABA",
       banner:"",
       horarios:[{dia:"Lunes a viernes",hora:"12:00  23:00"},{dia:"Sabados",hora:"12:00  00:00"},{dia:"Domingos",hora:"13:00  22:00"}],
       transferencia: {...EMPTY_TRANSFERENCIA_INFO},
@@ -256,6 +372,7 @@ const INIT = [
     contacto:{
       instagram:"pizzerianapolitana",
       telefono:"11 3087-4421",
+      direccion:"Av. Cabildo 2450, CABA",
       banner:"",
       horarios:[{dia:"Martes a domingo",hora:"18:00  00:00"},{dia:"Lunes",hora:"Cerrado"}],
       transferencia: {...EMPTY_TRANSFERENCIA_INFO},
@@ -266,7 +383,7 @@ const INIT = [
       {id:3,cat:"Empanadas",nombre:"Empanada de jamon",precio:650,on:false,descripcion:"Con jamon cocido y queso.",ingredientes:[{id:1,nombre:"Jamon",on:true,removable:false},{id:2,nombre:"Queso",on:true,removable:true}]},
     ],
     envios:[{id:1,tipo:"Delivery propio",costo:400,on:true},{id:2,tipo:"PedidosYa",costo:0,on:true}],
-    pagos:[{id:1,metodo:"Efectivo",on:true},{id:2,metodo:"Debito",on:true},{id:3,metodo:"Mercado Pago",on:true},{id:4,metodo:"Transferencia",on:true}],
+    pagos:[{id:1,metodo:"Efectivo",on:true},{id:2,metodo:"Mercado Pago",on:true},{id:3,metodo:"Transferencia",on:true}],
   },
 ];
 
@@ -283,13 +400,13 @@ const PEDIDOS_INIT = [
   { id:3, comercioId:2, estado:"pendiente", hora: new Date(Date.now()-3*60000).toISOString(),
     cliente:{nombre:"Laura Martinez", telefono:"11 7788-9900", direccion:"Av. Santa Fe 890, CABA"},
     items:[{nombre:"Napolitana",qty:1,precio:5800,ingredientes:["Salsa de tomate","Mozzarella","Tomate en rodajas"]},{nombre:"Mozzarella",qty:1,precio:5200,ingredientes:["Salsa de tomate","Mozzarella"]}],
-    envio:{tipo:"Delivery propio",costo:400}, pago:{metodo:"Debito"}, total:11400 },
+    envio:{tipo:"Delivery propio",costo:400}, pago:{metodo:"Efectivo"}, total:11400 },
 ];
 
 const PALETA=[{color:"#E6F1FB",text:"#0C447C"},{color:"#E1F5EE",text:"#085041"},{color:"#EEEDFE",text:"#3C3489"},{color:"#FAEEDA",text:"#633806"},{color:"#FAECE7",text:"#712B13"},{color:"#FBEAF0",text:"#72243E"}];
 const CATS=["Entradas","Principales","Pizzas","Empanadas","Bebidas","Postres","Otros"];
 const ENVIOS_OPT=["Delivery propio","Retiro en local","PedidosYa","Rappi","iFood"];
-const PAGOS_OPT=["Efectivo","Debito","Mercado Pago","Transferencia","Naranja X"];
+const PAGOS_OPT=["Efectivo","Mercado Pago","Transferencia"];
 const ENABLE_DB_SEED=String(import.meta.env.VITE_ENABLE_DB_SEED||"").toLowerCase()==="true";
 
 const ESTADOS = [
@@ -453,8 +570,9 @@ function usersListSame(a,b){
   }
   return true;
 }
-function stripTarjetaCredito(pagos){
-  return (pagos||[]).filter(p=>normalizeText(p?.metodo)!=="tarjeta de credito");
+const DISABLED_PAYMENT_METHODS=new Set(["tarjeta de credito","debito","naranja x"]);
+function stripDisabledPaymentMethods(pagos){
+  return (pagos||[]).filter(p=>!DISABLED_PAYMENT_METHODS.has(normalizeText(p?.metodo)));
 }
 function ensureTransferenciaPago(pagos){
   const list=Array.isArray(pagos)?pagos:[];
@@ -608,6 +726,18 @@ function minutesToHHMM(mins){
   const mm=m%60;
   return `${String(h).padStart(2,"0")}:${String(mm).padStart(2,"0")}`;
 }
+function formatHorarioDisplay(value){
+  const raw=String(value||"").replace(/\s+/g," ").trim();
+  if(!raw) return "";
+  const key=normalizeText(raw);
+  if(key==="cerrado"||key==="closed") return "Cerrado";
+  if(key==="24 horas"||key==="24 hs"||key==="24hs"||key==="24h"||key==="24/7") return "24 Horas";
+  const parsed=parseHorario(raw);
+  if(!parsed) return raw;
+  const open=minutesToHHMM(parsed.open);
+  const close=parsed.close===1440?"00:00":minutesToHHMM(parsed.close);
+  return `${open} a ${close}`;
+}
 function normalizeHorarioRowsForEditor(horarios){
   return sanitizeHorarios(horarios).map(h=>{
     const dia=normalizeDiaLabel(h.dia)||"";
@@ -631,10 +761,38 @@ function normalizeHorarioRowsForEditor(horarios){
     return {dia,closed:false,allDay:false,openTime:"",closeTime:""};
   });
 }
+function getDiaIndexesForHorario(diaLabel){
+  const key=normalizeText(diaLabel);
+  if(!key) return [];
+  if(Array.isArray(DIAS_RANGO[key])) return [...new Set(DIAS_RANGO[key])];
+  const singleIndex=DIAS_ES.indexOf(key);
+  if(singleIndex>=0) return [singleIndex];
+  const found=[];
+  for(let i=0;i<DIAS_ES.length;i+=1){
+    if(key.includes(DIAS_ES[i])) found.push(i);
+  }
+  return [...new Set(found)];
+}
+function hhmmToMinutes(hhmm){
+  const parts=String(hhmm||"").split(":");
+  const h=Number(parts[0]);
+  const m=Number(parts[1]);
+  if(!Number.isFinite(h)||!Number.isFinite(m)) return null;
+  if(h<0||h>23||m<0||m>59) return null;
+  return h*60+m;
+}
+function expandHorarioSegments(open,close){
+  if(close<open) return [[open,1440],[0,close]];
+  return [[open,close]];
+}
+function intervalsOverlap(a,b){
+  return a[0]<b[1]&&b[0]<a[1];
+}
 function validateHorarioRows(rows){
   const list=Array.isArray(rows)?rows:[];
   const errors=[];
   const horarios=[];
+  const parsedRows=[];
   for(let i=0;i<list.length;i+=1){
     const row=list[i]||{};
     const idx=i+1;
@@ -645,12 +803,15 @@ function validateHorarioRows(rows){
     }
     const closed=row.closed===true;
     const allDay=row.allDay===true;
+    const dias=getDiaIndexesForHorario(dia);
     if(closed){
       horarios.push({dia,hora:"Cerrado"});
+      parsedRows.push({idx,dia,dias,segments:[[0,1440]]});
       continue;
     }
     if(allDay){
       horarios.push({dia,hora:"24 Horas"});
+      parsedRows.push({idx,dia,dias,segments:[[0,1440]]});
       continue;
     }
     const openTime=String(row.openTime||"").trim();
@@ -665,6 +826,33 @@ function validateHorarioRows(rows){
       continue;
     }
     horarios.push({dia,hora:`${openTime} ${closeTime}`});
+    const openMins=hhmmToMinutes(openTime);
+    const closeMins=hhmmToMinutes(closeTime);
+    if(openMins==null||closeMins==null){
+      errors.push(`Franja ${idx}: hora invalida.`);
+      continue;
+    }
+    parsedRows.push({
+      idx,
+      dia,
+      dias,
+      segments:expandHorarioSegments(openMins,closeMins),
+    });
+  }
+  if(errors.length>0){
+    return {horarios,errors};
+  }
+  for(let i=0;i<parsedRows.length;i+=1){
+    for(let j=i+1;j<parsedRows.length;j+=1){
+      const a=parsedRows[i];
+      const b=parsedRows[j];
+      const sameDay=a.dias.some(d=>b.dias.includes(d));
+      if(!sameDay) continue;
+      const overlap=a.segments.some(sa=>b.segments.some(sb=>intervalsOverlap(sa,sb)));
+      if(!overlap) continue;
+      errors.push(`Franja ${a.idx} y ${b.idx}: los horarios se solapan para el mismo dia.`);
+      return {horarios,errors};
+    }
   }
   return {horarios,errors};
 }
@@ -733,18 +921,43 @@ function normalizePagoModel(pago){
     estado:normalizePagoEstado(base.estado,base.metodo),
   };
 }
-function getPagoEstadoInfo(estado){
+function getPagoEstadoInfo(estado,metodo){
   const key=normalizeText(estado).replace(/\s+/g,"_");
   if(key==="acreditado") return {id:"acreditado",label:"Acreditado",color:"green"};
   if(key==="pendiente_acreditacion") return {id:"pendiente_acreditacion",label:"Pendiente acreditacion",color:"amber"};
   if(key==="pendiente_comprobante") return {id:"pendiente_comprobante",label:"Pendiente comprobante",color:"amber"};
   if(key==="pendiente_entrega") return {id:"pendiente_entrega",label:"Pendiente entrega",color:"gray"};
   if(key==="rechazado") return {id:"rechazado",label:"Rechazado",color:"red"};
+  const metodoKey=normalizeText(metodo);
+  if(metodoKey==="efectivo") return {id:"pendiente_entrega",label:"Pendiente entrega",color:"gray"};
+  if(metodoKey==="mercado pago") return {id:"pendiente_acreditacion",label:"Pendiente acreditacion",color:"amber"};
+  if(isTransferenciaMetodo(metodoKey)) return {id:"pendiente_comprobante",label:"Pendiente comprobante",color:"amber"};
   return {id:"",label:"Sin estado",color:"gray"};
 }
+function toIsoOrNull(value){
+  const d=new Date(value);
+  return Number.isNaN(d.getTime())?null:d.toISOString();
+}
+function toLocalDateKey(value){
+  const d=new Date(value);
+  if(Number.isNaN(d.getTime())) return "";
+  const y=d.getFullYear();
+  const m=String(d.getMonth()+1).padStart(2,"0");
+  const day=String(d.getDate()).padStart(2,"0");
+  return `${y}-${m}-${day}`;
+}
 function normalizePedidoModel(pedido){
+  const createdAtIso=toIsoOrNull(pedido?.createdAt)||toIsoOrNull(pedido?.created_at);
+  const horaIso=toIsoOrNull(pedido?.hora)||createdAtIso||new Date().toISOString();
+  const createdAt=createdAtIso||horaIso;
+  const updatedAt=toIsoOrNull(pedido?.updatedAt)||toIsoOrNull(pedido?.updated_at);
+  const fechaDia=String(pedido?.fechaDia||"").trim()||toLocalDateKey(createdAt||horaIso);
   return {
     ...pedido,
+    hora:horaIso,
+    createdAt,
+    ...(updatedAt?{updatedAt}:{}),
+    fechaDia,
     estado:normalizePedidoEstado(pedido?.estado),
     pago:normalizePagoModel(pedido?.pago),
   };
@@ -892,7 +1105,17 @@ function ToastStack({toasts,onClose}){
 }
 
 //  HORARIO STATUS 
-function HorarioStatus({horarios}){const a=isAbierto(horarios),h=getHorarioHoy(horarios);return <div style={{display:"flex",alignItems:"center",gap:6}}><Dot color={a?"#1D9E75":"#E24B4A"}/><span style={{fontSize:13,color:a?"#27500A":"#791F1F",fontWeight:500}}>{a?"Abierto ahora":"Cerrado ahora"}</span>{h?.franja?.hora&&<span style={{fontSize:12,color:"var(--color-text-secondary)"}}> Hoy {h.franja.hora}</span>}</div>;}
+function HorarioStatus({horarios}){
+  const a=isAbierto(horarios);
+  const h=getHorarioHoy(horarios);
+  return <div style={{display:"flex",alignItems:"center",gap:6}}>
+    <Dot color={a?"#1D9E75":"#E24B4A"}/>
+    <span style={{fontSize:13,color:a?"#27500A":"#791F1F",fontWeight:500}}>
+      {a?"Tomando pedidos ahora":"Fuera de horario de pedidos"}
+    </span>
+    {h?.franja?.hora&&<span style={{fontSize:12,color:"var(--color-text-secondary)"}}> Hoy {formatHorarioDisplay(h.franja.hora)}</span>}
+  </div>;
+}
 
 //  INFO ROW 
 function InfoActionLink({href,label,tone="gray",icon}){
@@ -1091,11 +1314,12 @@ function ContactoPanel({comercio,onSave}){
   const c=normalizeComercioContacto(comercio.contacto);
   const instagramUrl=getInstagramUrl(c.instagram);
   const whatsappUrl=getWhatsAppUrl(c.telefono,`Hola! Te escribo desde el menu de ${comercio?.nombre||"tu comercio"}.`);
-  const hasInfo=c.instagram||c.telefono||c.banner||c.horarios?.length>0;
+  const mapsUrl=c.direccion?`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.direccion)}`:"";
+  const hasInfo=c.instagram||c.telefono||c.direccion||c.banner||c.horarios?.length>0;
   return <div style={{...S.card,overflow:"hidden"}}>
     <div onClick={()=>setOpen(o=>!o)} style={{display:"flex",alignItems:"center",gap:12,padding:"13px 16px",cursor:"pointer",userSelect:"none"}}>
       <div style={{width:32,height:32,borderRadius:9,background:"var(--color-background-secondary)",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}><svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" stroke="var(--color-text-secondary)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/><circle cx="12" cy="10" r="3" stroke="var(--color-text-secondary)" strokeWidth="1.8"/></svg></div>
-      <div style={{flex:1}}><div style={{fontSize:14}}>Informacion de contacto</div>{!open&&hasInfo&&<div style={{fontSize:12,color:"var(--color-text-secondary)",marginTop:2}}>{[c.instagram&&`@${c.instagram}`,c.telefono,c.banner&&"banner cargado"].filter(Boolean).join("  ")}</div>}</div>
+      <div style={{flex:1}}><div style={{fontSize:14}}>Informacion de contacto</div>{!open&&hasInfo&&<div style={{fontSize:12,color:"var(--color-text-secondary)",marginTop:2}}>{[c.instagram&&`@${c.instagram}`,c.telefono,c.direccion&&"direccion cargada",c.banner&&"banner cargado"].filter(Boolean).join("  ")}</div>}</div>
       <svg width="14" height="14" viewBox="0 0 12 12" fill="none" style={{transition:"transform .2s",transform:open?"rotate(180deg)":"rotate(0)",flexShrink:0}}><path d="M2 4l4 4 4-4" stroke="var(--color-text-secondary)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
     </div>
     {open&&!editing&&<div style={{borderTop:"0.5px solid var(--color-border-tertiary)",padding:"14px 16px",background:"var(--color-background-secondary)"}}>
@@ -1103,14 +1327,16 @@ function ContactoPanel({comercio,onSave}){
       {hasInfo&&<div style={{display:"grid",gap:10,marginBottom:14}}>
         {c.instagram&&<InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><rect x="2" y="2" width="20" height="20" rx="5" stroke="#72243E" strokeWidth="1.8"/><circle cx="12" cy="12" r="5" stroke="#72243E" strokeWidth="1.8"/><circle cx="17.5" cy="6.5" r="1" fill="#72243E"/></svg>} bg="#FBEAF0" label={`@${c.instagram}`} actions={<InfoActionLink href={instagramUrl} label="Instagram" tone="pink" icon={<svg width="12" height="12" viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="18" height="18" rx="4" stroke="currentColor" strokeWidth="2"/><circle cx="12" cy="12" r="4" stroke="currentColor" strokeWidth="2"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/></svg>}/>}/>}
         {c.telefono&&<InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07A19.5 19.5 0 013.85 13 19.79 19.79 0 01.77 4.38 2 2 0 012.76 2.2h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L6.91 9.91a16 16 0 006.06 6.06l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z" stroke="#085041" strokeWidth="1.8"/></svg>} bg="#E1F5EE" label={c.telefono} actions={<InfoActionLink href={whatsappUrl} label="WhatsApp" tone="green" icon={<svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M20 11.5a8.5 8.5 0 10-15.5 4.8L4 21l4.9-1.3A8.5 8.5 0 1020 11.5z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/><path d="M9.6 8.9c.2-.4.4-.4.6-.4h.5c.2 0 .4 0 .6.4.2.5.8 1.9.9 2 .1.2.1.4 0 .6l-.4.5c-.1.1-.2.3-.1.5.2.3.7 1.2 1.8 1.9 1.4.9 2.5 1.2 2.8 1.3.3.1.5.1.7-.1l.8-.9c.2-.2.4-.3.7-.2.2.1 1.6.8 1.9.9.3.1.4.2.5.3.1.1.1.7-.2 1.3-.3.6-1.6 1.2-2.2 1.3-.6.1-1.4.1-2.3-.2-.5-.2-1.1-.5-1.9-.9-3.4-1.9-5.6-5.1-5.8-5.3-.2-.2-1.4-1.8-1.4-3.4 0-1.6.8-2.4 1.1-2.7z" fill="currentColor"/></svg>}/>}/>}
+        {c.direccion&&<InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" stroke="#0C447C" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/><circle cx="12" cy="10" r="3" stroke="#0C447C" strokeWidth="1.8"/></svg>} bg="#E6F1FB" label={c.direccion} actions={<InfoActionLink href={mapsUrl} label="Ver mapa" tone="gray" icon={<svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2V6z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/><path d="M9 4v14M15 6v14" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/></svg>}/>}/>}
         {c.banner&&<InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><rect x="3" y="5" width="18" height="14" rx="2" stroke="#0C447C" strokeWidth="1.8"/><circle cx="9" cy="10" r="1.5" fill="#0C447C"/><path d="M5 16l4-4 3 3 3-2 4 3" stroke="#0C447C" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>} bg="#E6F1FB" label="Banner cargado"/>}
-        {c.horarios?.length>0&&<div style={{display:"flex",gap:10}}><div style={{width:28,height:28,borderRadius:8,background:"#E6F1FB",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,marginTop:1}}><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="#0C447C" strokeWidth="1.8"/><path d="M12 6v6l4 2" stroke="#0C447C" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg></div><div style={{display:"grid",gap:2}}>{c.horarios.map((h,i)=><div key={i} style={{fontSize:13}}><span style={{color:"var(--color-text-secondary)"}}>{h.dia}: </span><span>{h.hora}</span></div>)}</div></div>}
+        {c.horarios?.length>0&&<div style={{display:"flex",gap:10}}><div style={{width:28,height:28,borderRadius:8,background:"#E6F1FB",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,marginTop:1}}><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="#0C447C" strokeWidth="1.8"/><path d="M12 6v6l4 2" stroke="#0C447C" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg></div><div style={{display:"grid",gap:2}}>{c.horarios.map((h,i)=><div key={i} style={{fontSize:13}}><span style={{color:"var(--color-text-secondary)"}}>{h.dia}: </span><span>{formatHorarioDisplay(h.hora)}</span></div>)}</div></div>}
       </div>}
       <Btn small onClick={startEdit}>Editar informacion</Btn>
     </div>}
     {open&&editing&&<div style={{borderTop:"0.5px solid var(--color-border-tertiary)",padding:"16px",background:"var(--color-background-secondary)",display:"grid",gap:14}}>
       <Field label="Instagram"><div style={{display:"flex",border:"0.5px solid var(--color-border-secondary)",borderRadius:R.md,overflow:"hidden",background:"var(--color-background-primary)"}}><span style={{padding:"0 10px",fontSize:14,color:"var(--color-text-secondary)",borderRight:"0.5px solid var(--color-border-tertiary)",height:36,display:"flex",alignItems:"center"}}>@</span><input value={draft.instagram||""} onChange={e=>setDraft(d=>({...d,instagram:e.target.value.replace("@","")}))} placeholder="nombrecomercio" style={{border:"none",flex:1,padding:"0 10px",fontSize:14,background:"transparent",outline:"none",height:36}}/></div></Field>
       <Field label="Telefono"><input value={draft.telefono||""} onChange={e=>setDraft(d=>({...d,telefono:e.target.value}))} placeholder="11 XXXX-XXXX" style={{width:"100%",boxSizing:"border-box"}}/></Field>
+      <Field label="Direccion del comercio"><input value={draft.direccion||""} onChange={e=>setDraft(d=>({...d,direccion:e.target.value}))} placeholder="Ej: Av. Corrientes 1234, CABA" style={{width:"100%",boxSizing:"border-box"}}/></Field>
       <Field label="Banner superior (imagen)" hint="JPG / PNG / WebP">
         <div style={{display:"grid",gap:8}}>
           <input type="file" accept="image/png,image/jpeg,image/webp" onChange={onBannerFileChange} style={{width:"100%",boxSizing:"border-box"}}/>
@@ -1124,7 +1350,7 @@ function ContactoPanel({comercio,onSave}){
           </div>}
         </div>
       </Field>
-      <Field label="Horarios" hint={<button onClick={addH} style={{fontSize:12,padding:"2px 9px",borderRadius:R.sm,border:"0.5px solid var(--color-border-secondary)",background:"transparent",cursor:"pointer",color:"var(--color-text-secondary)"}}>+ Agregar</button>}>
+      <Field label="Horario de pedidos" hint={<button onClick={addH} style={{fontSize:12,padding:"2px 9px",borderRadius:R.sm,border:"0.5px solid var(--color-border-secondary)",background:"transparent",cursor:"pointer",color:"var(--color-text-secondary)"}}>+ Agregar</button>}>
         <div style={{display:"grid",gap:7}}>
           {draft.horarios.map((h,i)=><div key={i} style={{display:"flex",gap:7,alignItems:"center"}}>
             <select value={h.dia||""} onChange={e=>updH(i,"dia",e.target.value)} style={{flex:1.3,minWidth:0,fontSize:13}}>
@@ -1143,7 +1369,7 @@ function ContactoPanel({comercio,onSave}){
             <input type="time" value={h.closeTime||""} onChange={e=>updH(i,"closeTime",e.target.value)} disabled={h.closed===true||h.allDay===true} style={{flex:1,minWidth:0,fontSize:13,opacity:(h.closed===true||h.allDay===true)?0.6:1}}/>
             <IconBtn danger title="Eliminar horario" onClick={()=>removeH(i)}>x</IconBtn>
           </div>)}
-          {draft.horarios.length===0&&<p style={{fontSize:13,color:"var(--color-text-tertiary)",margin:0}}>Sin horarios.</p>}
+          {draft.horarios.length===0&&<p style={{fontSize:13,color:"var(--color-text-tertiary)",margin:0}}>Sin horario de pedidos.</p>}
         </div>
       </Field>
       {horarioErr&&<div style={{fontSize:12,color:"var(--color-text-danger)"}}>{horarioErr}</div>}
@@ -1170,12 +1396,14 @@ function ContactoClientePanel({contacto}){
   const [open,setOpen]=useState(false);const c=contacto||{};
   const instagramUrl=getInstagramUrl(c.instagram);
   const whatsappUrl=getWhatsAppUrl(c.telefono,"Hola! Quiero hacer una consulta.");
+  const mapsUrl=c.direccion?`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.direccion)}`:"";
   return <div style={{...S.card,overflow:"hidden",marginBottom:16}}>
-    <div onClick={()=>setOpen(o=>!o)} style={{display:"flex",alignItems:"center",gap:10,padding:"12px 16px",cursor:"pointer",userSelect:"none"}}><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" stroke="var(--color-text-secondary)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/><circle cx="12" cy="10" r="3" stroke="var(--color-text-secondary)" strokeWidth="1.8"/></svg><span style={{flex:1,fontSize:14,color:"var(--color-text-secondary)"}}>Contacto y horarios</span><svg width="13" height="13" viewBox="0 0 12 12" fill="none" style={{transition:"transform .2s",transform:open?"rotate(180deg)":"rotate(0)"}}><path d="M2 4l4 4 4-4" stroke="var(--color-text-secondary)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg></div>
+    <div onClick={()=>setOpen(o=>!o)} style={{display:"flex",alignItems:"center",gap:10,padding:"12px 16px",cursor:"pointer",userSelect:"none"}}><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" stroke="var(--color-text-secondary)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/><circle cx="12" cy="10" r="3" stroke="var(--color-text-secondary)" strokeWidth="1.8"/></svg><span style={{flex:1,fontSize:14,color:"var(--color-text-secondary)"}}>Contacto y horario de pedidos</span><svg width="13" height="13" viewBox="0 0 12 12" fill="none" style={{transition:"transform .2s",transform:open?"rotate(180deg)":"rotate(0)"}}><path d="M2 4l4 4 4-4" stroke="var(--color-text-secondary)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg></div>
     {open&&<div style={{borderTop:"0.5px solid var(--color-border-tertiary)",padding:"14px 16px",background:"var(--color-background-secondary)",display:"grid",gap:10}}>
       {c.instagram&&<InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><rect x="2" y="2" width="20" height="20" rx="5" stroke="#72243E" strokeWidth="1.8"/><circle cx="12" cy="12" r="5" stroke="#72243E" strokeWidth="1.8"/><circle cx="17.5" cy="6.5" r="1" fill="#72243E"/></svg>} bg="#FBEAF0" label={`@${c.instagram}`} actions={<InfoActionLink href={instagramUrl} label="Instagram" tone="pink" icon={<svg width="12" height="12" viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="18" height="18" rx="4" stroke="currentColor" strokeWidth="2"/><circle cx="12" cy="12" r="4" stroke="currentColor" strokeWidth="2"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/></svg>}/>}/>}
       {c.telefono&&<InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07A19.5 19.5 0 013.85 13 19.79 19.79 0 01.77 4.38 2 2 0 012.76 2.2h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L6.91 9.91a16 16 0 006.06 6.06l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z" stroke="#085041" strokeWidth="1.8"/></svg>} bg="#E1F5EE" label={c.telefono} actions={<InfoActionLink href={whatsappUrl} label="WhatsApp" tone="green" icon={<svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M20 11.5a8.5 8.5 0 10-15.5 4.8L4 21l4.9-1.3A8.5 8.5 0 1020 11.5z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/><path d="M9.6 8.9c.2-.4.4-.4.6-.4h.5c.2 0 .4 0 .6.4.2.5.8 1.9.9 2 .1.2.1.4 0 .6l-.4.5c-.1.1-.2.3-.1.5.2.3.7 1.2 1.8 1.9 1.4.9 2.5 1.2 2.8 1.3.3.1.5.1.7-.1l.8-.9c.2-.2.4-.3.7-.2.2.1 1.6.8 1.9.9.3.1.4.2.5.3.1.1.1.7-.2 1.3-.3.6-1.6 1.2-2.2 1.3-.6.1-1.4.1-2.3-.2-.5-.2-1.1-.5-1.9-.9-3.4-1.9-5.6-5.1-5.8-5.3-.2-.2-1.4-1.8-1.4-3.4 0-1.6.8-2.4 1.1-2.7z" fill="currentColor"/></svg>}/>}/>}
-      {c.horarios?.length>0&&<div style={{display:"flex",gap:10}}><div style={{width:28,height:28,borderRadius:8,background:"#E6F1FB",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,marginTop:1}}><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="#0C447C" strokeWidth="1.8"/><path d="M12 6v6l4 2" stroke="#0C447C" strokeWidth="1.8" strokeLinecap="round"/></svg></div><div style={{display:"grid",gap:3}}>{c.horarios.map((h,i)=><div key={i} style={{fontSize:13}}><span style={{color:"var(--color-text-secondary)"}}>{h.dia}: </span><span>{h.hora}</span></div>)}</div></div>}
+      {c.direccion&&<InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" stroke="#0C447C" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/><circle cx="12" cy="10" r="3" stroke="#0C447C" strokeWidth="1.8"/></svg>} bg="#E6F1FB" label={c.direccion} actions={<InfoActionLink href={mapsUrl} label="Ver mapa" tone="gray" icon={<svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2V6z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/><path d="M9 4v14M15 6v14" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/></svg>}/>}/>}
+      {c.horarios?.length>0&&<div style={{display:"flex",gap:10}}><div style={{width:28,height:28,borderRadius:8,background:"#E6F1FB",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,marginTop:1}}><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="#0C447C" strokeWidth="1.8"/><path d="M12 6v6l4 2" stroke="#0C447C" strokeWidth="1.8" strokeLinecap="round"/></svg></div><div style={{display:"grid",gap:3}}>{c.horarios.map((h,i)=><div key={i} style={{fontSize:13}}><span style={{color:"var(--color-text-secondary)"}}>{h.dia}: </span><span>{formatHorarioDisplay(h.hora)}</span></div>)}</div></div>}
     </div>}
   </div>;
 }
@@ -1611,10 +1839,9 @@ function VistaCliente({comercio,onBack,onNuevoPedido,hideBack=false,backLabel="V
     </div>}
     <div style={{padding:"22px 0 16px",display:"flex",alignItems:"center",gap:14}}>
       {!hideBack&&<Btn ghost small onClick={onBack}>{backLabel}</Btn>}
-      <Avatar siglas={comercio.siglas} color={comercio.color} textColor={comercio.textColor} size={48}/>
       <div><div style={{fontWeight:500,fontSize:18}}>{comercio.nombre}</div>{comercio.descripcion&&<div style={{fontSize:13,color:"var(--color-text-secondary)",marginTop:2,marginBottom:4}}>{comercio.descripcion}</div>}{comercio.contacto?.horarios?.length>0&&<HorarioStatus horarios={comercio.contacto.horarios}/>}</div>
     </div>
-    {(comercio.contacto?.instagram||comercio.contacto?.telefono||comercio.contacto?.horarios?.length>0)&&<ContactoClientePanel contacto={comercio.contacto}/>}
+    {(comercio.contacto?.instagram||comercio.contacto?.telefono||comercio.contacto?.direccion||comercio.contacto?.horarios?.length>0)&&<ContactoClientePanel contacto={comercio.contacto}/>}
     <div style={{marginBottom:12}}>
       <div style={{display:"flex",alignItems:"center",gap:8,border:"0.5px solid var(--color-border-secondary)",borderRadius:12,padding:"0 10px",background:"var(--color-background-primary)"}}>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" style={{color:"var(--color-text-secondary)",flexShrink:0}}><circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="1.8"/><path d="M20 20l-3.5-3.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>
@@ -1637,7 +1864,7 @@ function VistaCliente({comercio,onBack,onNuevoPedido,hideBack=false,backLabel="V
         </div>;})}
       </div>
     </div>)}
-    {cerrado?<div style={{position:"fixed",bottom:20,left:"50%",transform:"translateX(-50%)",width:"calc(100% - 32px)",maxWidth:440,zIndex:50}}><div style={{background:"#FCEBEB",border:"0.5px solid #F09595",borderRadius:14,padding:"14px 18px",display:"flex",alignItems:"center",gap:12}}><Dot color="#E24B4A"/><div><div style={{fontSize:14,fontWeight:500,color:"#791F1F"}}>Cerrado en este momento</div><div style={{fontSize:12,color:"#A32D2D",marginTop:1}}>{hoy?.franja?.hora?`Hoy: ${hoy.franja.hora}`:"Sin horario para hoy"}</div></div></div></div>
+    {cerrado?<div style={{position:"fixed",bottom:20,left:"50%",transform:"translateX(-50%)",width:"calc(100% - 32px)",maxWidth:440,zIndex:50}}><div style={{background:"#FCEBEB",border:"0.5px solid #F09595",borderRadius:14,padding:"14px 18px",display:"flex",alignItems:"center",gap:12}}><Dot color="#E24B4A"/><div><div style={{fontSize:14,fontWeight:500,color:"#791F1F"}}>Cerrado en este momento</div><div style={{fontSize:12,color:"#A32D2D",marginTop:1}}>{hoy?.franja?.hora?`Hoy: ${formatHorarioDisplay(hoy.franja.hora)}`:"Sin horario para hoy"}</div></div></div></div>
     :totalItems>0&&<div style={{position:"fixed",bottom:20,left:"50%",transform:"translateX(-50%)",width:"calc(100% - 32px)",maxWidth:440,zIndex:50}}><button onClick={()=>setStep("carrito")} style={{width:"100%",background:"var(--color-text-primary)",color:"var(--color-background-primary)",border:"none",borderRadius:16,padding:"15px 20px",cursor:"pointer",display:"flex",justifyContent:"space-between",alignItems:"center",fontSize:15,fontWeight:500,boxShadow:"0 8px 32px rgba(0,0,0,0.22), 0 2px 8px rgba(0,0,0,0.12)"}}><span style={{background:"rgba(255,255,255,.2)",borderRadius:99,padding:"3px 11px",fontSize:13,fontWeight:400}}>{totalItems} {totalItems===1?"item":"items"}</span><span>Ver pedido</span><span>$ {subtotal.toLocaleString("es-AR")}</span></button></div>}
   </div>;
 
@@ -1702,7 +1929,7 @@ function VistaCliente({comercio,onBack,onNuevoPedido,hideBack=false,backLabel="V
           <div style={{flex:1}}>
             <div style={{fontSize:15}}>{e.tipo}</div>
             <div style={{fontSize:13,color:"var(--color-text-secondary)",marginTop:2}}>{e.costo===0?"Sin costo adicional":`+ $ ${e.costo.toLocaleString("es-AR")}`}</div>
-            {e.usaHorarioPropio&&<div style={{fontSize:12,color:"var(--color-text-secondary)",marginTop:4}}>{e.abierto?"Disponible ahora":"Cerrado ahora"}{e.hoyHorario?.franja?.hora?`  Hoy: ${e.hoyHorario.franja.hora}`:""}</div>}
+            {e.usaHorarioPropio&&<div style={{fontSize:12,color:"var(--color-text-secondary)",marginTop:4}}>{e.abierto?"Disponible ahora":"Cerrado ahora"}{e.hoyHorario?.franja?.hora?`  Hoy: ${formatHorarioDisplay(e.hoyHorario.franja.hora)}`:""}</div>}
           </div>
           {envioSelActual?.id===e.id&&<Chip c="green">Seleccionado</Chip>}
           {estaCerrado&&<Chip c="red">Cerrado</Chip>}
@@ -1730,7 +1957,7 @@ function VistaCliente({comercio,onBack,onNuevoPedido,hideBack=false,backLabel="V
     <Btn primary full disabled={sendingPedido||!orderBackendReady||!montoEfectivoValido} onClick={async()=>{
       if(sendingPedido) return;
       setSendingPedido(true);
-      const pagoPedido=pagoEsEfectivo?{...pagoSel,montoCon:montoEfectivo,cambio:Math.max(0,montoEfectivo-total)}:pagoSel;
+      const pagoPedido=pagoEsEfectivo?{...pagoSel,estado:"pendiente_entrega",montoCon:montoEfectivo,cambio:Math.max(0,montoEfectivo-total)}:pagoSel;
       const result=await onNuevoPedido({comercioId:comercio.id, estado:"pendiente", hora:new Date().toISOString(),
         cliente:clienteForm,
         items:carrito.map(c=>({nombre:c.nombre,qty:c.qty,precio:c.precio,ingredientes:c.ingredientes.map(g=>g.nombre)})),
@@ -1767,6 +1994,7 @@ export default function App(){
   const [users,setUsers]=useState([]);
   const [usersReady,setUsersReady]=useState(false);
   const [session,setSession]=useState(null);
+  const [sessionRestoreDone,setSessionRestoreDone]=useState(()=>typeof window==="undefined");
   const [appView,setAppView]=useState("home");
   const [cid,setCid]=useState(null);
   const [tab,setTab]=useState("pedidos");
@@ -1781,6 +2009,10 @@ export default function App(){
   const [editIngr,setEditIngr]=useState(null);
   const [showAI,setShowAI]=useState(false);
   const [newPedidoAlert,setNewPedidoAlert]=useState(false);
+  const [notificationsEnabled,setNotificationsEnabled]=useState(()=>loadNotificationsEnabled());
+  const [notificationPermission,setNotificationPermission]=useState(()=>getBrowserNotificationPermission());
+  const [pushEndpoint,setPushEndpoint]=useState("");
+  const [pushSupported,setPushSupported]=useState(()=>canUseWebPush());
   const [dbEnabled,setDbEnabled]=useState(false);
   const [dbReady,setDbReady]=useState(false);
   const [isMobile,setIsMobile]=useState(()=>typeof window!=="undefined"?window.innerWidth<=760:false);
@@ -1795,6 +2027,11 @@ export default function App(){
   const dbInitDoneRef=useRef(false);
   const syncPedidosNowRef=useRef(()=>{});
   const syncComerciosNowRef=useRef(()=>{});
+  const pedidosSeenRef=useRef(new Set());
+  const pedidosSeenReadyRef=useRef(false);
+  const pedidosPanelScopeKeyRef=useRef("");
+  const pedidosPanelOpenedAtRef=useRef(0);
+  const pushSyncingRef=useRef(false);
   function notify(message,tone="info"){
     const text=String(message||"").trim();
     if(!text) return;
@@ -1849,6 +2086,7 @@ export default function App(){
     timeAgo,
     normalizeText,
     sanitizeHorarios,
+    formatHorarioDisplay,
     isAbierto,
     getHorarioHoy,
     parsePositiveInt,
@@ -1877,6 +2115,178 @@ export default function App(){
     if(typeof window==="undefined"||!usersReady) return;
     window.localStorage.setItem(USERS_STORAGE_KEY,JSON.stringify(users));
   },[users,usersReady]);
+
+  useEffect(()=>{
+    if(!usersReady){
+      setSessionRestoreDone(typeof window==="undefined");
+      return;
+    }
+    let cancelled=false;
+    (async()=>{
+      if(session){
+        if(!cancelled) setSessionRestoreDone(true);
+        return;
+      }
+      const stored=loadPersistedSession();
+      if(!stored){
+        if(!cancelled) setSessionRestoreDone(true);
+        return;
+      }
+      const usuario=String(stored?.usuario||"").trim();
+      const authPassword=String(stored?.authPassword||"");
+      if(!usuario||!authPassword){
+        clearPersistedSession();
+        if(!cancelled) setSessionRestoreDone(true);
+        return;
+      }
+      const user=users.find(x=>String(x?.usuario||"").trim()===usuario&&x?.activo!==false);
+      if(!user){
+        clearPersistedSession();
+        if(!cancelled) setSessionRestoreDone(true);
+        return;
+      }
+      const ok=await verifyUserPassword(user,authPassword);
+      if(!ok){
+        clearPersistedSession();
+        if(!cancelled) setSessionRestoreDone(true);
+        return;
+      }
+      const restored=toSessionUser(user,authPassword);
+      if(cancelled) return;
+      setSession(restored);
+      if(restored.role==="superadmin"){
+        setCid(null);
+        setAppView("admin-sa");
+      }else{
+        setCid(Number(restored.comercioId??restored.id));
+        setTab("pedidos");
+        setEditTab("menu");
+        setMenuEditMode(false);
+        setAppView("admin-c");
+      }
+      setSessionRestoreDone(true);
+    })();
+    return ()=>{cancelled=true;};
+  },[usersReady,users,session]);
+
+  useEffect(()=>{
+    if(typeof window==="undefined"||!sessionRestoreDone) return;
+    if(session&&session.usuario&&session.authPassword){
+      savePersistedSession(session);
+      return;
+    }
+    clearPersistedSession();
+  },[session,sessionRestoreDone]);
+
+  useEffect(()=>{
+    saveNotificationsEnabled(notificationsEnabled);
+  },[notificationsEnabled]);
+
+  useEffect(()=>{
+    if(typeof window==="undefined") return;
+    const syncPermission=()=>setNotificationPermission(getBrowserNotificationPermission());
+    const syncPushSupport=()=>setPushSupported(canUseWebPush());
+    syncPermission();
+    syncPushSupport();
+    window.addEventListener("focus",syncPermission);
+    window.addEventListener("focus",syncPushSupport);
+    if(typeof document!=="undefined"){
+      document.addEventListener("visibilitychange",syncPermission);
+      document.addEventListener("visibilitychange",syncPushSupport);
+    }
+    return ()=>{
+      window.removeEventListener("focus",syncPermission);
+      window.removeEventListener("focus",syncPushSupport);
+      if(typeof document!=="undefined"){
+        document.removeEventListener("visibilitychange",syncPermission);
+        document.removeEventListener("visibilitychange",syncPushSupport);
+      }
+    };
+  },[]);
+
+  useEffect(()=>{
+    const canPrompt=Boolean(session&&(session.role==="comercio"||session.role==="superadmin"));
+    if(!canPrompt||!notificationsEnabled) return;
+    if(notificationPermission!=="default") return;
+    let cancelled=false;
+    requestBrowserNotificationPermission().then(permission=>{
+      if(cancelled) return;
+      setNotificationPermission(permission);
+      if(permission==="granted"){
+        notify("Notificaciones activadas para pedidos nuevos.", "success");
+      }else if(permission==="denied"){
+        setNotificationsEnabled(false);
+        notify("Notificaciones bloqueadas. Activalas en tu navegador.", "error");
+      }
+    });
+    return ()=>{cancelled=true;};
+  },[session,notificationsEnabled,notificationPermission]);
+
+  useEffect(()=>{
+    const isPanelSesion=Boolean(session&&(session.role==="comercio"||session.role==="superadmin"));
+    if(!isPanelSesion||!pushSupported) return;
+    let cancelled=false;
+    (async()=>{
+      const current=await getExistingWebPushSubscription();
+      if(cancelled) return;
+      if(current?.endpoint){
+        setPushEndpoint(String(current.endpoint));
+      }
+      if(!notificationsEnabled&&current?.endpoint){
+        const { error } = await setPushSubscriptionEnabledByEndpoint(current.endpoint,false);
+        if(error) console.error("No se pudo desactivar suscripcion push por endpoint:",error.message||error);
+      }
+    })();
+    return ()=>{cancelled=true;};
+  },[session,pushSupported,notificationsEnabled]);
+
+  useEffect(()=>{
+    const isPanelSesion=Boolean(session&&(session.role==="comercio"||session.role==="superadmin"));
+    if(!isPanelSesion||!notificationsEnabled||notificationPermission!=="granted") return;
+    if(!pushSupported) return;
+    if(!getWebPushPublicKey()){
+      console.error("Falta VITE_WEB_PUSH_PUBLIC_KEY para Web Push.");
+      return;
+    }
+    if(!dbEnabled||!dbReady) return;
+    let cancelled=false;
+    (async()=>{
+      if(pushSyncingRef.current) return;
+      pushSyncingRef.current=true;
+      const ensured=await ensureWebPushSubscription();
+      pushSyncingRef.current=false;
+      if(cancelled) return;
+      if(ensured.error){
+        console.error("No se pudo registrar Web Push:",ensured.error.message||ensured.error);
+        return;
+      }
+      const endpoint=String(ensured.endpoint||"").trim();
+      if(!endpoint) return;
+      setPushEndpoint(endpoint);
+      const scopeComercioId=session.role==="comercio"
+        ? Number(session.comercioId??session.id)
+        : null;
+      const { error } = await upsertPushSubscription({
+        comercioId: scopeComercioId,
+        userId: session.id,
+        usuario: session.usuario,
+        subscription: ensured.subscription,
+        enabled: true,
+      });
+      if(cancelled) return;
+      if(error){
+        console.error("No se pudo guardar suscripcion push:",error.message||error);
+      }
+    })();
+    return ()=>{cancelled=true;};
+  },[
+    session,
+    notificationsEnabled,
+    notificationPermission,
+    pushSupported,
+    dbEnabled,
+    dbReady,
+  ]);
 
   useEffect(()=>{
     if(hasPanelAuth){
@@ -2126,6 +2536,83 @@ export default function App(){
     return ()=>clearInterval(timer);
   },[dbEnabled,dbReady,trackingPedidoId]);
 
+  useEffect(()=>{
+    const isPanelSesion=Boolean(session&&(session.role==="comercio"||session.role==="superadmin"));
+    const panelVisible=appView==="admin-c"||appView==="admin-sa";
+    const scopeKey=(isPanelSesion&&panelVisible)
+      ? `${session.role}:${session.comercioId??session.id}:${appView}`
+      : "";
+    if(scopeKey!==pedidosPanelScopeKeyRef.current){
+      pedidosPanelScopeKeyRef.current=scopeKey;
+      if(scopeKey){
+        pedidosPanelOpenedAtRef.current=Date.now();
+      }
+    }
+  },[session,appView]);
+
+  useEffect(()=>{
+    const isPanelSesion=Boolean(session&&(session.role==="comercio"||session.role==="superadmin"));
+    const panelVisible=appView==="admin-c"||appView==="admin-sa";
+    if(!(isPanelSesion&&panelVisible)){
+      pedidosSeenRef.current=new Set();
+      pedidosSeenReadyRef.current=false;
+      return;
+    }
+    const pedidosScope=(session.role==="comercio"
+      ? pedidos.filter(p=>Number(p.comercioId)===Number(session.comercioId??session.id))
+      : pedidos
+    ).filter(p=>!p?.rechazado);
+
+    const idsActuales=new Set(pedidosScope.map(p=>String(p.id)));
+    if(!pedidosSeenReadyRef.current){
+      pedidosSeenRef.current=idsActuales;
+      pedidosSeenReadyRef.current=true;
+      return;
+    }
+
+    const nuevos=pedidosScope.filter(p=>!pedidosSeenRef.current.has(String(p.id)));
+    pedidosSeenRef.current=idsActuales;
+    const openedAt=Number(pedidosPanelOpenedAtRef.current||0);
+    const nuevosDesdeApertura=nuevos.filter(p=>{
+      const ts=new Date(p?.createdAt||p?.hora||0).getTime();
+      return Number.isFinite(ts)&&ts>=openedAt;
+    });
+    if(nuevosDesdeApertura.length===0) return;
+
+    setNewPedidoAlert(true);
+    if(typeof window!=="undefined"){
+      window.setTimeout(()=>setNewPedidoAlert(false),4000);
+    }
+    if(typeof navigator!=="undefined"&&typeof navigator.vibrate==="function"){
+      navigator.vibrate([90,60,120]);
+    }
+    if(!notificationsEnabled||notificationPermission!=="granted") return;
+
+    const ultimoNuevo=[...nuevosDesdeApertura].sort((a,b)=>{
+      const aTs=new Date(a?.createdAt||a?.hora||0).getTime();
+      const bTs=new Date(b?.createdAt||b?.hora||0).getTime();
+      return bTs-aTs;
+    })[0];
+    const comercioNombre=data.find(c=>Number(c.id)===Number(ultimoNuevo?.comercioId))?.nombre||"Comercio";
+
+    if(nuevosDesdeApertura.length===1){
+      const cliente=String(ultimoNuevo?.cliente?.nombre||"Cliente");
+      const total=Number(ultimoNuevo?.total||0);
+      const totalLabel=Number.isFinite(total)&&total>0?`$ ${total.toLocaleString("es-AR")}`:"Nuevo pedido";
+      showBrowserNotification({
+        title:`Nuevo pedido - ${comercioNombre}`,
+        body:`${cliente} - ${totalLabel}`,
+        tag:`pedido_${ultimoNuevo?.id||Date.now()}`,
+      });
+    }else{
+      showBrowserNotification({
+        title:`${nuevosDesdeApertura.length} pedidos nuevos`,
+        body:`Revisa la bandeja de ${comercioNombre}.`,
+        tag:`pedidos_batch_${Date.now()}`,
+      });
+    }
+  },[pedidos,session,appView,notificationsEnabled,notificationPermission,data]);
+
   function persistComercio(comercio){
     if(!dbEnabled || !dbReady) return;
     const normalized=normalizeComercioModel(comercio);
@@ -2139,13 +2626,13 @@ export default function App(){
     if(!dbEnabled || !dbReady){
       return {ok:false,error:new Error("Base de datos no conectada")};
     }
-    const {error}=await createPedido(pedido);
+    const {error,data:insertedData}=await createPedido(pedido);
     if(error){
       console.error("Error guardando pedido:",error.message);
       return {ok:false,error};
     }
     syncPedidosNowRef.current?.();
-    return {ok:true};
+    return {ok:true,data:insertedData||null};
   }
 
   async function persistPedidoChanges(id,changes){
@@ -2159,10 +2646,23 @@ export default function App(){
     return {ok:true};
   }
 
+  async function persistDeletePedido(id){
+    if(!dbEnabled || !dbReady){
+      return {ok:false,error:new Error("Base de datos no conectada")};
+    }
+    const {error}=await deletePedidoById(id);
+    if(error){
+      console.error("Error eliminando pedido:",error.message);
+      return {ok:false,error};
+    }
+    syncPedidosNowRef.current?.();
+    return {ok:true};
+  }
+
   useEffect(()=>{
     const changed=[];
     const next=data.map(c=>{
-      const pagosLimpios=stripTarjetaCredito(c.pagos);
+      const pagosLimpios=stripDisabledPaymentMethods(c.pagos);
       const pagosNormalizados=ensureTransferenciaPago(pagosLimpios);
       if(JSON.stringify(c.pagos||[])===JSON.stringify(pagosNormalizados)) return c;
       const actualizado=normalizeComercioModel({...c,pagos:pagosNormalizados});
@@ -2278,11 +2778,13 @@ export default function App(){
     });
   }
 
-  async function onNuevoPedido(pedido){
+  async function onNuevoPedido(pedido,options={}){
     if(!dbEnabled || !dbReady){
       return {ok:false,error:new Error("Base de datos no disponible")};
     }
-    if(normalizeText(pedido?.pago?.metodo)==="mercado pago"){
+    const isMercadoPago=normalizeText(pedido?.pago?.metodo)==="mercado pago";
+    const requireMercadoPagoCheckout=options?.requireMercadoPagoCheckout===true;
+    if(isMercadoPago){
       const {data,error}=await getMercadoPagoCheckoutAvailability({comercioId:Number(pedido?.comercioId)});
       if(error){
         return {ok:false,error:new Error(`No se pudo validar Mercado Pago: ${error.message||error}`)};
@@ -2302,22 +2804,75 @@ export default function App(){
     }
     const maxAttempts=(dbEnabled&&dbReady)?4:1;
     for(let attempt=1;attempt<=maxAttempts;attempt+=1){
+      const nowIso=new Date().toISOString();
+      const createdAt=toIsoOrNull(pedido?.createdAt)||nowIso;
+      const hora=toIsoOrNull(pedido?.hora)||createdAt;
+      const fechaDia=String(pedido?.fechaDia||"").trim()||toLocalDateKey(createdAt);
       const nuevoPedido=normalizePedidoModel({
         ...pedido,
         id:generatePedidoId(),
+        hora,
+        createdAt,
+        fechaDia,
         estado:normalizePedidoEstado(pedido?.estado),
         pago:normalizePagoModel(pedido?.pago),
       });
       const persisted=await persistPedido(nuevoPedido);
       if(persisted.ok){
-        const normalizedPedido=normalizePedidoModel(nuevoPedido);
-        setPedidos(prev=>[normalizedPedido,...prev]);
-        if(normalizedPedido?.comercioId!=null){
-          setLastTrackingByComercio(prev=>({...prev,[String(normalizedPedido.comercioId)]:String(normalizedPedido.id)}));
+        const normalizedPedido=normalizePedidoModel({
+          ...nuevoPedido,
+          ...(persisted?.data?.hora?{hora:persisted.data.hora}:{}),
+          ...(persisted?.data?.created_at?{createdAt:persisted.data.created_at}:{}),
+          ...(persisted?.data?.updated_at?{updatedAt:persisted.data.updated_at}:{}),
+        });
+        const registerCreatedPedido=(pedidoGuardado)=>{
+          setPedidos(prev=>[pedidoGuardado,...prev]);
+          if(pedidoGuardado?.comercioId!=null){
+            setLastTrackingByComercio(prev=>({...prev,[String(pedidoGuardado.comercioId)]:String(pedidoGuardado.id)}));
+            dispatchPushForPedido({
+              comercioId: Number(pedidoGuardado.comercioId),
+              pedidoId: Number(pedidoGuardado.id),
+            }).then(({ error })=>{
+              if(error){
+                console.error("No se pudo disparar Web Push de nuevo pedido:",error.message||error);
+              }
+            }).catch(error=>{
+              console.error("Error disparando Web Push:",error?.message||error);
+            });
+          }
+          setNewPedidoAlert(true);
+          setTimeout(()=>setNewPedidoAlert(false),4000);
+        };
+
+        if(isMercadoPago&&requireMercadoPagoCheckout){
+          const baseUrl=typeof window!=="undefined"?window.location.origin:"";
+          const {data:checkoutData,error:checkoutError}=await createMercadoPagoCheckout({
+            pedidoId: normalizedPedido.id,
+            comercioId: Number(normalizedPedido.comercioId),
+            baseUrl,
+          });
+          const initPoint=String(checkoutData?.initPoint||"").trim();
+          if(checkoutError||!initPoint){
+            const rollback=await persistDeletePedido(normalizedPedido.id);
+            if(!rollback.ok){
+              console.error("No se pudo revertir pedido tras fallo de Mercado Pago:",rollback.error?.message||rollback.error);
+            }
+            syncPedidosNowRef.current?.();
+            const baseMsg=checkoutError
+              ? String(checkoutError.message||checkoutError)
+              : "Mercado Pago no devolvio URL de pago.";
+            return {
+              ok:false,
+              error:new Error(`No se pudo iniciar Mercado Pago. El pedido no se genero. ${baseMsg}`.trim()),
+            };
+          }
+          registerCreatedPedido(normalizedPedido);
+          syncPedidosNowRef.current?.();
+          return {ok:true,pedido:normalizedPedido,checkout:checkoutData};
         }
-        setNewPedidoAlert(true);
-        setTimeout(()=>setNewPedidoAlert(false),4000);
-        return {ok:true,pedido:nuevoPedido};
+
+        registerCreatedPedido(normalizedPedido);
+        return {ok:true,pedido:normalizedPedido};
       }
       const message=String(persisted.error?.message||"");
       const isDuplicate=message.includes("duplicate key")||message.includes("23505");
@@ -2371,6 +2926,25 @@ export default function App(){
     if(!result.ok&&typeof window!=="undefined"){
       notify("No se pudo actualizar el pedido en la base de datos.", "error");
     }
+  }
+
+  async function onDeletePedido(id){
+    let removed=false;
+    setPedidos(prev=>{
+      const exists=prev.some(x=>x.id===id);
+      if(!exists) return prev;
+      removed=true;
+      return prev.filter(x=>x.id!==id);
+    });
+    if(!removed) return {ok:false,error:new Error("Pedido no encontrado")};
+    const result=await persistDeletePedido(id);
+    if(!result.ok){
+      notify("No se pudo eliminar el pedido del historial.", "error");
+      syncPedidosNowRef.current?.();
+      return result;
+    }
+    notify("Pedido eliminado del historial.", "success");
+    return {ok:true};
   }
 
   async function onCreateMercadoPagoCheckout({pedidoId,comercioId}){
@@ -2694,6 +3268,9 @@ export default function App(){
     if(!usersReady){
       return withToasts(<div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",padding:"32px 16px",background:"var(--color-background-secondary)",color:"var(--color-text-secondary)"}}>Cargando acceso seguro...</div>);
     }
+    if(!sessionRestoreDone){
+      return withToasts(<div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",padding:"32px 16px",background:"var(--color-background-secondary)",color:"var(--color-text-secondary)"}}>Restaurando sesion...</div>);
+    }
     return withToasts(<LoginScreen users={users} onLogin={user=>{setSession(user);if(user.role==="superadmin"){setCid(null);setAppView("admin-sa");}else{setCid(Number(user.comercioId??user.id));setTab("pedidos");setEditTab("menu");setMenuEditMode(false);setAppView("admin-c");}}}/>);
   }
 
@@ -2719,6 +3296,12 @@ export default function App(){
   }
 
   function logout(){
+    if(pushEndpoint){
+      setPushSubscriptionEnabledByEndpoint(pushEndpoint,false).catch(error=>{
+        console.error("No se pudo desactivar push al cerrar sesion:",error?.message||error);
+      });
+    }
+    setPushEndpoint("");
     setSession(null);
     setCid(null);
     setAppView("home");
@@ -2776,7 +3359,7 @@ export default function App(){
               ...users.filter(u=>u.role==="comercio").map(u=>getUserComercioId(u)||0),
             );
             const id=maxComercioId+1;
-            const nuevoComercio={id,nombre:form.nombre,siglas:form.siglas,slug,descripcion:form.descripcion||"",color:form.color||PALETA[0].color,textColor:form.textColor||PALETA[0].text,activo:true,menu:[],envios:[],pagos:[],contacto:{instagram:"",telefono:"",banner:"",horarios:[],transferencia:{...EMPTY_TRANSFERENCIA_INFO}}};
+            const nuevoComercio={id,nombre:form.nombre,siglas:form.siglas,slug,descripcion:form.descripcion||"",color:form.color||PALETA[0].color,textColor:form.textColor||PALETA[0].text,activo:true,menu:[],envios:[],pagos:[],contacto:{instagram:"",telefono:"",direccion:"",banner:"",horarios:[],transferencia:{...EMPTY_TRANSFERENCIA_INFO}}};
             let creds=await createPasswordCredentials(passNuevo);
             let createdWithEdge=false;
 
@@ -2920,10 +3503,10 @@ export default function App(){
       return <Modal title="Nuevo tipo de envio" onClose={()=>setModal(null)}>
         <Field label="Tipo"><select value={tipoEnvio} onChange={e=>setForm(f=>{const nextTipo=e.target.value;return {...f,tipo:nextTipo,costo:isRetiroEnLocalTipo(nextTipo)?"0":(f.costo||"")};})} style={{width:"100%",boxSizing:"border-box"}}>{ENVIOS_OPT.map(t=><option key={t}>{t}</option>)}</select></Field>
         <Field label="Costo ($)" hint={retiroEnLocal?"Retiro en local siempre es gratis.":undefined}><input type="number" value={retiroEnLocal?"0":(form.costo||"")} onChange={e=>setForm(f=>({...f,costo:e.target.value}))} placeholder="0" disabled={retiroEnLocal} style={{width:"100%",boxSizing:"border-box",opacity:retiroEnLocal?0.7:1,cursor:retiroEnLocal?"not-allowed":"text"}}/></Field>
-        <Field label="Horarios para este envio" hint={<button onClick={()=>setForm(f=>({...f,horarios:[...(f.horarios||[]),{dia:"",closed:false,allDay:false,openTime:"08:00",closeTime:"21:00"}]}))} style={{fontSize:12,padding:"2px 9px",borderRadius:R.sm,border:"0.5px solid var(--color-border-secondary)",background:"transparent",cursor:"pointer",color:"var(--color-text-secondary)"}}>+ Agregar</button>}>
+        <Field label="Horario para este envio (opcional)" hint={<button onClick={()=>setForm(f=>({...f,horarios:[...(f.horarios||[]),{dia:"",closed:false,allDay:false,openTime:"08:00",closeTime:"21:00"}]}))} style={{fontSize:12,padding:"2px 9px",borderRadius:R.sm,border:"0.5px solid var(--color-border-secondary)",background:"transparent",cursor:"pointer",color:"var(--color-text-secondary)"}}>+ Agregar</button>}>
           <div style={{display:"grid",gap:7}}>
-            {(form.horarios||[]).map((h,i)=><div key={i} style={{display:"flex",gap:7,alignItems:"center",flexWrap:isMobile?"wrap":"nowrap"}}>
-              <select value={h.dia||""} onChange={e=>setForm(f=>({...f,horarios:(f.horarios||[]).map((x,j)=>j===i?{...x,dia:e.target.value}:x)}))} style={{flex:isMobile?"1 1 100%":"1.3 1 180px",minWidth:isMobile?"100%":"150px",fontSize:13,boxSizing:"border-box"}}>
+            {(form.horarios||[]).map((h,i)=><div key={i} style={{display:"flex",gap:7,alignItems:"center",flexWrap:"wrap"}}>
+              <select value={h.dia||""} onChange={e=>setForm(f=>({...f,horarios:(f.horarios||[]).map((x,j)=>j===i?{...x,dia:e.target.value}:x)}))} style={{flex:isMobile?"1 1 100%":"1 1 180px",minWidth:isMobile?"100%":"160px",fontSize:13,boxSizing:"border-box"}}>
                 <option value="">Seleccionar dia</option>
                 {HORARIO_DIA_OPTIONS.map(opt=><option key={opt} value={opt}>{opt}</option>)}
               </select>
@@ -2935,11 +3518,11 @@ export default function App(){
                 <input type="checkbox" checked={h.allDay===true} onChange={e=>setForm(f=>({...f,horarios:(f.horarios||[]).map((x,j)=>j===i?{...x,allDay:e.target.checked,closed:e.target.checked?false:(x.closed===true)}:x)}))}/>
                 24 Horas
               </label>
-              <input type="time" value={h.openTime||""} onChange={e=>setForm(f=>({...f,horarios:(f.horarios||[]).map((x,j)=>j===i?{...x,openTime:e.target.value}:x)}))} disabled={h.closed===true||h.allDay===true} style={{flex:isMobile?"1 1 calc(50% - 8px)":"0 0 110px",minWidth:isMobile?0:"110px",fontSize:13,opacity:(h.closed===true||h.allDay===true)?0.6:1,boxSizing:"border-box"}}/>
-              <input type="time" value={h.closeTime||""} onChange={e=>setForm(f=>({...f,horarios:(f.horarios||[]).map((x,j)=>j===i?{...x,closeTime:e.target.value}:x)}))} disabled={h.closed===true||h.allDay===true} style={{flex:isMobile?"1 1 calc(50% - 8px)":"0 0 110px",minWidth:isMobile?0:"110px",fontSize:13,opacity:(h.closed===true||h.allDay===true)?0.6:1,boxSizing:"border-box"}}/>
-              <div style={{marginLeft:isMobile?"auto":0}}><IconBtn danger title="Eliminar horario" onClick={()=>setForm(f=>({...f,horarios:(f.horarios||[]).filter((_,j)=>j!==i)}))}>x</IconBtn></div>
+              <input type="time" value={h.openTime||""} onChange={e=>setForm(f=>({...f,horarios:(f.horarios||[]).map((x,j)=>j===i?{...x,openTime:e.target.value}:x)}))} disabled={h.closed===true||h.allDay===true} style={{flex:isMobile?"1 1 calc(50% - 8px)":"1 1 110px",minWidth:isMobile?0:"104px",fontSize:13,opacity:(h.closed===true||h.allDay===true)?0.6:1,boxSizing:"border-box"}}/>
+              <input type="time" value={h.closeTime||""} onChange={e=>setForm(f=>({...f,horarios:(f.horarios||[]).map((x,j)=>j===i?{...x,closeTime:e.target.value}:x)}))} disabled={h.closed===true||h.allDay===true} style={{flex:isMobile?"1 1 calc(50% - 8px)":"1 1 110px",minWidth:isMobile?0:"104px",fontSize:13,opacity:(h.closed===true||h.allDay===true)?0.6:1,boxSizing:"border-box"}}/>
+              <div style={{marginLeft:"auto",flex:"0 0 auto"}}><IconBtn danger title="Eliminar horario" onClick={()=>setForm(f=>({...f,horarios:(f.horarios||[]).filter((_,j)=>j!==i)}))}>x</IconBtn></div>
             </div>)}
-            {(form.horarios||[]).length===0&&<p style={{fontSize:13,color:"var(--color-text-tertiary)",margin:0}}>Sin horario propio. Usa el horario general del comercio.</p>}
+            {(form.horarios||[]).length===0&&<p style={{fontSize:13,color:"var(--color-text-tertiary)",margin:0}}>Sin horario propio. Usa el horario de pedidos del comercio.</p>}
           </div>
         </Field>
         {horariosCheck.errors.length>0&&<div style={{fontSize:12,color:"var(--color-text-danger)"}}>{horariosCheck.errors[0]}</div>}
@@ -2973,10 +3556,10 @@ export default function App(){
       return <Modal title={`Editar envio - ${envio.tipo}`} onClose={()=>setModal(null)}>
         <Field label="Tipo"><input value={envio.tipo} disabled style={{width:"100%",boxSizing:"border-box",opacity:.7,cursor:"not-allowed"}}/></Field>
         <Field label="Costo ($)" hint={retiroEnLocal?"Retiro en local siempre es gratis.":undefined}><input type="number" value={retiroEnLocal?"0":(form.costo??envio.costo)} onChange={e=>setForm(f=>({...f,costo:e.target.value}))} placeholder="0" disabled={retiroEnLocal} style={{width:"100%",boxSizing:"border-box",opacity:retiroEnLocal?0.7:1,cursor:retiroEnLocal?"not-allowed":"text"}}/></Field>
-        <Field label="Horarios para este envio" hint={<button onClick={()=>setForm(f=>({...f,horarios:[...(f.horarios||[]),{dia:"",closed:false,allDay:false,openTime:"08:00",closeTime:"21:00"}]}))} style={{fontSize:12,padding:"2px 9px",borderRadius:R.sm,border:"0.5px solid var(--color-border-secondary)",background:"transparent",cursor:"pointer",color:"var(--color-text-secondary)"}}>+ Agregar</button>}>
+        <Field label="Horario para este envio (opcional)" hint={<button onClick={()=>setForm(f=>({...f,horarios:[...(f.horarios||[]),{dia:"",closed:false,allDay:false,openTime:"08:00",closeTime:"21:00"}]}))} style={{fontSize:12,padding:"2px 9px",borderRadius:R.sm,border:"0.5px solid var(--color-border-secondary)",background:"transparent",cursor:"pointer",color:"var(--color-text-secondary)"}}>+ Agregar</button>}>
           <div style={{display:"grid",gap:7}}>
-            {(form.horarios||[]).map((h,i)=><div key={i} style={{display:"flex",gap:7,alignItems:"center",flexWrap:isMobile?"wrap":"nowrap"}}>
-              <select value={h.dia||""} onChange={e=>setForm(f=>({...f,horarios:(f.horarios||[]).map((x,j)=>j===i?{...x,dia:e.target.value}:x)}))} style={{flex:isMobile?"1 1 100%":"1.3 1 180px",minWidth:isMobile?"100%":"150px",fontSize:13,boxSizing:"border-box"}}>
+            {(form.horarios||[]).map((h,i)=><div key={i} style={{display:"flex",gap:7,alignItems:"center",flexWrap:"wrap"}}>
+              <select value={h.dia||""} onChange={e=>setForm(f=>({...f,horarios:(f.horarios||[]).map((x,j)=>j===i?{...x,dia:e.target.value}:x)}))} style={{flex:isMobile?"1 1 100%":"1 1 180px",minWidth:isMobile?"100%":"160px",fontSize:13,boxSizing:"border-box"}}>
                 <option value="">Seleccionar dia</option>
                 {HORARIO_DIA_OPTIONS.map(opt=><option key={opt} value={opt}>{opt}</option>)}
               </select>
@@ -2988,11 +3571,11 @@ export default function App(){
                 <input type="checkbox" checked={h.allDay===true} onChange={e=>setForm(f=>({...f,horarios:(f.horarios||[]).map((x,j)=>j===i?{...x,allDay:e.target.checked,closed:e.target.checked?false:(x.closed===true)}:x)}))}/>
                 24 Horas
               </label>
-              <input type="time" value={h.openTime||""} onChange={e=>setForm(f=>({...f,horarios:(f.horarios||[]).map((x,j)=>j===i?{...x,openTime:e.target.value}:x)}))} disabled={h.closed===true||h.allDay===true} style={{flex:isMobile?"1 1 calc(50% - 8px)":"0 0 110px",minWidth:isMobile?0:"110px",fontSize:13,opacity:(h.closed===true||h.allDay===true)?0.6:1,boxSizing:"border-box"}}/>
-              <input type="time" value={h.closeTime||""} onChange={e=>setForm(f=>({...f,horarios:(f.horarios||[]).map((x,j)=>j===i?{...x,closeTime:e.target.value}:x)}))} disabled={h.closed===true||h.allDay===true} style={{flex:isMobile?"1 1 calc(50% - 8px)":"0 0 110px",minWidth:isMobile?0:"110px",fontSize:13,opacity:(h.closed===true||h.allDay===true)?0.6:1,boxSizing:"border-box"}}/>
-              <div style={{marginLeft:isMobile?"auto":0}}><IconBtn danger title="Eliminar horario" onClick={()=>setForm(f=>({...f,horarios:(f.horarios||[]).filter((_,j)=>j!==i)}))}>x</IconBtn></div>
+              <input type="time" value={h.openTime||""} onChange={e=>setForm(f=>({...f,horarios:(f.horarios||[]).map((x,j)=>j===i?{...x,openTime:e.target.value}:x)}))} disabled={h.closed===true||h.allDay===true} style={{flex:isMobile?"1 1 calc(50% - 8px)":"1 1 110px",minWidth:isMobile?0:"104px",fontSize:13,opacity:(h.closed===true||h.allDay===true)?0.6:1,boxSizing:"border-box"}}/>
+              <input type="time" value={h.closeTime||""} onChange={e=>setForm(f=>({...f,horarios:(f.horarios||[]).map((x,j)=>j===i?{...x,closeTime:e.target.value}:x)}))} disabled={h.closed===true||h.allDay===true} style={{flex:isMobile?"1 1 calc(50% - 8px)":"1 1 110px",minWidth:isMobile?0:"104px",fontSize:13,opacity:(h.closed===true||h.allDay===true)?0.6:1,boxSizing:"border-box"}}/>
+              <div style={{marginLeft:"auto",flex:"0 0 auto"}}><IconBtn danger title="Eliminar horario" onClick={()=>setForm(f=>({...f,horarios:(f.horarios||[]).filter((_,j)=>j!==i)}))}>x</IconBtn></div>
             </div>)}
-            {(form.horarios||[]).length===0&&<p style={{fontSize:13,color:"var(--color-text-tertiary)",margin:0}}>Sin horario propio. Usa el horario general del comercio.</p>}
+            {(form.horarios||[]).length===0&&<p style={{fontSize:13,color:"var(--color-text-tertiary)",margin:0}}>Sin horario propio. Usa el horario de pedidos del comercio.</p>}
           </div>
         </Field>
         {horariosCheck.errors.length>0&&<div style={{fontSize:12,color:"var(--color-text-danger)"}}>{horariosCheck.errors[0]}</div>}
@@ -3291,6 +3874,7 @@ export default function App(){
         comercioNombre={comercio?.nombre}
         pedidos={pedidos}
         onUpdatePedido={onUpdatePedido}
+        onDeletePedido={onDeletePedido}
         isMobile={isMobile}
         estados={ESTADOS}
         ui={lazySharedUi}

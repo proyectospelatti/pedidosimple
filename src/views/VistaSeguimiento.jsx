@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 
 export default function VistaSeguimiento({ pedido, comercio, estados, ui, utils, onBack }) {
   const { Btn, Chip, Avatar, Divider, Dot, notify, S } = ui;
@@ -7,7 +7,7 @@ export default function VistaSeguimiento({ pedido, comercio, estados, ui, utils,
   const estadoActual = pedido?.estado;
   const pedidoRechazado = String(estadoActual || "").toLowerCase() === "rechazado" || pedido?.rechazado === true;
   const pagoInfo = typeof getPagoEstadoInfo === "function"
-    ? getPagoEstadoInfo(pedido?.pago?.estado)
+    ? getPagoEstadoInfo(pedido?.pago?.estado, pedido?.pago?.metodo)
     : { label: "", color: "gray" };
   const ordenEstados = useMemo(() => (estados || []).map((e) => e.id), [estados]);
   const idxActual = Math.max(0, ordenEstados.findIndex((id) => id === estadoActual));
@@ -17,6 +17,99 @@ export default function VistaSeguimiento({ pedido, comercio, estados, ui, utils,
   const siglas = comercio?.siglas || "PD";
   const color = comercio?.color || "#E6F1FB";
   const textColor = comercio?.textColor || "#0C447C";
+  const lastTrackingStateRef = useRef({ pedidoId: null, estado: "", pagoEstado: "" });
+
+  function normalizeKey(value) {
+    return String(value || "")
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/\s+/g, "_")
+      .trim();
+  }
+
+  function pushClientNotification(title, body) {
+    if (typeof window === "undefined" || typeof Notification === "undefined") return;
+    if (Notification.permission !== "granted") return;
+    try {
+      const n = new Notification(String(title || "Seguimiento del pedido"), {
+        body: String(body || ""),
+        tag: `tracking_${String(pedido?.id || "")}`,
+        icon: "/favicon.ico",
+        badge: "/favicon.ico",
+        renotify: true,
+        silent: false,
+      });
+      n.onclick = () => {
+        try { window.focus(); } catch {
+          // ignore
+        }
+        n.close();
+      };
+      window.setTimeout(() => {
+        try { n.close(); } catch {
+          // ignore
+        }
+      }, 10000);
+    } catch {
+      // ignore notification failures
+    }
+  }
+
+  useEffect(() => {
+    const pedidoId = pedido?.id ?? null;
+    if (!pedidoId) return;
+    const estadoActualKey = normalizeKey(pedido?.estado);
+    const pagoActualKey = normalizeKey(pedido?.pago?.estado);
+    const prev = lastTrackingStateRef.current;
+
+    if (prev.pedidoId !== pedidoId) {
+      lastTrackingStateRef.current = { pedidoId, estado: estadoActualKey, pagoEstado: pagoActualKey };
+      return;
+    }
+
+    const estadoCambio = prev.estado !== estadoActualKey;
+    const pagoCambio = prev.pagoEstado !== pagoActualKey;
+    if (!estadoCambio && !pagoCambio) return;
+
+    lastTrackingStateRef.current = { pedidoId, estado: estadoActualKey, pagoEstado: pagoActualKey };
+
+    if (estadoCambio) {
+      const estadoInfo = (estados || []).find((e) => e.id === pedido?.estado);
+      const estadoLabel = estadoInfo?.label || String(pedido?.estado || "Actualizado");
+      const isRejected = estadoActualKey === "rechazado";
+      const isDelivered = estadoActualKey === "entregado";
+      const msg = isRejected
+        ? "Tu pedido fue rechazado por el comercio."
+        : isDelivered
+          ? "Tu pedido fue entregado."
+          : `Tu pedido ahora esta: ${estadoLabel}.`;
+      const tone = isRejected ? "error" : isDelivered ? "success" : "info";
+      if (typeof notify === "function") notify(msg, tone);
+      pushClientNotification(`${nombreComercio} - estado actualizado`, msg);
+    }
+
+    if (pagoCambio) {
+      if (pagoActualKey === "acreditado" || pagoActualKey === "rechazado") {
+        const pagoInfoActual = typeof getPagoEstadoInfo === "function"
+          ? getPagoEstadoInfo(pedido?.pago?.estado, pedido?.pago?.metodo)
+          : null;
+        const pagoMsg = pagoActualKey === "acreditado"
+          ? "Pago acreditado correctamente."
+          : "El pago fue rechazado.";
+        const tone = pagoActualKey === "acreditado" ? "success" : "error";
+        if (typeof notify === "function") {
+          notify(
+            pagoInfoActual?.label
+              ? `${pagoMsg} Estado: ${pagoInfoActual.label}.`
+              : pagoMsg,
+            tone,
+          );
+        }
+        pushClientNotification(`${nombreComercio} - pago actualizado`, pagoMsg);
+      }
+    }
+  }, [pedido?.id, pedido?.estado, pedido?.pago?.estado, pedido?.pago?.metodo, estados, notify, getPagoEstadoInfo, nombreComercio]);
 
   async function copiarEnlace() {
     if (typeof window === "undefined") return;

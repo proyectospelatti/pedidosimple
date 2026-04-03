@@ -27,3 +27,13 @@ begin
   end if;
 end
 $$;
+
+do $$
+begin
+  if to_regclass('public.push_subscriptions') is not null then
+    execute 'alter table public.push_subscriptions enable row level security';
+    execute 'drop policy if exists "push_subscriptions_delete_all" on public.push_subscriptions';
+    execute 'create policy "push_subscriptions_delete_all" on public.push_subscriptions for delete to anon, authenticated using (true)';
+  end if;
+end
+$$;
