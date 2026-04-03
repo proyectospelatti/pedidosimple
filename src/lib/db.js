@@ -98,6 +98,7 @@ function mapComercioRowToModel(row) {
     envios: row.envios || [],
     pagos: row.pagos || [],
     mitadItemRequerido: Boolean(row.contacto?.mitadItemRequerido || row.contacto?.mitadPizzaRequerida),
+    forzarCierre: Boolean(row.contacto?.forzarCierre),
   };
 }
 
@@ -114,6 +115,7 @@ function mapComercioModelToRow(comercio) {
     contacto: {
       ...normalizeComercioContacto(comercio.contacto),
       ...(comercio.mitadItemRequerido ? { mitadItemRequerido: true } : {}),
+      ...(comercio.forzarCierre ? { forzarCierre: true } : {}),
     },
     menu: comercio.menu || [],
     envios: comercio.envios || [],

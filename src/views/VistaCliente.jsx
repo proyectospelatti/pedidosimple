@@ -108,7 +108,7 @@ export default function VistaCliente({
   const mitadSinCompletar = mitadItemRequerido && totalMedias % 2 !== 0;
   const horariosComercio = sanitizeHorarios(comercio.contacto?.horarios || []);
   const comercioTieneHorario = horariosComercio.length > 0;
-  const comercioAbierto = !comercioTieneHorario || isAbierto(horariosComercio);
+  const comercioAbierto = !comercio?.forzarCierre && (!comercioTieneHorario || isAbierto(horariosComercio));
   const cerrado = !comercioAbierto;
   const hoy = comercioTieneHorario ? getHorarioHoy(horariosComercio) : null;
   const enviosActivos = (comercio.envios || []).filter((e) => e.on).map((e) => {
@@ -166,6 +166,13 @@ export default function VistaCliente({
       `Hola! Te envio mi comprobante de transferencia para ${comercio.nombre}.`,
     )
     : "";
+  const getTransferenciaWhatsappConPedido = (pedidoId) =>
+    typeof getWhatsAppComprobanteUrl === "function"
+      ? getWhatsAppComprobanteUrl(
+          transferenciaInfo.whatsappComprobante,
+          `Hola! Te envio mi comprobante de transferencia para ${comercio.nombre}. Pedido N° ${pedidoId}`,
+        )
+      : "";
   const transferenciaBloqueada = pagoEsTransferencia && !transferenciaConfigurada;
   const mercadoPagoBloqueado = pagoEsMercadoPago && !mercadoPagoConfigurado;
   const bannerUrl = String(comercio.contacto?.banner || "").trim();
@@ -474,7 +481,7 @@ export default function VistaCliente({
         })}
       </div>
     </div>; })}
-    {cerrado ? <div style={{ position: "fixed", bottom: 20, left: "50%", transform: "translateX(-50%)", width: "calc(100% - 32px)", maxWidth: 440, zIndex: 50 }}><div style={{ background: "#FCEBEB", border: "0.5px solid #F09595", borderRadius: 14, padding: "14px 18px", display: "flex", alignItems: "center", gap: 12 }}><Dot color="#E24B4A" /><div><div style={{ fontSize: 14, fontWeight: 500, color: "#791F1F" }}>No estamos tomando pedidos ahora</div><div style={{ fontSize: 12, color: "#A32D2D", marginTop: 1 }}>{hoy?.franja?.hora ? `Horario de pedidos hoy: ${formatHorarioDisplay(hoy.franja.hora)}` : "Sin horario de pedidos para hoy"}</div></div></div></div>
+    {cerrado ? <div style={{ position: "fixed", bottom: 20, left: "50%", transform: "translateX(-50%)", width: "calc(100% - 32px)", maxWidth: 440, zIndex: 50 }}><div style={{ background: "#FCEBEB", border: "0.5px solid #F09595", borderRadius: 14, padding: "14px 18px", display: "flex", alignItems: "center", gap: 12 }}><Dot color="#E24B4A" /><div><div style={{ fontSize: 14, fontWeight: 500, color: "#791F1F" }}>No estamos tomando pedidos ahora</div><div style={{ fontSize: 12, color: "#A32D2D", marginTop: 1 }}>{comercio?.forzarCierre ? "Volvemos pronto. Gracias por tu paciencia!" : hoy?.franja?.hora ? `Horario de pedidos hoy: ${formatHorarioDisplay(hoy.franja.hora)}` : "Sin horario de pedidos para hoy"}</div></div></div></div>
       : totalItems > 0 && <div style={{ position: "fixed", bottom: 20, left: "50%", transform: "translateX(-50%)", width: "calc(100% - 32px)", maxWidth: 440, zIndex: 50 }}><button onClick={() => setStep("carrito")} style={{ width: "100%", background: "var(--color-text-primary)", color: "var(--color-background-primary)", border: "none", borderRadius: 16, padding: "15px 20px", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 15, fontWeight: 500, boxShadow: "0 8px 32px rgba(0,0,0,0.22), 0 2px 8px rgba(0,0,0,0.12)" }}><span style={{ background: "rgba(255,255,255,.2)", borderRadius: 99, padding: "3px 11px", fontSize: 13, fontWeight: 400 }}>{totalItems} {totalItems === 1 ? "item" : "items"}</span><span>Ver pedido</span><span>$ {subtotal.toLocaleString("es-AR")}</span></button></div>}
   </div>;
 
@@ -710,7 +717,7 @@ export default function VistaCliente({
       </div>}
       {pagoEsTransferencia && <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 10 }}>
         <span style={{ color: "var(--color-text-primary)", fontWeight: 500 }}>Transferencia:</span> envia el comprobante al comercio.
-        {transferenciaWhatsapp && <> <a href={transferenciaWhatsapp} target="_blank" rel="noreferrer" style={{ color: "#085041", fontWeight: 600 }}>Abrir WhatsApp</a></>}
+        {transferenciaInfo.whatsappComprobante && <> <a href={getTransferenciaWhatsappConPedido(pedidoConfirmadoId)} target="_blank" rel="noreferrer" style={{ color: "#085041", fontWeight: 600 }}>Abrir WhatsApp</a></>}
       </div>}
       {carrito.map((c) => <div key={c.key} style={{ display: "flex", justifyContent: "space-between", fontSize: 14, padding: "4px 0" }}><span>{c.nombre} {c.qty}</span><span style={{ color: "var(--color-text-secondary)" }}>$ {formatMoney(c.precio * c.qty)}</span></div>)}
       <Divider m="10px 0" />

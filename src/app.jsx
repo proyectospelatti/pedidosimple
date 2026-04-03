@@ -326,6 +326,7 @@ function normalizeComercioModel(comercio){
   return {
     ...comercio,
     mitadItemRequerido: Boolean(comercio?.mitadItemRequerido),
+    forzarCierre: Boolean(comercio?.forzarCierre),
     menu: normalizeMenuModel(comercio.menu),
     envios: normalizeEnviosModel(comercio.envios),
     contacto: normalizeComercioContacto(comercio.contacto),
@@ -4097,7 +4098,19 @@ export default function App(){
       </div>;
     })()}
 
-    {tab==="edicion"&&editTab==="opciones"&&<div>
+    {tab==="edicion"&&editTab==="opciones"&&<div style={{display:"flex",flexDirection:"column",gap:10}}>
+      <AppCard sx={{p:"16px 18px",border:comercio?.forzarCierre?"2px solid #E8390E":undefined}}>
+        <div style={{display:"flex",alignItems:"center",gap:14}}>
+          <div style={{flex:1}}>
+            <div style={{fontSize:14,fontWeight:500,display:"flex",alignItems:"center",gap:8}}>
+              {comercio?.forzarCierre&&<span style={{background:"#E8390E",color:"#fff",fontSize:11,fontWeight:700,padding:"2px 8px",borderRadius:99}}>CERRADO</span>}
+              Cerrar comercio temporalmente
+            </div>
+            <div style={{fontSize:13,color:"var(--color-text-secondary)",marginTop:3}}>Cuando está activado, los clientes no pueden hacer pedidos. Útil para cuando no podés atender.</div>
+          </div>
+          <Toggle val={Boolean(comercio?.forzarCierre)} onChange={v=>{upd(cid,c=>({...c,forzarCierre:v}));}}/>
+        </div>
+      </AppCard>
       <AppCard sx={{p:"16px 18px"}}>
         <div style={{display:"flex",alignItems:"center",gap:14}}>
           <div style={{flex:1}}>
