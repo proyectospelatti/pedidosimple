@@ -94,9 +94,9 @@ export default function VistaCliente({
   });
   const totalItems = carrito.reduce((a, i) => a + i.qty, 0);
   const subtotal = carrito.reduce((a, i) => a + i.precio * i.qty, 0);
-  const mitadPizzaRequerida = Boolean(comercio?.mitadPizzaRequerida);
-  const totalMedias = mitadPizzaRequerida ? carrito.reduce((acc, c) => String(c.unidad?.nombre || "").toLowerCase() === "media" ? acc + c.qty : acc, 0) : 0;
-  const mitadSinCompletar = mitadPizzaRequerida && totalMedias % 2 !== 0;
+  const mitadItemRequerido = Boolean(comercio?.mitadItemRequerido);
+  const totalMedias = mitadItemRequerido ? carrito.reduce((acc, c) => String(c.unidad?.nombre || "").toLowerCase() === "media" ? acc + c.qty : acc, 0) : 0;
+  const mitadSinCompletar = mitadItemRequerido && totalMedias % 2 !== 0;
   const horariosComercio = sanitizeHorarios(comercio.contacto?.horarios || []);
   const comercioTieneHorario = horariosComercio.length > 0;
   const comercioAbierto = !comercioTieneHorario || isAbierto(horariosComercio);
@@ -308,7 +308,7 @@ export default function VistaCliente({
         ? p.map((c) => c.key === key ? { ...c, qty: c.qty + 1 } : c)
         : [...p, { key, itemId: item.id, nombre: nombreCarrito, precio: precioUnitario, precioBase, precioExtras: extrasSeleccionados, qty: 1, ingredientes: ingActivos, unidad: unidadSel ? { id: unidadSel.id, nombre: unidadSel.nombre, precio: unidadSel.precio } : null }];
     });
-    if (comercio?.mitadPizzaRequerida && unidadSel && String(unidadSel.nombre || "").toLowerCase() === "media") {
+    if (comercio?.mitadItemRequerido && unidadSel && String(unidadSel.nombre || "").toLowerCase() === "media") {
       if (typeof notify === "function") notify("Recordá elegir la otra mitad para completar la pizza.", "info");
     }
     setUnidadTemp(null);

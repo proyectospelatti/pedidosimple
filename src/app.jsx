@@ -323,7 +323,7 @@ function normalizeComercioModel(comercio){
   if(!comercio) return comercio;
   return {
     ...comercio,
-    mitadPizzaRequerida: Boolean(comercio?.mitadPizzaRequerida),
+    mitadItemRequerido: Boolean(comercio?.mitadItemRequerido),
     menu: normalizeMenuModel(comercio.menu),
     envios: normalizeEnviosModel(comercio.envios),
     contacto: normalizeComercioContacto(comercio.contacto),
@@ -4094,7 +4094,7 @@ export default function App(){
             <div style={{fontSize:14,fontWeight:500}}>Exigir completar mitades</div>
             <div style={{fontSize:13,color:"var(--color-text-secondary)",marginTop:3}}>Si el cliente pide una mitad, debe agregar otra mitad para completar la pizza antes de confirmar el pedido.</div>
           </div>
-          <Toggle val={Boolean(comercio?.mitadPizzaRequerida)} onChange={v=>{if(!menuEditMode)return;upd(cid,c=>({...c,mitadPizzaRequerida:v}));}}/>
+          <Toggle val={Boolean(comercio?.mitadItemRequerido)} onChange={v=>{if(!menuEditMode)return;upd(cid,c=>({...c,mitadItemRequerido:v}));}}/>
         </div>
       </AppCard>
     </div>}
