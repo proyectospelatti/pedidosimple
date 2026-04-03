@@ -295,6 +295,8 @@ function normalizeMenuItemModel(item){
     precio:precio>0?precio:(unidades[0]?.precio||0),
     unidades,
     ingredientes:ingredientes.map(normalizeMenuIngredientModel),
+    etiqueta:String(base.etiqueta||"").trim(),
+    precioOriginal:normalizeMoney(base.precioOriginal),
   };
 }
 
@@ -3470,6 +3472,8 @@ export default function App(){
             <input type="number" value={form.precioMedia||""} onChange={e=>setForm(f=>({...f,precioMedia:e.target.value}))} placeholder="Precio Media" style={{width:"100%",boxSizing:"border-box"}}/>
           </div>
         </Field>
+        <Field label="Etiqueta de promo" hint="Opcional. Ej: 2x1, 20% OFF, Promo"><input value={form.etiqueta||""} onChange={e=>setForm(f=>({...f,etiqueta:e.target.value.slice(0,20)}))} placeholder="Dejar vacio si no hay promo" style={{width:"100%",boxSizing:"border-box"}}/></Field>
+        <Field label="Precio original ($)" hint="Opcional. Se muestra tachado si hay promo."><input type="number" value={form.precioOriginal||""} onChange={e=>setForm(f=>({...f,precioOriginal:e.target.value}))} placeholder="0" style={{width:"100%",boxSizing:"border-box"}}/></Field>
         <Field label="Minimo ingredientes" hint="Vacio o 0 = sin minimo"><input type="number" min="0" step="1" value={form.minIngredientes||""} onChange={e=>setForm(f=>({...f,minIngredientes:e.target.value}))} placeholder="Sin minimo" style={{width:"100%",boxSizing:"border-box"}}/></Field>
         <Field label="Limite ingredientes" hint="Vacio o 0 = sin limite"><input type="number" min="0" step="1" value={form.maxIngredientes||""} onChange={e=>setForm(f=>({...f,maxIngredientes:e.target.value}))} placeholder="Sin limite" style={{width:"100%",boxSizing:"border-box"}}/></Field>
         <Btn primary full onClick={()=>{
@@ -3497,6 +3501,8 @@ export default function App(){
                   unidades,
                   minIngredientes,
                   maxIngredientes,
+                  etiqueta:String(form.etiqueta||"").trim(),
+                  precioOriginal:normalizeMoney(form.precioOriginal),
                 }:i),
               };
             });
@@ -3506,7 +3512,7 @@ export default function App(){
               const updated=withMenuCategoria(c,categoriaSeleccionada);
               return {
                 ...updated,
-                menu:[...updated.menu,{id,cat:categoriaSeleccionada,nombre:form.nombre,descripcion:form.descripcion||"",precio:precioFinal,unidades,minIngredientes,maxIngredientes,on:true,ingredientes:[]}],
+                menu:[...updated.menu,{id,cat:categoriaSeleccionada,nombre:form.nombre,descripcion:form.descripcion||"",precio:precioFinal,unidades,minIngredientes,maxIngredientes,on:true,ingredientes:[],etiqueta:String(form.etiqueta||"").trim(),precioOriginal:normalizeMoney(form.precioOriginal)}],
               };
             });
           }
@@ -4006,7 +4012,7 @@ export default function App(){
                     <Toggle val={item.on} onChange={v=>{if(!menuEditMode)return;updItem(item.id,i=>({...i,on:v}));}} size={20}/>
                     {idx>0&&<IconBtn title="Subir producto" onClick={()=>{if(!menuEditMode)return;moveMenuItem(item.id,cat,-1);}}>{"\u2191"}</IconBtn>}
                     {idx<arr.length-1&&<IconBtn title="Bajar producto" onClick={()=>{if(!menuEditMode)return;moveMenuItem(item.id,cat,1);}}>{"\u2193"}</IconBtn>}
-                    <IconBtn title="Editar producto" onClick={()=>{if(!menuEditMode)return;setForm({nombre:item.nombre,cat:item.cat,descripcion:item.descripcion||"",precio:item.precio,precioUnidad:getUnidadPrecio(item,"unidad"),precioMedia:getUnidadPrecio(item,"media"),minIngredientes:item.minIngredientes||"",maxIngredientes:item.maxIngredientes||""});setEditId(item.id);setModal("editItem");}}><svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg></IconBtn>
+                    <IconBtn title="Editar producto" onClick={()=>{if(!menuEditMode)return;setForm({nombre:item.nombre,cat:item.cat,descripcion:item.descripcion||"",precio:item.precio,precioUnidad:getUnidadPrecio(item,"unidad"),precioMedia:getUnidadPrecio(item,"media"),minIngredientes:item.minIngredientes||"",maxIngredientes:item.maxIngredientes||"",etiqueta:item.etiqueta||"",precioOriginal:item.precioOriginal||""});setEditId(item.id);setModal("editItem");}}><svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg></IconBtn>
                     <IconBtn danger title="Eliminar producto" onClick={()=>{if(!menuEditMode)return;askConfirm({title:"Eliminar producto",message:`Se eliminara \"${item.nombre}\" del menu. Esta accion no se puede deshacer.`,confirmLabel:"Eliminar producto",onConfirm:()=>upd(cid,c=>({...c,menu:c.menu.filter(i=>i.id!==item.id)})),danger:true});}}>x</IconBtn>
                   </div>
                 </div>
