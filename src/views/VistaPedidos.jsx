@@ -14,11 +14,13 @@ export default function VistaPedidos({
   onDeletePedido,
   isMobile,
   estados,
+  deliveryUsers = [],
   ui,
   utils,
 }) {
   const [filtro, setFiltro] = useState("activos");
   const [detalle, setDetalle] = useState(null);
+  const [assignDelivery, setAssignDelivery] = useState(null); // { pedidoId: string }
   const [showInforme, setShowInforme] = useState(false);
   const [historialFecha, setHistorialFecha] = useState(() => {
     const now = new Date();
@@ -28,7 +30,7 @@ export default function VistaPedidos({
     return `${y}-${m}-${d}`;
   });
   const ESTADOS = estados || [];
-  const { Btn, Chip, Divider, Modal, notify, askConfirm } = ui;
+  const { Avatar, Btn, Chip, Divider, Modal, notify, askConfirm } = ui;
   const { timeAgo, getPagoEstadoInfo, getWhatsAppUrl } = utils;
   const isRejected = (p) => String(p?.estado || "").toLowerCase() === "rechazado" || p?.rechazado === true;
   const isClosed = (p) => String(p?.estado || "").toLowerCase() === "entregado" || isRejected(p);
@@ -158,8 +160,74 @@ export default function VistaPedidos({
       }
       return false;
     }
+
+    const isDespacho = est.id === "listo" && est.next === "en_camino";
+    const isDelivery = String(pedido.envio?.tipo || "").toLowerCase().includes("delivery");
+
+    if (isDespacho && isDelivery && deliveryUsers.length > 0) {
+      setAssignDelivery({ pedidoId: pedido.id });
+      return false;
+    }
+
     onUpdatePedido(pedido.id, { estado: est.next });
     return true;
+  }
+
+  function renderDeliveryAssignmentModal() {
+    if (!assignDelivery) return null;
+    return (
+      <Modal title="Asignar repartidor" onClose={() => setAssignDelivery(null)} size={400}>
+        <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 12 }}>
+          Elegí quién va a entregar el pedido #{String(assignDelivery.pedidoId).padStart(4, "0")}.
+        </div>
+        <div style={{ display: "grid", gap: 10 }}>
+          {deliveryUsers.map((u) => (
+            <button
+              key={u.id}
+              onClick={() => {
+                onUpdatePedido(assignDelivery.pedidoId, {
+                  estado: "en_camino",
+                  deliveryUserId: u.id,
+                });
+                setAssignDelivery(null);
+                if (detalle?.id === assignDelivery.pedidoId) {
+                  setDetalle(prev => ({ ...prev, estado: "en_camino", deliveryUserId: u.id }));
+                }
+              }}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 12,
+                padding: "12px 14px",
+                background: "var(--color-background-secondary)",
+                border: "1px solid var(--color-border-secondary)",
+                borderRadius: 12,
+                cursor: "pointer",
+                textAlign: "left",
+                width: "100%",
+                transition: "all 0.15s",
+              }}
+              onMouseEnter={(e) => (e.currentTarget.style.borderColor = "#1D9E75")}
+              onMouseLeave={(e) => (e.currentTarget.style.borderColor = "var(--color-border-secondary)")}
+            >
+              <Avatar
+                siglas={u.nombre.split(" ").map((n) => n[0]).join("").toUpperCase() || "R"}
+                size={34}
+                color="#e0f2f1"
+                textColor="#00796b"
+              />
+              <div style={{ flex: 1 }}>
+                <div style={{ fontSize: 14, fontWeight: 600 }}>{u.nombre}</div>
+                <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>@{u.usuario.replace(/^d\./, "")}</div>
+              </div>
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                <path d="M6 4l4 4-4 4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </button>
+          ))}
+        </div>
+      </Modal>
+    );
   }
   function rechazar(id, opts = {}) {
     const executeReject = () => {
@@ -327,6 +395,7 @@ export default function VistaPedidos({
   const PEDIDOS_TABS = [{ id: "activos", label: "Activos", badge: pendientes }, { id: "historial", label: "Historial" }];
 
   return <div>
+    {renderDeliveryAssignmentModal()}
     <SectionHeader title="Pedidos" subtitle={pendientes > 0 ? `${pendientes} nuevo${pendientes > 1 ? "s" : ""}` : "Sin pendientes nuevos"} sx={{ mb: 1.5 }} />
     <ResponsiveTabs tabs={PEDIDOS_TABS} value={filtro} onChange={setFiltro} sx={{ mb: 2.25 }} />
     {filtro === "historial" && <AppCard sx={{ p: "10px 12px", mb: 1.5 }}>
@@ -386,6 +455,7 @@ export default function VistaPedidos({
               <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 2 }}>
                 <span style={{ fontWeight: 400, color: "var(--color-text-primary)" }}>{ped.cliente.nombre}</span>
                 {"  "}{ped.cliente.direccion}
+                {ped.cliente.telefono && <span style={{ marginLeft: 6, color: "var(--color-text-tertiary)" }}>📞 {ped.cliente.telefono}</span>}
               </div>
               <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>
                 {ped.items.map((i) => `${i.nombre} ${i.qty}`).join(", ")}
@@ -394,6 +464,10 @@ export default function VistaPedidos({
                 <span style={{ fontSize: 14, fontWeight: 500 }}>$ {ped.total.toLocaleString("es-AR")}</span>
                 <Chip c="gray" small>{ped.envio.tipo}</Chip>
                 <Chip c="gray" small>{ped.pago.metodo}</Chip>
+                {ped.deliveryUserId && (() => {
+                  const dev = deliveryUsers.find(u => u.id === ped.deliveryUserId);
+                  return dev ? <Chip c="teal" small>🛵 {dev.nombre}</Chip> : null;
+                })()}
                 {pagoInfo?.label && <Chip c={pagoInfo.color || "gray"} small>{pagoInfo.label}</Chip>}
                 {bloqueoTomarPedido && <Chip c="amber" small>Falta comprobante</Chip>}
                 {comentarioPedido && <Chip c="amber" small>Comentario</Chip>}
@@ -505,6 +579,17 @@ export default function VistaPedidos({
         </div>}
         {Number(detalle.pago?.montoCon) > 0 && <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, padding: "2px 0" }}><span style={{ color: "var(--color-text-secondary)" }}>Paga con</span><span>$ {Number(detalle.pago.montoCon).toLocaleString("es-AR")}</span></div>}
         {Number(detalle.pago?.cambio) > 0 && <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, padding: "2px 0" }}><span style={{ color: "var(--color-text-secondary)" }}>Cambio</span><span>$ {Number(detalle.pago.cambio).toLocaleString("es-AR")}</span></div>}
+        {detalle.deliveryUserId && (() => {
+          const dev = deliveryUsers.find(u => u.id === detalle.deliveryUserId);
+          if (!dev) return null;
+          return <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, padding: "2px 0", marginTop: 4 }}>
+            <span style={{ color: "var(--color-text-secondary)" }}>Repartidor asignado</span>
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <Avatar siglas={dev.nombre.split(" ").map(n => n[0]).join("").toUpperCase() || "R"} size={22} color="#e0f2f1" textColor="#00796b" />
+              <span style={{ fontWeight: 500, color: "#00796b" }}>{dev.nombre}</span>
+            </div>
+          </div>;
+        })()}
         <div style={{ display: "flex", justifyContent: "space-between", fontSize: 16, fontWeight: 500, paddingTop: 8 }}><span>Total</span><span>$ {detalle.total.toLocaleString("es-AR")}</span></div>
         <div style={{ paddingTop: 8 }}><Btn full onClick={() => imprimirTicket(detalle)}>Imprimir ticket</Btn></div>
         {!isClosed(detalle) && (() => {

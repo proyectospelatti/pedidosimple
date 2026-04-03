@@ -1,9 +1,10 @@
-import { Suspense, lazy, useState, useEffect, useRef } from "react";
+import { Suspense, lazy, useState, useEffect, useRef, useMemo } from "react";
 import {
   canUseDb,
   deleteComercioById,
   deletePedidoById,
   deletePanelUserByComercio,
+  deletePanelUserById,
   deletePedidosByComercio,
   fetchComercios,
   fetchPanelUsers,
@@ -475,8 +476,8 @@ async function secureUsers(users){
   const next=await Promise.all((users||[]).map(secureUser));
   return next.map(u=>({
     id:u.id,
-    role:u.role==="comercio"?"comercio":"superadmin",
-    comercioId:u.role==="comercio"?Number(u.comercioId??u.id):null,
+    role:u.role==="delivery"?"delivery":u.role==="comercio"?"comercio":"superadmin",
+    comercioId:(u.role==="comercio"||u.role==="delivery")?Number(u.comercioId??u.id):null,
     usuario:String(u.usuario||"").trim(),
     nombre:String(u.nombre||""),
     passwordHash:String(u.passwordHash||""),
@@ -491,15 +492,15 @@ async function verifyUserPassword(user,password){
 }
 function toSessionUser(user,password=""){
   return {
-    id:user.role==="comercio"?Number(user.comercioId??user.id):user.id,
-    role:user.role==="comercio"?"comercio":"superadmin",
-    nombre:user.nombre,
-    usuario:user.usuario,
-    comercioId:user.role==="comercio"?Number(user.comercioId??user.id):null,
-    authPassword:String(password||""),
-    passwordHash:String(user?.passwordHash||""),
-    passwordSalt:String(user?.passwordSalt||""),
-    activo:user?.activo!==false,
+    id: user.role === "comercio" ? Number(user.comercioId ?? user.id) : user.id,
+    role: user.role === "delivery" ? "delivery" : user.role === "comercio" ? "comercio" : "superadmin",
+    nombre: user.nombre,
+    usuario: user.usuario,
+    comercioId: (user.role === "comercio" || user.role === "delivery") ? Number(user.comercioId ?? user.id) : null,
+    authPassword: String(password || ""),
+    passwordHash: String(user?.passwordHash || ""),
+    passwordSalt: String(user?.passwordSalt || ""),
+    activo: user?.activo !== false,
   };
 }
 function isComercioSoftDeleted(comercio){
@@ -547,13 +548,13 @@ function getUserComercioId(user){
   return Number(user?.comercioId ?? user?.id ?? 0);
 }
 function userSame(a,b){
-  const roleA=a?.role==="comercio"?"comercio":"superadmin";
-  const roleB=b?.role==="comercio"?"comercio":"superadmin";
+  const roleA=a?.role==="delivery"?"delivery":a?.role==="comercio"?"comercio":"superadmin";
+  const roleB=b?.role==="delivery"?"delivery":b?.role==="comercio"?"comercio":"superadmin";
   if(roleA!==roleB) return false;
   const comercioIdA=roleA==="comercio"?getUserComercioId(a):null;
   const comercioIdB=roleB==="comercio"?getUserComercioId(b):null;
   const idA=roleA==="comercio"?Number(a?.id??comercioIdA??0):String(a?.id??"");
-  const idB=roleB==="comercio"?Number(b?.id??comercioIdB??0):String(b?.id??"");
+  const idB=roleA==="comercio"?Number(b?.id??comercioIdB??0):String(b?.id??"");
   return (
     idA===idB &&
     roleA===roleB &&
@@ -857,6 +858,11 @@ function validateHorarioRows(rows){
   }
   return {horarios,errors};
 }
+function isDeliveryLoginPath(pathname){
+  const raw=String(pathname||"/");
+  const clean=raw.length>1?raw.replace(/\/+$/,""):raw;
+  return /^\/delivery$/i.test(clean);
+}
 function getMenuSlugFromPath(pathname){
   const raw=String(pathname||"/");
   const clean=raw.length>1?raw.replace(/\/+$/,""):raw;
@@ -893,7 +899,7 @@ function normalizePedidoEstado(estado){
   const key=normalizeText(estado).replace(/\s+/g,"_");
   if(key==="preparando") return "preparado";
   if(key==="en_camino"||key==="encamino") return "en_camino";
-  if(key==="pendiente"||key==="preparado"||key==="listo"||key==="entregado"||key==="rechazado") return key;
+  if(key==="pendiente"||key==="preparado"||key==="listo"||key==="en_camino"||key==="entregado"||key==="rechazado") return key;
   return "pendiente";
 }
 function isTransferenciaMetodo(metodo){
@@ -961,6 +967,7 @@ function normalizePedidoModel(pedido){
     fechaDia,
     estado:normalizePedidoEstado(pedido?.estado),
     pago:normalizePagoModel(pedido?.pago),
+    deliveryAt: toIsoOrNull(pedido?.deliveryAt || pedido?.delivery_at)
   };
 }
 function isPedidoRechazado(pedido){
@@ -1440,13 +1447,250 @@ function AIAgent({comercio,onUpdateComercio,onClose}){
     </div>
   </Modal>;
 }
+function DeliveryUserCard({comercioId,users,setUsers,notify}){
+  const deliveryUsers = users.filter(u => 
+    (Number(u.comercioId) === Number(comercioId) && u.role === "delivery") || 
+    (String(u.usuario || "").startsWith("d.") && Number(u.comercioId) === Number(comercioId))
+  );
+  const [mode,setMode]=useState(null); // null | "create" | "edit"
+  const [editId,setEditId]=useState(null);
+  const [usuario,setUsuario]=useState("");
+  const [nombre,setNombre]=useState("");
+  const [pass,setPass]=useState("");
+  const [pass2,setPass2]=useState("");
+  const [loading,setLoading]=useState(false);
 
-//  LOGIN 
+  function ensureDeliveryPrefix(val){
+    const clean=val.trim().toLowerCase().replace(/^d\./,"");
+    return clean?`d.${clean}`:"";
+  }
+  function displayUsuario(val){
+    return String(val||"").replace(/^d\./,"");
+  }
+
+  async function guardar(){
+    const rawInput=usuario.trim().toLowerCase();
+    if(!rawInput||(mode==="create" && !pass)||pass!==pass2){
+      notify("Revisá los campos","error");
+      return;
+    }
+    if(pass && pass.length < 6){
+      notify("La contraseña debe tener al menos 6 caracteres","error");
+      return;
+    }
+    
+    const u = ensureDeliveryPrefix(rawInput);
+    const duplicado = users.some(x => x.id !== editId && String(x.usuario||"").trim().toLowerCase() === u);
+    if(duplicado){
+      notify("Ese usuario ya existe","error");
+      return;
+    }
+    
+    setLoading(true);
+    try {
+      const existingUser = editId ? users.find(x => x.id === editId) : null;
+      let creds = {};
+      if (pass) {
+        creds = await createPasswordCredentials(pass);
+      } else if (existingUser) {
+        creds = { passwordHash: existingUser.passwordHash, passwordSalt: existingUser.passwordSalt };
+      }
+
+      const newUser = {
+        id: editId || `delivery_${comercioId}_${Math.random().toString(36).substr(2, 9)}`,
+        role: "delivery",
+        comercioId: Number(comercioId),
+        usuario: u,
+        nombre: nombre.trim() || "Repartidor",
+        activo: true,
+        ...creds
+      };
+
+      let errorSupabase = null;
+      if (typeof upsertPanelUser === "function") {
+        const res = await upsertPanelUser(newUser);
+        errorSupabase = res.error;
+      }
+
+      if (errorSupabase) {
+        console.error("Error al guardar repartidor en Supabase:", errorSupabase);
+        notify("No se pudo guardar en la nube", "error");
+        setLoading(false);
+        return;
+      }
+
+      setUsers(prev => {
+        const filtered = prev.filter(x => x.id !== newUser.id);
+        return [...filtered, newUser];
+      });
+      
+      setMode(null);setEditId(null);setUsuario("");setNombre("");setPass("");setPass2("");
+      notify("Usuario de repartidor guardado", "success");
+    } catch (e) {
+      console.error("Error guardando repartidor:", e);
+      notify("Error al procesar la solicitud", "error");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function eliminar(targetId){
+    if(!confirm("¿Seguro que querés eliminar este repartidor?")) return;
+    
+    setLoading(true);
+    try {
+      const { error } = await deletePanelUserById(targetId);
+      if(error){
+        console.error("Error eliminando repartidor en Supabase:", error);
+        notify("No se pudo eliminar de la nube", "error");
+        return;
+      }
+
+      setUsers(prev => prev.filter(x => x.id !== targetId));
+      notify("Repartidor eliminado", "success");
+    } catch (e) {
+      console.error("Error eliminando repartidor:", e);
+      notify("Error al procesar la solicitud", "error");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return <div style={{...S.card,padding:"16px 18px"}}>
+    <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:8}}>
+      <div style={{fontSize:14,fontWeight:500}}>Usuarios repartidores ({deliveryUsers.length})</div>
+      {mode===null && <Btn small primary onClick={()=>{setMode("create");setEditId(null);setUsuario("");setNombre("");setPass("");setPass2("");}}>+ Agregar</Btn>}
+    </div>
+    
+    <div style={{fontSize:13,color:"var(--color-text-secondary)",marginBottom:12}}>
+      Administrá el personal de delivery. Cada uno tiene su propio acceso en <strong>/delivery</strong>.
+    </div>
+
+    {mode===null && (
+      <div style={{display:"grid",gap:8}}>
+        {deliveryUsers.length === 0 && <div style={{fontSize:12,color:"var(--color-text-tertiary)",textAlign:"center",padding:"10px 0"}}>No hay repartidores creados.</div>}
+        {deliveryUsers.map(u => (
+          <div key={u.id} style={{display:"flex",alignItems:"center",gap:8,padding:"8px 10px",background:"var(--color-background-secondary)",borderRadius:8,flexWrap:"wrap"}}>
+            <Avatar siglas={u.nombre.split(" ").map(n=>n[0]).join("").toUpperCase() || "R"} size={28} color="#e0f2f1" textColor="#00796b" />
+            <div style={{flex:1}}>
+              <div style={{fontSize:13,fontWeight:600}}>{u.nombre}</div>
+              <div style={{fontSize:12,color:"var(--color-text-secondary)"}}>@{displayUsuario(u.usuario)}</div>
+            </div>
+            <div style={{display:"flex",gap:4}}>
+              <Btn small onClick={()=>{setMode("edit");setEditId(u.id);setUsuario(displayUsuario(u.usuario));setNombre(u.nombre);setPass("");setPass2("");}}>Editar</Btn>
+              <Btn small danger ghost onClick={()=>eliminar(u.id)}>Eliminar</Btn>
+            </div>
+          </div>
+        ))}
+      </div>
+    )}
+
+    {(mode==="create"||mode==="edit") && (
+      <div style={{display:"grid",gap:10,marginTop:4,padding:12,background:"var(--color-background-secondary)",borderRadius:12}}>
+        <div style={{fontSize:13,fontWeight:600,marginBottom:4}}>{mode==="create"?"Nuevo repartidor":"Editar repartidor"}</div>
+        <Field label="Nombre y Apellido"><input value={nombre} onChange={e=>setNombre(e.target.value)} placeholder="Ej: Juan Pérez" style={{width:"100%",boxSizing:"border-box"}}/></Field>
+        <Field label="Usuario" hint="Se agregará d. automáticamente">
+          <div style={{position:"relative"}}>
+            <span style={{position:"absolute",left:10,top:"50%",transform:"translateY(-50%)",fontSize:13,color:"var(--color-text-secondary)",fontWeight:500,pointerEvents:"none"}}>d.</span>
+            <input value={usuario} onChange={e=>setUsuario(e.target.value.toLowerCase().replace(/^d\./,""))} placeholder="juan.delivery" style={{width:"100%",boxSizing:"border-box",paddingLeft:28}}/>
+          </div>
+        </Field>
+        <Field label={mode==="edit"?"Nueva contraseña (opcional)":"Contraseña"}>
+          <input type="password" value={pass} onChange={e=>setPass(e.target.value)} placeholder={mode==="edit"?"Dejá vacío para no cambiar":"mínimo 6 caracteres"} style={{width:"100%",boxSizing:"border-box"}}/>
+        </Field>
+        {pass.length > 0 && <Field label="Repetir contraseña"><input type="password" value={pass2} onChange={e=>setPass2(e.target.value)} placeholder="repetir" style={{width:"100%",boxSizing:"border-box"}}/></Field>}
+        
+        <div style={{display:"flex",gap:8,marginTop:6}}>
+          <Btn small onClick={()=>{setMode(null);setEditId(null);setUsuario("");setNombre("");setPass("");setPass2("");}}>Cancelar</Btn>
+          <Btn small primary disabled={loading} onClick={guardar}>{loading?"Guardando...":"Guardar repartidor"}</Btn>
+        </div>
+      </div>
+    )}
+  </div>;
+}
+function VistaDelivery({comercio,pedidos,onMarcarEntregado,onLogout,session}){
+  const [confirming,setConfirming]=useState(null);
+  const [ordenarPor,setOrdenarPor]=useState("antiguo");
+  const prevCount = useRef(pedidos.length);
+  useEffect(()=>{
+    if(pedidos.length>prevCount.current&&typeof window!=="undefined"){
+      const audio=new window.Audio("data:audio/wav;base64,UklGRnoGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQoGAACBhYqFbF1fdH2Onp2XkYqEf3N0eoKWnJ2ZlYuEfnV2e4SUnJuZlYqEfnZ2e4OUm5uZlYu=",);
+      audio.volume=0.5;audio.play().catch(()=>{});
+    }
+    prevCount.current=pedidos.length;
+  },[pedidos.length]);
+  const timeAgo=(hora)=>{const diff=Date.now()-new Date(hora).getTime();const min=Math.floor(diff/60000);if(min<1)return"ahora";if(min<60)return`${min}m`;const hs=Math.floor(min/60);if(hs<24)return`${hs}h`;const ds=Math.floor(hs/24);return`${ds}d`;};
+  const sortedPedidos=useMemo(()=>{
+    const sorted=[...pedidos];
+    if(ordenarPor==="antiguo")return sorted.sort((a,b)=>new Date(a.hora)-new Date(b.hora));
+    if(ordenarPor==="reciente")return sorted.sort((a,b)=>new Date(b.hora)-new Date(a.hora));
+    return sorted;
+  },[pedidos,ordenarPor]);
+  return <div style={{minHeight:"100vh",background:"var(--color-background-secondary)",padding:"16px",maxWidth:480,margin:"0 auto"}}>
+    <div style={{...S.card,padding:"12px 16px",marginBottom:16,display:"flex",alignItems:"center",gap:10}}>
+      <Avatar siglas={comercio?.siglas||"?"} color={comercio?.color||"#e67e22"} textColor={comercio?.textColor||"#fff"} size={32}/>
+      <div style={{flex:1}}>
+        <div style={{fontSize:14,fontWeight:600}}>{comercio?.nombre||"Comercio"}</div>
+        <div style={{fontSize:12,color:"var(--color-text-secondary)"}}>👤 {session?.nombre||"Repartidor"}</div>
+      </div>
+      <Btn small onClick={onLogout}>Salir</Btn>
+    </div>
+    <div style={{...S.card,padding:"10px 12px",marginBottom:12,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
+      <span style={{fontSize:12,color:"var(--color-text-secondary)"}}>Ordenar:</span>
+      <button onClick={()=>setOrdenarPor("antiguo")} style={{padding:"4px 10px",borderRadius:6,border:"1px solid",background:ordenarPor==="antiguo"?"#1D9E75":"transparent",borderColor:ordenarPor==="antiguo"?"#1D9E75":"var(--color-border-secondary)",color:ordenarPor==="antiguo"?"#fff":"var(--color-text-primary)",fontSize:12,cursor:"pointer"}}>⏱️ Antiguo</button>
+      <button onClick={()=>setOrdenarPor("reciente")} style={{padding:"4px 10px",borderRadius:6,border:"1px solid",background:ordenarPor==="reciente"?"#1D9E75":"transparent",borderColor:ordenarPor==="reciente"?"#1D9E75":"var(--color-border-secondary)",color:ordenarPor==="reciente"?"#fff":"var(--color-text-primary)",fontSize:12,cursor:"pointer"}}>🆕 Reciente</button>
+    </div>
+    {pedidos.length===0
+      ? <div style={{...S.card,padding:"40px 16px",textAlign:"center",color:"var(--color-text-secondary)"}}>
+          <div style={{fontSize:32,marginBottom:8}}>🛵</div>
+          <div style={{fontSize:14,fontWeight:500}}>Sin pedidos para entregar</div>
+          <div style={{fontSize:12,marginTop:4}}>Cuando el comercio despache un pedido, aparece acá.</div>
+        </div>
+      : <div style={{display:"grid",gap:12}}>
+          {sortedPedidos.map(p=>{
+            const isConfirming=confirming===p.id;
+            const estadoColor=p.estado==="en_camino"?"#0ea5e9":"#22c55e";
+            return <div key={p.id} style={{...S.card,padding:"16px",borderRadius:16,border:`2px solid ${estadoColor}`,boxShadow:`0 4px 16px ${estadoColor}25`,background:"var(--color-background-primary)"}}>
+              <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12}}>
+                <div style={{display:"flex",alignItems:"center",gap:8}}>
+                  <span style={{fontSize:16,fontWeight:700}}>{p.cliente?.nombre||"Cliente"}</span>
+                  <Chip c={p.estado==="en_camino"?"teal":"green"}>{p.estado==="en_camino"?"En camino":"Listo"}</Chip>
+                </div>
+                <span style={{fontSize:18,fontWeight:800,color:estadoColor}}>${Number(p.total||0).toLocaleString("es-AR")}</span>
+              </div>
+              {p.cliente?.direccion&&<div style={{fontSize:13,color:"var(--color-text-secondary)",marginBottom:8}}>
+                <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.cliente.direccion)}`} target="_blank" rel="noopener noreferrer" style={{color:"inherit",textDecoration:"none",display:"inline-flex",alignItems:"center",gap:4}}>📍 {p.cliente.direccion} <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6M15 3h6v6M10 14L21 3"/></svg></a>
+              </div>}
+              {p.cliente?.telefono&&<div style={{fontSize:13,color:"var(--color-text-secondary)",marginBottom:8,display:"flex",alignItems:"center",gap:8}}>📞 {p.cliente.telefono} <a href={`tel:${p.cliente.telefono}`} style={{background:"#1D9E75",color:"#fff",padding:"4px 12px",borderRadius:8,textDecoration:"none",fontSize:12,fontWeight:600}}>📞 Llamar</a></div>}
+              {p.cliente?.comentario&&<div style={{fontSize:13,color:"#5D4037",marginBottom:8,fontStyle:"italic",padding:"8px 10px",background:"#FFF8E1",borderRadius:8,fontWeight:500}}>💬 {p.cliente.comentario}</div>}
+              <div style={{fontSize:12,color:"var(--color-text-secondary)",marginBottom:8}}>🕐 Se pidió hace {timeAgo(p.hora)}</div>
+              <div style={{fontSize:13,color:"var(--color-text-secondary)",marginBottom:12,lineHeight:1.5}}>
+                {(p.items||[]).map(i=>`${i.nombre} x${i.qty}`).join(" · ")}
+              </div>
+              <div style={{fontSize:12,color:"var(--color-text-secondary)",marginBottom:12,padding:"6px 10px",background:"var(--color-background-secondary)",borderRadius:8,display:"flex",justifyContent:"space-between"}}>
+                <span>{p.pago?.metodo||""}</span>
+                <span>{Number(p.pago?.montoCon)>0&&`Paga: $${Number(p.pago.montoCon).toLocaleString("es-AR")}`}{Number(p.pago?.cambio)>0&&` · Vuelto: $${Number(p.pago.cambio).toLocaleString("es-AR")}`}</span>
+              </div>
+              {isConfirming
+                ? <div style={{display:"flex",gap:8}}>
+                    <Btn small danger ghost onClick={()=>setConfirming(null)} style={{flex:1}}>Cancelar</Btn>
+                    <Btn small primary onClick={()=>{onMarcarEntregado(p.id);setConfirming(null);}} style={{flex:1}}>Confirmar entrega</Btn>
+                  </div>
+                : <Btn primary full onClick={()=>setConfirming(p.id)}>Marcar como entregado</Btn>
+              }
+            </div>;
+          })}
+        </div>
+    }
+  </div>;
+}
+//  LOGIN
 function LoginScreen({onLogin,users}){
+  const adminUsers=users.filter(x=>x.role!=="delivery");
   const [u,setU]=useState("");const [p,setP]=useState("");const [err,setErr]=useState("");const [show,setShow]=useState(false);const [loading,setLoading]=useState(false);
   async function go(){
     if(loading) return;
-    const user=users.find(x=>x.usuario===u.trim()&&x.activo!==false);
+    const user=adminUsers.find(x=>x.usuario===u.trim()&&x.activo!==false);
     if(!user){
       setErr("Usuario o contrasena incorrectos.");
       return;
@@ -1473,6 +1717,51 @@ function LoginScreen({onLogin,users}){
         <Field label="Contrasena"><div style={{position:"relative"}}><input type={show?"text":"password"} value={p} onChange={e=>setP(e.target.value)} onKeyDown={e=>e.key==="Enter"&&go()} placeholder="" style={{width:"100%",boxSizing:"border-box",paddingRight:50}}/><button onClick={()=>setShow(s=>!s)} style={{position:"absolute",right:10,top:"50%",transform:"translateY(-50%)",background:"none",border:"none",cursor:"pointer",color:"var(--color-text-secondary)",fontSize:12}}>{show?"Ocultar":"Ver"}</button></div></Field>
         {err&&<div style={{fontSize:13,color:"var(--color-text-danger)",background:"var(--color-background-danger)",borderRadius:R.md,padding:"9px 12px"}}>{err}</div>}
         <Btn primary full onClick={go} disabled={loading}>{loading?"Ingresando...":"Ingresar"}</Btn>
+      </div>
+      <div style={{textAlign:"center",marginTop:16}}>
+        <button onClick={()=>{if(typeof window!=="undefined") window.location.href="/delivery";}} style={{background:"none",border:"none",cursor:"pointer",fontSize:12,color:"var(--color-text-secondary)",textDecoration:"underline"}}>Sos repartidor? Ingresá desde acá</button>
+      </div>
+    </div>
+  </div>;
+}
+
+//  DELIVERY LOGIN
+function DeliveryLoginScreen({onLogin,users}){
+  const deliveryUsers=users.filter(x=>x.role==="delivery");
+  const [u,setU]=useState("");const [p,setP]=useState("");const [err,setErr]=useState("");const [show,setShow]=useState(false);const [loading,setLoading]=useState(false);
+  async function go(){
+    if(loading) return;
+    const inputUser=`d.${u.trim().toLowerCase().replace(/^d\./,"")}`;
+    const user=deliveryUsers.find(x=>x.usuario===inputUser&&x.activo!==false);
+    if(!user){
+      setErr("Usuario o contrasena incorrectos.");
+      return;
+    }
+    setLoading(true);
+    const ok=await verifyUserPassword(user,p);
+    setLoading(false);
+    if(ok){
+      setErr("");
+      onLogin(toSessionUser(user,p));
+    }else{
+      setErr("Usuario o contrasena incorrectos.");
+    }
+  }
+  return <div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",padding:"32px 16px",background:"linear-gradient(145deg, #0f172a 0%, #1e293b 100%)"}}>
+    <div style={{width:"100%",maxWidth:380}}>
+      <div style={{textAlign:"center",marginBottom:28}}>
+        <div style={{width:56,height:56,borderRadius:16,background:"linear-gradient(135deg, #0ea5e9, #06b6d4)",display:"flex",alignItems:"center",justifyContent:"center",margin:"0 auto 16px",fontSize:28,boxShadow:"0 4px 20px rgba(14,165,233,0.35)"}}>🛵</div>
+        <div style={{fontSize:22,fontWeight:600,marginBottom:4,color:"#f1f5f9"}}>Panel Repartidor</div>
+        <div style={{fontSize:13,color:"#94a3b8"}}>Ingresá con tu usuario de delivery</div>
+      </div>
+      <div style={{background:"rgba(30,41,59,0.8)",backdropFilter:"blur(16px)",borderRadius:R.xl,padding:"28px 24px",border:"1px solid rgba(148,163,184,0.15)",boxShadow:"0 8px 32px rgba(0,0,0,0.3), 0 2px 8px rgba(0,0,0,0.2)",display:"grid",gap:14}}>
+        <Field label="Usuario"><div style={{position:"relative"}}><span style={{position:"absolute",left:10,top:"50%",transform:"translateY(-50%)",fontSize:13,color:"#64748b",fontWeight:500,pointerEvents:"none"}}>d.</span><input value={u} onChange={e=>setU(e.target.value.toLowerCase().replace(/^d\./,""))} onKeyDown={e=>e.key==="Enter"&&go()} placeholder="tu usuario" style={{width:"100%",boxSizing:"border-box",paddingLeft:28,background:"rgba(15,23,42,0.6)",border:"1px solid rgba(148,163,184,0.2)",color:"#f1f5f9",borderRadius:R.md}} autoFocus/></div></Field>
+        <Field label="Contrasena"><div style={{position:"relative"}}><input type={show?"text":"password"} value={p} onChange={e=>setP(e.target.value)} onKeyDown={e=>e.key==="Enter"&&go()} placeholder="" style={{width:"100%",boxSizing:"border-box",paddingRight:50,background:"rgba(15,23,42,0.6)",border:"1px solid rgba(148,163,184,0.2)",color:"#f1f5f9",borderRadius:R.md}}/><button onClick={()=>setShow(s=>!s)} style={{position:"absolute",right:10,top:"50%",transform:"translateY(-50%)",background:"none",border:"none",cursor:"pointer",color:"#64748b",fontSize:12}}>{show?"Ocultar":"Ver"}</button></div></Field>
+        {err&&<div style={{fontSize:13,color:"#fca5a5",background:"rgba(239,68,68,0.15)",borderRadius:R.md,padding:"9px 12px",border:"1px solid rgba(239,68,68,0.25)"}}>{err}</div>}
+        <button onClick={go} disabled={loading} style={{width:"100%",padding:"12px 0",borderRadius:R.md,border:"none",cursor:loading?"not-allowed":"pointer",fontSize:15,fontWeight:600,background:"linear-gradient(135deg,#0ea5e9,#06b6d4)",color:"#fff",boxShadow:"0 4px 14px rgba(14,165,233,0.3)",opacity:loading?0.6:1,transition:"opacity .15s"}}>{loading?"Ingresando...":"Ingresar"}</button>
+      </div>
+      <div style={{textAlign:"center",marginTop:16}}>
+        <button onClick={()=>{if(typeof window!=="undefined") window.location.href="/";}} style={{background:"none",border:"none",cursor:"pointer",fontSize:12,color:"#64748b",textDecoration:"underline"}}>Sos comerciante? Ingresá desde acá</button>
       </div>
     </div>
   </div>;
@@ -1507,6 +1796,7 @@ function VistaPedidos({comercioId, comercioNombre, pedidos, onUpdatePedido, isMo
     }
 
     const fecha=new Date(pedido.hora).toLocaleString("es-AR",{dateStyle:"short",timeStyle:"short"});
+    const entrega=pedido.deliveryAt?new Date(pedido.deliveryAt).toLocaleString("es-AR",{dateStyle:"short",timeStyle:"short"}):"";
     const totalItems=(pedido.items||[]).reduce((acc,it)=>acc+Number(it.qty||0),0);
     const itemsHtml=(pedido.items||[]).map(it=>{
       const subtotal=Number(it.precio||0)*Number(it.qty||0);
@@ -1549,6 +1839,7 @@ function VistaPedidos({comercioId, comercioNombre, pedidos, onUpdatePedido, isMo
     <div class="t strong">${esc(comercioNombre||"Comercio")}</div>
     <div class="t">Ticket pedido #${String(pedido.id).padStart(4,"0")}</div>
     <div class="t muted">${esc(fecha)}</div>
+    ${entrega?`<div class="t muted">Entregado: ${esc(entrega)}</div>`:""}
     <div class="sep"></div>
     <div><span class="strong">Cliente:</span> ${esc(pedido.cliente?.nombre||"-")}</div>
     <div class="muted">Tel: ${esc(pedido.cliente?.telefono||"-")}</div>
@@ -1560,6 +1851,7 @@ function VistaPedidos({comercioId, comercioNombre, pedidos, onUpdatePedido, isMo
     <div class="row"><span>Envio</span><span>${esc(pedido.envio?.tipo||"-")}</span></div>
     <div class="row"><span>Costo envio</span><span>${pedido.envio?.costo===0?"Gratis":`$ ${fmtMoney(pedido.envio?.costo)}`}</span></div>
     <div class="row"><span>Pago</span><span>${esc(pedido.pago?.metodo||"-")}</span></div>
+    <div class="row"><span>Estado Pago</span><span>${esc(getPagoEstadoInfo(pedido.pago?.estado, pedido.pago?.metodo).label)}</span></div>
     ${Number(pedido.pago?.montoCon)>0?`<div class="row"><span>Paga con</span><span>$ ${fmtMoney(pedido.pago?.montoCon)}</span></div>`:""}
     ${Number(pedido.pago?.cambio)>0?`<div class="row"><span>Cambio</span><span>$ ${fmtMoney(pedido.pago?.cambio)}</span></div>`:""}
     <div class="sep"></div>
@@ -2023,6 +2315,7 @@ export default function App(){
   const [publicMenuSlug,setPublicMenuSlug]=useState(()=>typeof window!=="undefined"?getMenuSlugFromPath(window.location.pathname):null);
   const [trackingPedidoId,setTrackingPedidoId]=useState(()=>typeof window!=="undefined"?getTrackingPedidoIdFromPath(window.location.pathname):null);
   const [menuTrackingPedidoId,setMenuTrackingPedidoId]=useState(()=>typeof window!=="undefined"?getTrackingFromSearch(window.location.search):null);
+  const [isDeliveryRoute,setIsDeliveryRoute]=useState(()=>typeof window!=="undefined"?isDeliveryLoginPath(window.location.pathname):false);
   const [lastTrackingByComercio,setLastTrackingByComercio]=useState({});
   const [confirmAction,setConfirmAction]=useState(null);
   const [toasts,setToasts]=useState([]);
@@ -2162,6 +2455,9 @@ export default function App(){
       if(restored.role==="superadmin"){
         setCid(null);
         setAppView("admin-sa");
+      }else if(restored.role==="delivery"){
+        setCid(Number(restored.comercioId??restored.id));
+        setAppView("delivery");
       }else{
         setCid(Number(restored.comercioId??restored.id));
         setTab("pedidos");
@@ -2361,9 +2657,13 @@ export default function App(){
         if(Array.isArray(pedidosRes.data)) setPedidos(pedidosRes.data.map(normalizePedidoModel));
         if(Array.isArray(usersRes.data)){
           const usersDesdeDb=usersRes.data;
-          const superAdminsDesdeDb=usersDesdeDb.filter(u=>u.role!=="comercio");
-          const superAdminsFallback=users.filter(u=>u.role!=="comercio");
-          const superAdmins=superAdminsDesdeDb.length>0?superAdminsDesdeDb:superAdminsFallback;
+          
+          // La DB es la verdad absoluta. Si algo no está en la DB pero está en localStorage, es un "fantasma" y debe morir.
+          // Solo conservamos lo local si la DB falló, pero fetchPanelUsers fue exitoso así que usamos su data.
+          const superAdmins = usersDesdeDb.filter(u => u.role !== "comercio" && u.role !== "delivery");
+          const deliveries = usersDesdeDb.filter(u => u.role === "delivery");
+          
+          const comercioUsersDesdeComercios=comerciosNoEliminados.map(getComercioAdminUser).filter(Boolean);
           const comercioUsersMap=new Map();
           for(const user of usersDesdeDb){
             if(user.role!=="comercio") continue;
@@ -2377,8 +2677,8 @@ export default function App(){
             }
           }
           const comercioUsers=[...comercioUsersMap.values()];
-          const merged=[...superAdmins,...comercioUsers];
-          if(merged.length>0) setUsers(merged);
+          const merged=[...superAdmins,...deliveries,...comercioUsers];
+          setUsers(merged);
         }
       }catch(error){
         console.error("Error durante la inicializacion de datos:",error?.message||error);
@@ -2391,21 +2691,7 @@ export default function App(){
     return ()=>{cancelled=true;};
   },[usersReady,sessionRestoreDone]);
 
-  useEffect(()=>{
-    if(!dbEnabled||!dbReady||!usersReady||users.length===0) return;
-    let cancelled=false;
-    (async()=>{
-      for(const user of users){
-        if(cancelled) return;
-        if(!user?.usuario||!user?.passwordHash||!user?.passwordSalt) continue;
-        const { error } = await upsertPanelUser(user);
-        if(error){
-          console.error(`Error sincronizando usuario ${user.usuario} en panel_users:`, error.message || error);
-        }
-      }
-    })();
-    return ()=>{cancelled=true;};
-  },[dbEnabled,dbReady,usersReady,users]);
+
 
   useEffect(()=>{
     if(!usersReady) return;
@@ -3285,12 +3571,15 @@ export default function App(){
 
   if(!session){
     if(!usersReady){
-      return withToasts(<div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",padding:"32px 16px",background:"var(--color-background-secondary)",color:"var(--color-text-secondary)"}}>Cargando acceso seguro...</div>);
+      return withToasts(<div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",padding:"32px 16px",background:isDeliveryRoute?"#0f172a":"var(--color-background-secondary)",color:isDeliveryRoute?"#94a3b8":"var(--color-text-secondary)"}}>Cargando acceso seguro...</div>);
     }
     if(!sessionRestoreDone){
-      return withToasts(<div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",padding:"32px 16px",background:"var(--color-background-secondary)",color:"var(--color-text-secondary)"}}>Restaurando sesion...</div>);
+      return withToasts(<div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",padding:"32px 16px",background:isDeliveryRoute?"#0f172a":"var(--color-background-secondary)",color:isDeliveryRoute?"#94a3b8":"var(--color-text-secondary)"}}>Restaurando sesion...</div>);
     }
-    return withToasts(<LoginScreen users={users} onLogin={user=>{setSession(user);if(user.role==="superadmin"){setCid(null);setAppView("admin-sa");}else{setCid(Number(user.comercioId??user.id));setTab("pedidos");setEditTab("menu");setMenuEditMode(false);setAppView("admin-c");}}}/>);
+    if(isDeliveryRoute){
+      return withToasts(<DeliveryLoginScreen users={users} onLogin={user=>{setSession(user);setCid(Number(user.comercioId??user.id));setAppView("delivery");if(typeof window!=="undefined") window.history.pushState({},"","/");}}/> );
+    }
+    return withToasts(<LoginScreen users={users.filter(u=>u.role!=="delivery")} onLogin={user=>{setSession(user);if(user.role==="superadmin"){setCid(null);setAppView("admin-sa");}else{setCid(Number(user.comercioId??user.id));setTab("pedidos");setEditTab("menu");setMenuEditMode(false);setAppView("admin-c");}}}/>);
   }
 
   const misPedidosActivos = session.role==="comercio"
@@ -3807,7 +4096,35 @@ export default function App(){
       </div>
     </Modal>;
   }
-  //  HOME 
+  if(appView==="delivery"&&session?.role==="delivery"){
+    const comercioDelivery=data.find(c=>Number(c.id)===Number(cid));
+    const pedidosDelivery=pedidos.filter(p=>
+      Number(p.comercioId)===Number(cid) && 
+      p.estado==="en_camino" && 
+      !p.rechazado &&
+      (p.deliveryUserId === session.id || p.deliveryUserId === String(session.id))
+    );
+    return withToasts(<VistaDelivery
+      comercio={comercioDelivery}
+      pedidos={pedidosDelivery}
+      session={session}
+      onMarcarEntregado={id=>{
+        const p = pedidos.find(x => x.id === id);
+        const updates = { 
+          estado: "entregado", 
+          deliveryAt: new Date().toISOString() 
+        };
+        // Si el pago es en efectivo, se marca como pagado al entregar
+        const metodoLower = String(p?.pago?.metodo||"").toLowerCase();
+        if (metodoLower === "efectivo") {
+          updates.pago = { ...(p?.pago||{}), status: "paid" };
+        }
+        onUpdatePedido(id, updates);
+      }}
+      onLogout={logout}
+    />);
+  }
+  //  HOME
   if(appView==="home"&&session?.role==="comercio"){setCid(Number(session.comercioId??session.id));setTab("pedidos");setEditTab("menu");setMenuEditMode(false);setAppView("admin-c");}
   if(appView==="home") return withToasts(<div style={{padding:isMobile?"18px 0":"32px 0",maxWidth:520,margin:"0 auto"}}>
     <div style={{marginBottom:6,fontSize:11,fontWeight:600,letterSpacing:1.2,color:"var(--color-text-secondary)",textTransform:"uppercase"}}>Plataforma de delivery</div>
@@ -3933,6 +4250,7 @@ export default function App(){
         onDeletePedido={onDeletePedido}
         isMobile={isMobile}
         estados={ESTADOS}
+        deliveryUsers={users.filter(u => Number(u.comercioId) === Number(cid) && u.role === "delivery")}
         ui={lazySharedUi}
         utils={lazySharedUtils}
       />
@@ -4120,6 +4438,7 @@ export default function App(){
           <Toggle val={Boolean(comercio?.mitadItemRequerido)} onChange={v=>{if(!menuEditMode)return;upd(cid,c=>({...c,mitadItemRequerido:v}));}}/>
         </div>
       </AppCard>
+      <DeliveryUserCard comercioId={cid} users={users} setUsers={setUsers} notify={notify}/>
     </div>}
   </div>);
 }
