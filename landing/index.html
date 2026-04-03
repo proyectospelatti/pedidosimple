@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PedidoSimple — Administrá tu delivery desde el celular</title>
+  <meta name="description" content="PedidoSimple: sistema de gestión de pedidos para comercios de comida. Menú digital, pedidos en tiempo real, seguimiento para clientes y múltiples medios de pago." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+  <!-- NAVBAR -->
+  <header class="navbar">
+    <div class="container navbar-inner">
+      <a href="#" class="logo">
+        <span class="logo-icon">🍕</span>
+        <span class="logo-text">Pedido<strong>Simple</strong></span>
+      </a>
+      <nav class="nav-links">
+        <a href="#features">Funciones</a>
+        <a href="#como-funciona">Cómo funciona</a>
+        <a href="#precio">Precio</a>
+        <a href="https://wa.me/542352487435?text=Hola!%20Quiero%20info%20sobre%20PedidoSimple" target="_blank" rel="noopener" class="btn btn-primary btn-sm">Consultar</a>
+      </nav>
+      <button class="menu-toggle" aria-label="Abrir menú" aria-expanded="false">
+        <span></span><span></span><span></span>
+      </button>
+    </div>
+    <div class="mobile-menu">
+      <a href="#features">Funciones</a>
+      <a href="#como-funciona">Cómo funciona</a>
+      <a href="#precio">Precio</a>
+      <a href="https://wa.me/542352487435?text=Hola!%20Quiero%20info%20sobre%20PedidoSimple" target="_blank" rel="noopener" class="btn btn-primary">Consultar por WhatsApp</a>
+    </div>
+  </header>
+
+  <!-- HERO -->
+  <section class="hero">
+    <div class="container hero-inner">
+      <div class="hero-content fade-in">
+        <span class="badge">Gestión de delivery para negocios locales</span>
+        <h1>Tomá pedidos.<br /><span>Sin complicaciones.</span></h1>
+        <p class="hero-subtitle">
+          Menú digital, pedidos en tiempo real y seguimiento para tus clientes.
+          Todo desde el celular, sin costo por pedido.
+        </p>
+        <div class="hero-actions">
+          <a href="https://wa.me/542352487435?text=Hola!%20Quiero%20info%20sobre%20PedidoSimple" target="_blank" rel="noopener" class="btn btn-primary btn-lg">Empezar ahora</a>
+          <a href="#como-funciona" class="btn btn-ghost btn-lg">Ver cómo funciona</a>
+        </div>
+        <p class="hero-note">Sin tarjeta de crédito. Sin contrato.</p>
+      </div>
+
+      <!-- PANEL MOCKUP — fiel al sistema real -->
+      <div class="hero-visual fade-in delay-1">
+        <div class="panel-mockup">
+          <div class="panel-topbar">
+            <div class="panel-topbar-left">
+              <span class="panel-logo">🍕 <strong>La Pizzería</strong></span>
+              <span class="panel-tab active">Pedidos</span>
+              <span class="panel-tab">Menú</span>
+            </div>
+            <span class="panel-chip new">● 2 nuevos</span>
+          </div>
+          <div class="panel-body">
+
+            <!-- Pedido 1 -->
+            <div class="panel-card urgent">
+              <div class="panel-card-top">
+                <span class="panel-card-name">Carlos M.</span>
+                <span class="panel-chip-status pendiente">Pendiente</span>
+              </div>
+              <div class="panel-card-items">
+                🍕 Muzarella x2 &nbsp;·&nbsp; 🥤 Coca x1
+              </div>
+              <div class="panel-card-bottom">
+                <span class="panel-card-total">$4.000</span>
+                <span class="panel-card-meta">Delivery · MercadoPago</span>
+              </div>
+              <div class="panel-card-actions">
+                <button class="panel-btn accept">Tomar pedido</button>
+              </div>
+            </div>
+
+            <!-- Pedido 2 -->
+            <div class="panel-card">
+              <div class="panel-card-top">
+                <span class="panel-card-name">Ana R.</span>
+                <span class="panel-chip-status preparando">Preparando</span>
+              </div>
+              <div class="panel-card-items">
+                🍔 Hamburguesa x1 &nbsp;·&nbsp; 🍟 Papas x1
+              </div>
+              <div class="panel-card-bottom">
+                <span class="panel-card-total">$3.500</span>
+                <span class="panel-card-meta">Retiro · Efectivo</span>
+              </div>
+              <div class="panel-card-actions">
+                <button class="panel-btn ready">Marcar listo</button>
+              </div>
+            </div>
+
+            <!-- Resumen del día -->
+            <div class="panel-summary">
+              <div class="panel-summary-item">
+                <span class="panel-summary-label">Hoy</span>
+                <span class="panel-summary-value">8 pedidos</span>
+              </div>
+              <div class="panel-summary-sep"></div>
+              <div class="panel-summary-item">
+                <span class="panel-summary-label">Facturado</span>
+                <span class="panel-summary-value accent">$32.600</span>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FEATURES -->
+  <section class="features" id="features">
+    <div class="container">
+      <div class="section-header fade-in">
+        <span class="section-tag">Funciones</span>
+        <h2>Todo lo que necesitás para tu delivery</h2>
+        <p>Sin apps de terceros. Sin comisiones por pedido. Tu negocio, tus reglas.</p>
+      </div>
+      <div class="features-grid">
+
+        <article class="feature-card fade-in">
+          <div class="feature-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z"/>
+              <path d="M12 6v6l4 2"/>
+            </svg>
+          </div>
+          <h3>Pedidos en tiempo real</h3>
+          <p>Recibí notificaciones al instante cuando llega un pedido nuevo. Sin refrescar la página, sin perder nada.</p>
+        </article>
+
+        <article class="feature-card fade-in delay-1">
+          <div class="feature-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2"/>
+              <rect x="9" y="3" width="6" height="4" rx="1"/>
+              <path d="M9 12h6M9 16h4"/>
+            </svg>
+          </div>
+          <h3>Menú digital editable</h3>
+          <p>Actualizá precios, agregá productos, cambiá ingredientes. Todo desde el panel, en segundos.</p>
+        </article>
+
+        <article class="feature-card fade-in delay-2">
+          <div class="feature-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="3"/>
+              <path d="M12 2v3M12 19v3M4.22 4.22l2.12 2.12M17.66 17.66l2.12 2.12M2 12h3M19 12h3M4.22 19.78l2.12-2.12M17.66 6.34l2.12-2.12"/>
+            </svg>
+          </div>
+          <h3>Seguimiento para clientes</h3>
+          <p>Cada cliente recibe un link único para ver el estado de su pedido en tiempo real. Sin necesidad de llamar.</p>
+        </article>
+
+        <article class="feature-card fade-in delay-3">
+          <div class="feature-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="1" y="4" width="22" height="16" rx="2"/>
+              <path d="M1 10h22"/>
+            </svg>
+          </div>
+          <h3>Múltiples medios de pago</h3>
+          <p>Efectivo, transferencia, MercadoPago, débito y crédito. El cliente elige, vos cobrás.</p>
+        </article>
+
+        <article class="feature-card fade-in delay-1">
+          <div class="feature-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M5 12h14M12 5l7 7-7 7"/>
+            </svg>
+          </div>
+          <h3>Opciones de entrega</h3>
+          <p>Delivery propio, retiro en local, PedidosYa, Rappi o iFood. Activá solo los que uses en tu comercio.</p>
+        </article>
+
+        <article class="feature-card fade-in delay-2">
+          <div class="feature-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M18 20V10M12 20V4M6 20v-6"/>
+            </svg>
+          </div>
+          <h3>Reportes del día</h3>
+          <p>Vé cuánto facturaste y cuántos pedidos tomaste en el día, directo desde el panel sin calcular nada a mano.</p>
+        </article>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- CÓMO FUNCIONA -->
+  <section class="how-it-works" id="como-funciona">
+    <div class="container">
+      <div class="section-header fade-in">
+        <span class="section-tag">Proceso</span>
+        <h2>Estar listo en 3 pasos</h2>
+        <p>Sin instalaciones complicadas. Funciona en cualquier celular o computadora.</p>
+      </div>
+      <div class="steps">
+
+        <div class="step fade-in">
+          <div class="step-number">1</div>
+          <div class="step-content">
+            <h3>Configurás tu comercio</h3>
+            <p>Cargás tu menú, los precios, los métodos de envío y los medios de pago que aceptás. Una sola vez.</p>
+          </div>
+        </div>
+
+        <div class="step-arrow fade-in delay-1">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M5 12h14M12 5l7 7-7 7"/>
+          </svg>
+        </div>
+
+        <div class="step fade-in delay-1">
+          <div class="step-number">2</div>
+          <div class="step-content">
+            <h3>Compartís tu menú</h3>
+            <p>Tus clientes entran a tu link, eligen sus productos y hacen el pedido. Sin descargar nada.</p>
+          </div>
+        </div>
+
+        <div class="step-arrow fade-in delay-2">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M5 12h14M12 5l7 7-7 7"/>
+          </svg>
+        </div>
+
+        <div class="step fade-in delay-2">
+          <div class="step-number">3</div>
+          <div class="step-content">
+            <h3>Gestionás tus pedidos</h3>
+            <p>Recibís la notificación, ves el pedido completo y actualizás el estado. El cliente lo sigue en tiempo real.</p>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- PRECIO -->
+  <section class="pricing" id="precio">
+    <div class="container">
+      <div class="section-header fade-in">
+        <span class="section-tag">Precio</span>
+        <h2>Un precio simple, sin sorpresas</h2>
+        <p>Sin comisiones por pedido. Sin planes. Un solo precio fijo por mes.</p>
+      </div>
+      <div class="pricing-card fade-in">
+        <div class="pricing-header">
+          <span class="pricing-tag">Plan único</span>
+          <div class="pricing-amount">
+            <span class="pricing-currency">$</span>
+            <span class="pricing-number">20.000</span>
+            <span class="pricing-period">/mes</span>
+          </div>
+        </div>
+        <div class="pricing-body">
+          <ul class="pricing-features">
+            <li>Pedidos ilimitados</li>
+            <li>Menú digital editable</li>
+            <li>Seguimiento en tiempo real para clientes</li>
+            <li>Notificaciones push</li>
+            <li>Todos los medios de pago</li>
+            <li>Reportes de facturación del día</li>
+            <li>Soporte por WhatsApp</li>
+          </ul>
+          <a href="https://wa.me/542352487435?text=Hola!%20Quiero%20info%20sobre%20PedidoSimple" target="_blank" rel="noopener" class="btn btn-primary btn-lg">Consultar por WhatsApp</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CTA FINAL -->
+  <section class="cta-final">
+    <div class="container fade-in">
+      <h2>Tu delivery, bajo control</h2>
+      <p>Escribinos y te dejamos el sistema listo para recibir pedidos.</p>
+      <a href="https://wa.me/542352487435?text=Hola!%20Quiero%20info%20sobre%20PedidoSimple" target="_blank" rel="noopener" class="btn btn-white btn-lg">Hablar por WhatsApp</a>
+    </div>
+  </section>
+
+  <!-- FOOTER -->
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span class="logo-text">Pedido<strong>Simple</strong></span>
+      <span>© <span id="year"></span> — Hecho en Argentina 🇦🇷</span>
+    </div>
+  </footer>
+
+  <script src="script.js"></script>
+</body>
+</html>

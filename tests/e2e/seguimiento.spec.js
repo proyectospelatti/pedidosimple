@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 
 test('cliente puede abrir seguimiento en vivo desde pedido confirmado', async ({ page }) => {
-  await page.goto('/menu/el-carrito-food-truck')
+  await page.goto('/menu/pizzeria-napolitana')
 
   await page.getByRole('button', { name: '+' }).first().click()
   await page.getByRole('button', { name: /Agregar \$/ }).click()

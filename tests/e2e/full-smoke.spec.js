@@ -8,8 +8,25 @@ const COMERCIO_PASS = 'test1234'
 
 // ─── helpers ────────────────────────────────────────────────────────────────
 
+async function setupComercio(page) {
+  await loginAsSuperAdmin(page)
+  const existe = await page.getByText(COMERCIO).isVisible().catch(() => false)
+  if (!existe) {
+    await page.getByRole('button', { name: '+ Nuevo comercio' }).click()
+    await page.getByPlaceholder('La Parrilla del Sur').fill(COMERCIO)
+    await page.getByPlaceholder('PS').fill(COMERCIO_SIGLAS)
+    await page.getByPlaceholder('Breve descripcion').fill('Comercio de prueba QA')
+    await page.getByPlaceholder('parrilla_centro').fill(COMERCIO_USER)
+    await page.locator('input[placeholder="Contrasena inicial"]').fill(COMERCIO_PASS)
+    await page.locator('input[placeholder="Repetir contrasena"]').fill(COMERCIO_PASS)
+    await page.getByRole('button', { name: /crear comercio/i }).click()
+    await expect(page.getByText(COMERCIO)).toBeVisible({ timeout: 8000 })
+  }
+  await page.getByRole('button', { name: /cerrar sesion/i }).click()
+}
+
 async function loginAsComercio(page) {
-  await page.goto('/')
+  await setupComercio(page)
   await page.getByPlaceholder('Ej: parrilla').fill(COMERCIO_USER)
   await page.locator('input[type="password"]').fill(COMERCIO_PASS)
   await page.getByRole('button', { name: 'Ingresar' }).click()
@@ -42,7 +59,7 @@ test('SA-01 | Crear comercio de prueba', async ({ page }) => {
   await page.getByPlaceholder('parrilla_centro').fill(COMERCIO_USER)
   await page.locator('input[placeholder="Contrasena inicial"]').fill(COMERCIO_PASS)
   await page.locator('input[placeholder="Repetir contrasena"]').fill(COMERCIO_PASS)
-  await page.getByRole('button', { name: /nuevo comercio|agregar/i }).last().click()
+  await page.getByRole('button', { name: /crear comercio/i }).click()
   await expect(page.getByText(COMERCIO)).toBeVisible({ timeout: 8000 })
 })
 

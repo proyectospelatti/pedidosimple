@@ -25,13 +25,15 @@ create table if not exists public.pedidos (
   envio jsonb not null default '{}'::jsonb,
   pago jsonb not null default '{}'::jsonb,
   total numeric(12, 2) not null default 0,
+  delivery_at timestamptz,
+  delivery_user_id text references public.panel_users(user_id) on delete set null,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
 
 create table if not exists public.panel_users (
   user_id text primary key,
-  role text not null check (role in ('superadmin', 'comercio')),
+  role text not null check (role in ('superadmin', 'comercio', 'delivery')),
   comercio_id bigint references public.comercios(id) on delete set null,
   nombre text not null,
   usuario text not null unique,

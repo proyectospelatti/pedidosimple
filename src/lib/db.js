@@ -134,8 +134,10 @@ function mapPedidoRowToModel(row) {
     cliente: row.cliente || {},
     items: row.items || [],
     envio: row.envio || {},
-    pago: row.pago || {},
-    total: toNumber(row.total),
+    pago: row.pago,
+    total: row.total,
+    deliveryAt: row.delivery_at,
+    deliveryUserId: row.delivery_user_id
   };
 }
 
@@ -149,8 +151,10 @@ function mapPedidoModelToRow(pedido) {
     cliente: pedido.cliente || {},
     items: pedido.items || [],
     envio: pedido.envio || {},
-    pago: pedido.pago || {},
-    total: pedido.total || 0,
+    pago: pedido.pago,
+    total: pedido.total,
+    delivery_at: pedido.deliveryAt,
+    delivery_user_id: pedido.deliveryUserId
   };
   if (pedido.createdAt) row.created_at = pedido.createdAt;
   if (pedido.updatedAt) row.updated_at = pedido.updatedAt;
@@ -158,15 +162,23 @@ function mapPedidoModelToRow(pedido) {
 }
 
 function mapPanelUserRowToModel(row) {
-  const role = row.role === "comercio" ? "comercio" : "superadmin";
+  let role = "delivery";
+  if (row.role === "comercio") role = "comercio";
+  else if (row.role === "superadmin") role = "superadmin";
+
   const comercioId = row.comercio_id != null ? toNumber(row.comercio_id, null) : null;
-  const fallbackComercioId = role === "comercio" && String(row.user_id || "").startsWith("comercio:")
+  const fallbackComercioId = (role === "comercio" || role === "delivery") && String(row.user_id || "").startsWith("comercio:")
     ? toNumber(String(row.user_id).split(":")[1], null)
     : null;
-  const resolvedComercioId = role === "comercio" ? (comercioId ?? fallbackComercioId) : null;
-  const id = role === "comercio" ? resolvedComercioId : row.user_id;
+  const resolvedComercioId = (role === "comercio" || role === "delivery") ? (comercioId ?? fallbackComercioId) : null;
+  
+  // For delivery, the ID might be delivery_{comercioId} which we use in app.jsx
+  // but in the DB it might be stored differently. 
+  // We keep the mapping consistent with how ensureDeliveryPrefix works.
+  const id = (role === "comercio" || role === "delivery") ? row.user_id : row.user_id;
+  
   return {
-    id,
+    id: row.user_id, // Use user_id as primary unique ID
     role,
     comercioId: resolvedComercioId,
     nombre: row.nombre,
@@ -182,14 +194,21 @@ function normalizePanelUserId(role, id, comercioId) {
     const cid = toNumber(comercioId ?? id, 0);
     return `comercio:${cid}`;
   }
+  if (role === "delivery") {
+    // For delivery we use the id provided which is usually 'delivery_{comercioId}'
+    return String(id || `delivery_${comercioId||0}`);
+  }
   return String(id ?? "sa");
 }
 
 function mapPanelUserModelToRow(user) {
-  const role = user.role === "comercio" ? "comercio" : "superadmin";
-  const comercioId = role === "comercio" ? toNumber(user.comercioId ?? user.id, null) : null;
+  let role = "delivery";
+  if (user.role === "comercio") role = "comercio";
+  else if (user.role === "superadmin") role = "superadmin";
+
+  const comercioId = (role === "comercio" || role === "delivery") ? toNumber(user.comercioId ?? user.id, null) : null;
   return {
-    user_id: normalizePanelUserId(role, user.id, comercioId),
+    user_id: normalizePanelUserId(user.role, user.id, comercioId),
     role,
     comercio_id: comercioId,
     nombre: user.nombre,
@@ -406,6 +425,22 @@ export async function deletePanelUserByComercio(comercioId) {
   return { error };
 }
 
+export async function deletePanelUserById(userId) {
+  if (!canUseDb()) return { error: null };
+  if (panelUsersUnavailable) return { error: null };
+  const client = getDbClient();
+  if (!client) return { error: null };
+  const { error } = await client
+    .from("panel_users")
+    .delete()
+    .eq("user_id", userId);
+  if (error && isPanelUsersMissingError(error)) {
+    panelUsersUnavailable = true;
+    return { error: null };
+  }
+  return { error };
+}
+
 export async function updatePedido(id, changes) {
   if (!canUseDb()) return { error: null };
   const client = getDbClient();
@@ -420,6 +455,9 @@ export async function updatePedido(id, changes) {
   if (Object.hasOwn(changes, "envio")) row.envio = changes.envio;
   if (Object.hasOwn(changes, "pago")) row.pago = changes.pago;
   if (Object.hasOwn(changes, "total")) row.total = changes.total;
+  if (Object.hasOwn(changes, "deliveryUserId")) row.delivery_user_id = changes.deliveryUserId;
+  if (Object.hasOwn(changes, "rechazado")) row.rechazado = changes.rechazado;
+  if (Object.hasOwn(changes, "deliveryAt")) row.delivery_at = changes.deliveryAt;
 
   if (Object.keys(row).length === 0) return { error: null };
   const { error } = await client.from("pedidos").update(row).eq("id", id);

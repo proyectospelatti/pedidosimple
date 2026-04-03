@@ -1649,27 +1649,25 @@ function VistaDelivery({comercio,pedidos,onMarcarEntregado,onLogout,session}){
       : <div style={{display:"grid",gap:12}}>
           {sortedPedidos.map(p=>{
             const isConfirming=confirming===p.id;
-            const estadoColor=p.estado==="en_camino"?"#0ea5e9":"#22c55e";
-            return <div key={p.id} style={{...S.card,padding:"16px",borderRadius:16,border:`2px solid ${estadoColor}`,boxShadow:`0 4px 16px ${estadoColor}25`,background:"var(--color-background-primary)"}}>
-              <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12}}>
+            return <div key={p.id} style={{...S.card,padding:"16px",borderRadius:8,borderLeft:`4px solid ${p.estado==="en_camino"?"#F97316":"#22c55e"}`,background:"var(--color-background-primary)"}}>
+              <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:10}}>
                 <div style={{display:"flex",alignItems:"center",gap:8}}>
-                  <span style={{fontSize:16,fontWeight:700}}>{p.cliente?.nombre||"Cliente"}</span>
+                  <span style={{fontSize:15,fontWeight:600}}>{p.cliente?.nombre||"Cliente"}</span>
                   <Chip c={p.estado==="en_camino"?"teal":"green"}>{p.estado==="en_camino"?"En camino":"Listo"}</Chip>
                 </div>
-                <span style={{fontSize:18,fontWeight:800,color:estadoColor}}>${Number(p.total||0).toLocaleString("es-AR")}</span>
+                <span style={{fontSize:16,fontWeight:700}}>$ {Number(p.total||0).toLocaleString("es-AR")}</span>
               </div>
-              {p.cliente?.direccion&&<div style={{fontSize:13,color:"var(--color-text-secondary)",marginBottom:8}}>
-                <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.cliente.direccion)}`} target="_blank" rel="noopener noreferrer" style={{color:"inherit",textDecoration:"none",display:"inline-flex",alignItems:"center",gap:4}}>📍 {p.cliente.direccion} <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6M15 3h6v6M10 14L21 3"/></svg></a>
+              {p.cliente?.direccion&&<div style={{fontSize:13,color:"var(--color-text-secondary)",marginBottom:6}}>
+                <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.cliente.direccion)}`} target="_blank" rel="noopener noreferrer" style={{color:"inherit",textDecoration:"none",display:"inline-flex",alignItems:"center",gap:4}}>{p.cliente.direccion}</a>
               </div>}
-              {p.cliente?.telefono&&<div style={{fontSize:13,color:"var(--color-text-secondary)",marginBottom:8,display:"flex",alignItems:"center",gap:8}}>📞 {p.cliente.telefono} <a href={`tel:${p.cliente.telefono}`} style={{background:"#1D9E75",color:"#fff",padding:"4px 12px",borderRadius:8,textDecoration:"none",fontSize:12,fontWeight:600}}>📞 Llamar</a></div>}
-              {p.cliente?.comentario&&<div style={{fontSize:13,color:"#5D4037",marginBottom:8,fontStyle:"italic",padding:"8px 10px",background:"#FFF8E1",borderRadius:8,fontWeight:500}}>💬 {p.cliente.comentario}</div>}
-              <div style={{fontSize:12,color:"var(--color-text-secondary)",marginBottom:8}}>🕐 Se pidió hace {timeAgo(p.hora)}</div>
-              <div style={{fontSize:13,color:"var(--color-text-secondary)",marginBottom:12,lineHeight:1.5}}>
-                {(p.items||[]).map(i=>`${i.nombre} x${i.qty}`).join(" · ")}
+              {p.cliente?.telefono&&<div style={{fontSize:13,color:"var(--color-text-secondary)",marginBottom:6,display:"flex",alignItems:"center",gap:8}}>{p.cliente.telefono} <a href={`tel:${p.cliente.telefono}`} style={{color:"#1D9E75",fontWeight:500}}>Llamar</a></div>}
+              {p.cliente?.comentario&&<div style={{fontSize:13,color:"var(--color-text-secondary)",marginBottom:6,fontStyle:"italic"}}>Nota: {p.cliente.comentario}</div>}
+              <div style={{fontSize:12,color:"var(--color-text-tertiary)",marginBottom:8}}>Hace {timeAgo(p.hora)}</div>
+              <div style={{fontSize:13,color:"var(--color-text-secondary)",marginBottom:10}}>
+                {p.items.map(i=>`${i.qty}x ${i.nombre}`).join(", ")}
               </div>
-              <div style={{fontSize:12,color:"var(--color-text-secondary)",marginBottom:12,padding:"6px 10px",background:"var(--color-background-secondary)",borderRadius:8,display:"flex",justifyContent:"space-between"}}>
-                <span>{p.pago?.metodo||""}</span>
-                <span>{Number(p.pago?.montoCon)>0&&`Paga: $${Number(p.pago.montoCon).toLocaleString("es-AR")}`}{Number(p.pago?.cambio)>0&&` · Vuelto: $${Number(p.pago.cambio).toLocaleString("es-AR")}`}</span>
+              <div style={{fontSize:12,color:"var(--color-text-secondary)",marginBottom:12}}>
+                {p.pago?.metodo}{Number(p.pago?.montoCon)>0&&` - Paga: $${Number(p.pago.montoCon).toLocaleString("es-AR")}`}{Number(p.pago?.cambio)>0&&` - Vuelto: $${Number(p.pago.cambio).toLocaleString("es-AR")}`}
               </div>
               {isConfirming
                 ? <div style={{display:"flex",gap:8}}>
