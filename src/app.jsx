@@ -323,6 +323,7 @@ function normalizeComercioModel(comercio){
   if(!comercio) return comercio;
   return {
     ...comercio,
+    mitadPizzaRequerida: Boolean(comercio?.mitadPizzaRequerida),
     menu: normalizeMenuModel(comercio.menu),
     envios: normalizeEnviosModel(comercio.envios),
     contacto: normalizeComercioContacto(comercio.contacto),
@@ -3855,7 +3856,7 @@ export default function App(){
     {id:"edicion",label:"Edicion"},
     {id:"clientes",label:"Clientes"},
   ];
-  const EDIT_TABS=[{id:"menu",label:"Menu"},{id:"envios",label:"Envios"},{id:"pagos",label:"Pagos"}];
+  const EDIT_TABS=[{id:"menu",label:"Menu"},{id:"envios",label:"Envios"},{id:"pagos",label:"Pagos"},{id:"opciones",label:"Opciones"}];
   return withToasts(<div style={{padding:isMobile?"16px 0":"24px 0",maxWidth:640,margin:"0 auto"}}>
     {renderModal()}
     {renderConfirmActionModal()}
@@ -4085,6 +4086,18 @@ export default function App(){
         </AppCard>
       </div>;
     })()}
+
+    {tab==="edicion"&&editTab==="opciones"&&<div>
+      <AppCard sx={{p:"16px 18px"}}>
+        <div style={{display:"flex",alignItems:"center",gap:14}}>
+          <div style={{flex:1}}>
+            <div style={{fontSize:14,fontWeight:500}}>Exigir completar mitades</div>
+            <div style={{fontSize:13,color:"var(--color-text-secondary)",marginTop:3}}>Si el cliente pide una mitad, debe agregar otra mitad para completar la pizza antes de confirmar el pedido.</div>
+          </div>
+          <Toggle val={Boolean(comercio?.mitadPizzaRequerida)} onChange={v=>{if(!menuEditMode)return;upd(cid,c=>({...c,mitadPizzaRequerida:v}));}}/>
+        </div>
+      </AppCard>
+    </div>}
   </div>);
 }
 

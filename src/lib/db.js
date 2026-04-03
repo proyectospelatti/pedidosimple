@@ -97,6 +97,7 @@ function mapComercioRowToModel(row) {
     menu: row.menu || [],
     envios: row.envios || [],
     pagos: row.pagos || [],
+    mitadPizzaRequerida: Boolean(row.contacto?.mitadPizzaRequerida),
   };
 }
 
@@ -110,7 +111,10 @@ function mapComercioModelToRow(comercio) {
     text_color: comercio.textColor,
     activo: comercio.activo,
     descripcion: comercio.descripcion || "",
-    contacto: normalizeComercioContacto(comercio.contacto),
+    contacto: {
+      ...normalizeComercioContacto(comercio.contacto),
+      ...(comercio.mitadPizzaRequerida ? { mitadPizzaRequerida: true } : {}),
+    },
     menu: comercio.menu || [],
     envios: comercio.envios || [],
     pagos: comercio.pagos || [],

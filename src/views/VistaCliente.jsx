@@ -94,6 +94,9 @@ export default function VistaCliente({
   });
   const totalItems = carrito.reduce((a, i) => a + i.qty, 0);
   const subtotal = carrito.reduce((a, i) => a + i.precio * i.qty, 0);
+  const mitadPizzaRequerida = Boolean(comercio?.mitadPizzaRequerida);
+  const totalMedias = mitadPizzaRequerida ? carrito.reduce((acc, c) => String(c.unidad?.nombre || "").toLowerCase() === "media" ? acc + c.qty : acc, 0) : 0;
+  const mitadSinCompletar = mitadPizzaRequerida && totalMedias % 2 !== 0;
   const horariosComercio = sanitizeHorarios(comercio.contacto?.horarios || []);
   const comercioTieneHorario = horariosComercio.length > 0;
   const comercioAbierto = !comercioTieneHorario || isAbierto(horariosComercio);
@@ -305,6 +308,9 @@ export default function VistaCliente({
         ? p.map((c) => c.key === key ? { ...c, qty: c.qty + 1 } : c)
         : [...p, { key, itemId: item.id, nombre: nombreCarrito, precio: precioUnitario, precioBase, precioExtras: extrasSeleccionados, qty: 1, ingredientes: ingActivos, unidad: unidadSel ? { id: unidadSel.id, nombre: unidadSel.nombre, precio: unidadSel.precio } : null }];
     });
+    if (comercio?.mitadPizzaRequerida && unidadSel && String(unidadSel.nombre || "").toLowerCase() === "media") {
+      if (typeof notify === "function") notify("Recordá elegir la otra mitad para completar la pizza.", "info");
+    }
     setUnidadTemp(null);
     setPersonalizando(null);
   }
@@ -478,8 +484,9 @@ export default function VistaCliente({
       </div>)}
     </div>
     {carrito.length === 0 && <div style={{ ...S.card, padding: "14px 16px", marginBottom: 16, fontSize: 14, color: "var(--color-text-secondary)" }}>Tu carrito esta vacio. Agrega productos para continuar.</div>}
+    {mitadSinCompletar && <div style={{ ...S.card, padding: "12px 16px", marginBottom: 12, fontSize: 13, color: "#7A4F00", background: "#FFF8E1", borderColor: "#F5C842", display: "flex", alignItems: "center", gap: 8 }}>⚠ Te falta 1 mitad para completar la pizza. Agregá otra mitad antes de continuar.</div>}
     <div style={{ display: "flex", justifyContent: "space-between", padding: "4px 4px 16px", fontSize: 15 }}><span style={{ color: "var(--color-text-secondary)" }}>Subtotal</span><span style={{ fontWeight: 500 }}>$ {subtotal.toLocaleString("es-AR")}</span></div>
-    <Btn primary full disabled={carrito.length === 0} onClick={() => setStep("datos")}>Continuar </Btn>
+    <Btn primary full disabled={carrito.length === 0 || mitadSinCompletar} onClick={() => setStep("datos")}>Continuar </Btn>
   </div>;
 
   if (step === "datos") return <div style={{ maxWidth: 480, margin: "0 auto", padding: "24px 0" }}>
