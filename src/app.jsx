@@ -104,6 +104,62 @@ function normalizeIngredientExtra(value){
   return Math.round(num*100)/100;
 }
 
+function normalizeMoney(value){
+  const num=Number(value);
+  if(!Number.isFinite(num)||num<=0) return 0;
+  return Math.round(num);
+}
+
+function normalizeMenuUnidadModel(unidad,index=0){
+  const base=unidad||{};
+  return {
+    id:Number(base.id)||index+1,
+    nombre:String(base.nombre||"").trim(),
+    precio:normalizeMoney(base.precio),
+    on:base.on!==false,
+  };
+}
+
+function normalizeMenuUnidadesModel(unidades){
+  if(!Array.isArray(unidades)) return [];
+  return unidades
+    .map((u,idx)=>normalizeMenuUnidadModel(u,idx))
+    .filter(u=>u.nombre&&u.precio>0)
+    .map((u,idx)=>({...u,id:idx+1}));
+}
+
+function getItemUnidadesActivas(item){
+  const units=normalizeMenuUnidadesModel(item?.unidades);
+  return units.filter(u=>u.on!==false&&u.precio>0);
+}
+
+function getItemPrecioBase(item){
+  const units=getItemUnidadesActivas(item);
+  if(units.length>0) return Number(units[0].precio)||0;
+  return normalizeMoney(item?.precio);
+}
+
+function getPrecioResumen(item){
+  const units=getItemUnidadesActivas(item);
+  if(units.length===0) return `$ ${getItemPrecioBase(item).toLocaleString("es-AR")}`;
+  return units.map(u=>`${u.nombre}: $ ${Number(u.precio||0).toLocaleString("es-AR")}`).join("  ·  ");
+}
+
+function getUnidadPrecio(item,nombre){
+  const key=normalizeText(nombre);
+  const unidad=getItemUnidadesActivas(item).find(u=>normalizeText(u.nombre)===key);
+  return unidad?Number(unidad.precio||0):"";
+}
+
+function buildUnidadesFromForm(form){
+  const unidad=normalizeMoney(form?.precioUnidad);
+  const media=normalizeMoney(form?.precioMedia);
+  const out=[];
+  if(unidad>0) out.push({id:1,nombre:"Unidad",precio:unidad,on:true});
+  if(media>0) out.push({id:2,nombre:"Media",precio:media,on:true});
+  return out;
+}
+
 function normalizeMenuIngredientModel(ingrediente){
   const base=ingrediente||{};
   return {
@@ -118,8 +174,12 @@ function normalizeMenuIngredientModel(ingrediente){
 function normalizeMenuItemModel(item){
   const base=item||{};
   const ingredientes=Array.isArray(base.ingredientes)?base.ingredientes:[];
+  const unidades=normalizeMenuUnidadesModel(base.unidades);
+  const precio=normalizeMoney(base.precio);
   return {
     ...base,
+    precio:precio>0?precio:(unidades[0]?.precio||0),
+    unidades,
     ingredientes:ingredientes.map(normalizeMenuIngredientModel),
   };
 }
@@ -850,6 +910,91 @@ function InfoActionLink({href,label,tone="gray",icon}){
 }
 function InfoRow({icon,bg,label,actions}){return <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,flexWrap:"wrap"}}><div style={{display:"flex",alignItems:"center",gap:10,flex:"1 1 220px",minWidth:0}}><div style={{width:28,height:28,borderRadius:8,background:bg,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>{icon}</div><span style={{fontSize:14,wordBreak:"break-word"}}>{label}</span></div>{actions&&<div style={{display:"flex",alignItems:"center",gap:6,marginLeft:"auto"}}>{actions}</div>}</div>;}
 
+function TransferenciaPagosPanel({comercio,onSave}){
+  const [editing,setEditing]=useState(false);
+  const [draft,setDraft]=useState(()=>sanitizeTransferenciaInfo(comercio?.contacto?.transferencia));
+  const transferencia=sanitizeTransferenciaInfo(comercio?.contacto?.transferencia);
+  const hasTransferInfo=Boolean(transferencia.titular||transferencia.alias||transferencia.cbu||transferencia.cuit||transferencia.whatsappComprobante);
+  const whatsappComprobanteUrl=getWhatsAppComprobanteUrl(
+    transferencia.whatsappComprobante,
+    `Hola! Te envio el comprobante de transferencia para ${comercio?.nombre||"el pedido"}.`,
+  );
+
+  useEffect(()=>{
+    if(editing) return;
+    setDraft(sanitizeTransferenciaInfo(comercio?.contacto?.transferencia));
+  },[comercio?.id,comercio?.contacto?.transferencia,editing]);
+
+  return <AppCard sx={{overflow:"hidden",mb:1.5}}>
+    <div style={{padding:"12px 14px",display:"grid",gap:8}}>
+      <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,flexWrap:"wrap"}}>
+        <div style={{fontSize:13,fontWeight:500}}>Transferencia bancaria</div>
+        {!editing&&<Btn small onClick={()=>{setDraft(transferencia);setEditing(true);}}>Editar cuenta</Btn>}
+      </div>
+      <div style={{fontSize:12,color:"var(--color-text-secondary)"}}>
+        Estos datos se muestran al cliente cuando elige pagar con Transferencia.
+      </div>
+    </div>
+    {!editing&&<div style={{borderTop:"0.5px solid var(--color-border-tertiary)",padding:"12px 14px",background:"var(--color-background-secondary)"}}>
+      {!hasTransferInfo&&<div style={{fontSize:13,color:"var(--color-text-secondary)"}}>Sin datos de cuenta cargados.</div>}
+      {hasTransferInfo&&<div style={{display:"grid",gap:7}}>
+        {transferencia.titular&&<div style={{fontSize:13}}><span style={{color:"var(--color-text-secondary)"}}>Titular: </span><span>{transferencia.titular}</span></div>}
+        {transferencia.alias&&<div style={{fontSize:13}}><span style={{color:"var(--color-text-secondary)"}}>Alias: </span><span>{transferencia.alias}</span></div>}
+        {transferencia.cbu&&<div style={{fontSize:13}}><span style={{color:"var(--color-text-secondary)"}}>CBU/CVU: </span><span>{transferencia.cbu}</span></div>}
+        {transferencia.cuit&&<div style={{fontSize:13}}><span style={{color:"var(--color-text-secondary)"}}>CUIT: </span><span>{transferencia.cuit}</span></div>}
+        {whatsappComprobanteUrl&&<div>
+          <InfoActionLink
+            href={whatsappComprobanteUrl}
+            label="WhatsApp comprobante"
+            tone="green"
+            icon={<svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M20 11.5a8.5 8.5 0 10-15.5 4.8L4 21l4.9-1.3A8.5 8.5 0 1020 11.5z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/><path d="M9.6 8.9c.2-.4.4-.4.6-.4h.5c.2 0 .4 0 .6.4.2.5.8 1.9.9 2 .1.2.1.4 0 .6l-.4.5c-.1.1-.2.3-.1.5.2.3.7 1.2 1.8 1.9 1.4.9 2.5 1.2 2.8 1.3.3.1.5.1.7-.1l.8-.9c.2-.2.4-.3.7-.2.2.1 1.6.8 1.9.9.3.1.4.2.5.3.1.1.1.7-.2 1.3-.3.6-1.6 1.2-2.2 1.3-.6.1-1.4.1-2.3-.2-.5-.2-1.1-.5-1.9-.9-3.4-1.9-5.6-5.1-5.8-5.3-.2-.2-1.4-1.8-1.4-3.4 0-1.6.8-2.4 1.1-2.7z" fill="currentColor"/></svg>}
+          />
+        </div>}
+      </div>}
+    </div>}
+    {editing&&<div style={{borderTop:"0.5px solid var(--color-border-tertiary)",padding:"12px 14px",background:"var(--color-background-secondary)",display:"grid",gap:10}}>
+      <input
+        value={draft.titular||""}
+        onChange={e=>setDraft(d=>({...sanitizeTransferenciaInfo(d),titular:e.target.value}))}
+        placeholder="Titular de la cuenta"
+        style={{width:"100%",boxSizing:"border-box"}}
+      />
+      <input
+        value={draft.alias||""}
+        onChange={e=>setDraft(d=>({...sanitizeTransferenciaInfo(d),alias:e.target.value}))}
+        placeholder="Alias"
+        style={{width:"100%",boxSizing:"border-box"}}
+      />
+      <input
+        value={draft.cbu||""}
+        onChange={e=>setDraft(d=>({...sanitizeTransferenciaInfo(d),cbu:e.target.value}))}
+        placeholder="CBU / CVU"
+        style={{width:"100%",boxSizing:"border-box"}}
+      />
+      <input
+        value={draft.cuit||""}
+        onChange={e=>setDraft(d=>({...sanitizeTransferenciaInfo(d),cuit:e.target.value}))}
+        placeholder="CUIT"
+        style={{width:"100%",boxSizing:"border-box"}}
+      />
+      <input
+        value={draft.whatsappComprobante||""}
+        onChange={e=>setDraft(d=>({...sanitizeTransferenciaInfo(d),whatsappComprobante:e.target.value}))}
+        placeholder="WhatsApp para comprobantes (link o numero)"
+        style={{width:"100%",boxSizing:"border-box"}}
+      />
+      <div style={{display:"flex",gap:8}}>
+        <Btn primary full onClick={()=>{
+          const cleaned=sanitizeTransferenciaInfo(draft);
+          onSave(cleaned);
+          setEditing(false);
+        }}>Guardar cuenta</Btn>
+        <Btn onClick={()=>{setDraft(transferencia);setEditing(false);}}>Cancelar</Btn>
+      </div>
+    </div>}
+  </AppCard>;
+}
+
 //  CONTACTO PANEL (admin) 
 function ContactoPanel({comercio,onSave}){
   const [open,setOpen]=useState(false);
@@ -862,7 +1007,6 @@ function ContactoPanel({comercio,onSave}){
   function startEdit(){
     const base=JSON.parse(JSON.stringify(normalizeComercioContacto(comercio.contacto)));
     base.horarios=normalizeHorarioRowsForEditor(base.horarios);
-    base.transferencia=sanitizeTransferenciaInfo(base.transferencia);
     setDraft(base);
     setBannerMsg("");
     setBannerBusy(false);
@@ -945,19 +1089,13 @@ function ContactoPanel({comercio,onSave}){
   }
 
   const c=normalizeComercioContacto(comercio.contacto);
-  const transferencia=sanitizeTransferenciaInfo(c.transferencia);
   const instagramUrl=getInstagramUrl(c.instagram);
   const whatsappUrl=getWhatsAppUrl(c.telefono,`Hola! Te escribo desde el menu de ${comercio?.nombre||"tu comercio"}.`);
-  const whatsappComprobanteUrl=getWhatsAppComprobanteUrl(
-    transferencia.whatsappComprobante,
-    `Hola! Te envio el comprobante de transferencia para ${comercio?.nombre||"el pedido"}.`,
-  );
-  const hasTransferInfo=Boolean(transferencia.titular||transferencia.alias||transferencia.cbu||transferencia.cuit||transferencia.whatsappComprobante);
-  const hasInfo=c.instagram||c.telefono||c.banner||c.horarios?.length>0||hasTransferInfo;
+  const hasInfo=c.instagram||c.telefono||c.banner||c.horarios?.length>0;
   return <div style={{...S.card,overflow:"hidden"}}>
     <div onClick={()=>setOpen(o=>!o)} style={{display:"flex",alignItems:"center",gap:12,padding:"13px 16px",cursor:"pointer",userSelect:"none"}}>
       <div style={{width:32,height:32,borderRadius:9,background:"var(--color-background-secondary)",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}><svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" stroke="var(--color-text-secondary)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/><circle cx="12" cy="10" r="3" stroke="var(--color-text-secondary)" strokeWidth="1.8"/></svg></div>
-      <div style={{flex:1}}><div style={{fontSize:14}}>Informacion de contacto</div>{!open&&hasInfo&&<div style={{fontSize:12,color:"var(--color-text-secondary)",marginTop:2}}>{[c.instagram&&`@${c.instagram}`,c.telefono,c.banner&&"banner cargado",hasTransferInfo&&"transferencia configurada"].filter(Boolean).join("  ")}</div>}</div>
+      <div style={{flex:1}}><div style={{fontSize:14}}>Informacion de contacto</div>{!open&&hasInfo&&<div style={{fontSize:12,color:"var(--color-text-secondary)",marginTop:2}}>{[c.instagram&&`@${c.instagram}`,c.telefono,c.banner&&"banner cargado"].filter(Boolean).join("  ")}</div>}</div>
       <svg width="14" height="14" viewBox="0 0 12 12" fill="none" style={{transition:"transform .2s",transform:open?"rotate(180deg)":"rotate(0)",flexShrink:0}}><path d="M2 4l4 4 4-4" stroke="var(--color-text-secondary)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
     </div>
     {open&&!editing&&<div style={{borderTop:"0.5px solid var(--color-border-tertiary)",padding:"14px 16px",background:"var(--color-background-secondary)"}}>
@@ -965,21 +1103,6 @@ function ContactoPanel({comercio,onSave}){
       {hasInfo&&<div style={{display:"grid",gap:10,marginBottom:14}}>
         {c.instagram&&<InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><rect x="2" y="2" width="20" height="20" rx="5" stroke="#72243E" strokeWidth="1.8"/><circle cx="12" cy="12" r="5" stroke="#72243E" strokeWidth="1.8"/><circle cx="17.5" cy="6.5" r="1" fill="#72243E"/></svg>} bg="#FBEAF0" label={`@${c.instagram}`} actions={<InfoActionLink href={instagramUrl} label="Instagram" tone="pink" icon={<svg width="12" height="12" viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="18" height="18" rx="4" stroke="currentColor" strokeWidth="2"/><circle cx="12" cy="12" r="4" stroke="currentColor" strokeWidth="2"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/></svg>}/>}/>}
         {c.telefono&&<InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07A19.5 19.5 0 013.85 13 19.79 19.79 0 01.77 4.38 2 2 0 012.76 2.2h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L6.91 9.91a16 16 0 006.06 6.06l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z" stroke="#085041" strokeWidth="1.8"/></svg>} bg="#E1F5EE" label={c.telefono} actions={<InfoActionLink href={whatsappUrl} label="WhatsApp" tone="green" icon={<svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M20 11.5a8.5 8.5 0 10-15.5 4.8L4 21l4.9-1.3A8.5 8.5 0 1020 11.5z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/><path d="M9.6 8.9c.2-.4.4-.4.6-.4h.5c.2 0 .4 0 .6.4.2.5.8 1.9.9 2 .1.2.1.4 0 .6l-.4.5c-.1.1-.2.3-.1.5.2.3.7 1.2 1.8 1.9 1.4.9 2.5 1.2 2.8 1.3.3.1.5.1.7-.1l.8-.9c.2-.2.4-.3.7-.2.2.1 1.6.8 1.9.9.3.1.4.2.5.3.1.1.1.7-.2 1.3-.3.6-1.6 1.2-2.2 1.3-.6.1-1.4.1-2.3-.2-.5-.2-1.1-.5-1.9-.9-3.4-1.9-5.6-5.1-5.8-5.3-.2-.2-1.4-1.8-1.4-3.4 0-1.6.8-2.4 1.1-2.7z" fill="currentColor"/></svg>}/>}/>}
-        {hasTransferInfo&&<div style={{display:"grid",gap:7,padding:"10px 12px",borderRadius:R.md,border:"0.5px solid var(--color-border-tertiary)",background:"var(--color-background-primary)"}}>
-          <div style={{fontSize:12,fontWeight:600,color:"var(--color-text-secondary)",textTransform:"uppercase",letterSpacing:.8}}>Transferencia bancaria</div>
-          {transferencia.titular&&<div style={{fontSize:13}}><span style={{color:"var(--color-text-secondary)"}}>Titular: </span><span>{transferencia.titular}</span></div>}
-          {transferencia.alias&&<div style={{fontSize:13}}><span style={{color:"var(--color-text-secondary)"}}>Alias: </span><span>{transferencia.alias}</span></div>}
-          {transferencia.cbu&&<div style={{fontSize:13}}><span style={{color:"var(--color-text-secondary)"}}>CBU: </span><span>{transferencia.cbu}</span></div>}
-          {transferencia.cuit&&<div style={{fontSize:13}}><span style={{color:"var(--color-text-secondary)"}}>CUIT: </span><span>{transferencia.cuit}</span></div>}
-          {whatsappComprobanteUrl&&<div>
-            <InfoActionLink
-              href={whatsappComprobanteUrl}
-              label="WhatsApp comprobante"
-              tone="green"
-              icon={<svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M20 11.5a8.5 8.5 0 10-15.5 4.8L4 21l4.9-1.3A8.5 8.5 0 1020 11.5z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/><path d="M9.6 8.9c.2-.4.4-.4.6-.4h.5c.2 0 .4 0 .6.4.2.5.8 1.9.9 2 .1.2.1.4 0 .6l-.4.5c-.1.1-.2.3-.1.5.2.3.7 1.2 1.8 1.9 1.4.9 2.5 1.2 2.8 1.3.3.1.5.1.7-.1l.8-.9c.2-.2.4-.3.7-.2.2.1 1.6.8 1.9.9.3.1.4.2.5.3.1.1.1.7-.2 1.3-.3.6-1.6 1.2-2.2 1.3-.6.1-1.4.1-2.3-.2-.5-.2-1.1-.5-1.9-.9-3.4-1.9-5.6-5.1-5.8-5.3-.2-.2-1.4-1.8-1.4-3.4 0-1.6.8-2.4 1.1-2.7z" fill="currentColor"/></svg>}
-            />
-          </div>}
-        </div>}
         {c.banner&&<InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><rect x="3" y="5" width="18" height="14" rx="2" stroke="#0C447C" strokeWidth="1.8"/><circle cx="9" cy="10" r="1.5" fill="#0C447C"/><path d="M5 16l4-4 3 3 3-2 4 3" stroke="#0C447C" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>} bg="#E6F1FB" label="Banner cargado"/>}
         {c.horarios?.length>0&&<div style={{display:"flex",gap:10}}><div style={{width:28,height:28,borderRadius:8,background:"#E6F1FB",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,marginTop:1}}><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="#0C447C" strokeWidth="1.8"/><path d="M12 6v6l4 2" stroke="#0C447C" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg></div><div style={{display:"grid",gap:2}}>{c.horarios.map((h,i)=><div key={i} style={{fontSize:13}}><span style={{color:"var(--color-text-secondary)"}}>{h.dia}: </span><span>{h.hora}</span></div>)}</div></div>}
       </div>}
@@ -999,40 +1122,6 @@ function ContactoPanel({comercio,onSave}){
           {draft.banner&&<div style={{border:"0.5px solid var(--color-border-tertiary)",borderRadius:R.md,overflow:"hidden",background:"var(--color-background-primary)"}}>
             <img src={draft.banner} alt="Preview del banner" style={{display:"block",width:"100%",height:110,objectFit:"cover"}}/>
           </div>}
-        </div>
-      </Field>
-      <Field label="Transferencia bancaria" hint="Visible para clientes en pago por transferencia">
-        <div style={{display:"grid",gap:10}}>
-          <input
-            value={draft.transferencia?.titular||""}
-            onChange={e=>setDraft(d=>({...d,transferencia:{...sanitizeTransferenciaInfo(d.transferencia),titular:e.target.value}}))}
-            placeholder="Titular de la cuenta"
-            style={{width:"100%",boxSizing:"border-box"}}
-          />
-          <input
-            value={draft.transferencia?.alias||""}
-            onChange={e=>setDraft(d=>({...d,transferencia:{...sanitizeTransferenciaInfo(d.transferencia),alias:e.target.value}}))}
-            placeholder="Alias"
-            style={{width:"100%",boxSizing:"border-box"}}
-          />
-          <input
-            value={draft.transferencia?.cbu||""}
-            onChange={e=>setDraft(d=>({...d,transferencia:{...sanitizeTransferenciaInfo(d.transferencia),cbu:e.target.value}}))}
-            placeholder="CBU"
-            style={{width:"100%",boxSizing:"border-box"}}
-          />
-          <input
-            value={draft.transferencia?.cuit||""}
-            onChange={e=>setDraft(d=>({...d,transferencia:{...sanitizeTransferenciaInfo(d.transferencia),cuit:e.target.value}}))}
-            placeholder="CUIT"
-            style={{width:"100%",boxSizing:"border-box"}}
-          />
-          <input
-            value={draft.transferencia?.whatsappComprobante||""}
-            onChange={e=>setDraft(d=>({...d,transferencia:{...sanitizeTransferenciaInfo(d.transferencia),whatsappComprobante:e.target.value}}))}
-            placeholder="WhatsApp para comprobantes (link o numero)"
-            style={{width:"100%",boxSizing:"border-box"}}
-          />
         </div>
       </Field>
       <Field label="Horarios" hint={<button onClick={addH} style={{fontSize:12,padding:"2px 9px",borderRadius:R.sm,border:"0.5px solid var(--color-border-secondary)",background:"transparent",cursor:"pointer",color:"var(--color-text-secondary)"}}>+ Agregar</button>}>
@@ -1068,7 +1157,6 @@ function ContactoPanel({comercio,onSave}){
           ...draft,
           banner:String(draft.banner||""),
           horarios:checked.horarios,
-          transferencia:sanitizeTransferenciaInfo(draft.transferencia),
         });
         onSave(cleaned);
         setEditing(false);
@@ -1764,6 +1852,7 @@ export default function App(){
     isAbierto,
     getHorarioHoy,
     parsePositiveInt,
+    getWhatsAppUrl,
     getWhatsAppComprobanteUrl,
     getPagoEstadoInfo,
   };
@@ -2776,10 +2865,19 @@ export default function App(){
         </Field>
         <Field label="Descripcion"><input value={form.descripcion||""} onChange={e=>setForm(f=>({...f,descripcion:e.target.value}))} placeholder="Descripcion breve" style={{width:"100%",boxSizing:"border-box"}}/></Field>
         <Field label="Precio ($)"><input type="number" value={form.precio||""} onChange={e=>setForm(f=>({...f,precio:e.target.value}))} placeholder="0" style={{width:"100%",boxSizing:"border-box"}}/></Field>
+        <Field label="Opciones por unidad" hint="Opcional. Si completas estos precios, el cliente podra elegir al pedir.">
+          <div style={{display:"grid",gridTemplateColumns:isMobile?"1fr":"1fr 1fr",gap:8}}>
+            <input type="number" value={form.precioUnidad||""} onChange={e=>setForm(f=>({...f,precioUnidad:e.target.value}))} placeholder="Precio Unidad" style={{width:"100%",boxSizing:"border-box"}}/>
+            <input type="number" value={form.precioMedia||""} onChange={e=>setForm(f=>({...f,precioMedia:e.target.value}))} placeholder="Precio Media" style={{width:"100%",boxSizing:"border-box"}}/>
+          </div>
+        </Field>
         <Field label="Minimo ingredientes" hint="Vacio o 0 = sin minimo"><input type="number" min="0" step="1" value={form.minIngredientes||""} onChange={e=>setForm(f=>({...f,minIngredientes:e.target.value}))} placeholder="Sin minimo" style={{width:"100%",boxSizing:"border-box"}}/></Field>
         <Field label="Limite ingredientes" hint="Vacio o 0 = sin limite"><input type="number" min="0" step="1" value={form.maxIngredientes||""} onChange={e=>setForm(f=>({...f,maxIngredientes:e.target.value}))} placeholder="Sin limite" style={{width:"100%",boxSizing:"border-box"}}/></Field>
         <Btn primary full onClick={()=>{
-          if(!form.nombre||!form.precio)return;
+          const unidades=buildUnidadesFromForm(form);
+          const precioBase=normalizeMoney(form.precio);
+          const precioFinal=precioBase>0?precioBase:(unidades[0]?.precio||0);
+          if(!form.nombre||precioFinal<=0)return;
           const {minIngredientes,maxIngredientes}=normalizeIngredientLimits(form.minIngredientes,form.maxIngredientes);
           const categoriaSeleccionada=normalizeCategoriaNombre(form.cat)||categoriasDisponibles[0]||CATS[0];
           if(isEdit){
@@ -2792,7 +2890,8 @@ export default function App(){
                   nombre:form.nombre,
                   cat:categoriaSeleccionada||i.cat,
                   descripcion:form.descripcion||"",
-                  precio:Number(form.precio),
+                  precio:precioFinal,
+                  unidades,
                   minIngredientes,
                   maxIngredientes,
                 }:i),
@@ -2804,7 +2903,7 @@ export default function App(){
               const updated=withMenuCategoria(c,categoriaSeleccionada);
               return {
                 ...updated,
-                menu:[...updated.menu,{id,cat:categoriaSeleccionada,nombre:form.nombre,descripcion:form.descripcion||"",precio:Number(form.precio),minIngredientes,maxIngredientes,on:true,ingredientes:[]}],
+                menu:[...updated.menu,{id,cat:categoriaSeleccionada,nombre:form.nombre,descripcion:form.descripcion||"",precio:precioFinal,unidades,minIngredientes,maxIngredientes,on:true,ingredientes:[]}],
               };
             });
           }
@@ -3252,7 +3351,7 @@ export default function App(){
             })}
           </div>
         </div>
-        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:isMobile?"wrap":"nowrap",gap:isMobile?8:0,marginBottom:16}}><span style={{fontSize:13,color:"var(--color-text-secondary)"}}>{comercio.menu.length} productos  {comercio.menu.filter(i=>i.on).length} disponibles</span><Btn small disabled={!menuEditMode} onClick={()=>{if(!menuEditMode)return;setForm({nombre:"",cat:cats[0]||CATS[0],descripcion:"",precio:"",minIngredientes:"",maxIngredientes:""});setModal("addItem");}}>+ Producto</Btn></div>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:isMobile?"wrap":"nowrap",gap:isMobile?8:0,marginBottom:16}}><span style={{fontSize:13,color:"var(--color-text-secondary)"}}>{comercio.menu.length} productos  {comercio.menu.filter(i=>i.on).length} disponibles</span><Btn small disabled={!menuEditMode} onClick={()=>{if(!menuEditMode)return;setForm({nombre:"",cat:cats[0]||CATS[0],descripcion:"",precio:"",precioUnidad:"",precioMedia:"",minIngredientes:"",maxIngredientes:""});setModal("addItem");}}>+ Producto</Btn></div>
         {cats.length===0&&<div style={{textAlign:"center",padding:"40px 0",color:"var(--color-text-secondary)"}}><div style={{fontSize:28,marginBottom:8,opacity:.3}}></div><div style={{fontSize:13}}>Sin productos.</div></div>}
         {cats.map(cat=><div key={cat} style={{marginBottom:22}}>
           {(()=>{
@@ -3267,7 +3366,7 @@ export default function App(){
                 <div style={{display:"flex",alignItems:"center",gap:10,padding:"12px 14px"}}>
                   <div style={{flex:1,minWidth:0}}>
                     <div style={{fontSize:14,color:item.on?"var(--color-text-primary)":"var(--color-text-secondary)"}}>{item.nombre}</div>
-                    <div style={{display:"flex",alignItems:"center",gap:8,marginTop:3,flexWrap:"wrap"}}><span style={{fontSize:13,fontWeight:500}}>$ {item.precio.toLocaleString("es-AR")}</span>{item.minIngredientes>0&&<Chip c="amber" small>min {item.minIngredientes}</Chip>}{item.maxIngredientes>0&&<Chip c="blue" small>max {item.maxIngredientes}</Chip>}{item.descripcion&&<span style={{fontSize:12,color:"var(--color-text-tertiary)",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",maxWidth:180}}>{item.descripcion}</span>}</div>
+                    <div style={{display:"flex",alignItems:"center",gap:8,marginTop:3,flexWrap:"wrap"}}><span style={{fontSize:13,fontWeight:500}}>{getPrecioResumen(item)}</span>{item.minIngredientes>0&&<Chip c="amber" small>min {item.minIngredientes}</Chip>}{item.maxIngredientes>0&&<Chip c="blue" small>max {item.maxIngredientes}</Chip>}{item.descripcion&&<span style={{fontSize:12,color:"var(--color-text-tertiary)",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",maxWidth:180}}>{item.descripcion}</span>}</div>
                     {item.ingredientes.length>0&&<div style={{marginTop:4,display:"flex",gap:4,flexWrap:"wrap"}}>{item.ingredientes.slice(0,3).map(g=><Chip key={g.id} c={g.on?"gray":"red"} small>{g.nombre}{Number(g.extra||0)>0?` (+$ ${Number(g.extra||0).toLocaleString("es-AR")})`:""}</Chip>)}{item.ingredientes.length>3&&<Chip c="gray" small>+{item.ingredientes.length-3}</Chip>}</div>}
                   </div>
                   <div style={{display:"flex",alignItems:"center",gap:6,flexShrink:0}}>
@@ -3276,7 +3375,7 @@ export default function App(){
                     <Toggle val={item.on} onChange={v=>{if(!menuEditMode)return;updItem(item.id,i=>({...i,on:v}));}} size={20}/>
                     {idx>0&&<IconBtn title="Subir producto" onClick={()=>{if(!menuEditMode)return;moveMenuItem(item.id,cat,-1);}}>{"\u2191"}</IconBtn>}
                     {idx<arr.length-1&&<IconBtn title="Bajar producto" onClick={()=>{if(!menuEditMode)return;moveMenuItem(item.id,cat,1);}}>{"\u2193"}</IconBtn>}
-                    <IconBtn title="Editar producto" onClick={()=>{if(!menuEditMode)return;setForm({nombre:item.nombre,cat:item.cat,descripcion:item.descripcion||"",precio:item.precio,minIngredientes:item.minIngredientes||"",maxIngredientes:item.maxIngredientes||""});setEditId(item.id);setModal("editItem");}}><svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg></IconBtn>
+                    <IconBtn title="Editar producto" onClick={()=>{if(!menuEditMode)return;setForm({nombre:item.nombre,cat:item.cat,descripcion:item.descripcion||"",precio:item.precio,precioUnidad:getUnidadPrecio(item,"unidad"),precioMedia:getUnidadPrecio(item,"media"),minIngredientes:item.minIngredientes||"",maxIngredientes:item.maxIngredientes||""});setEditId(item.id);setModal("editItem");}}><svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg></IconBtn>
                     <IconBtn danger title="Eliminar producto" onClick={()=>{if(!menuEditMode)return;askConfirm({title:"Eliminar producto",message:`Se eliminara \"${item.nombre}\" del menu. Esta accion no se puede deshacer.`,confirmLabel:"Eliminar producto",onConfirm:()=>upd(cid,c=>({...c,menu:c.menu.filter(i=>i.id!==item.id)})),danger:true});}}>x</IconBtn>
                   </div>
                 </div>
@@ -3333,6 +3432,10 @@ export default function App(){
             {disp.length>0&&<Btn small onClick={()=>{setForm({metodo:disp[0]});setModal("addPago");}}>+ Metodo</Btn>}
           </div>
         </div>
+        <TransferenciaPagosPanel
+          comercio={comercio}
+          onSave={transferencia=>upd(cid,c=>({...c,contacto:{...normalizeComercioContacto(c.contacto),transferencia:sanitizeTransferenciaInfo(transferencia)}}))}
+        />
         {tieneMercadoPago&&<AppCard sx={{p:"12px 14px",mb:1.5,display:"grid",gap:0.8}}>
           <div style={{fontSize:13,fontWeight:500}}>Mercado Pago</div>
           <div style={{fontSize:12,color:"var(--color-text-secondary)"}}>

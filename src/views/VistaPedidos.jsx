@@ -20,9 +20,10 @@ export default function VistaPedidos({
   const [detalle, setDetalle] = useState(null);
   const ESTADOS = estados || [];
   const { Btn, Chip, Divider, Modal, notify, askConfirm } = ui;
-  const { timeAgo, getPagoEstadoInfo } = utils;
+  const { timeAgo, getPagoEstadoInfo, getWhatsAppUrl } = utils;
   const isRejected = (p) => String(p?.estado || "").toLowerCase() === "rechazado" || p?.rechazado === true;
   const isClosed = (p) => String(p?.estado || "").toLowerCase() === "entregado" || isRejected(p);
+  const isTransferenciaPago = (pago) => String(pago?.metodo || "").toLowerCase().includes("transfer");
 
   const misPedidos = pedidos.filter((p) => p.comercioId === comercioId);
   const activos = misPedidos.filter((p) => !isClosed(p));
@@ -77,6 +78,26 @@ export default function VistaPedidos({
   }
   function fmtMoney(v) {
     return Number(v || 0).toLocaleString("es-AR");
+  }
+  function marcarComprobanteTransferencia(pedido, recibido) {
+    if (!pedido?.id) return;
+    const nextPago = {
+      ...(pedido.pago || {}),
+      estado: recibido ? "acreditado" : "pendiente_comprobante",
+      comprobanteTransferenciaRecibido: recibido === true,
+      comprobanteTransferenciaAt: recibido ? new Date().toISOString() : null,
+      comprobanteTransferenciaBy: recibido ? String(comercioNombre || "admin") : null,
+    };
+    onUpdatePedido(pedido.id, { pago: nextPago });
+    setDetalle((prev) => prev?.id === pedido.id ? { ...prev, pago: nextPago } : prev);
+    if (typeof notify === "function") {
+      notify(
+        recibido
+          ? "Comprobante de transferencia marcado como recibido."
+          : "Comprobante de transferencia marcado como pendiente.",
+        "success",
+      );
+    }
   }
   function esc(v) {
     return String(v ?? "").replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
@@ -255,6 +276,31 @@ export default function VistaPedidos({
         <div style={{ fontSize: 12, fontWeight: 500, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: .8, marginBottom: 6 }}>Cliente</div>
         <div style={{ fontSize: 15, fontWeight: 500 }}>{detalle.cliente.nombre}</div>
         {detalle.cliente?.telefono && <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Tel: {detalle.cliente.telefono}</div>}
+        {(() => {
+          const telefono = String(detalle.cliente?.telefono || "").trim();
+          const msg = `Hola ${detalle.cliente?.nombre || ""}! Te escribimos de ${comercioNombre || "tu comercio"} por tu pedido #${String(detalle.id).padStart(4, "0")}.`;
+          const waUrl = typeof getWhatsAppUrl === "function" ? getWhatsAppUrl(telefono, msg) : "";
+          if (!waUrl) return null;
+          return <div style={{ marginTop: 4, marginBottom: 4 }}>
+            <a
+              href={waUrl}
+              target="_blank"
+              rel="noreferrer"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 6,
+                fontSize: 13,
+                color: "#085041",
+                textDecoration: "none",
+                fontWeight: 600,
+              }}
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M20 11.5a8.5 8.5 0 10-15.5 4.8L4 21l4.9-1.3A8.5 8.5 0 1020 11.5z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/><path d="M9.6 8.9c.2-.4.4-.4.6-.4h.5c.2 0 .4 0 .6.4.2.5.8 1.9.9 2 .1.2.1.4 0 .6l-.4.5c-.1.1-.2.3-.1.5.2.3.7 1.2 1.8 1.9 1.4.9 2.5 1.2 2.8 1.3.3.1.5.1.7-.1l.8-.9c.2-.2.4-.3.7-.2.2.1 1.6.8 1.9.9.3.1.4.2.5.3.1.1.1.7-.2 1.3-.3.6-1.6 1.2-2.2 1.3-.6.1-1.4.1-2.3-.2-.5-.2-1.1-.5-1.9-.9-3.4-1.9-5.6-5.1-5.8-5.3-.2-.2-1.4-1.8-1.4-3.4 0-1.6.8-2.4 1.1-2.7z" fill="currentColor"/></svg>
+              WhatsApp cliente
+            </a>
+          </div>;
+        })()}
         <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 8 }}>{detalle.cliente.direccion}</div>
         {String(detalle.cliente?.comentario || "").trim() && <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 8 }}>
           <span style={{ color: "var(--color-text-primary)", fontWeight: 500 }}>Comentario:</span> {String(detalle.cliente?.comentario || "").trim()}
@@ -281,6 +327,22 @@ export default function VistaPedidos({
             <Chip c={pagoInfo.color || "gray"} small>{pagoInfo.label}</Chip>
           </div>;
         })()}
+        {isTransferenciaPago(detalle.pago) && (() => {
+          const recibido = detalle.pago?.comprobanteTransferenciaRecibido === true;
+          const at = detalle.pago?.comprobanteTransferenciaAt ? new Date(detalle.pago.comprobanteTransferenciaAt) : null;
+          const fecha = at && !Number.isNaN(at.getTime())
+            ? at.toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" })
+            : "";
+          return <div style={{ display: "grid", gap: 4, padding: "2px 0" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}>
+              <span style={{ color: "var(--color-text-secondary)" }}>Comprobante</span>
+              <Chip c={recibido ? "green" : "amber"} small>{recibido ? "Recibido" : "Pendiente"}</Chip>
+            </div>
+            {recibido && fecha && <div style={{ fontSize: 12, color: "var(--color-text-secondary)", textAlign: "right" }}>
+              Marcado: {fecha}
+            </div>}
+          </div>;
+        })()}
         {detalle.pago?.mpPreferenceId && <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, padding: "2px 0" }}>
           <span style={{ color: "var(--color-text-secondary)" }}>Referencia MP</span>
           <span>{String(detalle.pago.mpPreferenceId)}</span>
@@ -291,7 +353,14 @@ export default function VistaPedidos({
         <div style={{ paddingTop: 8 }}><Btn full onClick={() => imprimirTicket(detalle)}>Imprimir ticket</Btn></div>
         {!isClosed(detalle) && (() => {
           const est = ESTADOS.find((e) => e.id === detalle.estado);
+          const esTransferencia = isTransferenciaPago(detalle.pago);
+          const comprobanteRecibido = detalle.pago?.comprobanteTransferenciaRecibido === true;
           return <div style={{ display: "flex", gap: 8, paddingTop: 8 }}>
+            {esTransferencia && (
+              comprobanteRecibido
+                ? <Btn full onClick={() => marcarComprobanteTransferencia(detalle, false)}>Desmarcar comprobante</Btn>
+                : <Btn full primary onClick={() => marcarComprobanteTransferencia(detalle, true)}>Marcar comprobante recibido</Btn>
+            )}
             {detalle.estado === "pendiente" && <Btn danger full onClick={() => rechazar(detalle.id, { onRejected: () => setDetalle(null) })}>Rechazar pedido</Btn>}
             {est?.next && <Btn primary full onClick={() => { nextEstado(detalle); setDetalle({ ...detalle, estado: est.next }); }}>  {est.nextLabel}</Btn>}
           </div>;

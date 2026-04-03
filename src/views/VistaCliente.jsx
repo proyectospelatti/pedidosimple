@@ -29,10 +29,36 @@ export default function VistaCliente({
     if (extra <= 0) return nombre;
     return `${nombre} (+$ ${formatMoney(extra)})`;
   };
+  const getItemUnidadesActivas = (item) => {
+    const unidades = Array.isArray(item?.unidades) ? item.unidades : [];
+    return unidades
+      .map((u, index) => {
+        const precio = Number(u?.precio || 0);
+        return {
+          id: Number(u?.id) || index + 1,
+          nombre: String(u?.nombre || "").trim(),
+          precio: Number.isFinite(precio) && precio > 0 ? Math.round(precio) : 0,
+          on: u?.on !== false,
+        };
+      })
+      .filter((u) => u.on !== false && u.nombre && u.precio > 0);
+  };
+  const getItemPrecioBase = (item, unidadSel = null) => {
+    if (unidadSel?.precio) return Number(unidadSel.precio || 0);
+    const unidades = getItemUnidadesActivas(item);
+    if (unidades.length > 0) return Number(unidades[0].precio || 0);
+    return Number(item?.precio || 0);
+  };
+  const getItemPrecioResumen = (item) => {
+    const unidades = getItemUnidadesActivas(item);
+    if (unidades.length === 0) return `$ ${formatMoney(item?.precio || 0)}`;
+    return unidades.map((u) => `${u.nombre}: $ ${formatMoney(u.precio)}`).join("  ·  ");
+  };
 
   const [carrito, setCarrito] = useState([]);
   const [personalizando, setPersonalizando] = useState(null);
   const [ingrTemp, setIngrTemp] = useState({});
+  const [unidadTemp, setUnidadTemp] = useState(null);
   const [step, setStep] = useState("menu");
   const [sendingPedido, setSendingPedido] = useState(false);
   const [envioSel, setEnvioSel] = useState(null);
@@ -227,6 +253,8 @@ export default function VistaCliente({
         seleccionados += 1;
       }
     }
+    const unidades = getItemUnidadesActivas(item);
+    setUnidadTemp(unidades[0] || null);
     setIngrTemp(inicial);
     setPersonalizando(item);
   }
@@ -235,16 +263,23 @@ export default function VistaCliente({
     const ingActivos = item.ingredientes.filter((g) => ingr[g.id] !== false);
     const minimo = parsePositiveInt(item.minIngredientes);
     if (minimo && ingActivos.length < minimo) return;
+    const unidades = getItemUnidadesActivas(item);
+    const unidadSel = unidades.length > 0
+      ? (unidades.find((u) => Number(u.id) === Number(unidadTemp?.id)) || unidades[0])
+      : null;
     const extrasSeleccionados = ingActivos.reduce((acc, g) => acc + getIngredienteExtra(g), 0);
-    const precioBase = Number(item.precio || 0);
+    const precioBase = getItemPrecioBase(item, unidadSel);
     const precioUnitario = Math.max(0, precioBase + extrasSeleccionados);
-    const key = item.id + "_" + item.ingredientes.map((g) => ingr[g.id] !== false ? `${g.id}:${getIngredienteExtra(g)}` : `${g.id}:0`).join("|");
+    const unidadKey = unidadSel ? `u:${unidadSel.id}` : "u:base";
+    const key = item.id + "_" + unidadKey + "_" + item.ingredientes.map((g) => ingr[g.id] !== false ? `${g.id}:${getIngredienteExtra(g)}` : `${g.id}:0`).join("|");
+    const nombreCarrito = unidadSel ? `${item.nombre} (${unidadSel.nombre})` : item.nombre;
     setCarrito((p) => {
       const ex = p.find((c) => c.key === key);
       return ex
         ? p.map((c) => c.key === key ? { ...c, qty: c.qty + 1 } : c)
-        : [...p, { key, itemId: item.id, nombre: item.nombre, precio: precioUnitario, precioBase, precioExtras: extrasSeleccionados, qty: 1, ingredientes: ingActivos }];
+        : [...p, { key, itemId: item.id, nombre: nombreCarrito, precio: precioUnitario, precioBase, precioExtras: extrasSeleccionados, qty: 1, ingredientes: ingActivos, unidad: unidadSel ? { id: unidadSel.id, nombre: unidadSel.nombre, precio: unidadSel.precio } : null }];
     });
+    setUnidadTemp(null);
     setPersonalizando(null);
   }
 
@@ -254,7 +289,12 @@ export default function VistaCliente({
   const extrasPersonalizacion = personalizando
     ? personalizando.ingredientes.reduce((acc, g) => acc + (ingrTemp[g.id] !== false ? getIngredienteExtra(g) : 0), 0)
     : 0;
-  const precioPersonalizacion = personalizando ? Math.max(0, Number(personalizando.precio || 0) + extrasPersonalizacion) : 0;
+  const unidadesPersonalizacion = personalizando ? getItemUnidadesActivas(personalizando) : [];
+  const unidadSeleccionadaPersonalizacion = unidadesPersonalizacion.length > 0
+    ? (unidadesPersonalizacion.find((u) => Number(u.id) === Number(unidadTemp?.id)) || unidadesPersonalizacion[0])
+    : null;
+  const precioBasePersonalizacion = personalizando ? getItemPrecioBase(personalizando, unidadSeleccionadaPersonalizacion) : 0;
+  const precioPersonalizacion = personalizando ? Math.max(0, Number(precioBasePersonalizacion || 0) + extrasPersonalizacion) : 0;
 
   const STEPS = ["menu", "carrito", "datos", "envio", "pago", "confirmado"];
   const si = STEPS.indexOf(step);
@@ -277,6 +317,29 @@ export default function VistaCliente({
     {personalizando && <div style={{ position: "fixed", inset: 0, zIndex: 100, display: "flex", alignItems: "flex-end", justifyContent: "center", background: "rgba(0,0,0,.4)" }}>
       <div style={{ background: "var(--color-background-primary)", borderRadius: "20px 20px 0 0", width: "100%", maxWidth: 480, maxHeight: "80vh", display: "flex", flexDirection: "column" }}><div style={{ width: 36, height: 4, borderRadius: 99, background: "var(--color-border-secondary)", margin: "12px auto 0" }} />
         <div style={{ padding: "14px 20px 0", display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}><div><div style={{ fontWeight: 500, fontSize: 17 }}>{personalizando.nombre}</div>{personalizando.descripcion && <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 2 }}>{personalizando.descripcion}</div>}</div><button aria-label="Cerrar" onClick={() => setPersonalizando(null)} style={{ background: "var(--color-background-secondary)", border: "none", width: 28, height: 28, borderRadius: 99, cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--color-text-secondary)" }}>x</button></div>
+        {unidadesPersonalizacion.length > 0 && <div style={{ padding: "10px 20px 6px", display: "grid", gap: 8 }}>
+          <div style={{ fontSize: 11, fontWeight: 500, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: .9 }}>Tamaño</div>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            {unidadesPersonalizacion.map((u) => {
+              const activo = Number(unidadSeleccionadaPersonalizacion?.id) === Number(u.id);
+              return <button
+                key={u.id}
+                onClick={() => setUnidadTemp(u)}
+                style={{
+                  border: activo ? "1.5px solid var(--color-text-primary)" : "0.5px solid var(--color-border-secondary)",
+                  borderRadius: 12,
+                  background: activo ? "var(--color-background-secondary)" : "var(--color-background-primary)",
+                  color: "var(--color-text-primary)",
+                  padding: "8px 12px",
+                  fontSize: 13,
+                  cursor: "pointer",
+                }}
+              >
+                {u.nombre}  $ {formatMoney(u.precio)}
+              </button>;
+            })}
+          </div>
+        </div>}
         {personalizando.ingredientes.length > 0 && <div style={{ padding: "12px 20px", overflowY: "auto", flex: 1 }}>
           <div style={{ fontSize: 11, fontWeight: 500, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: .9, marginBottom: 4 }}>Personalizar</div>
           {minimoPersonalizacion && <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginBottom: 6 }}>Minimo {minimoPersonalizacion} ingredientes</div>}
@@ -347,7 +410,7 @@ export default function VistaCliente({
         {menuFiltrado.filter((i) => i.cat === cat).map((item) => {
           const enC = carrito.filter((c) => c.itemId === item.id).reduce((a, c) => a + c.qty, 0);
           return <div key={item.id} style={{ ...S.card, padding: "14px 16px", display: "flex", alignItems: "center", gap: 14, opacity: cerrado ? .55 : 1 }}>
-            <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 15 }}>{item.nombre}</div>{item.descripcion && <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3, lineHeight: 1.4 }}>{item.descripcion}</div>}<div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6 }}><span style={{ fontSize: 15, fontWeight: 500 }}>$ {item.precio.toLocaleString("es-AR")}</span>{enC > 0 && <Chip c="green">{enC} en pedido</Chip>}</div></div>
+            <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 15 }}>{item.nombre}</div>{item.descripcion && <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3, lineHeight: 1.4 }}>{item.descripcion}</div>}<div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6 }}><span style={{ fontSize: 15, fontWeight: 500 }}>{getItemPrecioResumen(item)}</span>{enC > 0 && <Chip c="green">{enC} en pedido</Chip>}</div></div>
             <button onClick={() => !cerrado && abrirPersonalizar(item)} style={{ flexShrink: 0, width: 36, height: 36, borderRadius: 99, background: cerrado ? "var(--color-background-secondary)" : "var(--color-text-primary)", color: cerrado ? "var(--color-text-secondary)" : "var(--color-background-primary)", border: "none", cursor: cerrado ? "not-allowed" : "pointer", fontSize: 20, display: "flex", alignItems: "center", justifyContent: "center" }}>+</button>
           </div>;
         })}
