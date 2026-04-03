@@ -408,7 +408,8 @@ export default function VistaPedidos({
             <SecondaryButton small onClick={() => setDetalle(ped)} sx={{ width: isMobile ? "100%" : "auto" }}>Ver detalle</SecondaryButton>
             {!isMobile && <div style={{ flex: 1 }} />}
             {ped.estado === "pendiente" && <Btn small danger ghost onClick={() => rechazar(ped.id)}>Rechazar</Btn>}
-            {est?.next && <Btn small primary disabled={bloqueoTomarPedido} onClick={() => nextEstado(ped)}>{est.nextLabel}</Btn>}
+            {bloqueoTomarPedido && <Btn small primary onClick={() => marcarComprobanteTransferencia(ped, true)}>Comprobante recibido</Btn>}
+            {est?.next && !bloqueoTomarPedido && <Btn small primary onClick={() => nextEstado(ped)}>{est.nextLabel}</Btn>}
           </div>}
           {isClosed(ped) && <div style={{ borderTop: "0.5px solid var(--color-border-tertiary)", padding: "10px 16px", background: "var(--color-background-secondary)" }}>
             <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: isMobile ? "wrap" : "nowrap" }}>
