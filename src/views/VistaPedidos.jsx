@@ -603,7 +603,14 @@ export default function VistaPedidos({
           </div>;
         })()}
         <div style={{ display: "flex", justifyContent: "space-between", fontSize: 16, fontWeight: 500, paddingTop: 8 }}><span>Total</span><span>$ {detalle.total.toLocaleString("es-AR")}</span></div>
-        <div style={{ paddingTop: 8 }}><Btn full onClick={() => imprimirTicket(detalle)}>Imprimir ticket</Btn></div>
+        <div style={{ display: "flex", gap: 8, paddingTop: 8 }}><Btn full onClick={() => imprimirTicket(detalle)}>Imprimir ticket</Btn><Btn full secondary onClick={() => {
+            const link = `${window.location.origin}/seguimiento/${detalle.id}`;
+            navigator.clipboard.writeText(link).then(() => {
+              if (typeof notify === "function") notify("Enlace copiado", "success");
+            }).catch(() => {
+              if (typeof notify === "function") notify("Error al copiar", "error");
+            });
+          }}>Copiar seguimiento</Btn></div>
         {!isClosed(detalle) && (() => {
           const est = ESTADOS.find((e) => e.id === detalle.estado);
           const esTransferencia = isTransferenciaPago(detalle.pago);

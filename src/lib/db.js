@@ -77,6 +77,7 @@ function normalizeComercioContacto(contacto) {
       whatsappComprobante: String(transferencia.whatsappComprobante || EMPTY_TRANSFERENCIA_INFO.whatsappComprobante).trim(),
     },
     menuCategorias: Array.isArray(base.menuCategorias) ? base.menuCategorias : [],
+    tiempoCancelacion: typeof base.tiempoCancelacion === "number" ? base.tiempoCancelacion : 0,
     ...(base._deleted ? { _deleted: true } : {}),
     ...(base._deletedAt ? { _deletedAt: base._deletedAt } : {}),
     ...(base.adminAuth ? { adminAuth: base.adminAuth } : {}),

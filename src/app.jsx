@@ -316,6 +316,7 @@ function normalizeComercioContacto(contacto){
     horarios: Array.isArray(base.horarios) ? base.horarios : [],
     transferencia: sanitizeTransferenciaInfo(base.transferencia || EMPTY_TRANSFERENCIA_INFO),
     menuCategorias: Array.isArray(base.menuCategorias) ? base.menuCategorias : [],
+    tiempoCancelacion: typeof base.tiempoCancelacion === "number" ? base.tiempoCancelacion : 0,
     ...(base._deleted ? {_deleted:true} : {}),
     ...(base._deletedAt ? {_deletedAt:base._deletedAt} : {}),
     ...(base.adminAuth ? {adminAuth:base.adminAuth} : {}),
@@ -4446,6 +4447,28 @@ export default function App(){
             <div style={{fontSize:13,color:"var(--color-text-secondary)",marginTop:3}}>Si el cliente pide una mitad, debe agregar otra mitad para completar la pizza antes de confirmar el pedido.</div>
           </div>
           <Toggle val={Boolean(comercio?.mitadItemRequerido)} onChange={v=>{if(!menuEditMode)return;upd(cid,c=>({...c,mitadItemRequerido:v}));}}/>
+        </div>
+      </AppCard>
+      <AppCard sx={{p:"16px 18px"}}>
+        <div style={{display:"flex",alignItems:"flex-start",gap:14}}>
+          <div style={{flex:1}}>
+            <div style={{fontSize:14,fontWeight:500}}>Cancelación de pedidos por el cliente</div>
+            <div style={{fontSize:13,color:"var(--color-text-secondary)",marginTop:3}}>Permite que el cliente cancele su pedido durante un tiempo desde que lo confirma, siempre que el comercio aún no lo haya tomado.</div>
+            {Boolean(comercio?.contacto?.tiempoCancelacion)&&<div style={{marginTop:10,display:"flex",alignItems:"center",gap:8}}>
+              <span style={{fontSize:13,color:"var(--color-text-secondary)"}}>Tiempo:</span>
+              <input
+                type="number"
+                min={1}
+                max={60}
+                disabled={!menuEditMode}
+                value={comercio.contacto.tiempoCancelacion||5}
+                onChange={e=>{if(!menuEditMode)return;const v=Math.max(1,Math.min(60,Number(e.target.value)||1));upd(cid,c=>({...c,contacto:{...(c.contacto||{}),tiempoCancelacion:v}}));}}
+                style={{width:60,padding:"4px 8px",fontSize:13,borderRadius:6,border:"1px solid var(--color-border-tertiary)"}}
+              />
+              <span style={{fontSize:13,color:"var(--color-text-secondary)"}}>minutos</span>
+            </div>}
+          </div>
+          <Toggle val={Boolean(comercio?.contacto?.tiempoCancelacion)} onChange={v=>{if(!menuEditMode)return;upd(cid,c=>({...c,contacto:{...(c.contacto||{}),tiempoCancelacion:v?5:0}}));}}/>
         </div>
       </AppCard>
       <DeliveryUserCard comercioId={cid} users={users} setUsers={setUsers} notify={notify}/>
