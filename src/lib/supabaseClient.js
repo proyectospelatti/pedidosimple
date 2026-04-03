@@ -5,19 +5,43 @@ const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
 export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey);
 
-const scopedClientsCache = new Map();
+const GLOBAL_SCOPE = typeof globalThis !== "undefined" ? globalThis : window;
+const GLOBAL_BASE_CLIENT_KEY = "__delivery_supabase_base_client_v1__";
+const GLOBAL_SCOPED_CACHE_KEY = "__delivery_supabase_scoped_clients_v1__";
+
+function hashString(value) {
+  const source = String(value || "");
+  let hash = 0;
+  for (let i = 0; i < source.length; i += 1) {
+    hash = (hash << 5) - hash + source.charCodeAt(i);
+    hash |= 0;
+  }
+  return Math.abs(hash).toString(36);
+}
+
+function getScopedClientsCache() {
+  if (!GLOBAL_SCOPE[GLOBAL_SCOPED_CACHE_KEY]) {
+    GLOBAL_SCOPE[GLOBAL_SCOPED_CACHE_KEY] = new Map();
+  }
+  return GLOBAL_SCOPE[GLOBAL_SCOPED_CACHE_KEY];
+}
 
 const baseClientOptions = {
   auth: {
     persistSession: false,
     autoRefreshToken: false,
     detectSessionInUrl: false,
+    storageKey: "__delivery_supabase_auth_base_v1__",
   },
 };
 
-export const supabase = isSupabaseConfigured
-  ? createClient(supabaseUrl, supabaseAnonKey, baseClientOptions)
-  : null;
+export const supabase = (() => {
+  if (!isSupabaseConfigured) return null;
+  if (!GLOBAL_SCOPE[GLOBAL_BASE_CLIENT_KEY]) {
+    GLOBAL_SCOPE[GLOBAL_BASE_CLIENT_KEY] = createClient(supabaseUrl, supabaseAnonKey, baseClientOptions);
+  }
+  return GLOBAL_SCOPE[GLOBAL_BASE_CLIENT_KEY];
+})();
 
 function normalizeHeaders(headers = {}) {
   const cleanedHeaders = Object.fromEntries(
@@ -31,6 +55,7 @@ function normalizeHeaders(headers = {}) {
 
 export function createScopedSupabaseClient(headers = {}) {
   if (!isSupabaseConfigured) return null;
+  const scopedClientsCache = getScopedClientsCache();
   const normalizedHeaders = normalizeHeaders(headers);
   const cacheKey = JSON.stringify(normalizedHeaders);
   const cachedClient = scopedClientsCache.get(cacheKey);
@@ -38,6 +63,10 @@ export function createScopedSupabaseClient(headers = {}) {
 
   const client = createClient(supabaseUrl, supabaseAnonKey, {
     ...baseClientOptions,
+    auth: {
+      ...baseClientOptions.auth,
+      storageKey: `__delivery_supabase_auth_scoped_${hashString(cacheKey)}__`,
+    },
     global: { headers: normalizedHeaders },
   });
   scopedClientsCache.set(cacheKey, client);

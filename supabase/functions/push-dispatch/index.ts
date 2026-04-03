@@ -5,6 +5,8 @@ type PushRow = {
   endpoint: string;
   p256dh: string;
   auth: string;
+  comercio_id: number | null;
+  user_id: string | null;
 };
 
 const corsHeaders = {
@@ -101,13 +103,51 @@ Deno.serve(async (req) => {
 
   const { data: subs, error: subsError } = await admin
     .from("push_subscriptions")
-    .select("endpoint, p256dh, auth")
+    .select("endpoint, p256dh, auth, comercio_id, user_id")
     .eq("enabled", true)
     .or(`comercio_id.eq.${comercioId},comercio_id.is.null`);
 
   if (subsError) return fail(`No se pudo leer suscripciones push: ${subsError.message}`, 400);
 
-  const subscriptions = (subs || []) as PushRow[];
+  const scopedSubs = ((subs || []) as PushRow[]).filter((sub) => {
+    const subComercioId = toNumber(sub?.comercio_id, 0);
+    return subComercioId === comercioId;
+  });
+
+  const globalCandidates = ((subs || []) as PushRow[]).filter((sub) => sub?.comercio_id == null);
+  const globalUserIds = [...new Set(
+    globalCandidates
+      .map((sub) => String(sub?.user_id || "").trim())
+      .filter(Boolean),
+  )];
+
+  let superAdminIds = new Set<string>();
+  if (globalUserIds.length > 0) {
+    const { data: superAdmins, error: superAdminsError } = await admin
+      .from("panel_users")
+      .select("user_id, role")
+      .in("user_id", globalUserIds)
+      .eq("role", "superadmin")
+      .eq("activo", true);
+
+    if (superAdminsError) {
+      // Fail-safe: si no podemos validar roles, NO usamos suscripciones globales.
+      superAdminIds = new Set<string>();
+    } else {
+      superAdminIds = new Set(
+        (superAdmins || [])
+          .map((row) => String((row as { user_id?: string })?.user_id || "").trim())
+          .filter(Boolean),
+      );
+    }
+  }
+
+  const globalSuperAdminSubs = globalCandidates.filter((sub) => {
+    const userId = String(sub?.user_id || "").trim();
+    return userId && superAdminIds.has(userId);
+  });
+
+  const subscriptions = [...scopedSubs, ...globalSuperAdminSubs];
   if (subscriptions.length === 0) {
     return json({ ok: true, data: { sent: 0, stale: 0, alreadyNotified: false } });
   }

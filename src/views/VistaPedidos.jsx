@@ -60,14 +60,46 @@ export default function VistaPedidos({
     return key === historialFecha;
   });
   const informeTotalPedidos = informePedidos.length;
-  const informeMontoTotal = informePedidos.reduce((acc, p) => acc + Number(p?.total || 0), 0);
   const informeRechazados = informePedidos.filter((p) => isRejected(p)).length;
   const informeAceptados = Math.max(0, informeTotalPedidos - informeRechazados);
   const informeEntregados = informePedidos.filter((p) => p?.estado === "entregado").length;
   const informeActivos = informePedidos.filter((p) => !isClosed(p)).length;
-  const informeTicketPromedio = informeTotalPedidos > 0 ? Math.round(informeMontoTotal / informeTotalPedidos) : 0;
+  const normalizeMetodoPago = (metodo) => {
+    const raw = String(metodo || "").trim();
+    const key = raw.toLowerCase();
+    if (!key) return "Sin definir";
+    if (key.includes("mercado")) return "Mercado Pago";
+    if (key.includes("transfer")) return "Transferencia";
+    if (key.includes("efectivo")) return "Efectivo";
+    return raw;
+  };
+  const informeFacturados = informePedidos.filter((p) => !isRejected(p));
+  const informeCantidadFacturados = informeFacturados.length;
+  const informeMontoFacturado = informeFacturados.reduce((acc, p) => acc + Number(p?.total || 0), 0);
+  const informeTicketPromedio = informeCantidadFacturados > 0 ? Math.round(informeMontoFacturado / informeCantidadFacturados) : 0;
   const informeTasaRechazo = informeTotalPedidos > 0 ? Math.round((informeRechazados * 100) / informeTotalPedidos) : 0;
   const informeTasaAceptacion = informeTotalPedidos > 0 ? 100 - informeTasaRechazo : 0;
+  const informeMontosByPago = (() => {
+    const priority = new Map([
+      ["Mercado Pago", 0],
+      ["Transferencia", 1],
+      ["Efectivo", 2],
+    ]);
+    const grouped = new Map();
+    for (const pedido of informeFacturados) {
+      const label = normalizeMetodoPago(pedido?.pago?.metodo);
+      const current = grouped.get(label) || { label, monto: 0, cantidad: 0 };
+      current.monto += Number(pedido?.total || 0);
+      current.cantidad += 1;
+      grouped.set(label, current);
+    }
+    return Array.from(grouped.values()).sort((a, b) => {
+      const pa = priority.has(a.label) ? priority.get(a.label) : 99;
+      const pb = priority.has(b.label) ? priority.get(b.label) : 99;
+      if (pa !== pb) return pa - pb;
+      return b.monto - a.monto;
+    });
+  })();
 
   const getTopBy = (items, getKey) => {
     const counts = new Map();
@@ -86,7 +118,7 @@ export default function VistaPedidos({
     }
     return { label: topLabel, count: topCount };
   };
-  const topPago = getTopBy(informePedidos, (p) => p?.pago?.metodo);
+  const topPago = getTopBy(informeFacturados, (p) => normalizeMetodoPago(p?.pago?.metodo));
   const topEnvio = getTopBy(informePedidos, (p) => p?.envio?.tipo);
   const formatFechaInforme = (key) => {
     const [y, m, d] = String(key || "").split("-");
@@ -511,10 +543,10 @@ export default function VistaPedidos({
             <div>
               <div style={{ fontSize: 11, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: 1 }}>Resumen del dia</div>
               <div style={{ marginTop: 3, fontSize: isMobile ? 26 : 30, fontWeight: 800, lineHeight: 1, fontVariantNumeric: "tabular-nums" }}>
-                $ {informeMontoTotal.toLocaleString("es-AR")}
+                $ {informeMontoFacturado.toLocaleString("es-AR")}
               </div>
               <div style={{ marginTop: 4, fontSize: 12, color: "var(--color-text-secondary)" }}>
-                Facturado en {informeTotalPedidos} pedido{informeTotalPedidos === 1 ? "" : "s"}
+                Facturado en {informeCantidadFacturados} pedido{informeCantidadFacturados === 1 ? "" : "s"}
               </div>
             </div>
             <div style={{ display: "flex", gap: 4, flexWrap: "wrap", justifyContent: isMobile ? "flex-start" : "flex-end" }}>
@@ -552,6 +584,43 @@ export default function VistaPedidos({
               </div>
             ))}
           </div>
+        </AppCard>
+
+        <AppCard sx={{ p: isMobile ? "10px 10px" : "11px 11px", display: "grid", gap: 8 }}>
+          <div style={{ fontSize: 12, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: .8 }}>
+            Facturacion por metodo de pago
+          </div>
+          {informeMontosByPago.length === 0 ? (
+            <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>
+              No hay pagos facturados en esta fecha.
+            </div>
+          ) : (
+            <div style={{ display: "grid", gap: 6 }}>
+              {informeMontosByPago.map((item) => (
+                <div
+                  key={item.label}
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: 10,
+                    border: "1px solid var(--color-border-secondary)",
+                    borderRadius: 10,
+                    padding: "8px 10px",
+                    background: "var(--color-background-secondary)",
+                  }}
+                >
+                  <div style={{ display: "grid", gap: 2 }}>
+                    <div style={{ fontSize: 14, fontWeight: 700 }}>{item.label}</div>
+                    <div><Chip c="gray" small>{item.cantidad} pedido{item.cantidad === 1 ? "" : "s"}</Chip></div>
+                  </div>
+                  <div style={{ fontSize: 16, fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>
+                    $ {item.monto.toLocaleString("es-AR")}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </AppCard>
 
         <div style={{ display: "grid", gap: 6, gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr" }}>

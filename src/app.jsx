@@ -404,7 +404,6 @@ const PEDIDOS_INIT = [
 ];
 
 const PALETA=[{color:"#E6F1FB",text:"#0C447C"},{color:"#E1F5EE",text:"#085041"},{color:"#EEEDFE",text:"#3C3489"},{color:"#FAEEDA",text:"#633806"},{color:"#FAECE7",text:"#712B13"},{color:"#FBEAF0",text:"#72243E"}];
-const CATS=["Entradas","Principales","Pizzas","Empanadas","Bebidas","Postres","Otros"];
 const ENVIOS_OPT=["Delivery propio","Retiro en local","PedidosYa","Rappi","iFood"];
 const PAGOS_OPT=["Efectivo","Mercado Pago","Transferencia"];
 const ENABLE_DB_SEED=String(import.meta.env.VITE_ENABLE_DB_SEED||"").toLowerCase()==="true";
@@ -641,9 +640,7 @@ function resolveReplacementCategoria(categorias,categoriaAEliminar){
   const key=normalizeText(categoriaAEliminar);
   const candidatas=uniqueCategorias(categorias).filter(cat=>normalizeText(cat)!==key);
   if(candidatas.length>0) return candidatas[0];
-  if(key!=="otros") return "Otros";
-  if(key!=="principales") return "Principales";
-  return "General";
+  return null;
 }
 function withoutMenuCategoria(comercio,categoria,replacementCategoria=null){
   const key=normalizeText(categoria);
@@ -1133,7 +1130,7 @@ function InfoActionLink({href,label,tone="gray",icon}){
 }
 function InfoRow({icon,bg,label,actions}){return <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,flexWrap:"wrap"}}><div style={{display:"flex",alignItems:"center",gap:10,flex:"1 1 220px",minWidth:0}}><div style={{width:28,height:28,borderRadius:8,background:bg,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>{icon}</div><span style={{fontSize:14,wordBreak:"break-word"}}>{label}</span></div>{actions&&<div style={{display:"flex",alignItems:"center",gap:6,marginLeft:"auto"}}>{actions}</div>}</div>;}
 
-function TransferenciaPagosPanel({comercio,onSave}){
+function TransferenciaPagosPanel({comercio,onSave,editEnabled=true}){
   const [editing,setEditing]=useState(false);
   const [draft,setDraft]=useState(()=>sanitizeTransferenciaInfo(comercio?.contacto?.transferencia));
   const transferencia=sanitizeTransferenciaInfo(comercio?.contacto?.transferencia);
@@ -1147,12 +1144,15 @@ function TransferenciaPagosPanel({comercio,onSave}){
     if(editing) return;
     setDraft(sanitizeTransferenciaInfo(comercio?.contacto?.transferencia));
   },[comercio?.id,comercio?.contacto?.transferencia,editing]);
+  useEffect(()=>{
+    if(!editEnabled&&editing) setEditing(false);
+  },[editEnabled,editing]);
 
   return <AppCard sx={{overflow:"hidden",mb:1.5}}>
     <div style={{padding:"12px 14px",display:"grid",gap:8}}>
       <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,flexWrap:"wrap"}}>
         <div style={{fontSize:13,fontWeight:500}}>Transferencia bancaria</div>
-        {!editing&&<Btn small onClick={()=>{setDraft(transferencia);setEditing(true);}}>Editar cuenta</Btn>}
+        {!editing&&<Btn small disabled={!editEnabled} onClick={()=>{if(!editEnabled)return;setDraft(transferencia);setEditing(true);}}>Editar cuenta</Btn>}
       </div>
       <div style={{fontSize:12,color:"var(--color-text-secondary)"}}>
         Estos datos se muestran al cliente cuando elige pagar con Transferencia.
@@ -1418,7 +1418,7 @@ function AIAgent({comercio,onUpdateComercio,onClose}){
     const sys=`Sos un asistente para "${comercio.nombre}". Estado: ${JSON.stringify({menu:comercio.menu.map(i=>({id:i.id,nombre:i.nombre,cat:i.cat,precio:i.precio,activo:i.on,minIngredientes:i.minIngredientes||null,maxIngredientes:i.maxIngredientes||null})),envios:comercio.envios,pagos:comercio.pagos})}. Acciones: toggle_item{itemId,on}, toggle_envio{envioId,on}, toggle_pago{pagoId,on}, update_precio{itemId,precio}, add_item{nombre,cat,precio,descripcion,minIngredientes,maxIngredientes,ingredientes:[{nombre,on,removable}]}. Formato: <action>{...}</action>. Responde en espanol.`;
     try{const res=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:"claude-sonnet-4-20250514",max_tokens:800,system:sys,messages:[...msgs.filter((_,i)=>i>0).map(m=>({role:m.role,content:m.text})),{role:"user",content:userMsg}]})});
       const d=await res.json();const full=d.content?.[0]?.text||"Sin respuesta.";const am=full.match(/<action>([\s\S]*?)<\/action>/);const text=full.replace(/<action>[\s\S]*?<\/action>/g,"").trim();
-      if(am){try{const a=JSON.parse(am[1].trim());let u={...comercio};if(a.type==="toggle_item")u={...u,menu:u.menu.map(i=>i.id===a.itemId?{...i,on:a.on}:i)};else if(a.type==="toggle_envio")u={...u,envios:u.envios.map(e=>e.id===a.envioId?{...e,on:a.on}:e)};else if(a.type==="toggle_pago")u={...u,pagos:u.pagos.map(p=>p.id===a.pagoId?{...p,on:a.on}:p)};else if(a.type==="update_precio")u={...u,menu:u.menu.map(i=>i.id===a.itemId?{...i,precio:a.precio}:i)};else if(a.type==="add_item"){const id=Math.max(0,...u.menu.map(i=>i.id))+1;const {minIngredientes,maxIngredientes}=normalizeIngredientLimits(a.minIngredientes,a.maxIngredientes);u={...u,menu:[...u.menu,{id,cat:a.cat||getMenuCategorias(u)[0]||"Principales",nombre:a.nombre,precio:a.precio||0,on:true,descripcion:a.descripcion||"",minIngredientes,maxIngredientes,ingredientes:(a.ingredientes||[]).map((g,j)=>({id:j+1,nombre:g.nombre,on:g.on!==false,removable:g.removable!==false,extra:normalizeIngredientExtra(g.extra)}))}]};} onUpdateComercio(u);}catch(e){}}
+      if(am){try{const a=JSON.parse(am[1].trim());let u={...comercio};if(a.type==="toggle_item")u={...u,menu:u.menu.map(i=>i.id===a.itemId?{...i,on:a.on}:i)};else if(a.type==="toggle_envio")u={...u,envios:u.envios.map(e=>e.id===a.envioId?{...e,on:a.on}:e)};else if(a.type==="toggle_pago")u={...u,pagos:u.pagos.map(p=>p.id===a.pagoId?{...p,on:a.on}:p)};else if(a.type==="update_precio")u={...u,menu:u.menu.map(i=>i.id===a.itemId?{...i,precio:a.precio}:i)};else if(a.type==="add_item"){const id=Math.max(0,...u.menu.map(i=>i.id))+1;const categoriaIA=normalizeCategoriaNombre(a.cat)||getMenuCategorias(u)[0]||"Sin categoria";const {minIngredientes,maxIngredientes}=normalizeIngredientLimits(a.minIngredientes,a.maxIngredientes);u={...withMenuCategoria(u,categoriaIA),menu:[...u.menu,{id,cat:categoriaIA,nombre:a.nombre,precio:a.precio||0,on:true,descripcion:a.descripcion||"",minIngredientes,maxIngredientes,ingredientes:(a.ingredientes||[]).map((g,j)=>({id:j+1,nombre:g.nombre,on:g.on!==false,removable:g.removable!==false,extra:normalizeIngredientExtra(g.extra)}))}]};} onUpdateComercio(u);}catch(e){}}
       setMsgs(p=>[...p,{role:"assistant",text}]);}catch(e){setMsgs(p=>[...p,{role:"assistant",text:"Error. Intenta de nuevo."}]);}setLoading(false);
   }
   function renderText(t){return t.split(/(\*\*[^*]+\*\*)/g).map((p,i)=>p.startsWith("**")&&p.endsWith("**")?<strong key={i}>{p.slice(2,-2)}</strong>:<span key={i}>{p}</span>);}
@@ -2032,6 +2032,7 @@ export default function App(){
   const pedidosPanelScopeKeyRef=useRef("");
   const pedidosPanelOpenedAtRef=useRef(0);
   const pushSyncingRef=useRef(false);
+  const webPushKeyWarnedRef=useRef(false);
   function notify(message,tone="info"){
     const text=String(message||"").trim();
     if(!text) return;
@@ -2245,7 +2246,10 @@ export default function App(){
     if(!isPanelSesion||!notificationsEnabled||notificationPermission!=="granted") return;
     if(!pushSupported) return;
     if(!getWebPushPublicKey()){
-      console.error("Falta VITE_WEB_PUSH_PUBLIC_KEY para Web Push.");
+      if(!webPushKeyWarnedRef.current){
+        webPushKeyWarnedRef.current=true;
+        console.warn("Falta VITE_WEB_PUSH_PUBLIC_KEY para Web Push.");
+      }
       return;
     }
     if(!dbEnabled||!dbReady) return;
@@ -2316,7 +2320,7 @@ export default function App(){
   },[]);
 
   useEffect(()=>{
-    if(!usersReady||users.length===0||dbInitDoneRef.current) return;
+    if(!usersReady||users.length===0||!sessionRestoreDone||dbInitDoneRef.current) return;
     dbInitDoneRef.current=true;
     let cancelled=false;
 
@@ -2334,7 +2338,8 @@ export default function App(){
           if(seed.error) console.error("Error inicializando Supabase:",seed.error.message);
         }
 
-        const pedidosPromise=shouldLoadPedidos?fetchPedidos():Promise.resolve({data:[],error:null});
+        const canLoadPedidos=hasPanelAuth||Boolean(trackingPedidoId);
+        const pedidosPromise=canLoadPedidos?fetchPedidos():Promise.resolve({data:[],error:null});
         const [comerciosRes,pedidosRes]=await Promise.all([fetchComercios(),pedidosPromise]);
         if(cancelled) return;
 
@@ -2380,7 +2385,7 @@ export default function App(){
 
     initDb();
     return ()=>{cancelled=true;};
-  },[usersReady,shouldLoadPedidos]);
+  },[usersReady,sessionRestoreDone]);
 
   useEffect(()=>{
     if(!dbEnabled||!dbReady||!usersReady||users.length===0) return;
@@ -2729,6 +2734,10 @@ export default function App(){
     const key=normalizeText(categoria);
     const productosEnCategoria=(comercio?.menu||[]).filter(item=>normalizeText(item?.cat)===key).length;
     const reemplazo=resolveReplacementCategoria(getMenuCategorias(comercio),categoria);
+    if(productosEnCategoria>0&&!reemplazo){
+      notify("No podes eliminar esta categoria porque tiene productos y no hay otra categoria para moverlos. Crea otra categoria primero.", "error");
+      return;
+    }
     const mensaje=productosEnCategoria>0
       ? `La categoria \"${categoria}\" tiene ${productosEnCategoria} producto${productosEnCategoria===1?"":"s"}. Se moveran a \"${reemplazo}\" para no perderlos.`
       : `Se eliminara la categoria \"${categoria}\".`;
@@ -2741,6 +2750,7 @@ export default function App(){
         const productosActuales=(c?.menu||[]).filter(item=>normalizeText(item?.cat)===key).length;
         if(productosActuales>0){
           const fallback=resolveReplacementCategoria(getMenuCategorias(c),categoria);
+          if(!fallback) return c;
           return withoutMenuCategoria(c,categoria,fallback);
         }
         return withoutMenuCategoria(c,categoria,null);
@@ -2976,6 +2986,10 @@ export default function App(){
   }
 
   async function openMercadoPagoConfigModal(comercioId){
+    if(!menuEditMode){
+      notify("Activa el modo edicion para modificar pagos.", "error");
+      return;
+    }
     if(!panelAdminAuth){
       notify("Debes iniciar sesion para configurar Mercado Pago.", "error");
       return;
@@ -3296,6 +3310,7 @@ export default function App(){
   }
 
   function logout(){
+    clearPersistedSession();
     if(pushEndpoint){
       setPushSubscriptionEnabledByEndpoint(pushEndpoint,false).catch(error=>{
         console.error("No se pudo desactivar push al cerrar sesion:",error?.message||error);
@@ -3416,11 +3431,10 @@ export default function App(){
     if(modal==="addItem"||modal==="editItem"){
       const isEdit=modal==="editItem";
       const categoriasDisponibles=getMenuCategorias(comercio);
-      const categoriasBase=uniqueCategorias([...categoriasDisponibles,...CATS]);
-      const categoriaActual=normalizeCategoriaNombre(form.cat)||categoriasDisponibles[0]||CATS[0];
-      const categoriaExistente=categoriasBase.find(c=>normalizeText(c)===normalizeText(categoriaActual));
+      const categoriaActual=normalizeCategoriaNombre(form.cat);
+      const categoriaExistente=categoriasDisponibles.find(c=>normalizeText(c)===normalizeText(categoriaActual));
       const usarNuevaCategoria=form.catCustom===true||(!categoriaExistente&&Boolean(normalizeCategoriaNombre(form.cat)));
-      const categoriaSelectValue=usarNuevaCategoria?"__nueva__":(categoriaExistente||categoriasBase[0]||CATS[0]);
+      const categoriaSelectValue=usarNuevaCategoria?"__nueva__":(categoriaExistente||categoriasDisponibles[0]||"__nueva__");
       return <Modal title={isEdit?"Editar producto":"Nuevo producto"} onClose={()=>setModal(null)}>
         <Field label="Nombre"><input value={form.nombre||""} onChange={e=>setForm(f=>({...f,nombre:e.target.value}))} placeholder="Milanesa napolitana" style={{width:"100%",boxSizing:"border-box"}}/></Field>
         <Field label="Categoria" hint="Selecciona una existente o crea una nueva">
@@ -3436,7 +3450,7 @@ export default function App(){
             }}
             style={{width:"100%",boxSizing:"border-box"}}
           >
-            {categoriasBase.map(c=><option key={c} value={c}>{c}</option>)}
+            {categoriasDisponibles.map(c=><option key={c} value={c}>{c}</option>)}
             <option value="__nueva__">+ Nueva categoria...</option>
           </select>
           {usarNuevaCategoria&&<input
@@ -3462,7 +3476,11 @@ export default function App(){
           const precioFinal=precioBase>0?precioBase:(unidades[0]?.precio||0);
           if(!form.nombre||precioFinal<=0)return;
           const {minIngredientes,maxIngredientes}=normalizeIngredientLimits(form.minIngredientes,form.maxIngredientes);
-          const categoriaSeleccionada=normalizeCategoriaNombre(form.cat)||categoriasDisponibles[0]||CATS[0];
+          const categoriaSeleccionada=normalizeCategoriaNombre(form.cat);
+          if(!categoriaSeleccionada){
+            notify("Debes indicar una categoria para el producto.", "error");
+            return;
+          }
           if(isEdit){
             upd(cid,c=>{
               const updated=withMenuCategoria(c,categoriaSeleccionada);
@@ -3496,14 +3514,16 @@ export default function App(){
     }
 
     if(modal==="addEnvio"){
+      const editLocked=!menuEditMode;
       const horariosDraft=form.horarios||[];
       const horariosCheck=validateHorarioRows(horariosDraft);
       const tipoEnvio=form.tipo||ENVIOS_OPT[0];
       const retiroEnLocal=isRetiroEnLocalTipo(tipoEnvio);
       return <Modal title="Nuevo tipo de envio" onClose={()=>setModal(null)}>
+        {editLocked&&<div style={{fontSize:12,color:"var(--color-text-danger)"}}>Activa el modo edicion para guardar cambios en envios.</div>}
         <Field label="Tipo"><select value={tipoEnvio} onChange={e=>setForm(f=>{const nextTipo=e.target.value;return {...f,tipo:nextTipo,costo:isRetiroEnLocalTipo(nextTipo)?"0":(f.costo||"")};})} style={{width:"100%",boxSizing:"border-box"}}>{ENVIOS_OPT.map(t=><option key={t}>{t}</option>)}</select></Field>
         <Field label="Costo ($)" hint={retiroEnLocal?"Retiro en local siempre es gratis.":undefined}><input type="number" value={retiroEnLocal?"0":(form.costo||"")} onChange={e=>setForm(f=>({...f,costo:e.target.value}))} placeholder="0" disabled={retiroEnLocal} style={{width:"100%",boxSizing:"border-box",opacity:retiroEnLocal?0.7:1,cursor:retiroEnLocal?"not-allowed":"text"}}/></Field>
-        <Field label="Horario para este envio (opcional)" hint={<button onClick={()=>setForm(f=>({...f,horarios:[...(f.horarios||[]),{dia:"",closed:false,allDay:false,openTime:"08:00",closeTime:"21:00"}]}))} style={{fontSize:12,padding:"2px 9px",borderRadius:R.sm,border:"0.5px solid var(--color-border-secondary)",background:"transparent",cursor:"pointer",color:"var(--color-text-secondary)"}}>+ Agregar</button>}>
+        <Field label="Horario para este envio (opcional)" hint={<button disabled={editLocked} onClick={()=>{if(editLocked)return;setForm(f=>({...f,horarios:[...(f.horarios||[]),{dia:"",closed:false,allDay:false,openTime:"08:00",closeTime:"21:00"}]}));}} style={{fontSize:12,padding:"2px 9px",borderRadius:R.sm,border:"0.5px solid var(--color-border-secondary)",background:"transparent",cursor:editLocked?"not-allowed":"pointer",color:"var(--color-text-secondary)",opacity:editLocked?0.6:1}}>+ Agregar</button>}>
           <div style={{display:"grid",gap:7}}>
             {(form.horarios||[]).map((h,i)=><div key={i} style={{display:"flex",gap:7,alignItems:"center",flexWrap:"wrap"}}>
               <select value={h.dia||""} onChange={e=>setForm(f=>({...f,horarios:(f.horarios||[]).map((x,j)=>j===i?{...x,dia:e.target.value}:x)}))} style={{flex:isMobile?"1 1 100%":"1 1 180px",minWidth:isMobile?"100%":"160px",fontSize:13,boxSizing:"border-box"}}>
@@ -3526,7 +3546,11 @@ export default function App(){
           </div>
         </Field>
         {horariosCheck.errors.length>0&&<div style={{fontSize:12,color:"var(--color-text-danger)"}}>{horariosCheck.errors[0]}</div>}
-        <Btn primary full onClick={()=>{
+        <Btn primary full disabled={editLocked} onClick={()=>{
+          if(editLocked){
+            notify("Activa el modo edicion para modificar envios.", "error");
+            return;
+          }
           const id=Math.max(0,...comercio.envios.map(e=>e.id))+1;
           const tipo=tipoEnvio;
           if(horariosCheck.errors.length>0){
@@ -3542,6 +3566,7 @@ export default function App(){
     }
 
     if(modal==="editEnvio"){
+      const editLocked=!menuEditMode;
       const envio=comercio?.envios?.find(e=>e.id===editId);
       if(!envio){
         return <Modal title="Editar envio" onClose={()=>setModal(null)}>
@@ -3554,9 +3579,10 @@ export default function App(){
       const retiroEnLocal=isRetiroEnLocalTipo(envio.tipo);
 
       return <Modal title={`Editar envio - ${envio.tipo}`} onClose={()=>setModal(null)}>
+        {editLocked&&<div style={{fontSize:12,color:"var(--color-text-danger)"}}>Activa el modo edicion para guardar cambios en envios.</div>}
         <Field label="Tipo"><input value={envio.tipo} disabled style={{width:"100%",boxSizing:"border-box",opacity:.7,cursor:"not-allowed"}}/></Field>
         <Field label="Costo ($)" hint={retiroEnLocal?"Retiro en local siempre es gratis.":undefined}><input type="number" value={retiroEnLocal?"0":(form.costo??envio.costo)} onChange={e=>setForm(f=>({...f,costo:e.target.value}))} placeholder="0" disabled={retiroEnLocal} style={{width:"100%",boxSizing:"border-box",opacity:retiroEnLocal?0.7:1,cursor:retiroEnLocal?"not-allowed":"text"}}/></Field>
-        <Field label="Horario para este envio (opcional)" hint={<button onClick={()=>setForm(f=>({...f,horarios:[...(f.horarios||[]),{dia:"",closed:false,allDay:false,openTime:"08:00",closeTime:"21:00"}]}))} style={{fontSize:12,padding:"2px 9px",borderRadius:R.sm,border:"0.5px solid var(--color-border-secondary)",background:"transparent",cursor:"pointer",color:"var(--color-text-secondary)"}}>+ Agregar</button>}>
+        <Field label="Horario para este envio (opcional)" hint={<button disabled={editLocked} onClick={()=>{if(editLocked)return;setForm(f=>({...f,horarios:[...(f.horarios||[]),{dia:"",closed:false,allDay:false,openTime:"08:00",closeTime:"21:00"}]}));}} style={{fontSize:12,padding:"2px 9px",borderRadius:R.sm,border:"0.5px solid var(--color-border-secondary)",background:"transparent",cursor:editLocked?"not-allowed":"pointer",color:"var(--color-text-secondary)",opacity:editLocked?0.6:1}}>+ Agregar</button>}>
           <div style={{display:"grid",gap:7}}>
             {(form.horarios||[]).map((h,i)=><div key={i} style={{display:"flex",gap:7,alignItems:"center",flexWrap:"wrap"}}>
               <select value={h.dia||""} onChange={e=>setForm(f=>({...f,horarios:(f.horarios||[]).map((x,j)=>j===i?{...x,dia:e.target.value}:x)}))} style={{flex:isMobile?"1 1 100%":"1 1 180px",minWidth:isMobile?"100%":"160px",fontSize:13,boxSizing:"border-box"}}>
@@ -3579,7 +3605,11 @@ export default function App(){
           </div>
         </Field>
         {horariosCheck.errors.length>0&&<div style={{fontSize:12,color:"var(--color-text-danger)"}}>{horariosCheck.errors[0]}</div>}
-        <Btn primary full onClick={()=>{
+        <Btn primary full disabled={editLocked} onClick={()=>{
+          if(editLocked){
+            notify("Activa el modo edicion para modificar envios.", "error");
+            return;
+          }
           const costo=retiroEnLocal?0:Number((form.costo??envio.costo) || 0);
           if(horariosCheck.errors.length>0){
             notify(horariosCheck.errors[0], "error");
@@ -3595,10 +3625,16 @@ export default function App(){
     }
 
     if(modal==="addPago"){
+      const editLocked=!menuEditMode;
       const disp=PAGOS_OPT.filter(m=>!comercio.pagos.find(p=>p.metodo===m));
       return <Modal title="Nuevo metodo de pago" onClose={()=>setModal(null)}>
+        {editLocked&&<div style={{fontSize:12,color:"var(--color-text-danger)"}}>Activa el modo edicion para guardar cambios en pagos.</div>}
         <Field label="Metodo"><select value={form.metodo||disp[0]} onChange={e=>setForm(f=>({...f,metodo:e.target.value}))} style={{width:"100%",boxSizing:"border-box"}}>{disp.map(m=><option key={m}>{m}</option>)}</select></Field>
-        <Btn primary full onClick={()=>{
+        <Btn primary full disabled={editLocked} onClick={()=>{
+          if(editLocked){
+            notify("Activa el modo edicion para modificar pagos.", "error");
+            return;
+          }
           const id=Math.max(0,...comercio.pagos.map(p=>p.id))+1;
           upd(cid,c=>({...c,pagos:[...c.pagos,{id,metodo:form.metodo||disp[0],on:true}]}));
           setModal(null);
@@ -3614,12 +3650,14 @@ export default function App(){
       const hasAccessToken=form.mpHasAccessToken===true;
       const masked=String(form.mpAccessTokenMasked||"").trim();
       const needsToken=!hasAccessToken&&accessToken.length===0;
+      const editLocked=!menuEditMode;
 
       return <Modal title="Configurar Mercado Pago" onClose={()=>setModal(null)}>
         <Field label="Public key (opcional)">
           <input
             value={form.mpPublicKey||""}
             onChange={e=>setForm(f=>({...f,mpPublicKey:e.target.value}))}
+            disabled={editLocked}
             placeholder="APP_USR-..."
             style={{width:"100%",boxSizing:"border-box"}}
           />
@@ -3628,6 +3666,7 @@ export default function App(){
           <input
             value={form.mpAccessToken||""}
             onChange={e=>setForm(f=>({...f,mpAccessToken:e.target.value}))}
+            disabled={editLocked}
             placeholder={hasAccessToken?"Deja vacio para mantener el actual":"APP_USR-..."}
             style={{width:"100%",boxSizing:"border-box"}}
           />
@@ -3639,12 +3678,18 @@ export default function App(){
           <input
             type="checkbox"
             checked={useSandbox}
+            disabled={editLocked}
             onChange={e=>setForm(f=>({...f,mpUseSandbox:e.target.checked}))}
           />
           Usar entorno Sandbox/Test
         </label>
+        {editLocked&&<div style={{fontSize:12,color:"var(--color-text-danger)"}}>Activa el modo edicion para guardar cambios en pagos.</div>}
         {needsToken&&<div style={{fontSize:12,color:"var(--color-text-danger)"}}>Debes ingresar un Access Token para habilitar Mercado Pago.</div>}
-        <Btn primary full disabled={!panelAdminAuth||needsToken} onClick={async()=>{
+        <Btn primary full disabled={!panelAdminAuth||needsToken||editLocked} onClick={async()=>{
+          if(editLocked){
+            notify("Activa el modo edicion para modificar pagos.", "error");
+            return;
+          }
           if(!panelAdminAuth){
             notify("Sesion invalida para guardar Mercado Pago.", "error");
             return;
@@ -3836,7 +3881,7 @@ export default function App(){
     </div>
     </AppCard>
 
-    {tab==="edicion"&&editTab==="menu"&&(
+    {tab==="edicion"&&(
       <AppCard sx={{
         mb:2,
         p:"12px 14px",
@@ -3849,7 +3894,7 @@ export default function App(){
               {menuEditMode?"Modo edicion activado":"Modo edicion desactivado"}
             </div>
             <div style={{fontSize:13,color:"var(--color-text-secondary)"}}>
-              Solo afecta cambios del menu. Los pedidos no se modifican.
+              Afecta cambios de menu, envios y pagos. Los pedidos no se modifican.
             </div>
           </div>
           <PrimaryButton
@@ -3935,7 +3980,7 @@ export default function App(){
             })}
           </div>
         </div>
-        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:isMobile?"wrap":"nowrap",gap:isMobile?8:0,marginBottom:16}}><span style={{fontSize:13,color:"var(--color-text-secondary)"}}>{comercio.menu.length} productos  {comercio.menu.filter(i=>i.on).length} disponibles</span><Btn small disabled={!menuEditMode} onClick={()=>{if(!menuEditMode)return;setForm({nombre:"",cat:cats[0]||CATS[0],descripcion:"",precio:"",precioUnidad:"",precioMedia:"",minIngredientes:"",maxIngredientes:""});setModal("addItem");}}>+ Producto</Btn></div>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:isMobile?"wrap":"nowrap",gap:isMobile?8:0,marginBottom:16}}><span style={{fontSize:13,color:"var(--color-text-secondary)"}}>{comercio.menu.length} productos  {comercio.menu.filter(i=>i.on).length} disponibles</span><Btn small disabled={!menuEditMode} onClick={()=>{if(!menuEditMode)return;setForm({nombre:"",cat:cats[0]||"",catCustom:cats.length===0,descripcion:"",precio:"",precioUnidad:"",precioMedia:"",minIngredientes:"",maxIngredientes:""});setModal("addItem");}}>+ Producto</Btn></div>
         {cats.length===0&&<div style={{textAlign:"center",padding:"40px 0",color:"var(--color-text-secondary)"}}><div style={{fontSize:28,marginBottom:8,opacity:.3}}></div><div style={{fontSize:13}}>Sin productos.</div></div>}
         {cats.map(cat=><div key={cat} style={{marginBottom:22}}>
           {(()=>{
@@ -3986,7 +4031,7 @@ export default function App(){
     {tab==="edicion"&&editTab==="envios"&&<div>
       <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:isMobile?"wrap":"nowrap",gap:isMobile?8:0,marginBottom:16}}>
         <span style={{fontSize:13,color:"var(--color-text-secondary)"}}>{comercio.envios.length} tipos</span>
-        <Btn small onClick={()=>{setForm({tipo:ENVIOS_OPT[0],costo:"",horarios:[]});setModal("addEnvio");}}>+ Envio</Btn>
+        <Btn small disabled={!menuEditMode} onClick={()=>{if(!menuEditMode)return;setForm({tipo:ENVIOS_OPT[0],costo:"",horarios:[]});setModal("addEnvio");}}>+ Envio</Btn>
       </div>
       <AppCard sx={{overflow:"hidden"}}>
         {comercio.envios.map((e,idx,arr)=>{const horariosEnvio=sanitizeHorarios(e.horarios);return <div key={e.id}>
@@ -3996,9 +4041,9 @@ export default function App(){
               <div style={{fontSize:13,color:"var(--color-text-secondary)",marginTop:2}}>{e.costo===0?"Gratis":`$ ${e.costo.toLocaleString("es-AR")}`}</div>
               {horariosEnvio.length>0&&<div style={{fontSize:12,color:"var(--color-text-secondary)",marginTop:3}}>Horario propio: {horariosEnvio.length} franja{horariosEnvio.length===1?"":"s"}</div>}
             </div>
-            <Btn small onClick={()=>{setEditId(e.id);setForm({costo:e.costo,horarios:normalizeHorarioRowsForEditor(horariosEnvio)});setModal("editEnvio");}}>Editar</Btn>
-            <Toggle val={e.on} onChange={v=>upd(cid,c=>({...c,envios:c.envios.map(x=>x.id===e.id?{...x,on:v}:x)}))}/>
-            <IconBtn danger title="Eliminar envio" onClick={()=>{askConfirm({title:"Eliminar envio",message:`Se eliminara el tipo de envio \"${e.tipo}\".`,confirmLabel:"Eliminar envio",onConfirm:()=>upd(cid,c=>({...c,envios:c.envios.filter(x=>x.id!==e.id)})),danger:true});}}>x</IconBtn>
+            <Btn small disabled={!menuEditMode} onClick={()=>{if(!menuEditMode)return;setEditId(e.id);setForm({costo:e.costo,horarios:normalizeHorarioRowsForEditor(horariosEnvio)});setModal("editEnvio");}}>Editar</Btn>
+            <Toggle val={e.on} onChange={v=>{if(!menuEditMode)return;upd(cid,c=>({...c,envios:c.envios.map(x=>x.id===e.id?{...x,on:v}:x)}));}}/>
+            <IconBtn danger title="Eliminar envio" onClick={()=>{if(!menuEditMode)return;askConfirm({title:"Eliminar envio",message:`Se eliminara el tipo de envio \"${e.tipo}\".`,confirmLabel:"Eliminar envio",onConfirm:()=>upd(cid,c=>({...c,envios:c.envios.filter(x=>x.id!==e.id)})),danger:true});}}>x</IconBtn>
           </div>
           {idx<arr.length-1&&<Divider/>}
         </div>;})}
@@ -4012,12 +4057,13 @@ export default function App(){
         <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:isMobile?"wrap":"nowrap",gap:isMobile?8:0,marginBottom:16}}>
           <span style={{fontSize:13,color:"var(--color-text-secondary)"}}>{comercio.pagos.length} metodos</span>
           <div style={{display:"flex",gap:8,flexWrap:"wrap",justifyContent:isMobile?"flex-end":"flex-start"}}>
-            {tieneMercadoPago&&<Btn small onClick={()=>openMercadoPagoConfigModal(cid)}>Configurar Mercado Pago</Btn>}
-            {disp.length>0&&<Btn small onClick={()=>{setForm({metodo:disp[0]});setModal("addPago");}}>+ Metodo</Btn>}
+            {tieneMercadoPago&&<Btn small disabled={!menuEditMode} onClick={()=>{if(!menuEditMode)return;openMercadoPagoConfigModal(cid);}}>Configurar Mercado Pago</Btn>}
+            {disp.length>0&&<Btn small disabled={!menuEditMode} onClick={()=>{if(!menuEditMode)return;setForm({metodo:disp[0]});setModal("addPago");}}>+ Metodo</Btn>}
           </div>
         </div>
         <TransferenciaPagosPanel
           comercio={comercio}
+          editEnabled={menuEditMode}
           onSave={transferencia=>upd(cid,c=>({...c,contacto:{...normalizeComercioContacto(c.contacto),transferencia:sanitizeTransferenciaInfo(transferencia)}}))}
         />
         {tieneMercadoPago&&<AppCard sx={{p:"12px 14px",mb:1.5,display:"grid",gap:0.8}}>
@@ -4030,8 +4076,8 @@ export default function App(){
           {comercio.pagos.map((p,idx,arr)=><div key={p.id}>
             <div style={{display:"flex",alignItems:"center",gap:12,padding:"14px 16px",flexWrap:isMobile?"wrap":"nowrap"}}>
               <div style={{flex:1,minWidth:isMobile?"100%":"0",fontSize:14}}>{p.metodo}</div>
-              <Toggle val={p.on} onChange={v=>upd(cid,c=>({...c,pagos:c.pagos.map(x=>x.id===p.id?{...x,on:v}:x)}))}/>
-              <IconBtn danger title="Eliminar metodo" onClick={()=>{askConfirm({title:"Eliminar metodo de pago",message:`Se eliminara \"${p.metodo}\" de las opciones disponibles.`,confirmLabel:"Eliminar metodo",onConfirm:()=>upd(cid,c=>({...c,pagos:c.pagos.filter(x=>x.id!==p.id)})),danger:true});}}>x</IconBtn>
+              <Toggle val={p.on} onChange={v=>{if(!menuEditMode)return;upd(cid,c=>({...c,pagos:c.pagos.map(x=>x.id===p.id?{...x,on:v}:x)}));}}/>
+              <IconBtn danger title="Eliminar metodo" onClick={()=>{if(!menuEditMode)return;askConfirm({title:"Eliminar metodo de pago",message:`Se eliminara \"${p.metodo}\" de las opciones disponibles.`,confirmLabel:"Eliminar metodo",onConfirm:()=>upd(cid,c=>({...c,pagos:c.pagos.filter(x=>x.id!==p.id)})),danger:true});}}>x</IconBtn>
             </div>
             {idx<arr.length-1&&<Divider/>}
           </div>)}
