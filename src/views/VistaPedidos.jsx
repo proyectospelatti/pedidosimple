@@ -506,11 +506,6 @@ export default function VistaPedidos({
         {Number(detalle.pago?.cambio) > 0 && <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, padding: "2px 0" }}><span style={{ color: "var(--color-text-secondary)" }}>Cambio</span><span>$ {Number(detalle.pago.cambio).toLocaleString("es-AR")}</span></div>}
         <div style={{ display: "flex", justifyContent: "space-between", fontSize: 16, fontWeight: 500, paddingTop: 8 }}><span>Total</span><span>$ {detalle.total.toLocaleString("es-AR")}</span></div>
         <div style={{ paddingTop: 8 }}><Btn full onClick={() => imprimirTicket(detalle)}>Imprimir ticket</Btn></div>
-        {isClosed(detalle) && <div style={{ paddingTop: 8 }}>
-          <Btn danger full onClick={() => solicitarEliminarPedido(detalle, { onDeleted: () => setDetalle(null) })}>
-            Eliminar del historial
-          </Btn>
-        </div>}
         {!isClosed(detalle) && (() => {
           const est = ESTADOS.find((e) => e.id === detalle.estado);
           const esTransferencia = isTransferenciaPago(detalle.pago);
