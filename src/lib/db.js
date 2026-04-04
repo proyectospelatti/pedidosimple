@@ -162,6 +162,7 @@ function mapPedidoRowToModel(row) {
     pago: row.pago,
     total: row.total,
     rechazado: Boolean(row.rechazado),
+    urgente: Boolean(row.urgente),
     deliveryAt: row.delivery_at,
     deliveryUserId: row.delivery_user_id
   };
@@ -180,6 +181,7 @@ function mapPedidoModelToRow(pedido) {
     pago: pedido.pago,
     total: pedido.total,
     rechazado: Boolean(pedido.rechazado),
+    urgente: Boolean(pedido.urgente),
     delivery_at: pedido.deliveryAt,
     delivery_user_id: pedido.deliveryUserId
   };
@@ -564,6 +566,7 @@ export async function updatePedido(id, changes) {
   if (Object.hasOwn(changes, "total")) row.total = changes.total;
   if (Object.hasOwn(changes, "deliveryUserId")) row.delivery_user_id = changes.deliveryUserId;
   if (Object.hasOwn(changes, "rechazado")) row.rechazado = changes.rechazado;
+  if (Object.hasOwn(changes, "urgente")) row.urgente = changes.urgente;
   if (Object.hasOwn(changes, "deliveryAt")) row.delivery_at = changes.deliveryAt;
 
   if (Object.keys(row).length === 0) return { error: null };

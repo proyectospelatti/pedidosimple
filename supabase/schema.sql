@@ -32,6 +32,7 @@ create table if not exists public.pedidos (
   pago jsonb not null default '{}'::jsonb,
   total numeric(12, 2) not null default 0,
   rechazado boolean not null default false,
+  urgente boolean not null default false,
   delivery_at timestamptz,
   delivery_user_id text references public.panel_users(user_id) on delete set null,
   created_at timestamptz not null default now(),
@@ -313,8 +314,9 @@ alter table public.comercios add column if not exists mitad_item_requerido boole
 alter table public.comercios add column if not exists forzar_cierre boolean not null default false;
 alter table public.comercios add column if not exists tiempo_cancelacion integer not null default 0;
 
--- pedidos: columna rechazado que faltaba
+-- pedidos: columnas que faltaban
 alter table public.pedidos add column if not exists rechazado boolean not null default false;
+alter table public.pedidos add column if not exists urgente boolean not null default false;
 
 -- índices nuevos
 create index if not exists idx_pedidos_comercio_estado on public.pedidos(comercio_id, estado);

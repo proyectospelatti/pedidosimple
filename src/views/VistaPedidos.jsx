@@ -20,14 +20,16 @@ export default function VistaPedidos({
 }) {
   const [filtro, setFiltro] = useState("activos");
   const [filtroEstado, setFiltroEstado] = useState("todos");
-  const [urgentePedidos, setUrgentePedidos] = useState(new Set());
+  const [urgenteOptimistic, setUrgenteOptimistic] = useState({});
   function cambiarTab(nuevoTab) { setFiltro(nuevoTab); setFiltroEstado("todos"); }
-  function toggleUrgente(id) {
-    setUrgentePedidos(prev => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id); else next.add(id);
-      return next;
-    });
+  function isPedidoUrgente(ped) {
+    if (Object.hasOwn(urgenteOptimistic, ped.id)) return urgenteOptimistic[ped.id];
+    return Boolean(ped.urgente);
+  }
+  function toggleUrgente(ped) {
+    const nextVal = !isPedidoUrgente(ped);
+    setUrgenteOptimistic(prev => ({ ...prev, [ped.id]: nextVal }));
+    onUpdatePedido(ped.id, { urgente: nextVal });
   }
   const [detalle, setDetalle] = useState(null);
   const prevPendientesRef = useRef(null);
@@ -539,12 +541,12 @@ export default function VistaPedidos({
 
     <div style={{ display: "grid", gap: 10 }}>
       {visibles.sort((a, b) => {
-        const au = urgentePedidos.has(a.id);
-        const bu = urgentePedidos.has(b.id);
+        const au = isPedidoUrgente(a);
+        const bu = isPedidoUrgente(b);
         if (au !== bu) return au ? -1 : 1;
         return new Date(b.hora) - new Date(a.hora);
       }).map((ped) => {
-        const esUrgente = urgentePedidos.has(ped.id);
+        const esUrgente = isPedidoUrgente(ped);
         const est = ESTADOS.find((e) => e.id === ped.estado);
         const bloqueoTomarPedido = ped?.estado === "pendiente" && isTransferenciaPago(ped?.pago) && !transferenciaComprobanteValidado(ped?.pago);
         const comentarioPedido = String(ped.cliente?.comentario || "").trim();
@@ -595,7 +597,7 @@ export default function VistaPedidos({
               <SecondaryButton small onClick={() => setDetalle(ped)} sx={{ flex: 1 }}>Ver detalle</SecondaryButton>
               <button
                 type="button"
-                onClick={(e) => { e.stopPropagation(); toggleUrgente(ped.id); }}
+                onClick={(e) => { e.stopPropagation(); toggleUrgente(ped); }}
                 title={esUrgente ? "Quitar urgencia" : "Marcar como urgente"}
                 style={{ flexShrink: 0, height: 36, padding: "0 10px", borderRadius: 8, border: esUrgente ? "1.5px solid #E8390E" : "1px solid var(--color-border-secondary)", background: esUrgente ? "rgba(232,57,14,0.1)" : "transparent", color: esUrgente ? "#E8390E" : "var(--color-text-tertiary)", fontSize: 14, cursor: "pointer", fontFamily: "inherit", transition: "all 0.15s" }}
               >
