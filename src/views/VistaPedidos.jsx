@@ -401,21 +401,21 @@ export default function VistaPedidos({
     <SectionHeader title="Pedidos" subtitle={pendientes > 0 ? `${pendientes} nuevo${pendientes > 1 ? "s" : ""}` : "Sin pendientes nuevos"} sx={{ mb: 1.5 }} />
     <ResponsiveTabs tabs={PEDIDOS_TABS} value={filtro} onChange={setFiltro} sx={{ mb: 2.25 }} />
     {filtro === "historial" && <AppCard sx={{ p: "10px 12px", mb: 1.5 }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: isMobile ? "wrap" : "nowrap" }}>
-          <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Fecha del historial</div>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, width: isMobile ? "100%" : "auto" }}>
-            <input
-              type="date"
-              value={historialFecha}
-              onChange={(e) => setHistorialFecha(e.target.value)}
-              style={{ minHeight: 36, fontSize: 13, flex: isMobile ? 1 : "none" }}
-            />
-            <SecondaryButton small onClick={() => setShowInforme(true)}>
-              Ver informe
-            </SecondaryButton>
-          </div>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: isMobile ? "wrap" : "nowrap" }}>
+        <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Fecha del historial</div>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, width: isMobile ? "100%" : "auto" }}>
+          <input
+            type="date"
+            value={historialFecha}
+            onChange={(e) => setHistorialFecha(e.target.value)}
+            style={{ minHeight: 36, fontSize: 13, flex: isMobile ? 1 : "none" }}
+          />
+          <SecondaryButton small onClick={() => setShowInforme(true)}>
+            Ver informe
+          </SecondaryButton>
         </div>
-      </AppCard>}
+      </div>
+    </AppCard>}
     <div style={{ display: "grid", gap: 8, gridTemplateColumns: isMobile ? "1fr 1fr" : "repeat(4, 1fr)", marginBottom: 14 }}>
       {[
         { label: "Nuevos", value: nuevosHoy, tone: "amber", hint: "pendientes" },
@@ -484,26 +484,32 @@ export default function VistaPedidos({
             </div>
           </div>
 
-          {!isClosed(ped) && <div style={{ borderTop: "0.5px solid var(--color-border-tertiary)", padding: "10px 16px", display: "flex", gap: 8, alignItems: "center", flexWrap: isMobile ? "wrap" : "nowrap", background: "var(--color-background-secondary)" }}>
-            <SecondaryButton small onClick={() => setDetalle(ped)} sx={{ width: isMobile ? "100%" : "auto" }}>Ver detalle</SecondaryButton>
-            {ped.cliente?.telefono && (() => {
-              const waUrl = typeof getWhatsAppUrl === "function" ? getWhatsAppUrl(String(ped.cliente.telefono).trim(), `Hola ${ped.cliente.nombre}! Te escribimos de ${comercioNombre || "tu comercio"} por tu pedido #${String(ped.id).padStart(4, "0")}.`) : "";
-              if (!waUrl) return null;
-              return <a href={waUrl} target="_blank" rel="noreferrer" title="Abrir WhatsApp del cliente" style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 13, fontWeight: 600, color: "#fff", background: "#25D366", borderRadius: 8, padding: "6px 10px", textDecoration: "none", flexShrink: 0 }}>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M20 11.5a8.5 8.5 0 10-15.5 4.8L4 21l4.9-1.3A8.5 8.5 0 1020 11.5z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/><path d="M9.6 8.9c.2-.4.4-.4.6-.4h.5c.2 0 .4 0 .6.4.2.5.8 1.9.9 2 .1.2.1.4 0 .6l-.4.5c-.1.1-.2.3-.1.5.2.3.7 1.2 1.8 1.9 1.4.9 2.5 1.2 2.8 1.3.3.1.5.1.7-.1l.8-.9c.2-.2.4-.3.7-.2.2.1 1.6.8 1.9.9.3.1.4.2.5.3.1.1.1.7-.2 1.3-.3.6-1.6 1.2-2.2 1.3-.6.1-1.4.1-2.3-.2-.5-.2-1.1-.5-1.9-.9-3.4-1.9-5.6-5.1-5.8-5.3-.2-.2-1.4-1.8-1.4-3.4 0-1.6.8-2.4 1.1-2.7z" fill="currentColor"/></svg>
-                WA
-              </a>;
-            })()}
+          {!isClosed(ped) && <div style={{ borderTop: "0.5px solid var(--color-border-tertiary)", padding: "10px 16px", display: "flex", flexDirection: isMobile ? "column" : "row", gap: 8, alignItems: isMobile ? "stretch" : "center", background: "var(--color-background-secondary)" }}>
+            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              <SecondaryButton small onClick={() => setDetalle(ped)} sx={{ flex: 1 }}>Ver detalle</SecondaryButton>
+              {ped.cliente?.telefono && (() => {
+                const waUrl = typeof getWhatsAppUrl === "function" ? getWhatsAppUrl(String(ped.cliente.telefono).trim(), `Hola ${ped.cliente.nombre}! Te escribimos de ${comercioNombre || "tu comercio"} por tu pedido #${String(ped.id).padStart(4, "0")}.`) : "";
+                if (!waUrl) return null;
+                return <a href={waUrl} target="_blank" rel="noreferrer" title="Abrir WhatsApp del cliente" style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 13, fontWeight: 600, color: "#fff", background: "#25D366", borderRadius: 8, padding: "6px 10px", textDecoration: "none", flexShrink: 0 }}>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M20 11.5a8.5 8.5 0 10-15.5 4.8L4 21l4.9-1.3A8.5 8.5 0 1020 11.5z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /><path d="M9.6 8.9c.2-.4.4-.4.6-.4h.5c.2 0 .4 0 .6.4.2.5.8 1.9.9 2 .1.2.1.4 0 .6l-.4.5c-.1.1-.2.3-.1.5.2.3.7 1.2 1.8 1.9 1.4.9 2.5 1.2 2.8 1.3.3.1.5.1.7-.1l.8-.9c.2-.2.4-.3.7-.2.2.1 1.6.8 1.9.9.3.1.4.2.5.3.1.1.1.7-.2 1.3-.3.6-1.6 1.2-2.2 1.3-.6.1-1.4.1-2.3-.2-.5-.2-1.1-.5-1.9-.9-3.4-1.9-5.6-5.1-5.8-5.3-.2-.2-1.4-1.8-1.4-3.4 0-1.6.8-2.4 1.1-2.7z" fill="currentColor" /></svg>
+                  WA
+                </a>;
+              })()}
+            </div>
             {!isMobile && <div style={{ flex: 1 }} />}
-            {ped.estado === "pendiente" && <Btn small danger ghost onClick={() => rechazar(ped.id)}>Rechazar</Btn>}
-            {bloqueoTomarPedido && <Btn small primary onClick={() => marcarComprobanteTransferencia(ped, true)}>✓ Comprobante</Btn>}
-            {est?.next && <Btn small primary disabled={bloqueoTomarPedido} onClick={() => nextEstado(ped)}>{est.nextLabel}</Btn>}
+            {(ped.estado === "pendiente" || bloqueoTomarPedido || est?.next) && (
+              <div style={{ display: "flex", gap: 8 }}>
+                {ped.estado === "pendiente" && <Btn small danger ghost full onClick={() => rechazar(ped.id)}>Rechazar</Btn>}
+                {bloqueoTomarPedido && <Btn small primary full onClick={() => marcarComprobanteTransferencia(ped, true)}>✓ Comprobante</Btn>}
+                {est?.next && <Btn small primary full disabled={bloqueoTomarPedido} onClick={() => nextEstado(ped)}>{est.nextLabel}</Btn>}
+              </div>
+            )}
           </div>}
           {isClosed(ped) && <div style={{ borderTop: "0.5px solid var(--color-border-tertiary)", padding: "10px 16px", background: "var(--color-background-secondary)" }}>
-            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: isMobile ? "wrap" : "nowrap" }}>
-              <SecondaryButton small onClick={() => setDetalle(ped)} sx={{ width: isMobile ? "100%" : "auto" }}>Ver detalle</SecondaryButton>
+            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              <SecondaryButton small onClick={() => setDetalle(ped)} sx={{ flex: 1 }}>Ver detalle</SecondaryButton>
               {!isMobile && <div style={{ flex: 1 }} />}
-              <Btn small danger ghost onClick={() => solicitarEliminarPedido(ped)}>Eliminar</Btn>
+              <Btn small danger ghost full={isMobile} onClick={() => solicitarEliminarPedido(ped)}>Eliminar</Btn>
             </div>
           </div>}
         </AppCard>;
@@ -540,7 +546,7 @@ export default function VistaPedidos({
                 fontWeight: 600,
               }}
             >
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M20 11.5a8.5 8.5 0 10-15.5 4.8L4 21l4.9-1.3A8.5 8.5 0 1020 11.5z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/><path d="M9.6 8.9c.2-.4.4-.4.6-.4h.5c.2 0 .4 0 .6.4.2.5.8 1.9.9 2 .1.2.1.4 0 .6l-.4.5c-.1.1-.2.3-.1.5.2.3.7 1.2 1.8 1.9 1.4.9 2.5 1.2 2.8 1.3.3.1.5.1.7-.1l.8-.9c.2-.2.4-.3.7-.2.2.1 1.6.8 1.9.9.3.1.4.2.5.3.1.1.1.7-.2 1.3-.3.6-1.6 1.2-2.2 1.3-.6.1-1.4.1-2.3-.2-.5-.2-1.1-.5-1.9-.9-3.4-1.9-5.6-5.1-5.8-5.3-.2-.2-1.4-1.8-1.4-3.4 0-1.6.8-2.4 1.1-2.7z" fill="currentColor"/></svg>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M20 11.5a8.5 8.5 0 10-15.5 4.8L4 21l4.9-1.3A8.5 8.5 0 1020 11.5z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /><path d="M9.6 8.9c.2-.4.4-.4.6-.4h.5c.2 0 .4 0 .6.4.2.5.8 1.9.9 2 .1.2.1.4 0 .6l-.4.5c-.1.1-.2.3-.1.5.2.3.7 1.2 1.8 1.9 1.4.9 2.5 1.2 2.8 1.3.3.1.5.1.7-.1l.8-.9c.2-.2.4-.3.7-.2.2.1 1.6.8 1.9.9.3.1.4.2.5.3.1.1.1.7-.2 1.3-.3.6-1.6 1.2-2.2 1.3-.6.1-1.4.1-2.3-.2-.5-.2-1.1-.5-1.9-.9-3.4-1.9-5.6-5.1-5.8-5.3-.2-.2-1.4-1.8-1.4-3.4 0-1.6.8-2.4 1.1-2.7z" fill="currentColor" /></svg>
               WhatsApp cliente
             </a>
           </div>;
@@ -606,13 +612,13 @@ export default function VistaPedidos({
         })()}
         <div style={{ display: "flex", justifyContent: "space-between", fontSize: 16, fontWeight: 500, paddingTop: 8 }}><span>Total</span><span>$ {detalle.total.toLocaleString("es-AR")}</span></div>
         <div style={{ display: "flex", gap: 8, paddingTop: 8 }}><Btn full onClick={() => imprimirTicket(detalle)}>Imprimir ticket</Btn><Btn full secondary onClick={() => {
-            const link = `${window.location.origin}/seguimiento/${detalle.id}`;
-            navigator.clipboard.writeText(link).then(() => {
-              if (typeof notify === "function") notify("Enlace copiado", "success");
-            }).catch(() => {
-              if (typeof notify === "function") notify("Error al copiar", "error");
-            });
-          }}>Copiar seguimiento</Btn></div>
+          const link = `${window.location.origin}/seguimiento/${detalle.id}`;
+          navigator.clipboard.writeText(link).then(() => {
+            if (typeof notify === "function") notify("Enlace copiado", "success");
+          }).catch(() => {
+            if (typeof notify === "function") notify("Error al copiar", "error");
+          });
+        }}>Copiar seguimiento</Btn></div>
         {!isClosed(detalle) && (() => {
           const est = ESTADOS.find((e) => e.id === detalle.estado);
           const esTransferencia = isTransferenciaPago(detalle.pago);
@@ -628,6 +634,7 @@ export default function VistaPedidos({
             {est?.next && <Btn primary full disabled={bloqueoTomarPedido} onClick={() => {
               const advanced = nextEstado(detalle);
               if (advanced) setDetalle({ ...detalle, estado: est.next });
+              else setDetalle(null);
             }}>  {est.nextLabel}</Btn>}
           </div>;
         })()}
