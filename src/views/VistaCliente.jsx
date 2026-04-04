@@ -66,6 +66,13 @@ export default function VistaCliente({
   const [efectivoCon, setEfectivoCon] = useState("");
   const [catActiva, setCatActiva] = useState(null);
   const [busqueda, setBusqueda] = useState("");
+  const catsScrollRef = useRef(null);
+  const [showCatsFade, setShowCatsFade] = useState(true);
+  useEffect(() => {
+    const el = catsScrollRef.current;
+    if (!el) return;
+    setShowCatsFade(el.scrollWidth > el.clientWidth);
+  }, []);
   const [clienteForm, setClienteForm] = useState({ nombre: "", telefono: "", direccion: "" });
   const [comentarioPedido, setComentarioPedido] = useState("");
   const [pedidoConfirmadoId, setPedidoConfirmadoId] = useState(null);
@@ -474,9 +481,12 @@ export default function VistaCliente({
         {busqueda && <button aria-label="Limpiar busqueda" onClick={() => setBusqueda("")} style={{ border: "none", background: "none", color: "var(--color-text-secondary)", cursor: "pointer", fontSize: 16, lineHeight: 1, padding: 2 }}>x</button>}
       </div>
     </div>
-    <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 12, scrollbarWidth: "none" }}>
-      <button onClick={() => setCatActiva(null)} style={{ flexShrink: 0, background: !catActiva ? "var(--color-text-primary)" : "var(--color-background-secondary)", color: !catActiva ? "var(--color-background-primary)" : "var(--color-text-secondary)", border: "none", borderRadius: 99, fontSize: 13, padding: "6px 14px", cursor: "pointer" }}>Todo</button>
-      {cats.map((cat) => <button key={cat} onClick={() => setCatActiva(catActiva === cat ? null : cat)} style={{ flexShrink: 0, background: catActiva === cat ? "var(--color-text-primary)" : "var(--color-background-secondary)", color: catActiva === cat ? "var(--color-background-primary)" : "var(--color-text-secondary)", border: "none", borderRadius: 99, fontSize: 13, padding: "6px 14px", cursor: "pointer" }}>{cat}</button>)}
+    <div style={{ position: "relative" }}>
+      <div ref={catsScrollRef} onScroll={(e) => { const el = e.currentTarget; setShowCatsFade(el.scrollLeft + el.clientWidth < el.scrollWidth - 4); }} style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 12, scrollbarWidth: "none" }}>
+        <button onClick={() => setCatActiva(null)} style={{ flexShrink: 0, background: !catActiva ? "var(--color-text-primary)" : "var(--color-background-secondary)", color: !catActiva ? "var(--color-background-primary)" : "var(--color-text-secondary)", border: "none", borderRadius: 99, fontSize: 13, padding: "6px 14px", cursor: "pointer" }}>Todo</button>
+        {cats.map((cat) => <button key={cat} onClick={() => setCatActiva(catActiva === cat ? null : cat)} style={{ flexShrink: 0, background: catActiva === cat ? "var(--color-text-primary)" : "var(--color-background-secondary)", color: catActiva === cat ? "var(--color-background-primary)" : "var(--color-text-secondary)", border: "none", borderRadius: 99, fontSize: 13, padding: "6px 14px", cursor: "pointer" }}>{cat}</button>)}
+      </div>
+      {showCatsFade && <div style={{ position: "absolute", top: 0, right: 0, width: 48, height: "calc(100% - 12px)", background: "linear-gradient(to right, transparent, var(--color-background-primary))", pointerEvents: "none" }} />}
     </div>
     {menuFiltrado.length === 0 && <div style={{ ...S.card, padding: "14px 16px", marginBottom: 16, fontSize: 13, color: "var(--color-text-secondary)" }}>No encontramos productos para esa busqueda.</div>}
     {menuFiltrado.length > 0 && categoriasVisibles.length === 0 && catActiva && <div style={{ ...S.card, padding: "14px 16px", marginBottom: 16, fontSize: 13, color: "var(--color-text-secondary)" }}>No hay productos en {catActiva} para esa busqueda.</div>}
