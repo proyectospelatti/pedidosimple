@@ -1637,6 +1637,7 @@ function VistaDelivery({ comercio, pedidos, onMarcarEntregado, onLogout }) {
   }
 
   const pedidosOrdenados = [...pedidos].sort((a, b) => {
+    if (Boolean(a.urgente) !== Boolean(b.urgente)) return a.urgente ? -1 : 1;
     const ta = new Date(a.hora).getTime();
     const tb = new Date(b.hora).getTime();
     return orden === "nuevo" ? tb - ta : ta - tb;
@@ -1666,7 +1667,8 @@ function VistaDelivery({ comercio, pedidos, onMarcarEntregado, onLogout }) {
       : <div style={{ display: "grid", gap: 10 }}>
         {pedidosOrdenados.map(p => {
           const isConfirming = confirming === p.id;
-          return <div key={p.id} style={{ ...S.card, padding: "14px 16px", borderLeft: `3px solid ${p.estado === "en_camino" ? "#0ea5e9" : "#22c55e"}` }}>
+          return <div key={p.id} style={{ ...S.card, padding: "14px 16px", borderLeft: `3px solid ${p.urgente ? "#E8390E" : p.estado === "en_camino" ? "#0ea5e9" : "#22c55e"}`, background: p.urgente ? "rgba(232,57,14,0.04)" : undefined }}>
+            {p.urgente && <div style={{ background: "#E8390E", color: "#fff", fontSize: 12, fontWeight: 700, padding: "4px 12px", margin: "-14px -16px 10px", letterSpacing: 0.5, textAlign: "center" }}>⚡ PEDIDO URGENTE</div>}
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
               <span style={{ fontSize: 15, fontWeight: 600 }}>{p.cliente?.nombre || "Cliente"}</span>
               <Chip c={p.estado === "en_camino" ? "teal" : "green"} small>{p.estado === "en_camino" ? "En camino" : "Listo"}</Chip>
