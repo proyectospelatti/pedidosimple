@@ -583,7 +583,8 @@ export default function VistaPedidos({
             <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
               <SecondaryButton small onClick={() => setDetalle(ped)} sx={{ flex: 1 }}>Ver detalle</SecondaryButton>
               <button
-                onClick={() => onUpdatePedido(ped.id, { urgente: !ped.urgente })}
+                type="button"
+                onClick={(e) => { e.stopPropagation(); onUpdatePedido(ped.id, { urgente: !ped.urgente }); }}
                 title={ped.urgente ? "Quitar urgencia" : "Marcar como urgente"}
                 style={{ flexShrink: 0, height: 36, padding: "0 10px", borderRadius: 8, border: ped.urgente ? "1.5px solid #E8390E" : "1px solid var(--color-border-secondary)", background: ped.urgente ? "rgba(232,57,14,0.1)" : "transparent", color: ped.urgente ? "#E8390E" : "var(--color-text-tertiary)", fontSize: 14, cursor: "pointer", fontFamily: "inherit", transition: "all 0.15s" }}
               >
