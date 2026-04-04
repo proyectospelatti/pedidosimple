@@ -196,22 +196,22 @@ export default function VistaPedidos({
   function renderDeliveryAssignmentModal() {
     if (!assignDelivery) return null;
     return (
-      <Modal title="Asignar repartidor" onClose={() => setAssignDelivery(null)} size={400}>
+      <Modal title={assignDelivery.reasignando ? "Cambiar repartidor" : "Asignar repartidor"} onClose={() => setAssignDelivery(null)} size={400}>
         <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 12 }}>
-          Elegí quién va a entregar el pedido #{String(assignDelivery.pedidoId).padStart(4, "0")}.
+          {assignDelivery.reasignando ? "Elegí el nuevo repartidor para el pedido" : "Elegí quién va a entregar el pedido"} #{String(assignDelivery.pedidoId).padStart(4, "0")}.
         </div>
         <div style={{ display: "grid", gap: 10 }}>
           {deliveryUsers.map((u) => (
             <button
               key={u.id}
               onClick={() => {
-                onUpdatePedido(assignDelivery.pedidoId, {
-                  estado: "en_camino",
-                  deliveryUserId: u.id,
-                });
+                const changes = assignDelivery.reasignando
+                  ? { deliveryUserId: u.id }
+                  : { estado: "en_camino", deliveryUserId: u.id };
+                onUpdatePedido(assignDelivery.pedidoId, changes);
                 setAssignDelivery(null);
                 if (detalle?.id === assignDelivery.pedidoId) {
-                  setDetalle(prev => ({ ...prev, estado: "en_camino", deliveryUserId: u.id }));
+                  setDetalle(prev => ({ ...prev, ...changes }));
                 }
               }}
               style={{
@@ -627,7 +627,9 @@ export default function VistaPedidos({
                 <Chip c="gray" small>{ped.pago.metodo}</Chip>
                 {ped.deliveryUserId && (() => {
                   const dev = (deliveryUsers || []).find(u => String(u.id) === String(ped.deliveryUserId));
-                  return dev ? <Chip c="teal" small>🛵 {dev.nombre}</Chip> : null;
+                  if (!dev) return null;
+                  const puedeReasignar = ped.estado === "en_camino" && deliveryUsers.length > 1;
+                  return <Chip c="teal" small onClick={puedeReasignar ? () => setAssignDelivery({ pedidoId: ped.id, reasignando: true }) : undefined} style={puedeReasignar ? { cursor: "pointer" } : undefined}>🛵 {dev.nombre}{puedeReasignar ? " ✎" : ""}</Chip>;
                 })()}
                 {pagoInfo?.label && <Chip c={pagoInfo.color || "gray"} small>{pagoInfo.label}</Chip>}
                 {bloqueoTomarPedido && <Chip c="amber" small>Falta comprobante</Chip>}
