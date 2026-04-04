@@ -67,9 +67,12 @@ on conflict (comercio_id, usuario) do update set
   password_salt = excluded.password_salt,
   activo        = excluded.activo;
 
--- ── 6. Actualizar pedidos: mapear IDs viejos → nuevos IDs "du:X" ─────────────
--- Los pedidos que tienen delivery_user_id apuntando a un user de panel_users
--- pasan a usar el nuevo formato "du:{id}" de delivery_users
+-- ── 6. Soltar FK de pedidos → panel_users ANTES de actualizar los IDs ────────
+-- (el FK rechazaría el nuevo formato "du:X" porque no existe en panel_users)
+alter table public.pedidos
+  drop constraint if exists pedidos_delivery_user_id_fkey;
+
+-- ── 7. Actualizar pedidos: mapear IDs viejos → nuevos IDs "du:X" ─────────────
 update public.pedidos p
 set delivery_user_id = 'du:' || du.id::text
 from public.delivery_users du
@@ -78,10 +81,6 @@ join public.panel_users pu
   and pu.comercio_id = du.comercio_id
   and pu.role        = 'delivery'
 where p.delivery_user_id = pu.user_id;
-
--- ── 7. Soltar FK de pedidos → panel_users (delivery ya no vive ahí) ───────────
-alter table public.pedidos
-  drop constraint if exists pedidos_delivery_user_id_fkey;
 
 -- ── 8. Eliminar delivery de panel_users (ya están en delivery_users) ──────────
 delete from public.panel_users where role = 'delivery';
