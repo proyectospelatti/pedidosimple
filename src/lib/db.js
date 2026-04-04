@@ -112,6 +112,8 @@ function mapComercioRowToModel(row) {
     pagos: row.pagos || [],
     mitadItemRequerido: Boolean(row.mitad_item_requerido ?? row.contacto?.mitadItemRequerido ?? row.contacto?.mitadPizzaRequerida),
     forzarCierre: Boolean(row.forzar_cierre ?? row.contacto?.forzarCierre),
+    avisoDemora: Boolean(row.contacto?.avisoDemora),
+    deliverySuspendido: Boolean(row.contacto?.deliverySuspendido),
     softDeleted: Boolean(row.soft_deleted ?? row.contacto?._deleted),
     softDeletedAt: row.soft_deleted_at ?? row.contacto?._deletedAt ?? null,
   };
@@ -137,6 +139,8 @@ function mapComercioModelToRow(comercio) {
       ...normalizeComercioContacto(comercio.contacto),
       ...(comercio.mitadItemRequerido ? { mitadItemRequerido: true } : {}),
       ...(comercio.forzarCierre ? { forzarCierre: true } : {}),
+      ...(comercio.avisoDemora ? { avisoDemora: true } : {}),
+      ...(comercio.deliverySuspendido ? { deliverySuspendido: true } : {}),
     },
     menu: comercio.menu || [],
     envios: comercio.envios || [],

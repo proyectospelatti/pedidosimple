@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AppCard,
   ResponsiveTabs,
@@ -19,7 +19,10 @@ export default function VistaPedidos({
   utils,
 }) {
   const [filtro, setFiltro] = useState("activos");
+  const [filtroEstado, setFiltroEstado] = useState("todos");
+  function cambiarTab(nuevoTab) { setFiltro(nuevoTab); setFiltroEstado("todos"); }
   const [detalle, setDetalle] = useState(null);
+  const prevPendientesRef = useRef(null);
   const [assignDelivery, setAssignDelivery] = useState(null); // { pedidoId: string }
   const [showInforme, setShowInforme] = useState(false);
   const [historialFecha, setHistorialFecha] = useState(() => {
@@ -56,7 +59,12 @@ export default function VistaPedidos({
     const key = String(p?.fechaDia || "").trim() || toDateKey(p?.createdAt || p?.hora);
     return key === historialFecha;
   }), [historial, historialFecha]);
-  const visibles = useMemo(() => filtro === "activos" ? activos : historialFiltrado, [filtro, activos, historialFiltrado]);
+  const activosFiltrados = useMemo(() => {
+    if (filtroEstado === "todos") return activos;
+    if (filtroEstado === "en_curso") return activos.filter((p) => p.estado === "preparado" || p.estado === "listo");
+    return activos.filter((p) => p.estado === filtroEstado);
+  }, [activos, filtroEstado]);
+  const visibles = useMemo(() => filtro === "activos" ? activosFiltrados : historialFiltrado, [filtro, activosFiltrados, historialFiltrado]);
   const informePedidos = useMemo(() => misPedidos.filter((p) => {
     const key = String(p?.fechaDia || "").trim() || toDateKey(p?.createdAt || p?.hora);
     return key === historialFecha;
@@ -258,9 +266,16 @@ export default function VistaPedidos({
   function solicitarEliminarPedido(pedido, opts = {}) {
     const executeDelete = async () => {
       if (typeof onDeletePedido !== "function") return;
-      const result = await onDeletePedido(pedido.id);
-      if (result?.ok === false) return;
-      if (typeof opts.onDeleted === "function") opts.onDeleted();
+      try {
+        const result = await onDeletePedido(pedido.id);
+        if (result?.ok === false) {
+          if (typeof notify === "function") notify("No se pudo eliminar el pedido", "error");
+          return;
+        }
+        if (typeof opts.onDeleted === "function") opts.onDeleted();
+      } catch (e) {
+        if (typeof notify === "function") notify("Error al eliminar el pedido", "error");
+      }
     };
 
     if (typeof askConfirm === "function") {
@@ -316,7 +331,8 @@ export default function VistaPedidos({
     }
 
     const fecha = new Date(pedido.hora).toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" });
-    const horaEntrega = pedido.estado === "entregado" ? new Date(pedido.updatedAt || pedido.hora).toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" }) : null;
+    const tsEntrega = pedido.deliveryAt || (pedido.estado === "entregado" ? pedido.updatedAt : null);
+    const horaEntrega = tsEntrega ? new Date(tsEntrega).toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" }) : null;
     const totalItems = (pedido.items || []).reduce((acc, it) => acc + Number(it.qty || 0), 0);
     const itemsHtml = (pedido.items || []).map((it) => {
       const subtotal = Number(it.precio || 0) * Number(it.qty || 0);
@@ -375,7 +391,7 @@ export default function VistaPedidos({
     ${Number(pedido.pago?.cambio) > 0 ? `<div class="row"><span>Cambio</span><span>$ ${fmtMoney(pedido.pago?.cambio)}</span></div>` : ""}
     <div class="sep"></div>
     <div class="row total"><span>Total</span><span>$ ${fmtMoney(pedido.total)}</span></div>
-    ${horaEntrega ? `<div class="sep"></div><div class="t muted">Entregado: ${esc(horaEntrega)}</div>` : ""}
+    ${horaEntrega ? `<div class="sep"></div><div class="row"><span class="strong">Entregado</span><span>${esc(horaEntrega)}</span></div>` : ""}
     <div class="foot">Gracias</div>
   </body>
 </html>`);
@@ -393,13 +409,40 @@ export default function VistaPedidos({
     return <Chip c={e?.color || "gray"}>{e?.label || p.estado}</Chip>;
   };
 
+  function playAlertSound() {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      [0, 0.28].forEach((offset) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.type = "sine";
+        osc.frequency.value = 880;
+        gain.gain.setValueAtTime(0.45, ctx.currentTime + offset);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + offset + 0.22);
+        osc.start(ctx.currentTime + offset);
+        osc.stop(ctx.currentTime + offset + 0.22);
+      });
+    } catch (_) {}
+  }
+
+  useEffect(() => {
+    const currentIds = new Set(activos.filter((p) => p.estado === "pendiente").map((p) => p.id));
+    if (prevPendientesRef.current !== null) {
+      const hayNuevo = [...currentIds].some((id) => !prevPendientesRef.current.has(id));
+      if (hayNuevo) playAlertSound();
+    }
+    prevPendientesRef.current = currentIds;
+  }, [activos]);
+
   const pendientes = activos.filter((p) => p.estado === "pendiente").length;
   const PEDIDOS_TABS = [{ id: "activos", label: "Activos", badge: pendientes }, { id: "historial", label: "Historial" }];
 
   return <div>
     {renderDeliveryAssignmentModal()}
     <SectionHeader title="Pedidos" subtitle={pendientes > 0 ? `${pendientes} nuevo${pendientes > 1 ? "s" : ""}` : "Sin pendientes nuevos"} sx={{ mb: 1.5 }} />
-    <ResponsiveTabs tabs={PEDIDOS_TABS} value={filtro} onChange={setFiltro} sx={{ mb: 2.25 }} />
+    <ResponsiveTabs tabs={PEDIDOS_TABS} value={filtro} onChange={cambiarTab} sx={{ mb: 2.25 }} />
     {filtro === "historial" && <AppCard sx={{ p: "10px 12px", mb: 1.5 }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: isMobile ? "wrap" : "nowrap" }}>
         <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Fecha del historial</div>
@@ -416,7 +459,49 @@ export default function VistaPedidos({
         </div>
       </div>
     </AppCard>}
-    <div style={{ display: "grid", gap: 8, gridTemplateColumns: isMobile ? "1fr 1fr" : "repeat(4, 1fr)", marginBottom: 14 }}>
+    {filtro === "activos" && (() => {
+      const FILTRO_CARDS = [
+        { id: "todos", label: "Todos", value: activos.length, tone: "gray", hint: "activos" },
+        { id: "pendiente", label: "Nuevos", value: nuevosHoy, tone: "amber", hint: "pendientes" },
+        { id: "en_curso", label: "En curso", value: enCursoHoy, tone: "blue", hint: "preparando/listo" },
+        { id: "en_camino", label: "En camino", value: enCaminoHoy, tone: "teal", hint: "despachados" },
+      ];
+      const toneColors = { amber: "#B97A00", blue: "#3B6FD8", teal: "#0A8E87", gray: "var(--color-text-secondary)" };
+      const toneBg = { amber: "rgba(185,122,0,0.08)", blue: "rgba(59,111,216,0.08)", teal: "rgba(10,142,135,0.08)", gray: "var(--color-background-tertiary)" };
+      return (
+        <div style={{ display: "grid", gap: 8, gridTemplateColumns: isMobile ? "1fr 1fr" : "repeat(4, 1fr)", marginBottom: 14 }}>
+          {FILTRO_CARDS.map((card) => {
+            const isActive = filtroEstado === card.id;
+            const color = toneColors[card.tone];
+            return (
+              <AppCard
+                key={card.id}
+                onClick={() => setFiltroEstado(isActive && card.id !== "todos" ? "todos" : card.id)}
+                sx={{
+                  p: "10px 12px",
+                  display: "grid",
+                  gap: 0.6,
+                  cursor: "pointer",
+                  borderColor: isActive ? color : "divider",
+                  borderWidth: isActive ? 2 : 1,
+                  background: isActive ? toneBg[card.tone] : "background.paper",
+                  transition: "all 0.15s",
+                  userSelect: "none",
+                  "&:hover": { borderColor: color, background: toneBg[card.tone] },
+                }}
+              >
+                <div style={{ fontSize: 12, color: isActive ? color : "var(--color-text-secondary)", fontWeight: isActive ? 600 : 400 }}>{card.label}</div>
+                <div style={{ fontSize: 19, fontWeight: 700, lineHeight: 1.1, color: isActive ? color : "inherit" }}>{card.value}</div>
+                <div style={{ display: "flex", justifyContent: "flex-start" }}>
+                  <Chip c={isActive ? card.tone : "gray"} small>{card.hint}</Chip>
+                </div>
+              </AppCard>
+            );
+          })}
+        </div>
+      );
+    })()}
+    {filtro === "historial" && <div style={{ display: "grid", gap: 8, gridTemplateColumns: isMobile ? "1fr 1fr" : "repeat(4, 1fr)", marginBottom: 14 }}>
       {[
         { label: "Nuevos", value: nuevosHoy, tone: "amber", hint: "pendientes" },
         { label: "En curso", value: enCursoHoy, tone: "blue", hint: "preparando/listo" },
@@ -431,11 +516,17 @@ export default function VistaPedidos({
           </div>
         </AppCard>
       ))}
-    </div>
+    </div>}
 
     {visibles.length === 0 && <div style={{ textAlign: "center", padding: "40px 0", color: "var(--color-text-secondary)" }}>
       <div style={{ fontSize: 32, marginBottom: 8, opacity: .25 }}></div>
-      <div style={{ fontSize: 13 }}>{filtro === "activos" ? "No hay pedidos activos." : "Sin historial para la fecha seleccionada."}</div>
+      <div style={{ fontSize: 13 }}>
+        {filtro === "historial"
+          ? "Sin historial para la fecha seleccionada."
+          : filtroEstado !== "todos"
+            ? <span>No hay pedidos con ese filtro. <button onClick={() => setFiltroEstado("todos")} style={{ background: "none", border: "none", color: "var(--color-text-primary)", textDecoration: "underline", cursor: "pointer", fontSize: 13, fontFamily: "inherit", padding: 0 }}>Ver todos</button></span>
+            : "No hay pedidos activos."}
+      </div>
     </div>}
 
     <div style={{ display: "grid", gap: 10 }}>
@@ -471,7 +562,7 @@ export default function VistaPedidos({
                 <Chip c="gray" small>{ped.envio.tipo}</Chip>
                 <Chip c="gray" small>{ped.pago.metodo}</Chip>
                 {ped.deliveryUserId && (() => {
-                  const dev = deliveryUsers.find(u => u.id === ped.deliveryUserId);
+                  const dev = (deliveryUsers || []).find(u => String(u.id) === String(ped.deliveryUserId));
                   return dev ? <Chip c="teal" small>🛵 {dev.nombre}</Chip> : null;
                 })()}
                 {pagoInfo?.label && <Chip c={pagoInfo.color || "gray"} small>{pagoInfo.label}</Chip>}
@@ -600,7 +691,7 @@ export default function VistaPedidos({
         {Number(detalle.pago?.montoCon) > 0 && <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, padding: "2px 0" }}><span style={{ color: "var(--color-text-secondary)" }}>Paga con</span><span>$ {Number(detalle.pago.montoCon).toLocaleString("es-AR")}</span></div>}
         {Number(detalle.pago?.cambio) > 0 && <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, padding: "2px 0" }}><span style={{ color: "var(--color-text-secondary)" }}>Cambio</span><span>$ {Number(detalle.pago.cambio).toLocaleString("es-AR")}</span></div>}
         {detalle.deliveryUserId && (() => {
-          const dev = deliveryUsers.find(u => u.id === detalle.deliveryUserId);
+          const dev = (deliveryUsers || []).find(u => String(u.id) === String(detalle.deliveryUserId));
           if (!dev) return null;
           return <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, padding: "2px 0", marginTop: 4 }}>
             <span style={{ color: "var(--color-text-secondary)" }}>Repartidor asignado</span>

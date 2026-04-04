@@ -111,7 +111,11 @@ export default function VistaCliente({
   const comercioAbierto = !comercio?.forzarCierre && (!comercioTieneHorario || isAbierto(horariosComercio));
   const cerrado = !comercioAbierto;
   const hoy = comercioTieneHorario ? getHorarioHoy(horariosComercio) : null;
-  const enviosActivos = (comercio.envios || []).filter((e) => e.on).map((e) => {
+  const enviosActivos = (comercio.envios || []).filter((e) => {
+    if (!e.on) return false;
+    if (comercio.deliverySuspendido && !normalizeText(e.tipo).includes("retiro")) return false;
+    return true;
+  }).map((e) => {
     const horarios = sanitizeHorarios(e.horarios);
     const usaHorarioPropio = horarios.length > 0;
     const abiertoPorEnvio = usaHorarioPropio ? isAbierto(horarios) : true;
@@ -429,6 +433,20 @@ export default function VistaCliente({
     </div>}
     {bannerUrl && showBanner && <div style={{ marginBottom: 14, borderRadius: 14, overflow: "hidden", border: "0.5px solid var(--color-border-tertiary)", background: "var(--color-background-secondary)" }}>
       <img src={bannerUrl} alt={`Banner ${comercio.nombre}`} onError={() => setShowBanner(false)} style={{ display: "block", width: "100%", height: 150, objectFit: "cover" }} />
+    </div>}
+    {comercio.deliverySuspendido && <div style={{ marginBottom: 14, borderRadius: 12, border: "1px solid #BFDBFE", background: "#EFF6FF", padding: "14px 18px", display: "flex", alignItems: "flex-start", gap: 12 }}>
+      <span style={{ fontSize: 20, flexShrink: 0, lineHeight: 1 }}>🛵</span>
+      <div>
+        <div style={{ fontSize: 14, fontWeight: 600, color: "#1D4ED8" }}>Delivery no disponible hoy</div>
+        <div style={{ fontSize: 13, color: "#1E40AF", marginTop: 3, lineHeight: 1.5 }}>Por el momento no contamos con servicio de delivery. Podés pasar a retirar tu pedido por el local.</div>
+      </div>
+    </div>}
+    {comercio.avisoDemora && <div style={{ marginBottom: 14, borderRadius: 12, border: "1px solid #E8C87A", background: "#FFFBEA", padding: "14px 18px", display: "flex", alignItems: "flex-start", gap: 12 }}>
+      <span style={{ fontSize: 20, flexShrink: 0, lineHeight: 1 }}>⚠️</span>
+      <div>
+        <div style={{ fontSize: 14, fontWeight: 600, color: "#7A520D" }}>Aviso importante</div>
+        <div style={{ fontSize: 13, color: "#8A6010", marginTop: 3, lineHeight: 1.5 }}>Los pedidos pueden presentar demoras debido a las condiciones climáticas. Agradecemos su comprensión y paciencia.</div>
+      </div>
     </div>}
     <div style={{ padding: "22px 0 16px", display: "flex", alignItems: "center", gap: 14 }}>
       {!hideBack && <Btn ghost small onClick={onBack}>{backLabel}</Btn>}
