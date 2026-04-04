@@ -151,6 +151,7 @@ async function requestBrowserNotificationPermission() {
 function showBrowserNotification({ title, body, tag }) {
   if (typeof window === "undefined" || typeof Notification === "undefined") return false;
   if (Notification.permission !== "granted") return false;
+  if (typeof document !== "undefined" && document.visibilityState === "visible") return false;
   try {
     const n = new Notification(String(title || "Nuevo pedido"), {
       body: String(body || ""),
@@ -2673,6 +2674,7 @@ export default function App() {
       if (cancelled) return;
       if (ensured.error) {
         console.error("No se pudo registrar Web Push:", ensured.error.message || ensured.error);
+        notify("No se pudieron activar las notificaciones push. Recarga la pagina e intenta nuevamente.", "error");
         return;
       }
       const endpoint = String(ensured.endpoint || "").trim();
@@ -2691,6 +2693,7 @@ export default function App() {
       if (cancelled) return;
       if (error) {
         console.error("No se pudo guardar suscripcion push:", error.message || error);
+        notify("Las notificaciones push se activaron pero no se pudieron sincronizar. Pueden no llegar si cerras la app.", "error");
       }
     })();
     return () => { cancelled = true; };
