@@ -1685,7 +1685,10 @@ function VistaDelivery({ comercio, pedidos, onMarcarEntregado, onLogout }) {
                 <span style={{ fontSize: 16 }}>📍</span> 
                 {p.cliente.direccion}
               </div>
-              <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.cliente.direccion)}`} target="_blank" rel="noreferrer" style={{ fontSize: 12, fontWeight: 600, color: "var(--color-primary)", textDecoration: "none", background: "var(--color-primary-light, #E0E7FF)", padding: "6px 12px", borderRadius: 8, flexShrink: 0, transition: "background 0.2s" }}>Mapa</a>
+              <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.cliente.direccion)}`} target="_blank" rel="noreferrer" style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 12, fontWeight: 600, color: "#fff", textDecoration: "none", background: "#475569", padding: "6px 12px", borderRadius: 8, flexShrink: 0, boxShadow: "0 2px 4px rgba(71,85,105,0.2)" }}>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/><circle cx="12" cy="10" r="3" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
+                Mapa
+              </a>
             </div>}
 
             {p.cliente?.telefono && <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 14, flexWrap: "wrap", padding: "0 4px" }}>
