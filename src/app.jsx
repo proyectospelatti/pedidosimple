@@ -1674,7 +1674,10 @@ function VistaDelivery({ comercio, pedidos, onMarcarEntregado, onLogout }) {
               <Chip c={p.estado === "en_camino" ? "teal" : "green"} small>{p.estado === "en_camino" ? "En camino" : "Listo"}</Chip>
             </div>
             <div style={{ fontSize: 12, color: "var(--color-text-tertiary)", marginBottom: 8 }}>{tiempoTranscurrido(p.hora)}</div>
-            {p.cliente?.direccion && <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginBottom: 6 }}>📍 {p.cliente.direccion}</div>}
+            {p.cliente?.direccion && <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8, marginBottom: 6 }}>
+              <div style={{ fontSize: 13, color: "var(--color-text-secondary)", lineHeight: 1.4 }}>📍 {p.cliente.direccion}</div>
+              <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.cliente.direccion)}`} target="_blank" rel="noreferrer" style={{ fontSize: 11, fontWeight: 600, color: "var(--color-primary)", textDecoration: "none", background: "var(--color-primary-light, #E0E7FF)", padding: "5px 10px", borderRadius: 8, flexShrink: 0 }}>Mapa</a>
+            </div>}
             {p.cliente?.telefono && <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10, flexWrap: "wrap" }}>
               <span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>📞 {p.cliente.telefono}</span>
               <a
@@ -1693,6 +1696,9 @@ function VistaDelivery({ comercio, pedidos, onMarcarEntregado, onLogout }) {
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07A19.5 19.5 0 013.07 9.5 19.79 19.79 0 01.22 4 2 2 0 012.18 2h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L6.91 9.91a16 16 0 006.35 6.35l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>
                 Llamar
               </a>
+            </div>}
+            {p.cliente?.comentario && String(p.cliente.comentario).trim() && <div style={{ fontSize: 12, color: "#856404", fontStyle: "italic", background: "#FFF3CD", padding: "6px 8px", borderRadius: 6, marginBottom: 10 }}>
+              💬 {String(p.cliente.comentario).trim()}
             </div>}
             <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginBottom: 10 }}>
               {(p.items || []).map(i => `${i.nombre} x${i.qty}`).join(" · ")}
