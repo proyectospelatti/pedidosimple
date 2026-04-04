@@ -54,6 +54,19 @@ create table if not exists public.panel_users (
 create unique index if not exists idx_panel_users_usuario_admin on public.panel_users(usuario) where role <> 'delivery';
 create unique index if not exists idx_panel_users_comercio_usuario on public.panel_users(comercio_id, usuario) where role = 'delivery';
 
+create table if not exists public.delivery_users (
+  id          bigserial primary key,
+  comercio_id bigint not null references public.comercios(id) on delete cascade,
+  nombre      text not null default '',
+  usuario     text not null,
+  password_hash text not null default '',
+  password_salt text not null default '',
+  activo      boolean not null default true,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now(),
+  constraint uq_delivery_usuario unique (comercio_id, usuario)
+);
+
 create table if not exists public.comercio_payment_settings (
   comercio_id bigint primary key references public.comercios(id) on delete cascade,
   mp_public_key text not null default '',
@@ -82,6 +95,9 @@ create table if not exists public.pedido_push_events (
   pedido_id bigint primary key references public.pedidos(id) on delete cascade,
   notified_at timestamptz not null default now()
 );
+
+-- índices de delivery_users
+create index if not exists idx_delivery_users_comercio_id on public.delivery_users(comercio_id);
 
 -- índices de pedidos
 create index if not exists idx_pedidos_comercio_id on public.pedidos(comercio_id);
@@ -127,6 +143,12 @@ before update on public.panel_users
 for each row
 execute function public.set_updated_at();
 
+drop trigger if exists trg_delivery_users_updated_at on public.delivery_users;
+create trigger trg_delivery_users_updated_at
+before update on public.delivery_users
+for each row
+execute function public.set_updated_at();
+
 drop trigger if exists trg_comercio_payment_settings_updated_at on public.comercio_payment_settings;
 create trigger trg_comercio_payment_settings_updated_at
 before update on public.comercio_payment_settings
@@ -140,6 +162,7 @@ for each row
 execute function public.set_updated_at();
 
 alter table public.comercios enable row level security;
+alter table public.delivery_users enable row level security;
 alter table public.pedidos enable row level security;
 alter table public.panel_users enable row level security;
 alter table public.comercio_payment_settings enable row level security;
@@ -232,6 +255,22 @@ on public.panel_users
 for delete
 to anon, authenticated
 using (true);
+
+drop policy if exists "delivery_users_select_all" on public.delivery_users;
+create policy "delivery_users_select_all"
+on public.delivery_users for select to anon, authenticated using (true);
+
+drop policy if exists "delivery_users_insert_all" on public.delivery_users;
+create policy "delivery_users_insert_all"
+on public.delivery_users for insert to anon, authenticated with check (true);
+
+drop policy if exists "delivery_users_update_all" on public.delivery_users;
+create policy "delivery_users_update_all"
+on public.delivery_users for update to anon, authenticated using (true) with check (true);
+
+drop policy if exists "delivery_users_delete_all" on public.delivery_users;
+create policy "delivery_users_delete_all"
+on public.delivery_users for delete to anon, authenticated using (true);
 
 drop policy if exists "push_subscriptions_select_all" on public.push_subscriptions;
 create policy "push_subscriptions_select_all"

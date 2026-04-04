@@ -4,6 +4,7 @@ import { createScopedSupabaseClient, isSupabaseConfigured, supabase } from "./su
 // VITE_USE_PANEL_USERS=false. If the table/schema is missing, we disable it
 // at runtime after the first detectable error.
 let panelUsersUnavailable = String(import.meta.env.VITE_USE_PANEL_USERS || "").toLowerCase() === "false";
+let deliveryUsersUnavailable = false;
 let panelRequestAuth = null;
 let publicTrackingPedidoId = null;
 
@@ -45,6 +46,12 @@ function getDbClient(extraHeaders = {}) {
 function isPanelUsersMissingError(error) {
   const msg = String(error?.message || "");
   return msg.includes("public.panel_users") && msg.includes("schema cache");
+}
+
+function isDeliveryUsersMissingError(error) {
+  const msg = String(error?.message || "");
+  return (msg.includes("public.delivery_users") && msg.includes("schema cache")) ||
+    msg.includes("relation \"public.delivery_users\" does not exist");
 }
 
 function toNumber(value, fallback = 0) {
@@ -233,6 +240,36 @@ function mapPanelUserModelToRow(user) {
   };
 }
 
+// IDs de delivery_users se exponen con prefijo "du:" para distinguirlos
+// de los IDs de panel_users (que eran strings como "delivery_1_abc")
+function mapDeliveryUserRowToModel(row) {
+  return {
+    id: `du:${row.id}`,
+    role: "delivery",
+    comercioId: toNumber(row.comercio_id),
+    nombre: row.nombre,
+    usuario: row.usuario,
+    passwordHash: row.password_hash || "",
+    passwordSalt: row.password_salt || "",
+    activo: row.activo !== false,
+  };
+}
+
+function mapDeliveryUserModelToRow(user) {
+  const raw = String(user.id || "");
+  const numericId = raw.startsWith("du:") ? parseInt(raw.slice(3), 10) : null;
+  const row = {
+    comercio_id: toNumber(user.comercioId),
+    nombre: user.nombre,
+    usuario: user.usuario,
+    password_hash: user.passwordHash || "",
+    password_salt: user.passwordSalt || "",
+    activo: user.activo !== false,
+  };
+  if (numericId && Number.isFinite(numericId)) row.id = numericId;
+  return row;
+}
+
 function mapPushSubscriptionModelToRow(input) {
   const subscription = input?.subscription || {};
   const keys = subscription?.keys || {};
@@ -392,66 +429,118 @@ export async function createPedido(pedido) {
 
 export async function fetchPanelUsers() {
   if (!canUseDb()) return { data: null, error: null };
-  if (panelUsersUnavailable) return { data: [], error: null };
   const client = getDbClient();
   if (!client) return { data: null, error: null };
-  const { data, error } = await client.from("panel_users").select("*").order("usuario");
-  if (error) {
-    if (isPanelUsersMissingError(error)) {
-      panelUsersUnavailable = true;
-      return { data: [], error: null };
+
+  // Fetch superadmins + comercio users from panel_users
+  let panelData = [];
+  if (!panelUsersUnavailable) {
+    const { data, error } = await client.from("panel_users").select("*").order("usuario");
+    if (error) {
+      if (isPanelUsersMissingError(error)) {
+        panelUsersUnavailable = true;
+      } else {
+        return { data: null, error };
+      }
+    } else {
+      panelData = (data || []).map(mapPanelUserRowToModel);
     }
-    return { data: null, error };
   }
-  return { data: (data || []).map(mapPanelUserRowToModel), error: null };
+
+  // Fetch delivery users from delivery_users
+  let deliveryData = [];
+  if (!deliveryUsersUnavailable) {
+    const { data, error } = await client.from("delivery_users").select("*").order("usuario");
+    if (error) {
+      if (isDeliveryUsersMissingError(error)) {
+        deliveryUsersUnavailable = true;
+      } else {
+        return { data: null, error };
+      }
+    } else {
+      deliveryData = (data || []).map(mapDeliveryUserRowToModel);
+    }
+  }
+
+  return { data: [...panelData, ...deliveryData], error: null };
 }
 
+// Ruteado por rol: delivery → delivery_users, el resto → panel_users
+// Para delivery devuelve { error, data: userConIdAsignado } en creación
 export async function upsertPanelUser(user) {
-  if (!canUseDb()) return { error: null };
-  if (panelUsersUnavailable) return { error: null };
+  if (!canUseDb()) return { error: null, data: user };
   const client = getDbClient();
-  if (!client) return { error: null };
-  const row = mapPanelUserModelToRow(user);
-  const { error } = await client
-    .from("panel_users")
-    .upsert(row, { onConflict: "user_id" });
-  if (error && isPanelUsersMissingError(error)) {
-    panelUsersUnavailable = true;
-    return { error: null };
+  if (!client) return { error: null, data: user };
+
+  if (user.role === "delivery") {
+    if (deliveryUsersUnavailable) return { error: null, data: user };
+    const row = mapDeliveryUserModelToRow(user);
+    if (row.id) {
+      // Update existente
+      const { id, ...updates } = row;
+      const { error } = await client.from("delivery_users").update(updates).eq("id", id);
+      if (error && isDeliveryUsersMissingError(error)) { deliveryUsersUnavailable = true; return { error: null, data: user }; }
+      return { error, data: user };
+    } else {
+      // Insert nuevo → DB asigna el ID (bigserial)
+      const { data, error } = await client
+        .from("delivery_users")
+        .insert(row)
+        .select("id")
+        .single();
+      if (error && isDeliveryUsersMissingError(error)) { deliveryUsersUnavailable = true; return { error: null, data: user }; }
+      if (error) return { error, data: null };
+      return { error: null, data: { ...user, id: `du:${data.id}` } };
+    }
   }
-  return { error };
+
+  if (panelUsersUnavailable) return { error: null, data: user };
+  const row = mapPanelUserModelToRow(user);
+  const { error } = await client.from("panel_users").upsert(row, { onConflict: "user_id" });
+  if (error && isPanelUsersMissingError(error)) { panelUsersUnavailable = true; return { error: null, data: user }; }
+  return { error, data: user };
 }
 
 export async function deletePanelUserByComercio(comercioId) {
   if (!canUseDb()) return { error: null };
-  if (panelUsersUnavailable) return { error: null };
   const client = getDbClient();
   if (!client) return { error: null };
-  const { error } = await client
-    .from("panel_users")
-    .delete()
-    .eq("role", "comercio")
-    .eq("comercio_id", comercioId);
-  if (error && isPanelUsersMissingError(error)) {
-    panelUsersUnavailable = true;
-    return { error: null };
+
+  // Borrar usuario de comercio de panel_users
+  if (!panelUsersUnavailable) {
+    const { error } = await client.from("panel_users").delete().eq("role", "comercio").eq("comercio_id", comercioId);
+    if (error && isPanelUsersMissingError(error)) { panelUsersUnavailable = true; }
+    else if (error) return { error };
   }
-  return { error };
+
+  // Borrar repartidores del comercio de delivery_users
+  if (!deliveryUsersUnavailable) {
+    const { error } = await client.from("delivery_users").delete().eq("comercio_id", comercioId);
+    if (error && isDeliveryUsersMissingError(error)) { deliveryUsersUnavailable = true; }
+    else if (error) return { error };
+  }
+
+  return { error: null };
 }
 
 export async function deletePanelUserById(userId) {
   if (!canUseDb()) return { error: null };
-  if (panelUsersUnavailable) return { error: null };
   const client = getDbClient();
   if (!client) return { error: null };
-  const { error } = await client
-    .from("panel_users")
-    .delete()
-    .eq("user_id", userId);
-  if (error && isPanelUsersMissingError(error)) {
-    panelUsersUnavailable = true;
-    return { error: null };
+
+  // IDs de delivery_users tienen prefijo "du:"
+  if (String(userId || "").startsWith("du:")) {
+    if (deliveryUsersUnavailable) return { error: null };
+    const numericId = parseInt(String(userId).slice(3), 10);
+    if (!Number.isFinite(numericId)) return { error: null };
+    const { error } = await client.from("delivery_users").delete().eq("id", numericId);
+    if (error && isDeliveryUsersMissingError(error)) { deliveryUsersUnavailable = true; return { error: null }; }
+    return { error };
   }
+
+  if (panelUsersUnavailable) return { error: null };
+  const { error } = await client.from("panel_users").delete().eq("user_id", userId);
+  if (error && isPanelUsersMissingError(error)) { panelUsersUnavailable = true; return { error: null }; }
   return { error };
 }
 

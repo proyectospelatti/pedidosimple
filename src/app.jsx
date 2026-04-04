@@ -1506,7 +1506,7 @@ function AIAgent({comercio,onUpdateComercio,onClose}){
       }
 
       const newUser = {
-        id: editId || `delivery_${comercioId}_${Math.random().toString(36).substr(2, 9)}`,
+        id: editId || null, // null = nuevo, la DB asigna el ID
         role: "delivery",
         comercioId: Number(comercioId),
         usuario: u,
@@ -1515,22 +1515,22 @@ function AIAgent({comercio,onUpdateComercio,onClose}){
         ...creds
       };
 
-      let errorSupabase = null;
+      let savedUser = newUser;
       if (typeof upsertPanelUser === "function") {
         const res = await upsertPanelUser(newUser);
-        errorSupabase = res.error;
-      }
-
-      if (errorSupabase) {
-        console.error("Error al guardar repartidor en Supabase:", errorSupabase);
-        notify("No se pudo guardar en la nube", "error");
-        setLoading(false);
-        return;
+        if (res.error) {
+          console.error("Error al guardar repartidor en Supabase:", res.error);
+          notify("No se pudo guardar en la nube", "error");
+          setLoading(false);
+          return;
+        }
+        // Para inserts, la DB devuelve el usuario con el ID asignado (du:X)
+        if (res.data) savedUser = res.data;
       }
 
       setUsers(prev => {
-        const filtered = prev.filter(x => x.id !== newUser.id);
-        return [...filtered, newUser];
+        const filtered = prev.filter(x => x.id !== savedUser.id && (editId ? x.id !== editId : true));
+        return [...filtered, savedUser];
       });
       
       setMode(null);setEditId(null);setUsuario("");setNombre("");setPass("");setPass2("");
