@@ -1721,11 +1721,18 @@ function VistaDelivery({ comercio, pedidos, onMarcarEntregado, onLogout }) {
             </div>
 
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 16, padding: "0 4px" }}>
-              <div style={{ display: "flex", flexDirection: "column" }}>
-                <span style={{ fontSize: 11, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: 0.5, fontWeight: 700, marginBottom: 4 }}>A cobrar</span>
-                <span style={{ fontSize: 18, fontWeight: 800, color: "var(--color-text-primary)" }}>${Number(p.total || 0).toLocaleString("es-AR")}</span>
-              </div>
-              <span style={{ fontSize: 13, fontWeight: 600, color: "var(--color-text-secondary)", background: "var(--color-background-tertiary)", padding: "6px 12px", borderRadius: 8 }}>{p.pago?.metodo || ""}</span>
+              {String(p.pago?.metodo || "").toLowerCase().includes("transferencia") || String(p.pago?.metodo || "").toLowerCase().includes("mercado") || p.pago?.pagado ? (
+                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" fill="#10B981" fillOpacity="0.1"/><path d="M16 8l-6.5 7L7 12.5" stroke="#10B981" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
+                  <span style={{ fontSize: 13, fontWeight: 700, color: "#059669", textTransform: "uppercase", letterSpacing: 0.5 }}>Pagado</span>
+                </div>
+              ) : (
+                <div style={{ display: "flex", flexDirection: "column" }}>
+                  <span style={{ fontSize: 11, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: 0.5, fontWeight: 700, marginBottom: 4 }}>A cobrar</span>
+                  <span style={{ fontSize: 18, fontWeight: 800, color: "var(--color-text-primary)" }}>${Number(p.total || 0).toLocaleString("es-AR")}</span>
+                </div>
+              )}
+              <span style={{ fontSize: 13, fontWeight: 600, color: (String(p.pago?.metodo || "").toLowerCase().includes("transferencia") || String(p.pago?.metodo || "").toLowerCase().includes("mercado") || p.pago?.pagado) ? "#059669" : "var(--color-text-secondary)", background: (String(p.pago?.metodo || "").toLowerCase().includes("transferencia") || String(p.pago?.metodo || "").toLowerCase().includes("mercado") || p.pago?.pagado) ? "#D1FAE5" : "var(--color-background-tertiary)", padding: "6px 12px", borderRadius: 8 }}>{p.pago?.metodo || ""}</span>
             </div>
 
             {isConfirming
