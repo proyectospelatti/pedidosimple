@@ -55,7 +55,6 @@ import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 const LazyVistaPedidos = lazy(() => import("./views/VistaPedidos"));
 const LazyVistaCliente = lazy(() => import("./views/VistaCliente"));
 const LazyVistaSeguimiento = lazy(() => import("./views/VistaSeguimiento"));
-const LazyLandingView = lazy(() => import("./views/LandingView"));
 
 //  DATA 
 const USERS_INIT = [
@@ -3225,6 +3224,14 @@ export default function App() {
           setPedidos(prev => [pedidoGuardado, ...prev]);
           if (pedidoGuardado?.comercioId != null) {
             setLastTrackingByComercio(prev => ({ ...prev, [String(pedidoGuardado.comercioId)]: String(pedidoGuardado.id) }));
+            setMenuTrackingPedidoId(null);
+            if (typeof window !== "undefined") {
+              const url = new URL(window.location.href);
+              if (url.searchParams.has("seguimiento")) {
+                url.searchParams.delete("seguimiento");
+                window.history.replaceState({}, "", url.pathname + (url.search || ""));
+              }
+            }
             dispatchPushForPedido({
               comercioId: Number(pedidoGuardado.comercioId),
               pedidoId: Number(pedidoGuardado.id),
@@ -3664,24 +3671,12 @@ export default function App() {
     </Suspense>);
   }
 
-  if (!session) {
+  if (!session || (isDeliveryRoute && session.role !== "delivery")) {
     if (!usersReady) {
       return withToasts(<div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "32px 16px", background: isDeliveryRoute ? "#0f172a" : "var(--color-background-secondary)", color: isDeliveryRoute ? "#94a3b8" : "var(--color-text-secondary)" }}>Cargando acceso seguro...</div>);
     }
     if (!sessionRestoreDone) {
       return withToasts(<div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "32px 16px", background: isDeliveryRoute ? "#0f172a" : "var(--color-background-secondary)", color: isDeliveryRoute ? "#94a3b8" : "var(--color-text-secondary)" }}>Restaurando sesion...</div>);
-    }
-    
-    const isHome = typeof window !== "undefined" && window.location.pathname === "/";
-    const isAdminLogin = typeof window !== "undefined" && (window.location.pathname === "/login" || window.location.pathname === "/admin");
-
-    if (isHome && !isDeliveryRoute) {
-      return withToasts(<Suspense fallback={<div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center" }}>Cargando...</div>}>
-        <LazyLandingView 
-          onGoToAdmin={() => { window.history.pushState({}, "", "/login"); window.dispatchEvent(new Event("popstate")); }} 
-          onGoToDelivery={() => { window.history.pushState({}, "", "/delivery"); window.dispatchEvent(new Event("popstate")); }} 
-        />
-      </Suspense>);
     }
 
     if (isDeliveryRoute) {
