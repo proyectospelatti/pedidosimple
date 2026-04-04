@@ -4613,7 +4613,7 @@ export default function App() {
             </div>
             <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3 }}>Desactiva todos los envíos de delivery. El retiro en local sigue disponible para los clientes.</div>
           </div>
-          <Toggle val={Boolean(comercio?.deliverySuspendido)} onChange={v => { upd(cid, c => ({ ...c, deliverySuspendido: v })); }} />
+          <Toggle val={Boolean(comercio?.deliverySuspendido)} onChange={v => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } upd(cid, c => ({ ...c, deliverySuspendido: v })); }} />
         </div>
       </AppCard>
       <AppCard sx={{ p: "16px 18px" }}>
