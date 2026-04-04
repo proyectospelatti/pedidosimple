@@ -20,7 +20,15 @@ export default function VistaPedidos({
 }) {
   const [filtro, setFiltro] = useState("activos");
   const [filtroEstado, setFiltroEstado] = useState("todos");
+  const [urgentePedidos, setUrgentePedidos] = useState(new Set());
   function cambiarTab(nuevoTab) { setFiltro(nuevoTab); setFiltroEstado("todos"); }
+  function toggleUrgente(id) {
+    setUrgentePedidos(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  }
   const [detalle, setDetalle] = useState(null);
   const prevPendientesRef = useRef(null);
   const [assignDelivery, setAssignDelivery] = useState(null); // { pedidoId: string }
@@ -531,22 +539,25 @@ export default function VistaPedidos({
 
     <div style={{ display: "grid", gap: 10 }}>
       {visibles.sort((a, b) => {
-        if (Boolean(a.urgente) !== Boolean(b.urgente)) return a.urgente ? -1 : 1;
+        const au = urgentePedidos.has(a.id);
+        const bu = urgentePedidos.has(b.id);
+        if (au !== bu) return au ? -1 : 1;
         return new Date(b.hora) - new Date(a.hora);
       }).map((ped) => {
+        const esUrgente = urgentePedidos.has(ped.id);
         const est = ESTADOS.find((e) => e.id === ped.estado);
         const bloqueoTomarPedido = ped?.estado === "pendiente" && isTransferenciaPago(ped?.pago) && !transferenciaComprobanteValidado(ped?.pago);
         const comentarioPedido = String(ped.cliente?.comentario || "").trim();
         const pagoInfo = typeof getPagoEstadoInfo === "function"
           ? getPagoEstadoInfo(ped.pago?.estado, ped.pago?.metodo)
           : { label: "", color: "gray" };
-        return <AppCard key={ped.id} sx={{ overflow: "hidden", borderLeft: `4px solid ${ped.urgente ? "#E8390E" : (est?.color || "#ccc")}` }}>
+        return <AppCard key={ped.id} sx={{ overflow: "hidden", borderLeft: `4px solid ${esUrgente ? "#E8390E" : (est?.color || "#ccc")}` }}>
           <div style={{ display: "flex", alignItems: "flex-start", gap: 12, padding: "14px 16px" }}>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
                 <span style={{ fontWeight: 600, fontSize: 15, color: "var(--color-text-primary)" }}>#{String(ped.id).padStart(4, "0")}</span>
                 {estadoChip(ped)}
-                {ped.urgente && <span style={{ background: "#E8390E", color: "#fff", fontSize: 11, fontWeight: 700, padding: "2px 7px", borderRadius: 99, letterSpacing: 0.5 }}>URGENTE</span>}
+                {esUrgente && <span style={{ background: "#E8390E", color: "#fff", fontSize: 11, fontWeight: 700, padding: "2px 7px", borderRadius: 99, letterSpacing: 0.5 }}>URGENTE</span>}
                 <span style={{ fontSize: 12, color: "var(--color-text-tertiary)", marginLeft: "auto" }}>{timeAgo(ped.hora)}</span>
               </div>
               <div style={{ fontSize: 14, fontWeight: 500, color: "var(--color-text-primary)", marginBottom: 2 }}>
@@ -579,16 +590,16 @@ export default function VistaPedidos({
             </div>
           </div>
 
-          {!isClosed(ped) && <div style={{ borderTop: "0.5px solid var(--color-border-tertiary)", padding: "10px 16px", display: "flex", flexDirection: isMobile ? "column" : "row", gap: 8, alignItems: isMobile ? "stretch" : "center", background: ped.urgente ? "rgba(232,57,14,0.06)" : "var(--color-background-secondary)" }}>
+          {!isClosed(ped) && <div style={{ borderTop: "0.5px solid var(--color-border-tertiary)", padding: "10px 16px", display: "flex", flexDirection: isMobile ? "column" : "row", gap: 8, alignItems: isMobile ? "stretch" : "center", background: esUrgente ? "rgba(232,57,14,0.06)" : "var(--color-background-secondary)" }}>
             <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
               <SecondaryButton small onClick={() => setDetalle(ped)} sx={{ flex: 1 }}>Ver detalle</SecondaryButton>
               <button
                 type="button"
-                onClick={(e) => { e.stopPropagation(); onUpdatePedido(ped.id, { urgente: !ped.urgente }); }}
-                title={ped.urgente ? "Quitar urgencia" : "Marcar como urgente"}
-                style={{ flexShrink: 0, height: 36, padding: "0 10px", borderRadius: 8, border: ped.urgente ? "1.5px solid #E8390E" : "1px solid var(--color-border-secondary)", background: ped.urgente ? "rgba(232,57,14,0.1)" : "transparent", color: ped.urgente ? "#E8390E" : "var(--color-text-tertiary)", fontSize: 14, cursor: "pointer", fontFamily: "inherit", transition: "all 0.15s" }}
+                onClick={(e) => { e.stopPropagation(); toggleUrgente(ped.id); }}
+                title={esUrgente ? "Quitar urgencia" : "Marcar como urgente"}
+                style={{ flexShrink: 0, height: 36, padding: "0 10px", borderRadius: 8, border: esUrgente ? "1.5px solid #E8390E" : "1px solid var(--color-border-secondary)", background: esUrgente ? "rgba(232,57,14,0.1)" : "transparent", color: esUrgente ? "#E8390E" : "var(--color-text-tertiary)", fontSize: 14, cursor: "pointer", fontFamily: "inherit", transition: "all 0.15s" }}
               >
-                {ped.urgente ? "🔴" : "⚪"}
+                {esUrgente ? "🔴" : "⚪"}
               </button>
               {ped.cliente?.telefono && (() => {
                 const waUrl = typeof getWhatsAppUrl === "function" ? getWhatsAppUrl(String(ped.cliente.telefono).trim(), `Hola ${ped.cliente.nombre}! Te escribimos de ${comercioNombre || "tu comercio"} por tu pedido #${String(ped.id).padStart(4, "0")}.`) : "";
