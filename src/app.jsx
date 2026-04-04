@@ -1624,7 +1624,7 @@ function DeliveryUserCard({ comercioId, users, setUsers, notify }) {
     )}
   </div>;
 }
-function VistaDelivery({ comercio, pedidos, onMarcarEntregado, onLogout }) {
+function VistaDelivery({ comercio, pedidos, repartidorNombre, onMarcarEntregado, onLogout }) {
   const [confirming, setConfirming] = useState(null);
   const [orden, setOrden] = useState("nuevo");
 
@@ -1648,7 +1648,7 @@ function VistaDelivery({ comercio, pedidos, onMarcarEntregado, onLogout }) {
       <Avatar siglas={comercio?.siglas || "?"} color={comercio?.color || "#e67e22"} textColor={comercio?.textColor || "#fff"} size={32} />
       <div style={{ flex: 1 }}>
         <div style={{ fontSize: 14, fontWeight: 600 }}>{comercio?.nombre || "Comercio"}</div>
-        <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Vista repartidor</div>
+        <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>{repartidorNombre ? `Vista repartidor • ${repartidorNombre}` : "Vista repartidor"}</div>
       </div>
       {pedidos.length > 1 && <button
         onClick={() => setOrden(o => o === "nuevo" ? "viejo" : "nuevo")}
@@ -4195,6 +4195,7 @@ export default function App() {
     return withToasts(<VistaDelivery
       comercio={comercioDelivery}
       pedidos={pedidosDelivery}
+      repartidorNombre={session?.nombre || ""}
       onMarcarEntregado={id => {
         const p = pedidos.find(x => x.id === id);
         const updates = {
