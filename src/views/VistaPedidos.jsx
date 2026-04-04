@@ -86,6 +86,7 @@ export default function VistaPedidos({
   const informeAceptados = Math.max(0, informeTotalPedidos - informeRechazados);
   const informeEntregados = informePedidos.filter((p) => p?.estado === "entregado").length;
   const informeActivos = informePedidos.filter((p) => !isClosed(p)).length;
+  const informeDelivery = informePedidos.filter((p) => String(p?.envio?.tipo || "").toLowerCase().includes("delivery")).length;
   const normalizeMetodoPago = (metodo) => {
     const raw = String(metodo || "").trim();
     const key = raw.toLowerCase();
@@ -142,6 +143,26 @@ export default function VistaPedidos({
   };
   const topPago = getTopBy(informeFacturados, (p) => normalizeMetodoPago(p?.pago?.metodo));
   const topEnvio = getTopBy(informePedidos, (p) => p?.envio?.tipo);
+  const informeByEnvio = useMemo(() => {
+    const grouped = new Map();
+    for (const pedido of informePedidos) {
+      const label = String(pedido?.envio?.tipo || "Sin definir").trim() || "Sin definir";
+      const current = grouped.get(label) || { label, cantidad: 0 };
+      current.cantidad += 1;
+      grouped.set(label, current);
+    }
+    return Array.from(grouped.values()).sort((a, b) => b.cantidad - a.cantidad);
+  }, [informePedidos]);
+
+  const informeRangoHorario = useMemo(() => {
+    const horas = informePedidos
+      .map((p) => p.hora ? new Date(p.hora) : null)
+      .filter((d) => d && !Number.isNaN(d.getTime()))
+      .sort((a, b) => a - b);
+    if (horas.length === 0) return null;
+    const fmt = (d) => d.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" });
+    return { desde: fmt(horas[0]), hasta: fmt(horas[horas.length - 1]) };
+  }, [informePedidos]);
   const formatFechaInforme = (key) => {
     const [y, m, d] = String(key || "").split("-");
     if (!y || !m || !d) return key;
@@ -330,6 +351,140 @@ export default function VistaPedidos({
   function esc(v) {
     return String(v ?? "").replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
   }
+
+  function descargarCSV() {
+    const headers = ["#", "Cliente", "Telefono", "Direccion", "Items", "Total", "Envio", "Metodo pago", "Estado pago", "Estado", "Hora"];
+    const rows = informePedidos.map((p) => {
+      const items = (p.items || []).map((i) => `${i.nombre} x${i.qty}`).join(" | ");
+      const hora = p.hora ? new Date(p.hora).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" }) : "";
+      const estado = isRejected(p) ? "Rechazado" : (ESTADOS.find((e) => e.id === p.estado)?.label || p.estado);
+      return [
+        String(p.id).padStart(4, "0"),
+        p.cliente?.nombre || "",
+        p.cliente?.telefono || "",
+        p.cliente?.direccion || "",
+        items,
+        Number(p.total || 0),
+        p.envio?.tipo || "",
+        p.pago?.metodo || "",
+        p.pago?.estado || "",
+        estado,
+        hora,
+      ].map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",");
+    });
+    const csv = [headers.join(","), ...rows].join("\n");
+    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `informe-${historialFecha}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function imprimirInforme() {
+    if (typeof window === "undefined") return;
+    const win = window.open("", "_blank", "width=680,height=900");
+    if (!win) {
+      if (typeof notify === "function") notify("No se pudo abrir la ventana. Habilita popups para esta pagina.", "error");
+      return;
+    }
+    const fecha = formatFechaInforme(historialFecha);
+    const pagoRows = informeMontosByPago.map((item) => `
+      <tr>
+        <td>${esc(item.label)}</td>
+        <td style="text-align:center">${item.cantidad}</td>
+        <td style="text-align:right;font-weight:700">$ ${item.monto.toLocaleString("es-AR")}</td>
+      </tr>`).join("");
+    const pedidoRows = informePedidos.map((p) => {
+      const estado = isRejected(p) ? "Rechazado" : (ESTADOS.find((e) => e.id === p.estado)?.label || p.estado);
+      const hora = p.hora ? new Date(p.hora).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" }) : "";
+      const items = (p.items || []).map((i) => `${i.nombre} x${i.qty}`).join(", ");
+      return `<tr>
+        <td>#${String(p.id).padStart(4, "0")}</td>
+        <td>${esc(p.cliente?.nombre || "-")}</td>
+        <td>${esc(items)}</td>
+        <td style="text-align:right">$ ${Number(p.total || 0).toLocaleString("es-AR")}</td>
+        <td>${esc(p.pago?.metodo || "-")}</td>
+        <td>${esc(estado)}</td>
+        <td style="text-align:center">${hora}</td>
+      </tr>`;
+    }).join("");
+    win.document.write(`<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8"/>
+  <title>Informe ${fecha} — ${esc(comercioNombre || "Comercio")}</title>
+  <style>
+    @page { margin: 15mm; }
+    * { box-sizing: border-box; }
+    body { font-family: Arial, sans-serif; font-size: 12px; color: #111; margin: 0; }
+    h1 { font-size: 20px; margin: 0 0 2px; }
+    .sub { font-size: 12px; color: #555; margin-bottom: 16px; }
+    .section { margin-bottom: 20px; }
+    .section h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .8px; color: #555; border-bottom: 1.5px solid #ddd; padding-bottom: 4px; margin: 0 0 8px; }
+    .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; }
+    .kpi { border: 1px solid #ddd; border-radius: 8px; padding: 8px 10px; }
+    .kpi .val { font-size: 22px; font-weight: 800; line-height: 1; }
+    .kpi .lbl { font-size: 11px; color: #666; margin-top: 2px; }
+    .hero { border: 1px solid #b3e4d8; border-radius: 8px; padding: 12px 14px; background: #f0faf7; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; }
+    .hero .amount { font-size: 28px; font-weight: 800; }
+    .hero .lbl { font-size: 11px; color: #555; margin-top: 2px; }
+    table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+    th { text-align: left; border-bottom: 2px solid #ddd; padding: 5px 6px; font-size: 11px; color: #555; }
+    td { padding: 5px 6px; border-bottom: 1px solid #eee; vertical-align: top; }
+    tr:last-child td { border-bottom: none; }
+    .bar { height: 8px; border-radius: 999px; background: #eee; overflow: hidden; display: flex; margin-top: 6px; }
+    .bar-g { background: #1D9E75; }
+    .bar-r { background: #E24B4A; }
+    .foot { margin-top: 24px; font-size: 10px; color: #aaa; text-align: center; }
+  </style>
+</head>
+<body>
+  <h1>${esc(comercioNombre || "Comercio")}</h1>
+  <div class="sub">Informe del dia — ${fecha}</div>
+
+  <div class="hero">
+    <div>
+      <div class="amount">$ ${informeMontoFacturado.toLocaleString("es-AR")}</div>
+      <div class="lbl">Facturado en ${informeCantidadFacturados} pedido${informeCantidadFacturados === 1 ? "" : "s"} — Ticket promedio $ ${informeTicketPromedio.toLocaleString("es-AR")}</div>
+    </div>
+    <div style="text-align:right;font-size:12px;color:#555">
+      <div>Entregados: <strong>${informeEntregados}</strong></div>
+      <div>Rechazados: <strong>${informeRechazados}</strong></div>
+      <div>Aceptacion: <strong>${informeTasaAceptacion}%</strong></div>
+    </div>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi"><div class="val">${informeTotalPedidos}</div><div class="lbl">Total pedidos</div></div>
+    <div class="kpi"><div class="val">${informeAceptados}</div><div class="lbl">Aceptados</div></div>
+    <div class="kpi"><div class="val">${informeRechazados}</div><div class="lbl">Rechazados</div></div>
+    <div class="kpi"><div class="val">${informeActivos}</div><div class="lbl">Activos</div></div>
+  </div>
+
+  <div class="section">
+    <h2>Facturacion por metodo de pago</h2>
+    <table>
+      <thead><tr><th>Metodo</th><th style="text-align:center">Pedidos</th><th style="text-align:right">Monto</th></tr></thead>
+      <tbody>${pagoRows || "<tr><td colspan='3' style='color:#aaa'>Sin datos</td></tr>"}</tbody>
+    </table>
+  </div>
+
+  <div class="section">
+    <h2>Detalle de pedidos</h2>
+    <table>
+      <thead><tr><th>#</th><th>Cliente</th><th>Items</th><th style="text-align:right">Total</th><th>Pago</th><th>Estado</th><th style="text-align:center">Hora</th></tr></thead>
+      <tbody>${pedidoRows || "<tr><td colspan='7' style='color:#aaa'>Sin pedidos</td></tr>"}</tbody>
+    </table>
+  </div>
+
+  <div class="foot">Generado por Gestor de Pedidos — ${new Date().toLocaleString("es-AR")}</div>
+</body>
+</html>`);
+    win.document.close();
+    setTimeout(() => { win.focus(); win.print(); }, 300);
+  }
   function imprimirTicket(pedido) {
     if (typeof window === "undefined") return;
     const win = window.open("", "_blank", "width=420,height=760");
@@ -493,7 +648,10 @@ export default function VistaPedidos({
 
   return <div>
     {renderDeliveryAssignmentModal()}
-    <SectionHeader title="Pedidos" subtitle={pendientes > 0 ? `${pendientes} nuevo${pendientes > 1 ? "s" : ""}` : "Sin pendientes nuevos"} sx={{ mb: 1.5 }} />
+    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 12, flexWrap: "wrap" }}>
+      <SectionHeader title="Pedidos" subtitle={pendientes > 0 ? `${pendientes} nuevo${pendientes > 1 ? "s" : ""}` : "Sin pendientes nuevos"} sx={{ mb: 0 }} />
+      <SecondaryButton small onClick={() => { const now = new Date(); const y = now.getFullYear(); const m = String(now.getMonth() + 1).padStart(2, "0"); const d = String(now.getDate()).padStart(2, "0"); setHistorialFecha(`${y}-${m}-${d}`); setShowInforme(true); }}>Informe de hoy</SecondaryButton>
+    </div>
     <ResponsiveTabs tabs={PEDIDOS_TABS} value={filtro} onChange={cambiarTab} sx={{ mb: 2.25 }} />
     {filtro === "historial" && <AppCard sx={{ p: "10px 12px", mb: 1.5 }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: isMobile ? "wrap" : "nowrap" }}>
@@ -831,6 +989,11 @@ export default function VistaPedidos({
           </div>
         </AppCard>
 
+        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+          <SecondaryButton small onClick={descargarCSV}>Descargar CSV</SecondaryButton>
+          <SecondaryButton small onClick={imprimirInforme}>Imprimir / PDF</SecondaryButton>
+        </div>
+
         <AppCard sx={{ p: isMobile ? "10px 10px" : "11px 11px" }}>
           <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginBottom: 6, textTransform: "uppercase", letterSpacing: .8 }}>
             Metricas principales
@@ -840,7 +1003,7 @@ export default function VistaPedidos({
               { label: "Total", value: informeTotalPedidos, tone: "gray" },
               { label: "Aceptados", value: informeAceptados, tone: "green" },
               { label: "Rechazados", value: informeRechazados, tone: "red" },
-              { label: "Activos", value: informeActivos, tone: "amber" },
+              { label: "Delivery", value: informeDelivery, tone: "teal" },
             ].map((item) => (
               <div key={item.label} style={{
                 border: "1px solid var(--color-border-secondary)",
@@ -897,12 +1060,37 @@ export default function VistaPedidos({
           )}
         </AppCard>
 
+        <AppCard sx={{ p: isMobile ? "10px 10px" : "11px 11px", display: "grid", gap: 8 }}>
+          <div style={{ fontSize: 12, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: .8 }}>
+            Pedidos por tipo de envio
+          </div>
+          {informeByEnvio.length === 0 ? (
+            <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Sin datos.</div>
+          ) : (
+            <div style={{ display: "grid", gap: 6 }}>
+              {informeByEnvio.map((item) => {
+                const pct = informeTotalPedidos > 0 ? Math.round((item.cantidad / informeTotalPedidos) * 100) : 0;
+                return (
+                  <div key={item.label} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, border: "1px solid var(--color-border-secondary)", borderRadius: 10, padding: "8px 10px", background: "var(--color-background-secondary)" }}>
+                    <div style={{ display: "grid", gap: 2 }}>
+                      <div style={{ fontSize: 14, fontWeight: 700 }}>{item.label}</div>
+                      <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>{pct}% del total</div>
+                    </div>
+                    <Chip c="gray" small>{item.cantidad} pedido{item.cantidad === 1 ? "" : "s"}</Chip>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </AppCard>
+
         <div style={{ display: "grid", gap: 6, gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr" }}>
           <AppCard sx={{ p: isMobile ? "10px 10px" : "11px 11px", display: "grid", gap: 6 }}>
             <div style={{ fontSize: 12, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: .8 }}>Comportamiento</div>
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}><span style={{ color: "var(--color-text-secondary)" }}>Entregados</span><strong>{informeEntregados}</strong></div>
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}><span style={{ color: "var(--color-text-secondary)" }}>Ticket promedio</span><strong>$ {informeTicketPromedio.toLocaleString("es-AR")}</strong></div>
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}><span style={{ color: "var(--color-text-secondary)" }}>Tasa de rechazo</span><strong>{informeTasaRechazo}%</strong></div>
+            {informeRangoHorario && <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}><span style={{ color: "var(--color-text-secondary)" }}>Horario</span><strong>{informeRangoHorario.desde} – {informeRangoHorario.hasta}</strong></div>}
           </AppCard>
           <AppCard sx={{ p: isMobile ? "10px 10px" : "11px 11px", display: "grid", gap: 6 }}>
             <div style={{ fontSize: 12, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: .8 }}>Preferencias</div>
@@ -934,6 +1122,35 @@ export default function VistaPedidos({
             <span>Rechazo: {informeTasaRechazo}%</span>
           </div>
         </AppCard>
+
+        {informePedidos.length > 0 && (
+          <AppCard sx={{ p: isMobile ? "10px 10px" : "11px 11px", display: "grid", gap: 8 }}>
+            <div style={{ fontSize: 12, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: .8 }}>
+              Pedidos del dia
+            </div>
+            <div style={{ display: "grid", gap: 4 }}>
+              {informePedidos.sort((a, b) => new Date(a.hora) - new Date(b.hora)).map((p) => {
+                const estado = isRejected(p) ? "Rechazado" : (ESTADOS.find((e) => e.id === p.estado)?.label || p.estado);
+                const estadoColor = isRejected(p) ? "#E24B4A" : p.estado === "entregado" ? "#1D9E75" : "var(--color-text-secondary)";
+                const hora = p.hora ? new Date(p.hora).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" }) : "";
+                const items = (p.items || []).map((i) => `${i.nombre} x${i.qty}`).join(", ");
+                return (
+                  <div key={p.id} style={{ display: "flex", alignItems: "flex-start", gap: 10, padding: "7px 8px", borderRadius: 8, background: "var(--color-background-secondary)", fontSize: 12 }}>
+                    <div style={{ fontVariantNumeric: "tabular-nums", color: "var(--color-text-tertiary)", flexShrink: 0, paddingTop: 1 }}>{hora}</div>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontWeight: 600, fontSize: 13 }}>#{String(p.id).padStart(4, "0")} {p.cliente?.nombre || ""}</div>
+                      <div style={{ color: "var(--color-text-secondary)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{items}</div>
+                    </div>
+                    <div style={{ textAlign: "right", flexShrink: 0 }}>
+                      <div style={{ fontWeight: 700 }}>$ {Number(p.total || 0).toLocaleString("es-AR")}</div>
+                      <div style={{ color: estadoColor, fontSize: 11 }}>{estado}</div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </AppCard>
+        )}
       </div>
     </Modal>}
   </div>;
