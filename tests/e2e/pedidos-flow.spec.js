@@ -10,7 +10,7 @@ test('flujo de pedidos: detalle e intercambio de estado', async ({ page }) => {
 
   await expect(page.getByRole('button', { name: '+' }).first()).toBeVisible({ timeout: 15000 })
   await page.getByRole('button', { name: '+' }).first().click()
-  await page.getByRole('button', { name: /Agregar \$/ }).click()
+  await page.getByRole('button', { name: /Agregar\s+\$/ }).click()
   await page.getByRole('button', { name: /Ver pedido/ }).click()
 
   await page.getByRole('button', { name: 'Continuar' }).click({ force: true })
