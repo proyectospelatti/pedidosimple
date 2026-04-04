@@ -528,7 +528,7 @@ export default function VistaCliente({
 
   if (step === "carrito") return <div style={{ maxWidth: 480, margin: "0 auto", padding: "24px 0" }}>
     <StepBar />
-    <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}><Btn ghost small onClick={() => setStep("menu")}> Seguir eligiendo</Btn><div style={{ flex: 1, fontWeight: 500, fontSize: 18 }}>Tu pedido</div><Chip c="gray">{totalItems} {totalItems === 1 ? "item" : "items"}</Chip></div>
+    <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}><Btn small onClick={() => setStep("menu")}>← Seguir eligiendo</Btn><div style={{ flex: 1, fontWeight: 500, fontSize: 18 }}>Tu pedido</div><Chip c="gray">{totalItems} {totalItems === 1 ? "item" : "items"}</Chip></div>
     <div style={{ ...S.card, overflow: "hidden", marginBottom: 16 }}>
       {carrito.map((c, idx, arr) => <div key={c.key}>
         <div style={{ display: "flex", alignItems: "center", gap: 14, padding: "13px 16px" }}>
