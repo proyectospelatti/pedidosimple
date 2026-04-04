@@ -64,6 +64,7 @@ const USERS_INIT = [
 const USERS_STORAGE_KEY = "delivery_admin_users_v1";
 const SESSION_STORAGE_KEY = "delivery_admin_session_v1";
 const NOTIFICATIONS_STORAGE_KEY = "delivery_admin_notifications_enabled_v1";
+const TRACKING_BY_COMERCIO_KEY = "delivery_tracking_by_comercio_v1";
 const LEGACY_LOCAL_KEYS = [
   "delivery_admin_pedidos_v1",
   "delivery_admin_comercios_v1",
@@ -989,6 +990,12 @@ function isPedidoRechazado(pedido) {
 function isPedidoFinalizado(pedido) {
   const estado = normalizePedidoEstado(pedido?.estado);
   return estado === "entregado" || estado === "rechazado" || pedido?.rechazado === true;
+}
+function resolveActiveTrackingId(id, pedidos) {
+  if (!id) return null;
+  const pedido = pedidos.find(p => String(p.id) === String(id));
+  if (pedido && isPedidoFinalizado(pedido)) return null;
+  return id;
 }
 function generatePedidoId() {
   return Number(`${Date.now()}${Math.floor(Math.random() * 1000).toString().padStart(3, "0")}`);
@@ -2409,7 +2416,13 @@ export default function App() {
   const [trackingPedidoId, setTrackingPedidoId] = useState(() => typeof window !== "undefined" ? getTrackingPedidoIdFromPath(window.location.pathname) : null);
   const [menuTrackingPedidoId, setMenuTrackingPedidoId] = useState(() => typeof window !== "undefined" ? getTrackingFromSearch(window.location.search) : null);
   const [isDeliveryRoute, setIsDeliveryRoute] = useState(() => typeof window !== "undefined" ? isDeliveryLoginPath(window.location.pathname) : false);
-  const [lastTrackingByComercio, setLastTrackingByComercio] = useState({});
+  const [lastTrackingByComercio, setLastTrackingByComercio] = useState(() => {
+    if (typeof window === "undefined") return {};
+    try {
+      const raw = window.localStorage.getItem(TRACKING_BY_COMERCIO_KEY);
+      return raw ? JSON.parse(raw) : {};
+    } catch { return {}; }
+  });
   const [confirmAction, setConfirmAction] = useState(null);
   const [toasts, setToasts] = useState([]);
   const hasPanelAuth = Boolean(session?.usuario && session?.authPassword);
@@ -2506,6 +2519,11 @@ export default function App() {
     if (typeof window === "undefined" || !usersReady) return;
     window.localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
   }, [users, usersReady]);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || Object.keys(lastTrackingByComercio).length === 0) return;
+    window.localStorage.setItem(TRACKING_BY_COMERCIO_KEY, JSON.stringify(lastTrackingByComercio));
+  }, [lastTrackingByComercio]);
 
   useEffect(() => {
     if (!usersReady) {
@@ -3619,15 +3637,31 @@ export default function App() {
         onBack={() => {
           const key = String(comercioPedido?.id ?? pedidoSeguimiento?.comercioId ?? "");
           const pid = String(trackingPedidoId || pedidoSeguimiento?.id || "");
-          if (key && pid) {
+          const finalizado = isPedidoFinalizado(pedidoSeguimiento);
+          if (key && pid && !finalizado) {
             setLastTrackingByComercio(prev => ({ ...prev, [key]: pid }));
+          } else if (key && finalizado) {
+            setLastTrackingByComercio(prev => {
+              const next = { ...prev };
+              delete next[key];
+              if (typeof window !== "undefined") {
+                if (Object.keys(next).length > 0) {
+                  window.localStorage.setItem(TRACKING_BY_COMERCIO_KEY, JSON.stringify(next));
+                } else {
+                  window.localStorage.removeItem(TRACKING_BY_COMERCIO_KEY);
+                }
+              }
+              return next;
+            });
           }
           if (typeof window !== "undefined") {
-            const target = comercioPedido?.slug ? `/menu/${comercioPedido.slug}?seguimiento=${encodeURIComponent(pid)}` : "/";
+            const target = comercioPedido?.slug
+              ? `/menu/${comercioPedido.slug}${!finalizado ? `?seguimiento=${encodeURIComponent(pid)}` : ""}`
+              : "/";
             window.history.pushState({}, "", target);
           }
           setTrackingPedidoId(null);
-          setMenuTrackingPedidoId(pid || null);
+          setMenuTrackingPedidoId(!finalizado ? (pid || null) : null);
           setPublicMenuSlug(comercioPedido?.slug || null);
         }}
       />
@@ -3663,7 +3697,7 @@ export default function App() {
         onCheckMercadoPagoConfig={onCheckMercadoPagoConfig}
         onCreateMercadoPagoCheckout={onCreateMercadoPagoCheckout}
         onOpenTracking={openTrackingPedido}
-        lastTrackingPedidoId={menuTrackingPedidoId || lastTrackingByComercio[String(comercioPublico.id)] || null}
+        lastTrackingPedidoId={resolveActiveTrackingId(menuTrackingPedidoId || lastTrackingByComercio[String(comercioPublico.id)] || null, pedidos)}
         orderBackendReady={dbEnabled && dbReady}
         ui={lazySharedUi}
         utils={lazySharedUtils}
@@ -4255,7 +4289,7 @@ export default function App() {
       onCheckMercadoPagoConfig={onCheckMercadoPagoConfig}
       onCreateMercadoPagoCheckout={onCreateMercadoPagoCheckout}
       onOpenTracking={openTrackingPedido}
-      lastTrackingPedidoId={menuTrackingPedidoId || lastTrackingByComercio[String(data.find(c => c.id === cid)?.id)] || null}
+      lastTrackingPedidoId={resolveActiveTrackingId(menuTrackingPedidoId || lastTrackingByComercio[String(data.find(c => c.id === cid)?.id)] || null, pedidos)}
       orderBackendReady={dbEnabled && dbReady}
       ui={lazySharedUi}
       utils={lazySharedUtils}
