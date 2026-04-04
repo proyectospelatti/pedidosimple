@@ -948,6 +948,7 @@ function normalizePagoModel(pago) {
 function getPagoEstadoInfo(estado, metodo) {
   const key = normalizeText(estado).replace(/\s+/g, "_");
   if (key === "acreditado") return { id: "acreditado", label: "Acreditado", color: "green" };
+  if (key === "cobrado") return { id: "cobrado", label: "Cobrado", color: "green" };
   if (key === "pendiente_acreditacion") return { id: "pendiente_acreditacion", label: "Pendiente acreditacion", color: "amber" };
   if (key === "pendiente_comprobante") return { id: "pendiente_comprobante", label: "Pendiente comprobante", color: "amber" };
   if (key === "pendiente_entrega") return { id: "pendiente_entrega", label: "Pendiente entrega", color: "gray" };
@@ -3366,6 +3367,14 @@ export default function App() {
       return;
     }
 
+    // Al marcar entregado, si el pago es en efectivo actualizar estado a cobrado
+    if (normalizedChanges.estado === "entregado") {
+      const pedidoActual = pedidos.find(x => x.id === id);
+      const metodoKey = normalizeText(pedidoActual?.pago?.metodo || "");
+      if (metodoKey === "efectivo" && pedidoActual?.pago?.estado === "pendiente_entrega") {
+        normalizedChanges.pago = normalizePagoModel({ ...pedidoActual.pago, estado: "cobrado" });
+      }
+    }
     setPedidos(p => p.map(x => x.id === id ? normalizePedidoModel({ ...x, ...normalizedChanges }) : x));
     const result = await persistPedidoChanges(id, normalizedChanges);
     if (!result.ok && typeof window !== "undefined") {
