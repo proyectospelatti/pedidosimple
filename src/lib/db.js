@@ -85,6 +85,8 @@ function normalizeComercioContacto(contacto) {
 }
 
 function mapComercioRowToModel(row) {
+  // Columnas propias tienen prioridad; caen a JSONB como fallback para DBs viejas sin migrar
+  const tiempoCancelacion = row.tiempo_cancelacion ?? row.contacto?.tiempoCancelacion ?? 0;
   return {
     id: toNumber(row.id),
     nombre: row.nombre,
@@ -94,12 +96,17 @@ function mapComercioRowToModel(row) {
     textColor: row.text_color,
     activo: Boolean(row.activo),
     descripcion: row.descripcion || "",
-    contacto: normalizeComercioContacto(row.contacto),
+    contacto: normalizeComercioContacto({
+      ...row.contacto,
+      tiempoCancelacion: typeof tiempoCancelacion === "number" ? tiempoCancelacion : 0,
+    }),
     menu: row.menu || [],
     envios: row.envios || [],
     pagos: row.pagos || [],
-    mitadItemRequerido: Boolean(row.contacto?.mitadItemRequerido || row.contacto?.mitadPizzaRequerida),
-    forzarCierre: Boolean(row.contacto?.forzarCierre),
+    mitadItemRequerido: Boolean(row.mitad_item_requerido ?? row.contacto?.mitadItemRequerido ?? row.contacto?.mitadPizzaRequerida),
+    forzarCierre: Boolean(row.forzar_cierre ?? row.contacto?.forzarCierre),
+    softDeleted: Boolean(row.soft_deleted ?? row.contacto?._deleted),
+    softDeletedAt: row.soft_deleted_at ?? row.contacto?._deletedAt ?? null,
   };
 }
 
@@ -113,6 +120,12 @@ function mapComercioModelToRow(comercio) {
     text_color: comercio.textColor,
     activo: comercio.activo,
     descripcion: comercio.descripcion || "",
+    // columnas propias (dual-write: también se mantienen en contacto como fallback)
+    soft_deleted: Boolean(comercio.softDeleted ?? comercio.contacto?._deleted),
+    soft_deleted_at: comercio.softDeletedAt ?? comercio.contacto?._deletedAt ?? null,
+    mitad_item_requerido: Boolean(comercio.mitadItemRequerido),
+    forzar_cierre: Boolean(comercio.forzarCierre),
+    tiempo_cancelacion: typeof comercio.contacto?.tiempoCancelacion === "number" ? comercio.contacto.tiempoCancelacion : 0,
     contacto: {
       ...normalizeComercioContacto(comercio.contacto),
       ...(comercio.mitadItemRequerido ? { mitadItemRequerido: true } : {}),
@@ -137,6 +150,7 @@ function mapPedidoRowToModel(row) {
     envio: row.envio || {},
     pago: row.pago,
     total: row.total,
+    rechazado: Boolean(row.rechazado),
     deliveryAt: row.delivery_at,
     deliveryUserId: row.delivery_user_id
   };
@@ -154,6 +168,7 @@ function mapPedidoModelToRow(pedido) {
     envio: pedido.envio || {},
     pago: pedido.pago,
     total: pedido.total,
+    rechazado: Boolean(pedido.rechazado),
     delivery_at: pedido.deliveryAt,
     delivery_user_id: pedido.deliveryUserId
   };

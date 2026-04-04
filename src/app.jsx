@@ -506,7 +506,7 @@ function toSessionUser(user,password=""){
 }
 function isComercioSoftDeleted(comercio){
   const contacto=comercio?.contacto||{};
-  return contacto?._deleted===true||Boolean(contacto?._deletedAt);
+  return Boolean(comercio?.softDeleted)||contacto?._deleted===true||Boolean(contacto?._deletedAt);
 }
 function getComercioAdminUser(comercio){
   if(isComercioSoftDeleted(comercio)) return null;
@@ -1461,6 +1461,7 @@ function AIAgent({comercio,onUpdateComercio,onClose}){
   </Modal>;
 }
 function DeliveryUserCard({comercio,comercioId,users,setUsers,notify}){
+  if(!comercio) return null;
   const deliveryUsers = users.filter(u => 
     (Number(u.comercioId) === Number(comercioId) && u.role === "delivery") || 
     (String(u.usuario || "").startsWith("d.") && Number(u.comercioId) === Number(comercioId))
@@ -1493,16 +1494,6 @@ function AIAgent({comercio,onUpdateComercio,onClose}){
     }
     
     const u = ensureDeliveryPrefix(rawInput);
-    const duplicado = users.some(x => 
-      x.id !== editId && 
-      x.role === "delivery" && 
-      Number(x.comercioId) === Number(comercioId) &&
-      String(x.usuario||"").trim().toLowerCase() === u
-    );
-    if(duplicado){
-      notify("Ese usuario ya existe","error");
-      return;
-    }
     
     setLoading(true);
     try {
@@ -1754,7 +1745,7 @@ function LoginScreen({onLogin,users}){
 }
 
 //  DELIVERY LOGIN
-function DeliveryLoginScreen({onLogin,users,comercioId,data}){
+function DeliveryLoginScreen({onLogin,users,comercioId,data,onSelectComercio}){
   const deliveryUsers=users.filter(x=>x.role==="delivery"&&(!comercioId||Number(x.comercioId)===Number(comercioId)));
   const [u,setU]=useState("");const [p,setP]=useState("");const [err,setErr]=useState("");const [show,setShow]=useState(false);const [loading,setLoading]=useState(false);
 
@@ -1767,7 +1758,7 @@ function DeliveryLoginScreen({onLogin,users,comercioId,data}){
           <div style={{color:"#94a3b8"}}>No hay comercios con delivery configurado.</div>:
           <div style={{display:"grid",gap:10}}>
             {comerciosConDelivery.map(c=>(
-              <a key={c.id} href={`/delivery/${c.slug||c.id}`} style={{display:"block",padding:"14px 16px",background:"rgba(30,41,59,0.8)",borderRadius:12,color:"#f1f5f9",textDecoration:"none",fontSize:15,fontWeight:500}}>{c.nombre}</a>
+              <button key={c.id} onClick={()=>{const slug=c.slug||c.id;if(typeof window!=="undefined") window.history.pushState({},"",`/delivery/${slug}`);if(onSelectComercio) onSelectComercio(Number(c.id));}} style={{display:"block",width:"100%",padding:"14px 16px",background:"rgba(30,41,59,0.8)",borderRadius:12,color:"#f1f5f9",textDecoration:"none",fontSize:15,fontWeight:500,border:"none",cursor:"pointer",textAlign:"center"}}>{c.nombre}</button>
             ))}
           </div>
         }
@@ -3495,13 +3486,16 @@ export default function App(){
         if(isComercioDeletePolicyError(deleteComercioError)){
           const contactoPrevio={...(comercioAEliminar.contacto||{})};
           delete contactoPrevio.adminAuth;
+          const softDeletedAt=new Date().toISOString();
           const softDeleted={
             ...comercioAEliminar,
             activo:false,
+            softDeleted:true,
+            softDeletedAt,
             contacto:{
               ...contactoPrevio,
               _deleted:true,
-              _deletedAt:new Date().toISOString(),
+              _deletedAt:softDeletedAt,
             },
           };
           const { error: softDeleteError } = await upsertComercio(softDeleted);
@@ -3626,9 +3620,13 @@ export default function App(){
       return withToasts(<div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",padding:"32px 16px",background:isDeliveryRoute?"#0f172a":"var(--color-background-secondary)",color:isDeliveryRoute?"#94a3b8":"var(--color-text-secondary)"}}>Restaurando sesion...</div>);
     }
     if(isDeliveryRoute){
-      return withToasts(<DeliveryLoginScreen users={users} comercioId={deliveryComercioId} data={data} onLogin={user=>{setSession(user);setCid(Number(user.comercioId??user.id));setAppView("delivery");if(typeof window!=="undefined") window.history.pushState({},"","/");}}/> );
+      return withToasts(<DeliveryLoginScreen users={users} comercioId={deliveryComercioId} data={data} onSelectComercio={id=>{setDeliveryComercioId(id);}} onLogin={user=>{setSession(user);setCid(Number(user.comercioId??user.id));setAppView("delivery");if(typeof window!=="undefined") window.history.pushState({},"","/");}}/> );
     }
     return withToasts(<LoginScreen users={users.filter(u=>u.role!=="delivery")} onLogin={user=>{setSession(user);if(user.role==="superadmin"){setCid(null);setAppView("admin-sa");}else{setCid(Number(user.comercioId??user.id));setTab("pedidos");setEditTab("menu");setMenuEditMode(false);setAppView("admin-c");}}}/>);
+  }
+
+  if(isDeliveryRoute && session.role!=="delivery"){
+    return withToasts(<DeliveryLoginScreen users={users} comercioId={deliveryComercioId} data={data} onSelectComercio={id=>{setDeliveryComercioId(id);}} onLogin={user=>{setSession(user);setCid(Number(user.comercioId??user.id));setAppView("delivery");if(typeof window!=="undefined") window.history.pushState({},"","/");}}/> );
   }
 
   const misPedidosActivos = session.role==="comercio"

@@ -11,6 +11,12 @@ create table if not exists public.comercios (
   menu jsonb not null default '[]'::jsonb,
   envios jsonb not null default '[]'::jsonb,
   pagos jsonb not null default '[]'::jsonb,
+  -- flags de configuración como columnas propias (antes enterrados en contacto JSONB)
+  soft_deleted boolean not null default false,
+  soft_deleted_at timestamptz,
+  mitad_item_requerido boolean not null default false,
+  forzar_cierre boolean not null default false,
+  tiempo_cancelacion integer not null default 0,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -25,6 +31,7 @@ create table if not exists public.pedidos (
   envio jsonb not null default '{}'::jsonb,
   pago jsonb not null default '{}'::jsonb,
   total numeric(12, 2) not null default 0,
+  rechazado boolean not null default false,
   delivery_at timestamptz,
   delivery_user_id text references public.panel_users(user_id) on delete set null,
   created_at timestamptz not null default now(),
@@ -36,13 +43,16 @@ create table if not exists public.panel_users (
   role text not null check (role in ('superadmin', 'comercio', 'delivery')),
   comercio_id bigint references public.comercios(id) on delete set null,
   nombre text not null,
-  usuario text not null unique,
+  usuario text not null,
   password_hash text not null,
   password_salt text not null,
   activo boolean not null default true,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+create unique index if not exists idx_panel_users_usuario_admin on public.panel_users(usuario) where role <> 'delivery';
+create unique index if not exists idx_panel_users_comercio_usuario on public.panel_users(comercio_id, usuario) where role = 'delivery';
 
 create table if not exists public.comercio_payment_settings (
   comercio_id bigint primary key references public.comercios(id) on delete cascade,
@@ -73,12 +83,18 @@ create table if not exists public.pedido_push_events (
   notified_at timestamptz not null default now()
 );
 
+-- índices de pedidos
 create index if not exists idx_pedidos_comercio_id on public.pedidos(comercio_id);
 create index if not exists idx_pedidos_estado on public.pedidos(estado);
 create index if not exists idx_pedidos_hora on public.pedidos(hora desc);
+create index if not exists idx_pedidos_comercio_estado on public.pedidos(comercio_id, estado);
+-- índices de panel_users
 create index if not exists idx_panel_users_comercio_id on public.panel_users(comercio_id);
 create index if not exists idx_panel_users_usuario on public.panel_users(usuario);
+-- índices de comercios
 create index if not exists idx_comercio_payment_settings_access_token on public.comercio_payment_settings(comercio_id) where mp_access_token <> '';
+create index if not exists idx_comercios_soft_deleted on public.comercios(soft_deleted) where soft_deleted = false;
+-- índices de push_subscriptions
 create index if not exists idx_push_subscriptions_comercio_id on public.push_subscriptions(comercio_id);
 create index if not exists idx_push_subscriptions_enabled on public.push_subscriptions(enabled);
 create index if not exists idx_push_subscriptions_usuario on public.push_subscriptions(usuario);
@@ -245,3 +261,37 @@ on public.push_subscriptions
 for delete
 to anon, authenticated
 using (true);
+
+-- =============================================================================
+-- MIGRACIÓN PARA BASES DE DATOS EXISTENTES
+-- Agregar columnas nuevas si no existen (idempotente, seguro de re-ejecutar)
+-- =============================================================================
+
+-- comercios: extraer flags del contacto JSONB a columnas propias
+alter table public.comercios add column if not exists soft_deleted boolean not null default false;
+alter table public.comercios add column if not exists soft_deleted_at timestamptz;
+alter table public.comercios add column if not exists mitad_item_requerido boolean not null default false;
+alter table public.comercios add column if not exists forzar_cierre boolean not null default false;
+alter table public.comercios add column if not exists tiempo_cancelacion integer not null default 0;
+
+-- pedidos: columna rechazado que faltaba
+alter table public.pedidos add column if not exists rechazado boolean not null default false;
+
+-- índices nuevos
+create index if not exists idx_pedidos_comercio_estado on public.pedidos(comercio_id, estado);
+create index if not exists idx_comercios_soft_deleted on public.comercios(soft_deleted) where soft_deleted = false;
+
+-- Poblar columnas nuevas desde los valores que ya estaban en contacto JSONB
+-- (idempotente: si ya tienen valor correcto, el UPDATE no cambia nada relevante)
+update public.comercios
+set
+  soft_deleted      = coalesce((contacto->>'_deleted')::boolean, false),
+  soft_deleted_at   = nullif(contacto->>'_deletedAt', '')::timestamptz,
+  mitad_item_requerido = coalesce(
+                          (contacto->>'mitadItemRequerido')::boolean,
+                          (contacto->>'mitadPizzaRequerida')::boolean,
+                          false
+                        ),
+  forzar_cierre     = coalesce((contacto->>'forzarCierre')::boolean, false),
+  tiempo_cancelacion = coalesce((contacto->>'tiempoCancelacion')::integer, 0)
+where contacto is not null and contacto <> '{}'::jsonb;
