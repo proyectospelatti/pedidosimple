@@ -1,0 +1,11 @@
+# Robots.txt para Pedidosimple
+# https://pedidosimple.online
+
+User-agent: *
+Allow: /
+
+# Sitemap
+Sitemap: https://pedidosimple.online/sitemap.xml
+
+# Crawl-delay
+Crawl-delay: 1

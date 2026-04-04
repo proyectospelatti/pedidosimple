@@ -1,27 +1,163 @@
 <!DOCTYPE html>
 <html lang="es">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Pedidosimple — Sistema de gestión de pedidos y delivery</title>
-  <meta name="description" content="Pedidosimple: el sistema de delivery que usan +150 comercios. Gestión de pedidos, menú digital y seguimiento en tiempo real." />
+  <title>Pedidosimple — Sistema de Gestión de Pedidos y Delivery para Comercios</title>
+  <meta name="description"
+    content="Pedidosimple: el sistema de delivery usado por +150 comercios en Argentina. Gestiona pedidos, menú digital y seguimiento en tiempo real. Sin comisiones por pedido. Prueba gratis." />
+  <meta name="keywords"
+    content="sistema de delivery, gestión de pedidos, menú digital, delivery Argentina, Pedidosimple, delivery management, online ordering" />
+  <meta name="author" content="Pedidosimple" />
+  <meta name="robots" content="index, follow" />
+  <meta name="language" content="Spanish" />
+  <meta name="revisit-after" content="7 days" />
   <meta name="theme-color" content="#f97316" />
+  <link rel="canonical" href="https://pedidosimple.online/" />
+
+  <!-- Open Graph / Facebook -->
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://pedidosimple.online/" />
+  <meta property="og:title" content="Pedidosimple — Sistema de Gestión de Pedidos y Delivery" />
+  <meta property="og:description"
+    content="El sistema de delivery que usan +150 comercios. Gestiona pedidos, menú digital y seguimiento en tiempo real. Sin comisiones." />
+  <meta property="og:image" content="https://pedidosimple.com/og-image.jpg" />
+  <meta property="og:site_name" content="Pedidosimple" />
+  <meta property="og:locale" content="es_AR" />
+
+  <!-- Twitter -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:url" content="https://pedidosimple.online/" />
+  <meta name="twitter:title" content="Pedidosimple — Sistema de Gestión de Pedidos y Delivery" />
+  <meta name="twitter:description"
+    content="El sistema de delivery que usan +150 comercios. Sin comisiones por pedido." />
+  <meta name="twitter:image" content="https://pedidosimple.com/og-image.jpg" />
+
+  <!-- Geo -->
+  <meta name="geo.region" content="AR" />
+  <meta name="geo.placename" content="Argentina" />
+
+  <!-- Preconnect -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700;9..40,800&display=swap" rel="stylesheet" />
+  <link rel="preconnect" href="https://www.google-analytics.com" />
+
+  <!-- Fonts -->
+  <link
+    href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700;9..40,800&display=swap"
+    rel="stylesheet" />
+
+  <!-- Styles -->
   <link rel="stylesheet" href="styles.css" />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Crect width='24' height='24' rx='6' fill='%23f97316'/%3E%3Cpath d='M7 12h10M12 7v10' stroke='white' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E" />
+
+  <!-- Favicon -->
+  <link rel="icon" type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Crect width='24' height='24' rx='6' fill='%23f97316'/%3E%3Cpath d='M12 2L2 7l10 5 10-5-10-5z' stroke='white' stroke-width='1.5'/%3E%3Cpath d='M2 17l10 5 10-5' stroke='white' stroke-width='1.5'/%3E%3Cpath d='M2 12l10 5 10-5' stroke='white' stroke-width='1.5'/%3E%3C/svg%3E" />
+  <link rel="apple-touch-icon"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Crect width='24' height='24' rx='6' fill='%23f97316'/%3E%3Cpath d='M12 2L2 7l10 5 10-5-10-5z' stroke='white' stroke-width='1.5'/%3E%3Cpath d='M2 17l10 5 10-5' stroke='white' stroke-width='1.5'/%3E%3Cpath d='M2 12l10 5 10-5' stroke='white' stroke-width='1.5'/%3E%3C/svg%3E" />
+
+  <!-- Schema.org JSON-LD -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Pedidosimple",
+    "description": "Sistema de gestión de pedidos y delivery para comercios en Argentina. Sin comisiones por pedido.",
+    "url": "https://pedidosimple.online",
+    "applicationCategory": "BusinessApplication",
+    "operatingSystem": "Web",
+    "offers": {
+      "@type": "Offer",
+      "price": "20000",
+      "priceCurrency": "ARS",
+      "priceSpecification": {
+        "@type": "UnitPriceSpecification",
+        "unitText": "month"
+      }
+    },
+    "creator": {
+      "@type": "Organization",
+      "name": "Pedidosimple",
+      "url": "https://pedidosimple.online"
+    },
+    "areaServed": {
+      "@type": "Country",
+      "name": "Argentina"
+    },
+    "featureList": [
+      "Gestión de pedidos en tiempo real",
+      "Menú digital editable",
+      "Seguimiento de pedidos",
+      "Gestión de deliverys",
+      "Reportes de facturación",
+      "Soporte por WhatsApp"
+    ],
+    "aggregateRating": {
+      "@type": "AggregateRating",
+      "ratingValue": "4.9",
+      "reviewCount": "150"
+    }
+  }
+  </script>
+
+  <!-- LocalBusiness Schema -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "LocalBusiness",
+    "name": "Pedidosimple",
+    "description": "Sistema de delivery y gestión de pedidos para comercios",
+    "areaServed": "Argentina",
+    "serviceType": "Software as a Service"
+  }
+  </script>
 </head>
+
 <body>
+  <!-- Floating Buttons -->
+  <a href="https://wa.me/542352487435?text=Hola!%20Quiero%20info%20sobre%20Pedidosimple" target="_blank" rel="noopener"
+    class="float-whatsapp" aria-label="WhatsApp">
+    <svg viewBox="0 0 24 24" fill="currentColor">
+      <path
+        d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z" />
+    </svg>
+  </a>
+
+  <button class="back-to-top" onclick="scrollToTop()" aria-label="Volver arriba">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <path d="M18 15l-6-6-6 6" />
+    </svg>
+  </button>
+
+  <!-- Custom Loader -->
+  <div class="loader" id="loader">
+    <div class="loader-content">
+      <div class="loader-icon">
+        <svg viewBox="0 0 24 24" fill="none">
+          <path d="M12 2L2 7l10 5 10-5-10-5z" stroke-width="2" stroke="currentColor" />
+          <path d="M2 17l10 5 10-5" stroke-width="2" stroke="currentColor" />
+          <path d="M2 12l10 5 10-5" stroke-width="2" stroke="currentColor" />
+        </svg>
+      </div>
+      <div class="loader-text">Pedidosimple</div>
+      <div class="loader-bar">
+        <div class="loader-progress"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="scroll-progress" id="scrollProgress"></div>
+  <div class="noise-overlay"></div>
 
   <!-- NAVBAR -->
   <header class="nav">
     <div class="nav-inner">
       <a href="#" class="nav-logo">
         <svg viewBox="0 0 24 24" fill="none">
-          <path d="M12 2L2 7l10 5 10-5-10-5z" stroke-width="2" stroke="currentColor"/>
-          <path d="M2 17l10 5 10-5" stroke-width="2" stroke="currentColor"/>
-          <path d="M2 12l10 5 10-5" stroke-width="2" stroke="currentColor"/>
+          <path d="M12 2L2 7l10 5 10-5-10-5z" stroke-width="2" stroke="currentColor" />
+          <path d="M2 17l10 5 10-5" stroke-width="2" stroke="currentColor" />
+          <path d="M2 12l10 5 10-5" stroke-width="2" stroke="currentColor" />
         </svg>
         <span>Pedidosimple</span>
       </a>
@@ -30,7 +166,19 @@
         <a href="#how-it-works">Cómo funciona</a>
         <a href="#pricing">Precios</a>
         <a href="#faq">FAQ</a>
-        <a href="https://wa.me/542352487435?text=Hola!%20Quiero%20info%20sobre%20Pedidosimple" target="_blank" rel="noopener" class="btn btn-sm btn-primary">Empezar</a>
+        <a href="https://pedidosimple.online" target="_blank" rel="noopener" class="btn btn-sm btn-ghost">Gestionar</a>
+        <button class="theme-toggle" onclick="toggleTheme()" aria-label="Cambiar tema">
+          <svg class="sun-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="5" />
+            <path
+              d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" />
+          </svg>
+          <svg class="moon-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" />
+          </svg>
+        </button>
+        <a href="https://wa.me/542352487435?text=Hola!%20Quiero%20info%20sobre%20Pedidosimple" target="_blank"
+          rel="noopener" class="btn btn-sm btn-primary">Empezar</a>
       </nav>
       <button class="nav-toggle" aria-label="Menú">
         <span></span><span></span><span></span>
@@ -41,125 +189,204 @@
       <a href="#how-it-works">Cómo funciona</a>
       <a href="#pricing">Precios</a>
       <a href="#faq">FAQ</a>
-      <a href="https://wa.me/542352487435?text=Hola!%20Quiero%20info%20sobre%20Pedidosimple" target="_blank" rel="noopener" class="btn btn-primary">Empezar</a>
+      <a href="https://pedidosimple.online" target="_blank" rel="noopener" class="btn btn-ghost">Gestionar</a>
+      <button class="theme-toggle" onclick="toggleTheme()" aria-label="Cambiar tema" style="width:100%;margin:8px 0;">
+        <svg class="sun-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="5" />
+          <path
+            d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" />
+        </svg>
+        <svg class="moon-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" />
+        </svg>
+      </button>
+      <a href="https://wa.me/542352487435?text=Hola!%20Quiero%20info%20sobre%20Pedidosimple" target="_blank"
+        rel="noopener" class="btn btn-primary">Empezar</a>
     </div>
   </header>
 
   <!-- HERO -->
-  <section class="hero">
+  <section class="hero" data-parallax>
+    <div class="hero-blob hero-blob-1 parallax-blob" data-speed="0.3"></div>
+    <div class="hero-blob hero-blob-2 parallax-blob" data-speed="0.5"></div>
+    <div class="hero-grid"></div>
+    <canvas id="particles-canvas"></canvas>
     <div class="hero-pattern"></div>
     <div class="container hero-content">
       <div class="hero-text">
-        <div class="hero-badge">
+        <div class="hero-badge animate-on-scroll">
           <span class="hero-badge-dot"></span>
           Sistema de delivery
         </div>
-        <h1>
-          <span>Gestiona tu</span>
-          <span class="highlight">delivery</span>
+        <h1 class="animate-on-scroll delay-1">
+          <span>Gestiona tus pedidos</span>
+          <span class="text-gradient">y tu delivery</span>
           <span>sin complicaciones</span>
         </h1>
-        <p class="hero-desc">
-          La plataforma que usan <strong>+150 comercios</strong> para gestionar pedidos, 
-          menú digital y seguimiento en tiempo real. Sin comisiones por pedido.
+        <p class="hero-desc animate-on-scroll delay-2">
+          La plataforma que usan <strong>+150 comercios</strong> para gestionar pedidos y delivery,
+          con menú digital y seguimiento en tiempo real. Sin comisiones por pedido.
         </p>
-        <div class="hero-ctas">
-          <a href="https://wa.me/542352487435?text=Hola!%20Quiero%20probar%20Pedidosimple" target="_blank" rel="noopener" class="btn btn-primary btn-lg">
+        <div class="hero-ctas animate-on-scroll delay-3">
+          <a href="https://wa.me/542352487435?text=Hola!%20Quiero%20probar%20Pedidosimple" target="_blank"
+            rel="noopener" class="btn btn-primary btn-lg">
             Empezar ahora
           </a>
           <a href="#how-it-works" class="btn btn-ghost btn-lg">
             Ver cómo funciona
           </a>
         </div>
-        <div class="hero-stats">
+
+        <!-- Demo Interactiva -->
+        <div class="demo-section animate-on-scroll delay-4">
+          <div class="demo-header">
+            <span class="demo-title">Demo interactiva</span>
+            <span class="demo-step">Paso <span id="demoStepNum">1</span>/3</span>
+          </div>
+          <div class="demo-container">
+            <div class="demo-products">
+              <div class="demo-product" data-id="1" onclick="selectProduct(this)">
+                <div class="demo-product-icon">🍕</div>
+                <div class="demo-product-name">Pizza</div>
+                <div class="demo-product-price">$2.500</div>
+              </div>
+              <div class="demo-product" data-id="2" onclick="selectProduct(this)">
+                <div class="demo-product-icon">🍔</div>
+                <div class="demo-product-name">Hamburguesa</div>
+                <div class="demo-product-price">$1.800</div>
+              </div>
+              <div class="demo-product" data-id="3" onclick="selectProduct(this)">
+                <div class="demo-product-icon">🥤</div>
+                <div class="demo-product-name">Bebida</div>
+                <div class="demo-product-price">$600</div>
+              </div>
+            </div>
+            <button class="demo-action" id="demoAction" onclick="processDemo()">Hacer pedido</button>
+          </div>
+          <div class="demo-result" id="demoResult">
+            <span class="demo-result-text">¡Pedido recibido! Preparando...</span>
+            <span class="demo-result-time">⏱️ ~15 min</span>
+          </div>
+        </div>
+
+        <div class="hero-stats animate-on-scroll delay-5">
           <div class="hero-stat">
-            <span class="hero-stat-num">+150</span>
+            <span class="hero-stat-num" data-target="150">0</span>
             <span class="hero-stat-label">Comercios</span>
           </div>
           <div class="hero-stat-divider"></div>
           <div class="hero-stat">
-            <span class="hero-stat-num">50K+</span>
+            <span class="hero-stat-num" data-target="50000" data-suffix="+">0</span>
             <span class="hero-stat-label">Pedidos</span>
           </div>
           <div class="hero-stat-divider"></div>
           <div class="hero-stat">
-            <span class="hero-stat-num">99.9%</span>
+            <span class="hero-stat-num" data-target="99.9" data-suffix="%">0</span>
             <span class="hero-stat-label">Uptime</span>
           </div>
         </div>
       </div>
-      <div class="hero-visual">
-        <div class="phone-mockup">
-          <div class="phone-screen">
-            <div class="phone-header">
-              <div class="phone-store-name">El Rinconazo</div>
-              <div class="phone-store-status">Abierto · Delivery disponible</div>
+
+      <!-- 3D Illustration -->
+      <div class="hero-visual animate-on-scale">
+        <div class="scene-3d">
+          <div class="dashboard-3d">
+            <div class="dashboard-header">
+              <div class="dashboard-logo">
+                <div class="dashboard-logo-icon">
+                  <svg viewBox="0 0 24 24" fill="none">
+                    <path d="M12 2L2 7l10 5 10-5-10-5z" />
+                    <path d="M2 17l10 5 10-5" />
+                    <path d="M2 12l10 5 10-5" />
+                  </svg>
+                </div>
+                Pedidosimple
+              </div>
+              <span class="dashboard-time">12:45 PM</span>
             </div>
-            <div class="phone-body">
-              <div class="phone-order">
-                <div class="phone-order-header">
-                  <span class="phone-order-name">María G.</span>
-                  <span class="phone-order-badge">Nuevo</span>
+            <div class="dashboard-body">
+              <div class="dashboard-stats">
+                <div class="dashboard-stat">
+                  <div class="dashboard-stat-value highlight">23</div>
+                  <div class="dashboard-stat-label">Pedidos</div>
                 </div>
-                <div class="phone-order-items">Muzarella x2 · Coca-Cola x1</div>
-                <div class="phone-order-footer">
-                  <span class="phone-order-price">$5.800</span>
-                  <span class="phone-order-method">MercadoPago</span>
+                <div class="dashboard-stat">
+                  <div class="dashboard-stat-value">$85K</div>
+                  <div class="dashboard-stat-label">Ventas</div>
                 </div>
-              </div>
-              <div class="phone-order">
-                <div class="phone-order-header">
-                  <span class="phone-order-name">Carlos M.</span>
-                  <span class="phone-order-badge" style="background:#dbeafe;color:#1d4ed8">En camino</span>
+                <div class="dashboard-stat">
+                  <div class="dashboard-stat-value">5</div>
+                  <div class="dashboard-stat-label">Deliverys</div>
                 </div>
-                <div class="phone-order-items">Hamb. Classic · Papas</div>
-                <div class="phone-order-footer">
-                  <span class="phone-order-price">$4.200</span>
-                  <span class="phone-order-method">Efectivo</span>
+                <div class="dashboard-stat">
+                  <div class="dashboard-stat-value highlight">98%</div>
+                  <div class="dashboard-stat-label">Satisfacción</div>
                 </div>
               </div>
-              <div class="phone-order">
-                <div class="phone-order-header">
-                  <span class="phone-order-name">Ana L.</span>
-                  <span class="phone-order-badge" style="background:#fef3c7;color:#d97706">Pendiente</span>
+              <div class="dashboard-orders">
+                <div class="dashboard-order">
+                  <div class="dashboard-order-avatar">👤</div>
+                  <div class="dashboard-order-info">
+                    <div class="dashboard-order-name">María G.</div>
+                    <div class="dashboard-order-items">Pizza muzarella x2</div>
+                  </div>
+                  <span class="dashboard-order-price">$5.000</span>
                 </div>
-                <div class="phone-order-items">Empanadas x6 · Agua x2</div>
-                <div class="phone-order-footer">
-                  <span class="phone-order-price">$3.500</span>
-                  <span class="phone-order-method">Transferencia</span>
+                <div class="dashboard-order">
+                  <div class="dashboard-order-avatar">👤</div>
+                  <div class="dashboard-order-info">
+                    <div class="dashboard-order-name">Carlos M.</div>
+                    <div class="dashboard-order-items">Hamburguesa + papas</div>
+                  </div>
+                  <span class="dashboard-order-price">$3.200</span>
                 </div>
-              </div>
-            </div>
-            <div class="phone-footer">
-              <div class="phone-footer-item">
-                <div class="phone-footer-icon"></div>
-                <span class="phone-footer-label">Menú</span>
-              </div>
-              <div class="phone-footer-item">
-                <div class="phone-footer-icon" style="background:#64748b"></div>
-                <span class="phone-footer-label">Pedidos</span>
-              </div>
-              <div class="phone-footer-item">
-                <div class="phone-footer-icon" style="background:#64748b"></div>
-                <span class="phone-footer-label">Ajustes</span>
               </div>
             </div>
           </div>
+          <!-- Floating 3D elements -->
+          <div class="floating-element floating-element-1"></div>
+          <div class="floating-element floating-element-2"></div>
+          <div class="floating-element floating-element-3">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9" />
+              <path d="M13.73 21a2 2 0 01-3.46 0" />
+            </svg>
+          </div>
+          <!-- Notification popup -->
+          <div class="notification-pop">
+            <div class="notification-pop-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M22 11.08V12a10 10 0 11-5.93-9.14" />
+                <path d="M22 4L12 14.01l-3-3" />
+              </svg>
+            </div>
+            <span class="notification-pop-text">Nuevo pedido!</span>
+          </div>
         </div>
+      </div>
+
+      <!-- Scroll Indicator -->
+      <div class="scroll-indicator">
+        <div class="scroll-indicator-line">
+          <div class="scroll-indicator-dot"></div>
+        </div>
+        <span>Scroll</span>
       </div>
     </div>
   </section>
 
+  <div class="section-divider"></div>
+
   <!-- TRUST -->
-  <section class="trust">
+  <section class="trust animate-on-scroll">
     <div class="container">
       <p>Empresas que confían en Pedidosimple</p>
       <div class="trust-logos">
-        <span class="trust-logo">Pizzería Napoli</span>
-        <span class="trust-logo">Burger House</span>
-        <span class="trust-logo">Taco Loco</span>
-        <span class="trust-logo">Wok Express</span>
-        <span class="trust-logo">Verde&Co</span>
+        <span class="trust-logo animate-float">Pizzería Napoli</span>
+        <span class="trust-logo animate-float delay-1">Burger House</span>
+        <span class="trust-logo animate-float delay-2">Taco Loco</span>
+        <span class="trust-logo animate-float delay-3">Wok Express</span>
+        <span class="trust-logo animate-float delay-4">Verde&Co</span>
       </div>
     </div>
   </section>
@@ -167,67 +394,68 @@
   <!-- FEATURES -->
   <section class="features" id="features">
     <div class="container">
-      <div class="section-header">
+      <div class="section-header animate-on-scroll">
         <span class="section-tag">Funciones</span>
         <h2>Todo lo que necesitás</h2>
         <p>Sin apps de terceros. Sin comisiones por pedido.</p>
       </div>
       <div class="features-grid">
-        <article class="feature-card">
+        <article class="feature-card animate-on-scroll delay-1">
           <div class="feature-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/>
-              <path d="M13.73 21a2 2 0 01-3.46 0"/>
+              <path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9" />
+              <path d="M13.73 21a2 2 0 01-3.46 0" />
             </svg>
           </div>
           <h3>Notificaciones en tiempo real</h3>
           <p>Alertas instantáneas cuando llega un pedido.</p>
         </article>
-        <article class="feature-card">
+        <article class="feature-card animate-on-scroll delay-2">
           <div class="feature-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M4 19.5A2.5 2.5 0 016.5 17H20"/>
-              <path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/>
+              <path d="M4 19.5A2.5 2.5 0 016.5 17H20" />
+              <path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z" />
             </svg>
           </div>
           <h3>Menú digital editable</h3>
           <p>Cambiá precios y productos desde el panel.</p>
         </article>
-        <article class="feature-card large">
+        <article class="feature-card large animate-on-scroll delay-3">
           <div class="feature-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <circle cx="12" cy="12" r="10"/>
-              <path d="M12 6v6l4 2"/>
+              <circle cx="12" cy="12" r="10" />
+              <path d="M12 6v6l4 2" />
             </svg>
           </div>
           <h3>Seguimiento en tiempo real</h3>
-          <p>Cada cliente sigue su pedido desde su celular. Estado actualizado en cada paso: recibido, preparando, en camino, entregado.</p>
+          <p>Cada cliente sigue su pedido desde su celular. Estado actualizado en cada paso: recibido, preparando, en
+            camino, entregado.</p>
         </article>
-        <article class="feature-card">
+        <article class="feature-card animate-on-scroll delay-2">
           <div class="feature-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M5 12h14M12 5l7 7-7 7"/>
+              <path d="M5 12h14M12 5l7 7-7 7" />
             </svg>
           </div>
           <h3>Múltiples entregas</h3>
-          <p>Delivery propio, retiro, PedidosYa, Rappi.</p>
+          <p>Delivery propio y retiro en local.</p>
         </article>
-        <article class="feature-card">
+        <article class="feature-card animate-on-scroll delay-3">
           <div class="feature-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/>
-              <circle cx="9" cy="7" r="4"/>
-              <path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/>
+              <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" />
+              <circle cx="9" cy="7" r="4" />
+              <path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" />
             </svg>
           </div>
           <h3>Gestión de deliverys</h3>
           <p>Asigná pedidos a repartidores y seguilos.</p>
         </article>
-        <article class="feature-card">
+        <article class="feature-card animate-on-scroll delay-4">
           <div class="feature-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M21.21 15.89A10 10 0 118 2.83"/>
-              <path d="M22 12A10 10 0 0012 2v10z"/>
+              <path d="M21.21 15.89A10 10 0 118 2.83" />
+              <path d="M22 12A10 10 0 0012 2v10z" />
             </svg>
           </div>
           <h3>Reportes diarios</h3>
@@ -237,50 +465,52 @@
     </div>
   </section>
 
+  <div class="section-divider"></div>
+
   <!-- HOW IT WORKS -->
   <section class="steps" id="how-it-works">
     <div class="container">
-      <div class="section-header">
+      <div class="section-header animate-on-scroll">
         <span class="section-tag">Proceso</span>
         <h2>Listo en 3 pasos</h2>
         <p>Sin instalaciones. Funciona en cualquier dispositivo.</p>
       </div>
       <div class="steps-grid">
-        <div class="step">
+        <div class="step animate-on-scroll delay-1">
           <span class="step-num">01</span>
           <div class="step-content">
             <div class="step-icon">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M12 2L2 7l10 5 10-5-10-5z"/>
-                <path d="M2 17l10 5 10-5"/>
-                <path d="M2 12l10 5 10-5"/>
+                <path d="M12 2L2 7l10 5 10-5-10-5z" />
+                <path d="M2 17l10 5 10-5" />
+                <path d="M2 12l10 5 10-5" />
               </svg>
             </div>
             <h3>Configurá tu comercio</h3>
             <p>Cargá tu menú, precios y métodos de envío.</p>
           </div>
         </div>
-        <div class="step">
+        <div class="step animate-on-scroll delay-2">
           <span class="step-num">02</span>
           <div class="step-content">
             <div class="step-icon">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M4 12v8a2 2 0 002 2h12a2 2 0 002-2v-8"/>
-                <path d="M16 6l-4-4-4 4"/>
-                <path d="M12 2v13"/>
+                <path d="M4 12v8a2 2 0 002 2h12a2 2 0 002-2v-8" />
+                <path d="M16 6l-4-4-4 4" />
+                <path d="M12 2v13" />
               </svg>
             </div>
             <h3>Compartí tu menú</h3>
             <p>Tus clientes acceden y piden sin descargar apps.</p>
           </div>
         </div>
-        <div class="step">
+        <div class="step animate-on-scroll delay-3">
           <span class="step-num">03</span>
           <div class="step-content">
             <div class="step-icon">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M22 11.08V12a10 10 0 11-5.93-9.14"/>
-                <path d="M22 4L12 14.01l-3-3"/>
+                <path d="M22 11.08V12a10 10 0 11-5.93-9.14" />
+                <path d="M22 4L12 14.01l-3-3" />
               </svg>
             </div>
             <h3>Gestioná tus pedidos</h3>
@@ -291,21 +521,27 @@
     </div>
   </section>
 
+  <div class="section-divider"></div>
+
   <!-- TESTIMONIALS -->
   <section class="testimonials">
     <div class="container">
-      <div class="section-header">
+      <div class="section-header animate-on-scroll">
         <span class="section-tag">Testimonios</span>
         <h2>Lo que dicen nuestros clientes</h2>
         <p>+150 comercios ya confiaron en nosotros</p>
       </div>
       <div class="testimonials-grid">
-        <div class="testimonial-card">
+        <div class="testimonial-card animate-on-scroll delay-1">
           <div class="testimonial-stars">★★★★★</div>
-          <p class="testimonial-text">"Incrementamos un 40% las ventas por delivery. Los clientes aman seguir su pedido en tiempo real."</p>
+          <p class="testimonial-text">"Incrementamos un 40% las ventas por delivery. Los clientes aman seguir su pedido
+            en tiempo real."</p>
           <div class="testimonial-author">
             <div class="testimonial-avatar">
-              <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" fill="#f97316"/><path d="M8 14s1.5 2 4 2 4-2 4-2" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/></svg>
+              <svg viewBox="0 0 24 24" fill="none">
+                <circle cx="12" cy="12" r="10" fill="#f97316" />
+                <path d="M8 14s1.5 2 4 2 4-2 4-2" stroke="#fff" stroke-width="1.5" stroke-linecap="round" />
+              </svg>
             </div>
             <div class="testimonial-info">
               <span class="testimonial-name">Marcelo Torres</span>
@@ -313,12 +549,15 @@
             </div>
           </div>
         </div>
-        <div class="testimonial-card">
+        <div class="testimonial-card animate-on-scroll delay-2">
           <div class="testimonial-stars">★★★★★</div>
           <p class="testimonial-text">"Antes perdía pedidos por WhatsApp. Ahora todo llega al panel. Increíble."</p>
           <div class="testimonial-author">
             <div class="testimonial-avatar">
-              <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" fill="#0f172a"/><path d="M8 14s1.5 2 4 2 4-2 4-2" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/></svg>
+              <svg viewBox="0 0 24 24" fill="none">
+                <circle cx="12" cy="12" r="10" fill="#0f172a" />
+                <path d="M8 14s1.5 2 4 2 4-2 4-2" stroke="#fff" stroke-width="1.5" stroke-linecap="round" />
+              </svg>
             </div>
             <div class="testimonial-info">
               <span class="testimonial-name">Julián Herrera</span>
@@ -326,12 +565,15 @@
             </div>
           </div>
         </div>
-        <div class="testimonial-card">
+        <div class="testimonial-card animate-on-scroll delay-3">
           <div class="testimonial-stars">★★★★★</div>
           <p class="testimonial-text">"El soporte es excelente. Siempre responden rápido. Totalmente recomendado."</p>
           <div class="testimonial-author">
             <div class="testimonial-avatar">
-              <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" fill="#06b6d4"/><path d="M8 14s1.5 2 4 2 4-2 4-2" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/></svg>
+              <svg viewBox="0 0 24 24" fill="none">
+                <circle cx="12" cy="12" r="10" fill="#06b6d4" />
+                <path d="M8 14s1.5 2 4 2 4-2 4-2" stroke="#fff" stroke-width="1.5" stroke-linecap="round" />
+              </svg>
             </div>
             <div class="testimonial-info">
               <span class="testimonial-name">Solange Ruiz</span>
@@ -343,16 +585,47 @@
     </div>
   </section>
 
+  <div class="section-divider"></div>
+
   <!-- PRICING -->
   <section class="pricing" id="pricing">
     <div class="container">
-      <div class="section-header">
+      <div class="section-header animate-on-scroll">
         <span class="section-tag">Precios</span>
         <h2>Un solo plan, sin sorpresas</h2>
         <p>Todo incluido. Sin comisiones por pedido.</p>
       </div>
+      <div class="trust-badges">
+        <div class="trust-badge">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+          </svg>
+          <span>100% Seguro</span>
+        </div>
+        <div class="trust-badge">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10" />
+            <path d="M12 6v6l4 2" />
+          </svg>
+          <span>Configuración en 24h</span>
+        </div>
+        <div class="trust-badge">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" />
+            <circle cx="12" cy="10" r="3" />
+          </svg>
+          <span>Hecho en Argentina</span>
+        </div>
+        <div class="trust-badge">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9" />
+            <path d="M13.73 21a2 2 0 01-3.46 0" />
+          </svg>
+          <span>Soporte 24/7</span>
+        </div>
+      </div>
       <div class="pricing-wrapper">
-        <div class="pricing-card">
+        <div class="pricing-card animate-on-scale">
           <div class="pricing-header">
             <span class="pricing-label">Plan único</span>
             <div class="pricing-price">
@@ -365,39 +638,56 @@
           <div class="pricing-body">
             <ul class="pricing-features">
               <li>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M20 6L9 17l-5-5" />
+                </svg>
                 Pedidos ilimitados
               </li>
               <li>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M20 6L9 17l-5-5" />
+                </svg>
                 Menú digital editable
               </li>
               <li>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M20 6L9 17l-5-5" />
+                </svg>
                 Seguimiento en tiempo real
               </li>
               <li>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M20 6L9 17l-5-5" />
+                </svg>
                 Notificaciones push
               </li>
               <li>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M20 6L9 17l-5-5" />
+                </svg>
                 Medios de pago: efectivo, transferencia, MercadoPago
               </li>
               <li>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M20 6L9 17l-5-5" />
+                </svg>
                 Reportes de facturación
               </li>
               <li>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M20 6L9 17l-5-5" />
+                </svg>
                 Soporte por WhatsApp
               </li>
               <li>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M20 6L9 17l-5-5" />
+                </svg>
                 Configuración inicial
               </li>
             </ul>
-            <a href="https://wa.me/542352487435?text=Hola!%20Quiero%20empezar%20con%20Pedidosimple" target="_blank" rel="noopener" class="btn btn-primary btn-lg btn-full">
+            <a href="https://wa.me/542352487435?text=Hola!%20Quiero%20empezar%20con%20Pedidosimple" target="_blank"
+              rel="noopener" class="btn btn-primary btn-lg btn-full">
               Empezar ahora
             </a>
             <p class="pricing-note">7 días de prueba gratis · Cancelá cuando quieras</p>
@@ -407,40 +697,42 @@
     </div>
   </section>
 
+  <div class="section-divider"></div>
+
   <!-- FAQ -->
   <section class="faq" id="faq">
     <div class="container">
-      <div class="section-header">
+      <div class="section-header animate-on-scroll">
         <span class="section-tag">FAQ</span>
         <h2>Preguntas frecuentes</h2>
         <p>Todo lo que necesitás saber</p>
       </div>
       <div class="faq-grid">
-        <div class="faq-item">
+        <div class="faq-item animate-on-scroll delay-1">
           <h3>¿Necesito instalar algo?</h3>
           <p>No. Pedidosimple funciona 100% en la nube. Accedé desde cualquier navegador.</p>
         </div>
-        <div class="faq-item">
+        <div class="faq-item animate-on-scroll delay-2">
           <h3>¿Hay comisión por pedido?</h3>
           <p>No. Una vez que contratás el plan, no pagás nada adicional por cada pedido.</p>
         </div>
-        <div class="faq-item">
+        <div class="faq-item animate-on-scroll delay-3">
           <h3>¿El cliente necesita descargar una app?</h3>
           <p>No. Tu cliente accede a un link con tu menú digital, hace el pedido y lo sigue desde ahí.</p>
         </div>
-        <div class="faq-item">
+        <div class="faq-item animate-on-scroll delay-2">
           <h3>¿Puedo mudar mi menú de otro sistema?</h3>
           <p>Sí. Si venís de otro sistema, te ayudamos a migrar tu menú y configuración.</p>
         </div>
-        <div class="faq-item">
+        <div class="faq-item animate-on-scroll delay-3">
           <h3>¿Cuánto tiempo tarda en estar listo?</h3>
           <p>En menos de 24 horas lo configuramos todo y tu sistema está funcionando.</p>
         </div>
-        <div class="faq-item">
+        <div class="faq-item animate-on-scroll delay-4">
           <h3>¿Qué pasa si tengo muchos pedidos a la vez?</h3>
           <p>El sistema está preparado para manejar miles de pedidos simultáneamente.</p>
         </div>
-        <div class="faq-item">
+        <div class="faq-item animate-on-scroll delay-5">
           <h3>¿El soporte incluye capacitación?</h3>
           <p>Sí. Te damos una capacitación inicial gratuita para que aproveches todas las funcionalidades.</p>
         </div>
@@ -448,15 +740,23 @@
     </div>
   </section>
 
+  <div class="section-divider"></div>
+
   <!-- CTA -->
   <section class="cta">
     <div class="container">
-      <span class="cta-badge">🚀 Listo para transformar tu delivery?</span>
-      <h2>Tu delivery, <span>bajo control</span></h2>
-      <p>Escribinos y te dejamos el sistema funcionando en menos de 24 horas.</p>
-      <a href="https://wa.me/542352487435?text=Hola!%20Quiero%20probar%20Pedidosimple" target="_blank" rel="noopener" class="btn btn-white btn-lg">
-        Hablar por WhatsApp
-      </a>
+      <span class="cta-badge animate-on-scroll">🚀 Listo para transformar tu delivery?</span>
+      <h2 class="animate-on-scroll delay-1">Tu delivery, <span>bajo control</span></h2>
+      <p class="animate-on-scroll delay-2">Escribinos y te dejamos el sistema funcionando en menos de 24 horas.</p>
+      <div class="cta-buttons">
+        <a href="https://wa.me/542352487435?text=Hola!%20Quiero%20probar%20Pedidosimple" target="_blank" rel="noopener"
+          class="btn btn-primary btn-lg btn-glow animate-on-scroll delay-3">
+          🎁 Prueba gratis 7 días
+        </a>
+        <a href="#how-it-works" class="btn btn-ghost btn-lg animate-on-scroll delay-4">
+          Ver cómo funciona
+        </a>
+      </div>
     </div>
   </section>
 
@@ -465,11 +765,11 @@
     <div class="container">
       <div class="footer-grid">
         <div class="footer-brand">
-          <a href="#" class="nav-logo">
+          <a href="#" class="nav-logo" id="mainLogo">
             <svg viewBox="0 0 24 24" fill="none">
-              <path d="M12 2L2 7l10 5 10-5-10-5z" stroke-width="2" stroke="currentColor"/>
-              <path d="M2 17l10 5 10-5" stroke-width="2" stroke="currentColor"/>
-              <path d="M2 12l10 5 10-5" stroke-width="2" stroke="currentColor"/>
+              <path d="M12 2L2 7l10 5 10-5-10-5z" stroke-width="2" stroke="currentColor" />
+              <path d="M2 17l10 5 10-5" stroke-width="2" stroke="currentColor" />
+              <path d="M2 12l10 5 10-5" stroke-width="2" stroke="currentColor" />
             </svg>
             <span>Pedidosimple</span>
           </a>
@@ -503,15 +803,287 @@
   </footer>
 
   <script>
-    document.getElementById('year').textContent = new Date().getFullYear();
-    
+    // Loader
+    window.addEventListener('load', () => {
+      setTimeout(() => {
+        document.getElementById('loader').classList.add('hidden');
+      }, 2000);
+    });
+
+    // Easter egg - Click en logo
+    let logoClicks = 0;
+    document.getElementById('mainLogo').addEventListener('click', (e) => {
+      e.preventDefault();
+      logoClicks++;
+      if (logoClicks === 7) {
+        document.body.style.transition = 'all 0.5s';
+        document.body.style.filter = 'hue-rotate(180deg)';
+        setTimeout(() => {
+          document.body.style.filter = 'none';
+          logoClicks = 0;
+        }, 1000);
+      }
+    });
+
+    // Animated counter
+    const animateCounters = () => {
+      const counters = document.querySelectorAll('.hero-stat-num[data-target]');
+
+      counters.forEach(counter => {
+        const target = parseFloat(counter.dataset.target);
+        const suffix = counter.dataset.suffix || '+';
+        const duration = 2000;
+        const step = target / (duration / 16);
+        let current = 0;
+
+        const updateCounter = () => {
+          current += step;
+          if (current < target) {
+            if (target >= 1000) {
+              counter.textContent = Math.floor(current / 1000) + 'K' + suffix;
+            } else if (target % 1 !== 0) {
+              counter.textContent = current.toFixed(1);
+            } else {
+              counter.textContent = Math.floor(current);
+            }
+            requestAnimationFrame(updateCounter);
+          } else {
+            if (target >= 1000) {
+              counter.textContent = Math.floor(target / 1000) + 'K' + suffix;
+            } else {
+              counter.textContent = target + suffix;
+            }
+          }
+        };
+
+        updateCounter();
+      });
+    };
+
+    // Trigger counter animation when stats are visible
+    const statsObserver = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          animateCounters();
+          statsObserver.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.5 });
+
+    const heroStats = document.querySelector('.hero-stats');
+    if (heroStats) {
+      statsObserver.observe(heroStats);
+    }
+
+    // Demo interactiva
+    let selectedProducts = [];
+    let demoStep = 1;
+
+    function selectProduct(el) {
+      const id = el.dataset.id;
+      el.classList.toggle('selected');
+
+      if (selectedProducts.includes(id)) {
+        selectedProducts = selectedProducts.filter(p => p !== id);
+      } else {
+        selectedProducts.push(id);
+      }
+
+      const btn = document.getElementById('demoAction');
+      if (selectedProducts.length > 0) {
+        btn.disabled = false;
+        btn.textContent = demoStep === 3 ? 'Confirmar pedido' : 'Siguiente';
+      } else {
+        btn.disabled = true;
+        btn.textContent = 'Hacer pedido';
+      }
+    }
+
+    function processDemo() {
+      const btn = document.getElementById('demoAction');
+      const result = document.getElementById('demoResult');
+      const stepNum = document.getElementById('demoStepNum');
+
+      if (demoStep < 3) {
+        demoStep++;
+        stepNum.textContent = demoStep;
+
+        if (demoStep === 2) {
+          btn.textContent = 'Confirmar pedido';
+        } else if (demoStep === 3) {
+          btn.textContent = 'Hacer pedido';
+          selectedProducts = [];
+          document.querySelectorAll('.demo-product').forEach(p => p.classList.remove('selected'));
+        }
+      } else {
+        result.classList.add('show');
+        btn.disabled = true;
+        btn.textContent = '¡Enviado!';
+
+        setTimeout(() => {
+          result.classList.remove('show');
+          btn.disabled = false;
+          btn.textContent = 'Hacer pedido';
+          demoStep = 1;
+          stepNum.textContent = demoStep;
+        }, 3000);
+      }
+    }
+
+    // Scroll animations
+    const observerOptions = {
+      root: null,
+      rootMargin: '0px',
+      threshold: 0.1
+    };
+
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('visible');
+        }
+      });
+    }, observerOptions);
+
+    document.querySelectorAll('.animate-on-scroll, .animate-on-scale').forEach(el => {
+      observer.observe(el);
+    });
+
+    // Navbar mobile toggle
     const navToggle = document.querySelector('.nav-toggle');
     const navMobile = document.querySelector('.nav-mobile');
-    
+
     navToggle?.addEventListener('click', () => {
       navToggle.classList.toggle('active');
       navMobile.classList.toggle('open');
     });
+
+    // Dark mode toggle
+    function toggleTheme() {
+      const html = document.documentElement;
+      const currentTheme = html.getAttribute('data-theme');
+      const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
+      html.setAttribute('data-theme', newTheme);
+      localStorage.setItem('theme', newTheme);
+    }
+
+    // Load saved theme
+    const savedTheme = localStorage.getItem('theme') || 'light';
+    if (savedTheme === 'dark') {
+      document.documentElement.setAttribute('data-theme', 'dark');
+    }
+
+    // Year
+    document.getElementById('year').textContent = new Date().getFullYear();
+
+    // Scroll Progress Bar
+    const scrollProgress = document.getElementById('scrollProgress');
+    const backToTop = document.querySelector('.back-to-top');
+    window.addEventListener('scroll', () => {
+      const scrollTop = window.scrollY;
+      const docHeight = document.documentElement.scrollHeight - window.innerHeight;
+      const scrollPercent = (scrollTop / docHeight) * 100;
+      scrollProgress.style.width = scrollPercent + '%';
+
+      // Show/hide back to top button
+      if (backToTop) {
+        backToTop.classList.toggle('visible', scrollTop > 500);
+      }
+
+      // Hide scroll indicator on scroll
+      const scrollIndicator = document.querySelector('.scroll-indicator');
+      if (scrollIndicator) {
+        scrollIndicator.style.opacity = window.scrollY > 100 ? '0' : '1';
+      }
+
+      // Parallax effect for blobs
+      const blobs = document.querySelectorAll('.parallax-blob');
+      blobs.forEach(blob => {
+        const speed = parseFloat(blob.dataset.speed) || 0.3;
+        blob.style.transform = `translateY(${scrollTop * speed}px)`;
+      });
+    });
+
+    // Back to top function
+    function scrollToTop() {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    // Floating Particles
+    const canvas = document.getElementById('particles-canvas');
+    const ctx = canvas.getContext('2d');
+    let particles = [];
+    const particleCount = 50;
+
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+
+    function createParticle() {
+      return {
+        x: Math.random() * canvas.width,
+        y: Math.random() * canvas.height,
+        radius: Math.random() * 3 + 1,
+        speedX: (Math.random() - 0.5) * 0.5,
+        speedY: (Math.random() - 0.5) * 0.5,
+        opacity: Math.random() * 0.5 + 0.1,
+        color: Math.random() > 0.5 ? '#f97316' : '#06b6d4'
+      };
+    }
+
+    function initParticles() {
+      particles = [];
+      for (let i = 0; i < particleCount; i++) {
+        particles.push(createParticle());
+      }
+    }
+
+    function animateParticles() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      particles.forEach(p => {
+        p.x += p.speedX;
+        p.y += p.speedY;
+
+        if (p.x < 0) p.x = canvas.width;
+        if (p.x > canvas.width) p.x = 0;
+        if (p.y < 0) p.y = canvas.height;
+        if (p.y > canvas.height) p.y = 0;
+
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+        ctx.fillStyle = p.color;
+        ctx.globalAlpha = p.opacity;
+        ctx.fill();
+
+        // Connect nearby particles
+        particles.forEach(p2 => {
+          const dx = p.x - p2.x;
+          const dy = p.y - p2.y;
+          const distance = Math.sqrt(dx * dx + dy * dy);
+
+          if (distance < 150) {
+            ctx.beginPath();
+            ctx.strokeStyle = p.color;
+            ctx.globalAlpha = 0.1 * (1 - distance / 150);
+            ctx.lineWidth = 0.5;
+            ctx.moveTo(p.x, p.y);
+            ctx.lineTo(p2.x, p2.y);
+            ctx.stroke();
+          }
+        });
+      });
+
+      ctx.globalAlpha = 1;
+      requestAnimationFrame(animateParticles);
+    }
+
+    resizeCanvas();
+    initParticles();
+    animateParticles();
+    window.addEventListener('resize', () => { resizeCanvas(); initParticles(); });
   </script>
 </body>
+
 </html>
