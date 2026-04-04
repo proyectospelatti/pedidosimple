@@ -628,8 +628,7 @@ export default function VistaPedidos({
                 {ped.deliveryUserId && (() => {
                   const dev = (deliveryUsers || []).find(u => String(u.id) === String(ped.deliveryUserId));
                   if (!dev) return null;
-                  const puedeReasignar = ped.estado === "en_camino" && deliveryUsers.length > 1;
-                  return <Chip c="teal" small onClick={puedeReasignar ? () => setAssignDelivery({ pedidoId: ped.id, reasignando: true }) : undefined} style={puedeReasignar ? { cursor: "pointer" } : undefined}>🛵 {dev.nombre}{puedeReasignar ? " ✎" : ""}</Chip>;
+                  return <Chip c="teal" small>🛵 {dev.nombre}</Chip>;
                 })()}
                 {pagoInfo?.label && <Chip c={pagoInfo.color || "gray"} small>{pagoInfo.label}</Chip>}
                 {bloqueoTomarPedido && <Chip c="amber" small>Falta comprobante</Chip>}
@@ -644,6 +643,7 @@ export default function VistaPedidos({
           {!isClosed(ped) && <div style={{ borderTop: "0.5px solid var(--color-border-tertiary)", padding: "10px 16px", display: "flex", flexDirection: isMobile ? "column" : "row", gap: 8, alignItems: isMobile ? "stretch" : "center", background: esUrgente ? "rgba(232,57,14,0.06)" : "var(--color-background-secondary)" }}>
             <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
               <SecondaryButton small onClick={() => setDetalle(ped)} sx={{ flex: 1 }}>Ver detalle</SecondaryButton>
+              {ped.estado === "en_camino" && (deliveryUsers || []).length > 1 && <SecondaryButton small onClick={() => setAssignDelivery({ pedidoId: ped.id, reasignando: true })}>🛵 Cambiar delivery</SecondaryButton>}
               <button
                 type="button"
                 onClick={(e) => { e.stopPropagation(); toggleUrgente(ped); }}
