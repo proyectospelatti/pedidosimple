@@ -4,73 +4,67 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Pedidosimple — Sistema de gestión de pedidos y delivery</title>
-  <meta name="description" content="Pedidosimple: el sistema de delivery que usan +150 comercios. Gestión de pedidos, menú digital y seguimiento en tiempo real. Sin comisiones por pedido." />
-  <meta name="theme-color" content="#6366f1" />
+  <meta name="description" content="Pedidosimple: el sistema de delivery que usan +150 comercios. Gestión de pedidos, menú digital y seguimiento en tiempo real." />
+  <meta name="theme-color" content="#f97316" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700;9..40,800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236366f1' stroke-width='2'%3E%3Cpath d='M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5'/%3E%3C/svg%3E" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Crect width='24' height='24' rx='6' fill='%23f97316'/%3E%3Cpath d='M7 12h10M12 7v10' stroke='white' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E" />
 </head>
 <body>
 
   <!-- NAVBAR -->
-  <header class="navbar" id="navbar">
-    <div class="container navbar-inner">
-      <a href="#" class="logo">
-        <span class="logo-icon">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none">
-            <path d="M12 2L2 7l10 5 10-5-10-5z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-            <path d="M2 17l10 5 10-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-            <path d="M2 12l10 5 10-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
-        </span>
-        <span class="logo-text">Pedidosimple</span>
+  <header class="nav">
+    <div class="nav-inner">
+      <a href="#" class="nav-logo">
+        <svg viewBox="0 0 24 24" fill="none">
+          <path d="M12 2L2 7l10 5 10-5-10-5z" stroke-width="2" stroke="currentColor"/>
+          <path d="M2 17l10 5 10-5" stroke-width="2" stroke="currentColor"/>
+          <path d="M2 12l10 5 10-5" stroke-width="2" stroke="currentColor"/>
+        </svg>
+        <span>Pedidosimple</span>
       </a>
-      <nav class="nav-links">
+      <nav class="nav-menu">
         <a href="#features">Funciones</a>
         <a href="#how-it-works">Cómo funciona</a>
-        <a href="#testimonials">Clientes</a>
         <a href="#pricing">Precios</a>
-        <a href="https://wa.me/542352487435?text=Hola!%20Quiero%20info%20sobre%20Pedidosimple" target="_blank" rel="noopener" class="btn btn-primary btn-sm">Empezar ahora</a>
+        <a href="#faq">FAQ</a>
+        <a href="https://wa.me/542352487435?text=Hola!%20Quiero%20info%20sobre%20Pedidosimple" target="_blank" rel="noopener" class="btn btn-sm btn-primary">Empezar</a>
       </nav>
-      <button class="menu-toggle" aria-label="Menú">
+      <button class="nav-toggle" aria-label="Menú">
         <span></span><span></span><span></span>
       </button>
     </div>
-    <div class="mobile-menu">
+    <div class="nav-mobile">
       <a href="#features">Funciones</a>
       <a href="#how-it-works">Cómo funciona</a>
-      <a href="#testimonials">Clientes</a>
       <a href="#pricing">Precios</a>
-      <a href="https://wa.me/542352487435?text=Hola!%20Quiero%20info%20sobre%20Pedidosimple" target="_blank" rel="noopener" class="btn btn-primary">Empezar ahora</a>
+      <a href="#faq">FAQ</a>
+      <a href="https://wa.me/542352487435?text=Hola!%20Quiero%20info%20sobre%20Pedidosimple" target="_blank" rel="noopener" class="btn btn-primary">Empezar</a>
     </div>
   </header>
 
   <!-- HERO -->
   <section class="hero">
-    <div class="hero-particles">
-      <div class="particle"></div>
-      <div class="particle"></div>
-      <div class="particle"></div>
-      <div class="particle"></div>
-      <div class="particle"></div>
-    </div>
-    <div class="hero-glow"></div>
-    <div class="container hero-inner">
-      <div class="hero-content fade-in">
-        <div class="hero-badge-new">
-          <span class="badge-pulse"></span>
-          <span>El sistema de delivery #1 en Argentina</span>
+    <div class="hero-pattern"></div>
+    <div class="container hero-content">
+      <div class="hero-text">
+        <div class="hero-badge">
+          <span class="hero-badge-dot"></span>
+          Sistema de delivery
         </div>
-        <h1>Gestiona tu <span class="text-gradient">delivery</span><br /><span class="text-gradient-2">como un profesional</span></h1>
-        <p class="hero-subtitle">
-          <span class="highlight">+150 comercios</span> ya confían en nosotros. 
-          La plataforma completa para gestionar pedidos, menú digital, seguimiento en tiempo real 
-          y todos los medios de pago. Sin comisiones por pedido.
+        <h1>
+          <span>Gestiona tu</span>
+          <span class="highlight">delivery</span>
+          <span>sin complicaciones</span>
+        </h1>
+        <p class="hero-desc">
+          La plataforma que usan <strong>+150 comercios</strong> para gestionar pedidos, 
+          menú digital y seguimiento en tiempo real. Sin comisiones por pedido.
         </p>
-        <div class="hero-actions">
-          <a href="https://wa.me/542352487435?text=Hola!%20Quiero%20probar%20Pedidosimple" target="_blank" rel="noopener" class="btn btn-primary btn-lg pulse-btn">
+        <div class="hero-ctas">
+          <a href="https://wa.me/542352487435?text=Hola!%20Quiero%20probar%20Pedidosimple" target="_blank" rel="noopener" class="btn btn-primary btn-lg">
             Empezar ahora
           </a>
           <a href="#how-it-works" class="btn btn-ghost btn-lg">
@@ -79,135 +73,76 @@
         </div>
         <div class="hero-stats">
           <div class="hero-stat">
-            <span class="hero-stat-number">+150</span>
+            <span class="hero-stat-num">+150</span>
             <span class="hero-stat-label">Comercios</span>
           </div>
           <div class="hero-stat-divider"></div>
           <div class="hero-stat">
-            <span class="hero-stat-number">50K+</span>
+            <span class="hero-stat-num">50K+</span>
             <span class="hero-stat-label">Pedidos</span>
           </div>
           <div class="hero-stat-divider"></div>
           <div class="hero-stat">
-            <span class="hero-stat-number">99.9%</span>
-            <span class="hero-stat-label"> uptime</span>
+            <span class="hero-stat-num">99.9%</span>
+            <span class="hero-stat-label">Uptime</span>
           </div>
         </div>
       </div>
-
-      <!-- DASHBOARD MOCKUP -->
-      <div class="hero-visual fade-in delay-1">
-        <div class="dashboard-container">
-          <div class="dashboard-mockup">
-            <div class="dash-header">
-              <div class="dash-logo">
-                <span class="dash-avatar">
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-                    <circle cx="12" cy="12" r="10" fill="#f97316"/>
-                    <path d="M8 14s1.5 2 4 2 4-2 4-2" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/>
-                    <circle cx="9" cy="9" r="1" fill="#fff"/>
-                    <circle cx="15" cy="9" r="1" fill="#fff"/>
-                  </svg>
-                </span>
-                <div class="dash-info">
-                  <span class="dash-name">El Rinconazo</span>
-                  <span class="dash-status"><span class="dash-status-dot"></span>Abierto</span>
-                </div>
-              </div>
-              <div class="dash-tabs">
-                <span class="dash-tab active">Pedidos</span>
-                <span class="dash-tab">Menú</span>
-                <span class="dash-tab">Estadísticas</span>
-              </div>
-              <span class="dash-notif">
-                <span class="dash-notif-dot"></span>
-                3 nuevos
-              </span>
+      <div class="hero-visual">
+        <div class="phone-mockup">
+          <div class="phone-screen">
+            <div class="phone-header">
+              <div class="phone-store-name">El Rinconazo</div>
+              <div class="phone-store-status">Abierto · Delivery disponible</div>
             </div>
-            <div class="dash-body">
-              <div class="dash-order urgent">
-                <div class="dash-order-top">
-                  <div class="dash-order-name-row">
-                    <span class="dash-order-name">María G.</span>
-                    <span class="dash-order-time">hace 2min</span>
-                  </div>
-                  <span class="dash-order-status pendiente">Pendiente</span>
+            <div class="phone-body">
+              <div class="phone-order">
+                <div class="phone-order-header">
+                  <span class="phone-order-name">María G.</span>
+                  <span class="phone-order-badge">Nuevo</span>
                 </div>
-                <div class="dash-order-items">
-                  <div class="dash-order-item">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" fill="#f97316"/><path d="M8 14s1.5 2 4 2 4-2 4-2" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/></svg>
-                    Muzarella x2
-                  </div>
-                  <div class="dash-order-item">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><rect x="3" y="6" width="18" height="14" rx="2" fill="#dc2626"/><rect x="7" y="10" width="10" height="2" fill="#fff"/><rect x="7" y="14" width="6" height="2" fill="#fff"/></svg>
-                    Coca-Cola x1
-                  </div>
-                </div>
-                <div class="dash-order-bottom">
-                  <span class="dash-order-total">$5.800</span>
-                  <span class="dash-order-meta">Delivery · MercadoPago</span>
-                </div>
-                <div class="dash-order-actions">
-                  <button class="dash-btn accept">Aceptar</button>
+                <div class="phone-order-items">Muzarella x2 · Coca-Cola x1</div>
+                <div class="phone-order-footer">
+                  <span class="phone-order-price">$5.800</span>
+                  <span class="phone-order-method">MercadoPago</span>
                 </div>
               </div>
-              <div class="dash-order">
-                <div class="dash-order-top">
-                  <div class="dash-order-name-row">
-                    <span class="dash-order-name">Carlos M.</span>
-                    <span class="dash-order-time">hace 8min</span>
-                  </div>
-                  <span class="dash-order-status preparando">Preparando</span>
+              <div class="phone-order">
+                <div class="phone-order-header">
+                  <span class="phone-order-name">Carlos M.</span>
+                  <span class="phone-order-badge" style="background:#dbeafe;color:#1d4ed8">En camino</span>
                 </div>
-                <div class="dash-order-items">
-                  <div class="dash-order-item">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><rect x="4" y="2" width="16" height="20" rx="2" fill="#92400e"/><rect x="6" y="6" width="12" height="3" fill="#fbbf24"/><rect x="6" y="11" width="8" height="2" fill="#fcd34d"/><line x1="12" y1="16" x2="12" y2="20" stroke="#fbbf24" stroke-width="2"/></svg>
-                    Hamb. Classic x1
-                  </div>
-                  <div class="dash-order-item">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><rect x="3" y="8" width="18" height="12" rx="2" fill="#fbbf24"/><path d="M6 8V6a2 2 0 012-2h8a2 2 0 012 2v2" stroke="#ea580c" stroke-width="1.5"/><line x1="7" y1="11" x2="17" y2="11" stroke="#ea580c" stroke-width="1.5"/></svg>
-                    Papas x1
-                  </div>
-                </div>
-                <div class="dash-order-bottom">
-                  <span class="dash-order-total">$4.200</span>
-                  <span class="dash-order-meta">Retiro · Efectivo</span>
-                </div>
-                <div class="dash-order-actions">
-                  <button class="dash-btn ready">Listo</button>
+                <div class="phone-order-items">Hamb. Classic · Papas</div>
+                <div class="phone-order-footer">
+                  <span class="phone-order-price">$4.200</span>
+                  <span class="phone-order-method">Efectivo</span>
                 </div>
               </div>
-              <div class="dash-stats">
-                <div class="dash-stat">
-                  <span class="dash-stat-label">Hoy</span>
-                  <span class="dash-stat-value">12 pedidos</span>
+              <div class="phone-order">
+                <div class="phone-order-header">
+                  <span class="phone-order-name">Ana L.</span>
+                  <span class="phone-order-badge" style="background:#fef3c7;color:#d97706">Pendiente</span>
                 </div>
-                <div class="dash-stat-sep"></div>
-                <div class="dash-stat">
-                  <span class="dash-stat-label">Facturado</span>
-                  <span class="dash-stat-value accent">$48.500</span>
-                </div>
-                <div class="dash-stat-sep"></div>
-                <div class="dash-stat">
-                  <span class="dash-stat-label">Avg. tiempo</span>
-                  <span class="dash-stat-value">18 min</span>
+                <div class="phone-order-items">Empanadas x6 · Agua x2</div>
+                <div class="phone-order-footer">
+                  <span class="phone-order-price">$3.500</span>
+                  <span class="phone-order-method">Transferencia</span>
                 </div>
               </div>
             </div>
-          </div>
-          <!-- Floating cards -->
-          <div class="float-card fc-1">
-            <span class="fc-icon">📈</span>
-            <div class="fc-content">
-              <span class="fc-label">Ventas hoy</span>
-              <span class="fc-value">+24%</span>
-            </div>
-          </div>
-          <div class="float-card fc-2">
-            <span class="fc-icon">🔔</span>
-            <div class="fc-content">
-              <span class="fc-label">Nuevo pedido</span>
-              <span class="fc-value">Hace 1 min</span>
+            <div class="phone-footer">
+              <div class="phone-footer-item">
+                <div class="phone-footer-icon"></div>
+                <span class="phone-footer-label">Menú</span>
+              </div>
+              <div class="phone-footer-item">
+                <div class="phone-footer-icon" style="background:#64748b"></div>
+                <span class="phone-footer-label">Pedidos</span>
+              </div>
+              <div class="phone-footer-item">
+                <div class="phone-footer-icon" style="background:#64748b"></div>
+                <span class="phone-footer-label">Ajustes</span>
+              </div>
             </div>
           </div>
         </div>
@@ -218,28 +153,13 @@
   <!-- TRUST -->
   <section class="trust">
     <div class="container">
-      <p class="trust-text">Empresas que confían en Pedidosimple</p>
+      <p>Empresas que confían en Pedidosimple</p>
       <div class="trust-logos">
-        <span class="trust-logo">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" fill="#f97316"/><path d="M8 14s1.5 2 4 2 4-2 4-2" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/></svg>
-          Pizzería Napoli
-        </span>
-        <span class="trust-logo">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><rect x="4" y="6" width="16" height="14" rx="2" fill="#92400e"/><rect x="7" y="9" width="10" height="2" fill="#fbbf24"/><rect x="7" y="13" width="6" height="2" fill="#fbbf24"/></svg>
-          Burger House
-        </span>
-        <span class="trust-logo">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" fill="#22c55e"/><path d="M6 10l6-4 6 4" stroke="#fff" stroke-width="1.5"/><path d="M12 6v4" stroke="#fff" stroke-width="1.5"/></svg>
-          Taco Loco
-        </span>
-        <span class="trust-logo">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><rect x="3" y="4" width="18" height="16" rx="2" fill="#ef4444"/><path d="M8 8h8M8 12h8M8 16h4" stroke="#fff" stroke-width="1.5"/></svg>
-          Wok Express
-        </span>
-        <span class="trust-logo">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" fill="#22c55e"/><path d="M8 14l2.5-2.5L14 14M8 10l2.5-2.5L14 10" stroke="#fff" stroke-width="1.5"/></svg>
-          Verde&Co
-        </span>
+        <span class="trust-logo">Pizzería Napoli</span>
+        <span class="trust-logo">Burger House</span>
+        <span class="trust-logo">Taco Loco</span>
+        <span class="trust-logo">Wok Express</span>
+        <span class="trust-logo">Verde&Co</span>
       </div>
     </div>
   </section>
@@ -247,73 +167,52 @@
   <!-- FEATURES -->
   <section class="features" id="features">
     <div class="container">
-      <div class="section-header fade-in">
+      <div class="section-header">
         <span class="section-tag">Funciones</span>
-        <h2>Todo lo que necesitás para tu <span class="text-gradient">sistema de delivery</span></h2>
-        <p>Sin apps de terceros. Sin comisiones por pedido. La herramienta profesional que tu negocio merece.</p>
+        <h2>Todo lo que necesitás</h2>
+        <p>Sin apps de terceros. Sin comisiones por pedido.</p>
       </div>
       <div class="features-grid">
-
-        <article class="feature-card fade-in">
+        <article class="feature-card">
           <div class="feature-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/>
               <path d="M13.73 21a2 2 0 01-3.46 0"/>
             </svg>
           </div>
-          <span class="feature-number">01</span>
           <h3>Notificaciones en tiempo real</h3>
-          <p>Alertas instantáneas cuando llega un pedido. Ni uno se te escapa.</p>
+          <p>Alertas instantáneas cuando llega un pedido.</p>
         </article>
-
-        <article class="feature-card fade-in delay-1">
+        <article class="feature-card">
           <div class="feature-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M4 19.5A2.5 2.5 0 016.5 17H20"/>
               <path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/>
             </svg>
           </div>
-          <span class="feature-number">02</span>
           <h3>Menú digital editable</h3>
-          <p>Cambiá precios, agregá productos desde el panel en segundos.</p>
+          <p>Cambiá precios y productos desde el panel.</p>
         </article>
-
-        <article class="feature-card fade-in delay-2">
+        <article class="feature-card large">
           <div class="feature-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <circle cx="12" cy="12" r="10"/>
               <path d="M12 6v6l4 2"/>
             </svg>
           </div>
-          <span class="feature-number">03</span>
           <h3>Seguimiento en tiempo real</h3>
-          <p>Cada cliente sigue su pedido desde su celular. Menos llamadas.</p>
+          <p>Cada cliente sigue su pedido desde su celular. Estado actualizado en cada paso: recibido, preparando, en camino, entregado.</p>
         </article>
-
-        <article class="feature-card fade-in delay-1">
+        <article class="feature-card">
           <div class="feature-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M5 12h14M12 5l7 7-7 7"/>
             </svg>
           </div>
-          <span class="feature-number">05</span>
           <h3>Múltiples entregas</h3>
-          <p>Delivery propio, retiro en local, PedidosYa, Rappi, iFood.</p>
+          <p>Delivery propio, retiro, PedidosYa, Rappi.</p>
         </article>
-
-        <article class="feature-card fade-in delay-2">
-          <div class="feature-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M21.21 15.89A10 10 0 118 2.83"/>
-              <path d="M22 12A10 10 0 0012 2v10z"/>
-            </svg>
-          </div>
-          <span class="feature-number">06</span>
-          <h3>Reportes diarios</h3>
-          <p>Verificá cuánto facturaste sin calcular nada a mano.</p>
-        </article>
-
-        <article class="feature-card fade-in delay-3">
+        <article class="feature-card">
           <div class="feature-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/>
@@ -321,118 +220,122 @@
               <path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/>
             </svg>
           </div>
-          <span class="feature-number">07</span>
           <h3>Gestión de deliverys</h3>
-          <p>Asigná pedidos a diferentes deliverys. Cada repartidor види sus pedidos asignados en tiempo real.</p>
+          <p>Asigná pedidos a repartidores y seguilos.</p>
         </article>
-
-        <article class="feature-card fade-in delay-1">
+        <article class="feature-card">
           <div class="feature-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <rect x="1" y="3" width="15" height="13" rx="2"/>
-              <path d="M16 8h4l3 3v5h-7V8z"/>
-              <circle cx="5.5" cy="18.5" r="2.5"/>
-              <circle cx="18.5" cy="18.5" r="2.5"/>
+              <path d="M21.21 15.89A10 10 0 118 2.83"/>
+              <path d="M22 12A10 10 0 0012 2v10z"/>
             </svg>
           </div>
-          <span class="feature-number">08</span>
-          <h3>App para deliverys</h3>
-          <p>Tus repartidores tienen su propia app para ver pedidos asignados, actualizar estado y navegar.</p>
+          <h3>Reportes diarios</h3>
+          <p>Verificá cuánto facturaste sin calcular a mano.</p>
         </article>
-
       </div>
     </div>
   </section>
 
   <!-- HOW IT WORKS -->
-  <section class="how-it-works" id="how-it-works">
+  <section class="steps" id="how-it-works">
     <div class="container">
-      <div class="section-header fade-in">
-        <span class="section-tag">Cómo funciona</span>
-        <h2>Tu sistema listo en <span class="text-gradient">3 pasos</span></h2>
+      <div class="section-header">
+        <span class="section-tag">Proceso</span>
+        <h2>Listo en 3 pasos</h2>
         <p>Sin instalaciones. Funciona en cualquier dispositivo.</p>
       </div>
-      <div class="steps">
-
-        <div class="step fade-in">
-          <div class="step-card">
-            <div class="step-number">1</div>
-            <div class="step-icon">⚙️</div>
+      <div class="steps-grid">
+        <div class="step">
+          <span class="step-num">01</span>
+          <div class="step-content">
+            <div class="step-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 2L2 7l10 5 10-5-10-5z"/>
+                <path d="M2 17l10 5 10-5"/>
+                <path d="M2 12l10 5 10-5"/>
+              </svg>
+            </div>
             <h3>Configurá tu comercio</h3>
             <p>Cargá tu menú, precios y métodos de envío.</p>
           </div>
         </div>
-
-        <div class="step-arrow fade-in delay-1">→</div>
-
-        <div class="step fade-in delay-1">
-          <div class="step-card">
-            <div class="step-number">2</div>
-            <div class="step-icon">🔗</div>
+        <div class="step">
+          <span class="step-num">02</span>
+          <div class="step-content">
+            <div class="step-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M4 12v8a2 2 0 002 2h12a2 2 0 002-2v-8"/>
+                <path d="M16 6l-4-4-4 4"/>
+                <path d="M12 2v13"/>
+              </svg>
+            </div>
             <h3>Compartí tu menú</h3>
             <p>Tus clientes acceden y piden sin descargar apps.</p>
           </div>
         </div>
-
-        <div class="step-arrow fade-in delay-2">→</div>
-
-        <div class="step fade-in delay-2">
-          <div class="step-card">
-            <div class="step-number">3</div>
-            <div class="step-icon">📱</div>
+        <div class="step">
+          <span class="step-num">03</span>
+          <div class="step-content">
+            <div class="step-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M22 11.08V12a10 10 0 11-5.93-9.14"/>
+                <path d="M22 4L12 14.01l-3-3"/>
+              </svg>
+            </div>
             <h3>Gestioná tus pedidos</h3>
             <p>Recibís notificaciones y el cliente lo sigue en vivo.</p>
           </div>
         </div>
-
       </div>
     </div>
   </section>
 
   <!-- TESTIMONIALS -->
-  <section class="testimonials" id="testimonials">
+  <section class="testimonials">
     <div class="container">
-      <div class="section-header fade-in">
+      <div class="section-header">
         <span class="section-tag">Testimonios</span>
-        <h2>Lo que dicen nuestros <span class="text-gradient">clientes</span></h2>
+        <h2>Lo que dicen nuestros clientes</h2>
+        <p>+150 comercios ya confiaron en nosotros</p>
       </div>
       <div class="testimonials-grid">
-        <div class="testimonial-card fade-in">
+        <div class="testimonial-card">
           <div class="testimonial-stars">★★★★★</div>
           <p class="testimonial-text">"Incrementamos un 40% las ventas por delivery. Los clientes aman seguir su pedido en tiempo real."</p>
           <div class="testimonial-author">
-            <span class="testimonial-avatar">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" fill="#f97316"/><path d="M8 14s1.5 2 4 2 4-2 4-2" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/></svg>
-            </span>
-            <div>
-              <div class="testimonial-name">Marcelo Torres</div>
-              <div class="testimonial-role">Pizzería Napoli</div>
+            <div class="testimonial-avatar">
+              <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" fill="#f97316"/><path d="M8 14s1.5 2 4 2 4-2 4-2" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/></svg>
+            </div>
+            <div class="testimonial-info">
+              <span class="testimonial-name">Marcelo Torres</span>
+              <span class="testimonial-role">Pizzería Napoli</span>
             </div>
           </div>
         </div>
-        <div class="testimonial-card fade-in delay-1">
+        <div class="testimonial-card">
           <div class="testimonial-stars">★★★★★</div>
           <p class="testimonial-text">"Antes perdía pedidos por WhatsApp. Ahora todo llega al panel. Increíble."</p>
           <div class="testimonial-author">
-            <span class="testimonial-avatar">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><rect x="4" y="6" width="16" height="14" rx="2" fill="#92400e"/><rect x="7" y="9" width="10" height="2" fill="#fbbf24"/><rect x="7" y="13" width="6" height="2" fill="#fbbf24"/></svg>
-            </span>
-            <div>
-              <div class="testimonial-name">Julián Herrera</div>
-              <div class="testimonial-role">Burger House</div>
+            <div class="testimonial-avatar">
+              <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" fill="#0f172a"/><path d="M8 14s1.5 2 4 2 4-2 4-2" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/></svg>
+            </div>
+            <div class="testimonial-info">
+              <span class="testimonial-name">Julián Herrera</span>
+              <span class="testimonial-role">Burger House</span>
             </div>
           </div>
         </div>
-        <div class="testimonial-card fade-in delay-2">
+        <div class="testimonial-card">
           <div class="testimonial-stars">★★★★★</div>
           <p class="testimonial-text">"El soporte es excelente. Siempre responden rápido. Totalmente recomendado."</p>
           <div class="testimonial-author">
-            <span class="testimonial-avatar">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" fill="#22c55e"/><path d="M6 10l6-4 6 4" stroke="#fff" stroke-width="1.5"/></svg>
-            </span>
-            <div>
-              <div class="testimonial-name">Solange Ruiz</div>
-              <div class="testimonial-role">Taco Loco</div>
+            <div class="testimonial-avatar">
+              <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" fill="#06b6d4"/><path d="M8 14s1.5 2 4 2 4-2 4-2" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/></svg>
+            </div>
+            <div class="testimonial-info">
+              <span class="testimonial-name">Solange Ruiz</span>
+              <span class="testimonial-role">Taco Loco</span>
             </div>
           </div>
         </div>
@@ -443,35 +346,62 @@
   <!-- PRICING -->
   <section class="pricing" id="pricing">
     <div class="container">
-      <div class="section-header fade-in">
+      <div class="section-header">
         <span class="section-tag">Precios</span>
-        <h2>Un solo plan, <span class="text-gradient">sin sorpresas</span></h2>
+        <h2>Un solo plan, sin sorpresas</h2>
         <p>Todo incluido. Sin comisiones por pedido.</p>
       </div>
-
-      <div class="pricing-card fade-in">
-        <div class="pricing-header">
-          <span class="pricing-tag">Plan único</span>
-          <div class="pricing-amount">
-            <span class="pricing-currency">$</span>
-            <span class="pricing-number">20.000</span>
-            <span class="pricing-period">/mes</span>
+      <div class="pricing-wrapper">
+        <div class="pricing-card">
+          <div class="pricing-header">
+            <span class="pricing-label">Plan único</span>
+            <div class="pricing-price">
+              <span class="pricing-currency">$</span>
+              <span class="pricing-amount">20.000</span>
+              <span class="pricing-period">/mes</span>
+            </div>
+            <p class="pricing-sub">Todo incluido en nuestro sistema de delivery</p>
           </div>
-          <p class="pricing-subtitle">Todo incluido en nuestro sistema de delivery</p>
-        </div>
-        <div class="pricing-body">
-          <ul class="pricing-features">
-            <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg> Pedidos ilimitados</li>
-            <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg> Menú digital editable</li>
-            <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg> Seguimiento en tiempo real</li>
-            <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg> Notificaciones push</li>
-            <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg> Medios de pago: efectivo, transferencia, MercadoPago</li>
-            <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg> Reportes de facturación</li>
-            <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg> Soporte por WhatsApp</li>
-            <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg> Configuración inicial</li>
-          </ul>
-          <a href="https://wa.me/542352487435?text=Hola!%20Quiero%20empezar%20con%20Pedidosimple" target="_blank" rel="noopener" class="btn btn-primary btn-lg btn-full">Empezar ahora</a>
-          <p class="pricing-note">7 días de prueba gratis · Cancelá cuando quieras</p>
+          <div class="pricing-body">
+            <ul class="pricing-features">
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+                Pedidos ilimitados
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+                Menú digital editable
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+                Seguimiento en tiempo real
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+                Notificaciones push
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+                Medios de pago: efectivo, transferencia, MercadoPago
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+                Reportes de facturación
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+                Soporte por WhatsApp
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+                Configuración inicial
+              </li>
+            </ul>
+            <a href="https://wa.me/542352487435?text=Hola!%20Quiero%20empezar%20con%20Pedidosimple" target="_blank" rel="noopener" class="btn btn-primary btn-lg btn-full">
+              Empezar ahora
+            </a>
+            <p class="pricing-note">7 días de prueba gratis · Cancelá cuando quieras</p>
+          </div>
         </div>
       </div>
     </div>
@@ -480,36 +410,37 @@
   <!-- FAQ -->
   <section class="faq" id="faq">
     <div class="container">
-      <div class="section-header fade-in">
+      <div class="section-header">
         <span class="section-tag">FAQ</span>
-        <h2>Preguntas <span class="text-gradient">frecuentes</span></h2>
+        <h2>Preguntas frecuentes</h2>
+        <p>Todo lo que necesitás saber</p>
       </div>
       <div class="faq-grid">
-        <div class="faq-item fade-in">
+        <div class="faq-item">
           <h3>¿Necesito instalar algo?</h3>
-          <p>No. Pedidosimple funciona 100% en la nube. Accedé desde cualquier navegador en tu celular, tablet o computadora.</p>
+          <p>No. Pedidosimple funciona 100% en la nube. Accedé desde cualquier navegador.</p>
         </div>
-        <div class="faq-item fade-in delay-1">
-          <h3>¿Hay comisión por cada pedido?</h3>
-          <p>No. Una vez que contratás el plan, no pagás nada adicional por cada pedido. Ilimitado.</p>
+        <div class="faq-item">
+          <h3>¿Hay comisión por pedido?</h3>
+          <p>No. Una vez que contratás el plan, no pagás nada adicional por cada pedido.</p>
         </div>
-        <div class="faq-item fade-in delay-2">
+        <div class="faq-item">
           <h3>¿El cliente necesita descargar una app?</h3>
-          <p>No. Tu cliente accede a un link con tu menú digital, hace el pedido y lo sigue desde ahí. Sin descargas, sin registrations.</p>
+          <p>No. Tu cliente accede a un link con tu menú digital, hace el pedido y lo sigue desde ahí.</p>
         </div>
-        <div class="faq-item fade-in delay-3">
+        <div class="faq-item">
           <h3>¿Puedo mudar mi menú de otro sistema?</h3>
-          <p>Sí. Si venís de otro sistema, te ayudamos a migrar tu menú y configuración sin perder nada.</p>
+          <p>Sí. Si venís de otro sistema, te ayudamos a migrar tu menú y configuración.</p>
         </div>
-        <div class="faq-item fade-in">
+        <div class="faq-item">
           <h3>¿Cuánto tiempo tarda en estar listo?</h3>
-          <p>En menos de 24 horasloj configuramos todo y tu sistema de delivery está funcionando.</p>
+          <p>En menos de 24 horas lo configuramos todo y tu sistema está funcionando.</p>
         </div>
-        <div class="faq-item fade-in delay-1">
+        <div class="faq-item">
           <h3>¿Qué pasa si tengo muchos pedidos a la vez?</h3>
-          <p>El sistema está preparado para manejar miles de pedidos simultáneamente. Sin límite, sin demoras.</p>
+          <p>El sistema está preparado para manejar miles de pedidos simultáneamente.</p>
         </div>
-        <div class="faq-item fade-in delay-3">
+        <div class="faq-item">
           <h3>¿El soporte incluye capacitación?</h3>
           <p>Sí. Te damos una capacitación inicial gratuita para que aproveches todas las funcionalidades.</p>
         </div>
@@ -517,111 +448,30 @@
     </div>
   </section>
 
-  <!-- BENEFICIOS DESTACADOS -->
-  <section class="benefits">
-    <div class="container">
-      <div class="section-header fade-in">
-        <span class="section-tag">Beneficios</span>
-        <h2>¿Por qué elegir <span class="text-gradient">Pedidosimple?</span></h2>
-        <p>Estas son las ventajas que nos diferencian del resto</p>
-      </div>
-      <div class="benefits-grid">
-        <div class="benefit-card fade-in">
-          <div class="benefit-icon">
-            <svg width="40" height="40" viewBox="0 0 24 24" fill="none">
-              <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" fill="#1D9E75"/>
-            </svg>
-          </div>
-          <h3>Sin comisiones</h3>
-          <p>Olvidate de pagar por cada pedido. Una tarifa fija mensual sin sorpresas.</p>
-        </div>
-        <div class="benefit-card fade-in delay-1">
-          <div class="benefit-icon">
-            <svg width="40" height="40" viewBox="0 0 24 24" fill="none">
-              <circle cx="12" cy="12" r="10" stroke="#1D9E75" stroke-width="2"/>
-              <path d="M12 6v6l4 2" stroke="#1D9E75" stroke-width="2" stroke-linecap="round"/>
-            </svg>
-          </div>
-          <h3>Configuración rápida</h3>
-          <p>Tu sistema listo en menos de 24 horas. Sin esperas largas.</p>
-        </div>
-        <div class="benefit-card fade-in delay-2">
-          <div class="benefit-icon">
-            <svg width="40" height="40" viewBox="0 0 24 24" fill="none">
-              <rect x="2" y="4" width="20" height="16" rx="2" stroke="#1D9E75" stroke-width="2"/>
-              <path d="M2 10h20" stroke="#1D9E75" stroke-width="2"/>
-            </svg>
-          </div>
-          <h3>Todos los pagos</h3>
-          <p>Efectivo, transferencia, MercadoPago. Tus clientes eligen cómo pagar.</p>
-        </div>
-        <div class="benefit-card fade-in">
-          <div class="benefit-icon">
-            <svg width="40" height="40" viewBox="0 0 24 24" fill="none">
-              <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" stroke="#1D9E75" stroke-width="2"/>
-              <circle cx="9" cy="7" r="4" stroke="#1D9E75" stroke-width="2"/>
-              <path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" stroke="#1D9E75" stroke-width="2"/>
-            </svg>
-          </div>
-          <h3>Gestión de deliverys</h3>
-          <p>Asigná pedidos a tus repartidores y seguilos en tiempo real.</p>
-        </div>
-        <div class="benefit-card fade-in delay-1">
-          <div class="benefit-icon">
-            <svg width="40" height="40" viewBox="0 0 24 24" fill="none">
-              <path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9" stroke="#1D9E75" stroke-width="2"/>
-              <path d="M13.73 21a2 2 0 01-3.46 0" stroke="#1D9E75" stroke-width="2"/>
-            </svg>
-          </div>
-          <h3>Notificaciones instantáneas</h3>
-          <p>Recibí alertas en tiempo real cuando llega un nuevo pedido.</p>
-        </div>
-        <div class="benefit-card fade-in delay-2">
-          <div class="benefit-icon">
-            <svg width="40" height="40" viewBox="0 0 24 24" fill="none">
-              <path d="M21.21 15.89A10 10 0 118 2.83" stroke="#1D9E75" stroke-width="2"/>
-              <path d="M22 12A10 10 0 0012 2v10z" stroke="#1D9E75" stroke-width="2"/>
-            </svg>
-          </div>
-          <h3>Reportes detallados</h3>
-          <p>Conocé cuánto vendés, qué productos son más populares y tu rendimiento diario.</p>
-        </div>
-      </div>
-    </div>
-  </section>
-
   <!-- CTA -->
   <section class="cta">
-    <div class="cta-bg">
-      <div class="cta-orb orb-1"></div>
-      <div class="cta-orb orb-2"></div>
-    </div>
-    <div class="container fade-in">
-      <span class="cta-tag">🚀Listo para transformar tu delivery?</span>
-      <h2>Tu delivery, <span class="text-gradient">bajo control</span></h2>
+    <div class="container">
+      <span class="cta-badge">🚀 Listo para transformar tu delivery?</span>
+      <h2>Tu delivery, <span>bajo control</span></h2>
       <p>Escribinos y te dejamos el sistema funcionando en menos de 24 horas.</p>
-      <div class="cta-actions">
-        <a href="https://wa.me/542352487435?text=Hola!%20Quiero%20probar%20Pedidosimple" target="_blank" rel="noopener" class="btn btn-white btn-lg">
-          Hablar por WhatsApp
-        </a>
-      </div>
+      <a href="https://wa.me/542352487435?text=Hola!%20Quiero%20probar%20Pedidosimple" target="_blank" rel="noopener" class="btn btn-white btn-lg">
+        Hablar por WhatsApp
+      </a>
     </div>
   </section>
 
   <!-- FOOTER -->
   <footer class="footer">
     <div class="container">
-      <div class="footer-top">
+      <div class="footer-grid">
         <div class="footer-brand">
-          <a href="#" class="logo">
-            <span class="logo-icon">
-              <svg width="26" height="26" viewBox="0 0 24 24" fill="none">
-                <path d="M12 2L2 7l10 5 10-5-10-5z" stroke="currentColor" stroke-width="2"/>
-                <path d="M2 17l10 5 10-5" stroke="currentColor" stroke-width="2"/>
-                <path d="M2 12l10 5 10-5" stroke="currentColor" stroke-width="2"/>
-              </svg>
-            </span>
-            <span class="logo-text">Pedidosimple</span>
+          <a href="#" class="nav-logo">
+            <svg viewBox="0 0 24 24" fill="none">
+              <path d="M12 2L2 7l10 5 10-5-10-5z" stroke-width="2" stroke="currentColor"/>
+              <path d="M2 17l10 5 10-5" stroke-width="2" stroke="currentColor"/>
+              <path d="M2 12l10 5 10-5" stroke-width="2" stroke="currentColor"/>
+            </svg>
+            <span>Pedidosimple</span>
           </a>
           <p>El sistema de delivery más usado por comercios en Argentina.</p>
         </div>
@@ -641,21 +491,27 @@
           <div class="footer-col">
             <h4>Soporte</h4>
             <a href="#">Ayuda</a>
-            <a href="#">FAQ</a>
+            <a href="#faq">FAQ</a>
             <a href="#">Estado</a>
           </div>
         </div>
       </div>
       <div class="footer-bottom">
-        <span>© <span id="year"></span> Pedidosimple. Hecho en Argentina 🇦🇷</span>
-        <div class="footer-social">
-          <a href="#" aria-label="Instagram">📷</a>
-          <a href="#" aria-label="WhatsApp">💬</a>
-        </div>
+        <span>© <span id="year"></span> Pedidosimple. Hecho en Argentina</span>
       </div>
     </div>
   </footer>
 
-  <script src="script.js"></script>
+  <script>
+    document.getElementById('year').textContent = new Date().getFullYear();
+    
+    const navToggle = document.querySelector('.nav-toggle');
+    const navMobile = document.querySelector('.nav-mobile');
+    
+    navToggle?.addEventListener('click', () => {
+      navToggle.classList.toggle('active');
+      navMobile.classList.toggle('open');
+    });
+  </script>
 </body>
 </html>
