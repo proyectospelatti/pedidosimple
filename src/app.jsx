@@ -1667,46 +1667,64 @@ function VistaDelivery({ comercio, pedidos, onMarcarEntregado, onLogout }) {
       : <div style={{ display: "grid", gap: 10 }}>
         {pedidosOrdenados.map(p => {
           const isConfirming = confirming === p.id;
-          return <div key={p.id} style={{ ...S.card, padding: "14px 16px", borderLeft: `3px solid ${p.urgente ? "#E8390E" : p.estado === "en_camino" ? "#0ea5e9" : "#22c55e"}`, background: p.urgente ? "rgba(232,57,14,0.04)" : undefined }}>
-            {p.urgente && <div style={{ background: "#E8390E", color: "#fff", fontSize: 12, fontWeight: 700, padding: "4px 12px", margin: "-14px -16px 10px", letterSpacing: 0.5, textAlign: "center" }}>⚡ PEDIDO URGENTE</div>}
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
-              <span style={{ fontSize: 15, fontWeight: 600 }}>{p.cliente?.nombre || "Cliente"}</span>
+          const isUrgente = p.urgente;
+          const cardBorderColor = isUrgente ? "#E8390E" : p.estado === "en_camino" ? "#0ea5e9" : "#22c55e";
+          return <div key={p.id} style={{ background: "var(--color-background-primary)", borderRadius: 16, padding: "18px", border: isUrgente ? "2px solid rgba(232,57,14,0.15)" : "1px solid var(--color-border-secondary)", borderLeft: `5px solid ${cardBorderColor}`, boxShadow: isUrgente ? "0 8px 24px rgba(232,57,14,0.12)" : "0 8px 24px rgba(0,0,0,0.06)", position: "relative", overflow: "hidden", marginBottom: "16px" }}>
+            {isUrgente && <div style={{ background: "linear-gradient(90deg, #E8390E, #FF5B37)", color: "#fff", fontSize: 11, fontWeight: 800, padding: "5px 14px", margin: "-18px -18px 14px", letterSpacing: 1, textAlign: "center", textTransform: "uppercase", boxShadow: "0 2px 8px rgba(232,57,14,0.3)" }}>⚡ Pedido Urgente</div>}
+            
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 12 }}>
+              <div>
+                <div style={{ fontSize: 17, fontWeight: 700, color: "var(--color-text-primary)", marginBottom: 4 }}>{p.cliente?.nombre || "Cliente"}</div>
+                <div style={{ fontSize: 13, color: "var(--color-text-tertiary)", fontWeight: 500 }}>{tiempoTranscurrido(p.hora)} • #{String(p.id).padStart(4, "0")}</div>
+              </div>
               <Chip c={p.estado === "en_camino" ? "teal" : "green"} small>{p.estado === "en_camino" ? "En camino" : "Listo"}</Chip>
             </div>
-            <div style={{ fontSize: 12, color: "var(--color-text-tertiary)", marginBottom: 8 }}>{tiempoTranscurrido(p.hora)}</div>
-            {p.cliente?.direccion && <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8, marginBottom: 6 }}>
-              <div style={{ fontSize: 13, color: "var(--color-text-secondary)", lineHeight: 1.4 }}>📍 {p.cliente.direccion}</div>
-              <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.cliente.direccion)}`} target="_blank" rel="noreferrer" style={{ fontSize: 11, fontWeight: 600, color: "var(--color-primary)", textDecoration: "none", background: "var(--color-primary-light, #E0E7FF)", padding: "5px 10px", borderRadius: 8, flexShrink: 0 }}>Mapa</a>
+
+            {p.cliente?.direccion && <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 12, background: isUrgente ? "rgba(232,57,14,0.05)" : "var(--color-background-secondary)", padding: "10px 14px", borderRadius: 12 }}>
+              <div style={{ fontSize: 13, color: "var(--color-text-primary)", fontWeight: 500, lineHeight: 1.4, display: "flex", alignItems: "flex-start", gap: 8 }}>
+                <span style={{ fontSize: 16 }}>📍</span> 
+                {p.cliente.direccion}
+              </div>
+              <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.cliente.direccion)}`} target="_blank" rel="noreferrer" style={{ fontSize: 12, fontWeight: 600, color: "var(--color-primary)", textDecoration: "none", background: "var(--color-primary-light, #E0E7FF)", padding: "6px 12px", borderRadius: 8, flexShrink: 0, transition: "background 0.2s" }}>Mapa</a>
             </div>}
-            {p.cliente?.telefono && <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10, flexWrap: "wrap" }}>
-              <span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>📞 {p.cliente.telefono}</span>
+
+            {p.cliente?.telefono && <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 14, flexWrap: "wrap", padding: "0 4px" }}>
+              <span style={{ fontSize: 13, color: "var(--color-text-secondary)", fontWeight: 500, marginRight: 4 }}>📞 {p.cliente.telefono}</span>
               <a
                 href={`https://wa.me/${String(p.cliente.telefono).replace(/\D/g, "")}?text=${encodeURIComponent(`Tu pedido #${String(p.id).padStart(4, "0")} está afuera 🛵`)}`}
                 target="_blank"
                 rel="noreferrer"
-                style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12, fontWeight: 600, color: "#fff", background: "#25D366", borderRadius: 8, padding: "5px 10px", textDecoration: "none" }}
+                style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13, fontWeight: 600, color: "#fff", background: "#25D366", borderRadius: 8, padding: "6px 14px", textDecoration: "none", boxShadow: "0 2px 6px rgba(37,211,102,0.3)" }}
               >
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M20 11.5a8.5 8.5 0 10-15.5 4.8L4 21l4.9-1.3A8.5 8.5 0 1020 11.5z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /><path d="M9.6 8.9c.2-.4.4-.4.6-.4h.5c.2 0 .4 0 .6.4.2.5.8 1.9.9 2 .1.2.1.4 0 .6l-.4.5c-.1.1-.2.3-.1.5.2.3.7 1.2 1.8 1.9 1.4.9 2.5 1.2 2.8 1.3.3.1.5.1.7-.1l.8-.9c.2-.2.4-.3.7-.2.2.1 1.6.8 1.9.9.3.1.4.2.5.3.1.1.1.7-.2 1.3-.3.6-1.6 1.2-2.2 1.3-.6.1-1.4.1-2.3-.2-.5-.2-1.1-.5-1.9-.9-3.4-1.9-5.6-5.1-5.8-5.3-.2-.2-1.4-1.8-1.4-3.4 0-1.6.8-2.4 1.1-2.7z" fill="currentColor" /></svg>
-                Avisar
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M20 11.5a8.5 8.5 0 10-15.5 4.8L4 21l4.9-1.3A8.5 8.5 0 1020 11.5z" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" /><path d="M9.6 8.9c.2-.4.4-.4.6-.4h.5c.2 0 .4 0 .6.4.2.5.8 1.9.9 2 .1.2.1.4 0 .6l-.4.5c-.1.1-.2.3-.1.5.2.3.7 1.2 1.8 1.9 1.4.9 2.5 1.2 2.8 1.3.3.1.5.1.7-.1l.8-.9c.2-.2.4-.3.7-.2.2.1 1.6.8 1.9.9.3.1.4.2.5.3.1.1.1.7-.2 1.3-.3.6-1.6 1.2-2.2 1.3-.6.1-1.4.1-2.3-.2-.5-.2-1.1-.5-1.9-.9-3.4-1.9-5.6-5.1-5.8-5.3-.2-.2-1.4-1.8-1.4-3.4 0-1.6.8-2.4 1.1-2.7z" fill="currentColor" /></svg>
+                WhatsApp
               </a>
               <a
                 href={`tel:${p.cliente.telefono}`}
-                style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12, fontWeight: 600, color: "#fff", background: "#3B82F6", borderRadius: 8, padding: "5px 10px", textDecoration: "none" }}
+                style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13, fontWeight: 600, color: "#fff", background: "#3B82F6", borderRadius: 8, padding: "6px 14px", textDecoration: "none", boxShadow: "0 2px 6px rgba(59,130,246,0.3)" }}
               >
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07A19.5 19.5 0 013.07 9.5 19.79 19.79 0 01.22 4 2 2 0 012.18 2h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L6.91 9.91a16 16 0 006.35 6.35l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07A19.5 19.5 0 013.07 9.5 19.79 19.79 0 01.22 4 2 2 0 012.18 2h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L6.91 9.91a16 16 0 006.35 6.35l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
                 Llamar
               </a>
             </div>}
-            {p.cliente?.comentario && String(p.cliente.comentario).trim() && <div style={{ fontSize: 12, color: "#856404", fontStyle: "italic", background: "#FFF3CD", padding: "6px 8px", borderRadius: 6, marginBottom: 10 }}>
-              💬 {String(p.cliente.comentario).trim()}
+
+            {p.cliente?.comentario && String(p.cliente.comentario).trim() && <div style={{ fontSize: 13, color: "#856404", fontStyle: "italic", background: "#FFF3CD", border: "1px solid #FFE69C", padding: "10px 14px", borderRadius: 10, marginBottom: 14 }}>
+              <span style={{fontWeight: 600, marginRight: 6}}>💬 Nota:</span>{String(p.cliente.comentario).trim()}
             </div>}
-            <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginBottom: 10 }}>
+
+            <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 16, background: "var(--color-background-secondary)", padding: "12px 14px", borderRadius: 10, lineHeight: 1.5 }}>
+              <div style={{fontWeight: 600, color: "var(--color-text-primary)", marginBottom: 4}}>Artículos:</div>
               {(p.items || []).map(i => `${i.nombre} x${i.qty}`).join(" · ")}
             </div>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-              <span style={{ fontSize: 14, fontWeight: 700 }}>${Number(p.total || 0).toLocaleString("es-AR")}</span>
-              <span style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>{p.pago?.metodo || ""}</span>
+
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 16, padding: "0 4px" }}>
+              <div style={{ display: "flex", flexDirection: "column" }}>
+                <span style={{ fontSize: 11, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: 0.5, fontWeight: 700, marginBottom: 4 }}>A cobrar</span>
+                <span style={{ fontSize: 18, fontWeight: 800, color: "var(--color-text-primary)" }}>${Number(p.total || 0).toLocaleString("es-AR")}</span>
+              </div>
+              <span style={{ fontSize: 13, fontWeight: 600, color: "var(--color-text-secondary)", background: "var(--color-background-tertiary)", padding: "6px 12px", borderRadius: 8 }}>{p.pago?.metodo || ""}</span>
             </div>
+
             {isConfirming
               ? <div>
                 <div style={{ fontSize: 13, fontWeight: 600, color: "#7A520D", background: "#FFF6E9", border: "1px solid #E8C87A", borderRadius: 8, padding: "8px 12px", marginBottom: 8, textAlign: "center" }}>
@@ -1717,7 +1735,7 @@ function VistaDelivery({ comercio, pedidos, onMarcarEntregado, onLogout }) {
                   <Btn small primary onClick={() => { onMarcarEntregado(p.id); setConfirming(null); }} style={{ flex: 1 }}>Sí, entregado</Btn>
                 </div>
               </div>
-              : <Btn primary full disabled={confirming !== null && confirming !== p.id} onClick={() => setConfirming(p.id)}>Marcar como entregado</Btn>
+              : <Btn primary full disabled={confirming !== null && confirming !== p.id} onClick={() => setConfirming(p.id)} style={{ padding: "12px", fontSize: 15, borderRadius: 10 }}>Marcar como entregado</Btn>
             }
           </div>;
         })}
