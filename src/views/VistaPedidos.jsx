@@ -668,7 +668,7 @@ export default function VistaPedidos({
               </div>
             )}
           </div>}
-          {isClosed(ped) && <div style={{ borderTop: "0.5px solid var(--color-border-tertiary)", padding: "10px 16px", background: "var(--color-background-secondary)" }}>
+          {isClosed(ped) && !closedInfo && <div style={{ borderTop: "0.5px solid var(--color-border-tertiary)", padding: "10px 16px", background: "var(--color-background-secondary)" }}>
             <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
               <SecondaryButton small onClick={() => setDetalle(ped)} sx={{ flex: 1 }}>Ver detalle</SecondaryButton>
               {!isMobile && <div style={{ flex: 1 }} />}

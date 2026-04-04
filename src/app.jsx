@@ -116,6 +116,8 @@ function savePersistedSession(session) {
       usuario: String(session?.usuario || ""),
       comercioId: session?.comercioId ?? null,
       authPassword: String(session?.authPassword || ""),
+      passwordHash: String(session?.passwordHash || ""),
+      passwordSalt: String(session?.passwordSalt || ""),
       at: new Date().toISOString(),
     };
     window.localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(payload));
@@ -2544,24 +2546,43 @@ export default function App() {
       }
       const usuario = String(stored?.usuario || "").trim();
       const authPassword = String(stored?.authPassword || "");
+      const storedHash = String(stored?.passwordHash || "");
+      const storedSalt = String(stored?.passwordSalt || "");
       if (!usuario || !authPassword) {
         clearPersistedSession();
         if (!cancelled) setSessionRestoreDone(true);
         return;
       }
-      const user = users.find(x => String(x?.usuario || "").trim() === usuario && x?.activo !== false);
-      if (!user) {
-        clearPersistedSession();
-        if (!cancelled) setSessionRestoreDone(true);
-        return;
+      // Verificar con el hash guardado sin depender del array users (evita deadlock con DB init)
+      let ok = false;
+      if (storedHash && storedSalt) {
+        const check = await sha256Hex(`${storedSalt}:${authPassword}`);
+        ok = check === storedHash;
+      } else {
+        // Fallback: buscar en users locales (sesiones guardadas sin hash)
+        const user = users.find(x => String(x?.usuario || "").trim() === usuario && x?.activo !== false);
+        if (user) ok = await verifyUserPassword(user, authPassword);
       }
-      const ok = await verifyUserPassword(user, authPassword);
       if (!ok) {
         clearPersistedSession();
         if (!cancelled) setSessionRestoreDone(true);
         return;
       }
-      const restored = toSessionUser(user, authPassword);
+      // Construir sesión: usar datos de users si está disponible, si no usar los guardados
+      const user = users.find(x => String(x?.usuario || "").trim() === usuario && x?.activo !== false);
+      const restored = user
+        ? toSessionUser(user, authPassword)
+        : {
+            id: stored.id,
+            role: stored.role,
+            nombre: stored.nombre,
+            usuario: stored.usuario,
+            comercioId: stored.comercioId ?? null,
+            authPassword,
+            passwordHash: storedHash,
+            passwordSalt: storedSalt,
+            activo: true,
+          };
       if (cancelled) return;
       setSession(restored);
       if (restored.role === "superadmin") {
