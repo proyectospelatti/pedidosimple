@@ -1969,7 +1969,10 @@ function VistaPedidos({ comercioId, comercioNombre, pedidos, onUpdatePedido, isM
               <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
                 <span style={{ fontWeight: 500, fontSize: 15 }}>#{String(ped.id).padStart(4, "0")}</span>
                 {estadoChip(ped)}
-                <span style={{ fontSize: 12, color: "var(--color-text-tertiary)", marginLeft: "auto" }}>{timeAgo(ped.hora)}</span>
+                <div style={{ marginLeft: "auto", textAlign: "right" }}>
+                  <div style={{ fontSize: 12, color: "var(--color-text-tertiary)" }}>{timeAgo(ped.hora)}</div>
+                  {ped.estado === "entregado" && ped.deliveryAt && <div style={{ fontSize: 11, color: "#10B981", fontWeight: 500, marginTop: 2 }}>Entregado {new Date(ped.deliveryAt).toLocaleTimeString("es-AR", {hour: "2-digit", minute:"2-digit"})}</div>}
+                </div>
               </div>
               <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 2 }}>
                 <span style={{ fontWeight: 400, color: "var(--color-text-primary)" }}>{ped.cliente.nombre}</span>
@@ -2003,9 +2006,12 @@ function VistaPedidos({ comercioId, comercioNombre, pedidos, onUpdatePedido, isM
     {/* Detalle modal */}
     {detalle && <Modal title={`Pedido #${String(detalle.id).padStart(4, "0")}`} onClose={() => setDetalle(null)}>
       <div style={{ display: "grid", gap: 3 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 4 }}>
           {estadoChip(detalle)}
-          <span style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>{timeAgo(detalle.hora)}</span>
+          <div style={{ textAlign: "right" }}>
+            <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>{timeAgo(detalle.hora)}</div>
+            {detalle.estado === "entregado" && detalle.deliveryAt && <div style={{ fontSize: 11, color: "#10B981", fontWeight: 600, marginTop: 2 }}>Entregado {new Date(detalle.deliveryAt).toLocaleTimeString("es-AR", {hour: "2-digit", minute:"2-digit"})}</div>}
+          </div>
         </div>
         <Divider m="4px 0 10px" />
         <div style={{ fontSize: 12, fontWeight: 500, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: .8, marginBottom: 6 }}>Cliente</div>
