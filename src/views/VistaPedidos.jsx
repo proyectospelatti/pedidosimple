@@ -404,9 +404,9 @@ export default function VistaPedidos({
         <td>#${String(p.id).padStart(4, "0")}</td>
         <td>${esc(p.cliente?.nombre || "-")}</td>
         <td>${esc(items)}</td>
-        <td style="text-align:right">$ ${Number(p.total || 0).toLocaleString("es-AR")}</td>
-        <td>${esc(p.pago?.metodo || "-")}</td>
-        <td>${esc(estado)}</td>
+        <td style="text-align:right${isRejected(p) ? ";color:#aaa;text-decoration:line-through" : ""}">${isRejected(p) ? "—" : `$ ${Number(p.total || 0).toLocaleString("es-AR")}`}</td>
+        <td>${isRejected(p) ? "—" : esc(p.pago?.metodo || "-")}</td>
+        <td style="color:${isRejected(p) ? "#E24B4A" : "inherit"}">${esc(estado)}</td>
         <td style="text-align:center">${hora}</td>
       </tr>`;
     }).join("");
