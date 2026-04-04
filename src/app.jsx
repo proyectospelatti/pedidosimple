@@ -1729,7 +1729,12 @@ function VistaDelivery({ comercio, pedidos, onMarcarEntregado, onLogout }) {
               ) : (
                 <div style={{ display: "flex", flexDirection: "column" }}>
                   <span style={{ fontSize: 11, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: 0.5, fontWeight: 700, marginBottom: 4 }}>A cobrar</span>
-                  <span style={{ fontSize: 18, fontWeight: 800, color: "var(--color-text-primary)" }}>${Number(p.total || 0).toLocaleString("es-AR")}</span>
+                  <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
+                    <span style={{ fontSize: 18, fontWeight: 800, color: "var(--color-text-primary)" }}>${Number(p.total || 0).toLocaleString("es-AR")}</span>
+                  </div>
+                  {Number(p.pago?.montoCon) > Number(p.total) && <div style={{ fontSize: 13, color: "#9A3412", fontWeight: 600, background: "#FFEDD5", padding: "3px 8px", borderRadius: 6, marginTop: 6, display: "inline-block" }}>
+                    💳 Paga con ${Number(p.pago.montoCon).toLocaleString("es-AR")} <span style={{ margin: "0 4px", opacity: 0.5 }}>|</span> Vuelto: ${Number(p.pago.cambio || (p.pago.montoCon - p.total)).toLocaleString("es-AR")}
+                  </div>}
                 </div>
               )}
               <span style={{ fontSize: 13, fontWeight: 600, color: (String(p.pago?.metodo || "").toLowerCase().includes("transferencia") || String(p.pago?.metodo || "").toLowerCase().includes("mercado") || p.pago?.pagado) ? "#059669" : "var(--color-text-secondary)", background: (String(p.pago?.metodo || "").toLowerCase().includes("transferencia") || String(p.pago?.metodo || "").toLowerCase().includes("mercado") || p.pago?.pagado) ? "#D1FAE5" : "var(--color-background-tertiary)", padding: "6px 12px", borderRadius: 8 }}>{p.pago?.metodo || ""}</span>
