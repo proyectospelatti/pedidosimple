@@ -32,6 +32,8 @@ export default function VistaPedidos({
     onUpdatePedido(ped.id, { urgente: nextVal });
   }
   const [detalle, setDetalle] = useState(null);
+  const [recentlyClosed, setRecentlyClosed] = useState({});
+  const prevActivosIdsRef = useRef(null);
   const prevPendientesRef = useRef(null);
   const [assignDelivery, setAssignDelivery] = useState(null); // { pedidoId: string }
   const [showInforme, setShowInforme] = useState(false);
@@ -63,7 +65,7 @@ export default function VistaPedidos({
   };
 
   const misPedidos = useMemo(() => pedidos.filter((p) => p.comercioId === comercioId), [pedidos, comercioId]);
-  const activos = useMemo(() => misPedidos.filter((p) => !isClosed(p)), [misPedidos]);
+  const activos = useMemo(() => misPedidos.filter((p) => !isClosed(p) || recentlyClosed[String(p.id)]), [misPedidos, recentlyClosed]);
   const historial = useMemo(() => misPedidos.filter((p) => isClosed(p)), [misPedidos]);
   const historialFiltrado = useMemo(() => historial.filter((p) => {
     const key = String(p?.fechaDia || "").trim() || toDateKey(p?.createdAt || p?.hora);
@@ -438,6 +440,46 @@ export default function VistaPedidos({
   }
 
   useEffect(() => {
+    const currentClosedIds = new Set(misPedidos.filter((p) => isClosed(p)).map((p) => String(p.id)));
+    if (prevActivosIdsRef.current !== null) {
+      for (const idStr of currentClosedIds) {
+        if (!prevActivosIdsRef.current.has(idStr)) {
+          const ped = misPedidos.find((p) => String(p.id) === idStr);
+          if (!ped) continue;
+          const esRechazado = isRejected(ped);
+          const estadoCierre = esRechazado ? "rechazado" : "entregado";
+          const num = String(ped.id).padStart(4, "0");
+          setRecentlyClosed((prev) => ({
+            ...prev,
+            [idStr]: { estado: estadoCierre, closedAt: Date.now(), exiting: false },
+          }));
+          if (typeof notify === "function") {
+            if (esRechazado) {
+              notify(`Pedido #${num} rechazado`, "error");
+            } else {
+              notify(`✓ Pedido #${num} entregado`, "success");
+            }
+          }
+          setTimeout(() => {
+            setRecentlyClosed((prev) => {
+              if (!prev[idStr]) return prev;
+              return { ...prev, [idStr]: { ...prev[idStr], exiting: true } };
+            });
+          }, 3500);
+          setTimeout(() => {
+            setRecentlyClosed((prev) => {
+              const next = { ...prev };
+              delete next[idStr];
+              return next;
+            });
+          }, 4000);
+        }
+      }
+    }
+    prevActivosIdsRef.current = currentClosedIds;
+  }, [misPedidos]);
+
+  useEffect(() => {
     const currentIds = new Set(activos.filter((p) => p.estado === "pendiente").map((p) => p.id));
     if (prevPendientesRef.current !== null) {
       const hayNuevo = [...currentIds].some((id) => !prevPendientesRef.current.has(id));
@@ -553,13 +595,18 @@ export default function VistaPedidos({
         const pagoInfo = typeof getPagoEstadoInfo === "function"
           ? getPagoEstadoInfo(ped.pago?.estado, ped.pago?.metodo)
           : { label: "", color: "gray" };
-        return <AppCard key={ped.id} sx={{ overflow: "hidden", borderLeft: `4px solid ${esUrgente ? "#E8390E" : (est?.color || "#ccc")}` }}>
+        const closedInfo = recentlyClosed[String(ped.id)];
+        const closedBgColor = closedInfo?.estado === "entregado" ? "rgba(29,158,117,0.1)" : closedInfo?.estado === "rechazado" ? "rgba(226,75,74,0.1)" : undefined;
+        const closedBorderColor = closedInfo?.estado === "entregado" ? "#1D9E75" : closedInfo?.estado === "rechazado" ? "#E24B4A" : undefined;
+        return <AppCard key={ped.id} sx={{ overflow: "hidden", borderLeft: `4px solid ${closedInfo ? closedBorderColor : esUrgente ? "#E8390E" : (est?.color || "#ccc")}`, background: closedBgColor, opacity: closedInfo?.exiting ? 0 : 1, transition: closedInfo ? "opacity 0.5s ease" : undefined }}>
           <div style={{ display: "flex", alignItems: "flex-start", gap: 12, padding: "14px 16px" }}>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
                 <span style={{ fontWeight: 600, fontSize: 15, color: "var(--color-text-primary)" }}>#{String(ped.id).padStart(4, "0")}</span>
                 {estadoChip(ped)}
-                {esUrgente && <span style={{ background: "#E8390E", color: "#fff", fontSize: 11, fontWeight: 700, padding: "2px 7px", borderRadius: 99, letterSpacing: 0.5 }}>URGENTE</span>}
+                {closedInfo?.estado === "entregado" && <span style={{ background: "#1D9E75", color: "#fff", fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 99, letterSpacing: 0.4 }}>✓ Entregado</span>}
+                {closedInfo?.estado === "rechazado" && <span style={{ background: "#E24B4A", color: "#fff", fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 99, letterSpacing: 0.4 }}>Rechazado</span>}
+                {esUrgente && !closedInfo && <span style={{ background: "#E8390E", color: "#fff", fontSize: 11, fontWeight: 700, padding: "2px 7px", borderRadius: 99, letterSpacing: 0.5 }}>URGENTE</span>}
                 <span style={{ fontSize: 12, color: "var(--color-text-tertiary)", marginLeft: "auto" }}>{timeAgo(ped.hora)}</span>
               </div>
               <div style={{ fontSize: 14, fontWeight: 500, color: "var(--color-text-primary)", marginBottom: 2 }}>
