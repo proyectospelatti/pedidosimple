@@ -46,6 +46,7 @@ import {
   SectionHeader,
   StatusChip,
 } from "./ui/designSystem";
+import { BRAND_PALETTE, STATUS, SOCIAL, ALERTS, NEUTRAL, GRADIENTS } from "./ui/colors";
 import KeyboardArrowUpRoundedIcon from "@mui/icons-material/KeyboardArrowUpRounded";
 import KeyboardArrowDownRoundedIcon from "@mui/icons-material/KeyboardArrowDownRounded";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
@@ -424,7 +425,7 @@ const PEDIDOS_INIT = [
   },
 ];
 
-const PALETA = [{ color: "#E6F1FB", text: "#0C447C" }, { color: "#E1F5EE", text: "#085041" }, { color: "#EEEDFE", text: "#3C3489" }, { color: "#FAEEDA", text: "#633806" }, { color: "#FAECE7", text: "#712B13" }, { color: "#FBEAF0", text: "#72243E" }];
+const PALETA = BRAND_PALETTE.map(p => ({ color: p.bg, text: p.text }));
 const ENVIOS_OPT = ["Delivery propio", "Retiro en local", "PedidosYa", "Rappi", "iFood"];
 const PAGOS_OPT = ["Efectivo", "Mercado Pago", "Transferencia"];
 const ENABLE_DB_SEED = String(import.meta.env.VITE_ENABLE_DB_SEED || "").toLowerCase() === "true";
@@ -1706,7 +1707,7 @@ function VistaDelivery({ comercio, pedidos, repartidorNombre, onMarcarEntregado,
                 <span style={{ fontSize: 16 }}>📍</span> 
                 {p.cliente.direccion}
               </div>
-              <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.cliente.direccion)}`} target="_blank" rel="noreferrer" style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 12, fontWeight: 600, color: "#fff", textDecoration: "none", background: "#475569", padding: "6px 12px", borderRadius: 8, flexShrink: 0, boxShadow: "0 2px 4px rgba(71,85,105,0.2)" }}>
+              <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.cliente.direccion)}`} target="_blank" rel="noreferrer" style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 12, fontWeight: 600, color: "#fff", textDecoration: "none", background: NEUTRAL.maps, padding: "6px 12px", borderRadius: 8, flexShrink: 0, boxShadow: `0 2px 4px rgba(71,85,105,0.2)` }}>
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/><circle cx="12" cy="10" r="3" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
                 Mapa
               </a>
@@ -1718,7 +1719,7 @@ function VistaDelivery({ comercio, pedidos, repartidorNombre, onMarcarEntregado,
                 href={`https://wa.me/${String(p.cliente.telefono).replace(/\D/g, "")}?text=${encodeURIComponent(`Tu pedido #${String(p.id).padStart(4, "0")} está afuera 🛵`)}`}
                 target="_blank"
                 rel="noreferrer"
-                style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13, fontWeight: 600, color: "#fff", background: "#25D366", borderRadius: 8, padding: "6px 14px", textDecoration: "none", boxShadow: "0 2px 6px rgba(37,211,102,0.3)" }}
+                style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13, fontWeight: 600, color: "#fff", background: SOCIAL.whatsapp, borderRadius: 8, padding: "6px 14px", textDecoration: "none", boxShadow: `0 2px 6px rgba(37,211,102,0.3)` }}
               >
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M20 11.5a8.5 8.5 0 10-15.5 4.8L4 21l4.9-1.3A8.5 8.5 0 1020 11.5z" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" /><path d="M9.6 8.9c.2-.4.4-.4.6-.4h.5c.2 0 .4 0 .6.4.2.5.8 1.9.9 2 .1.2.1.4 0 .6l-.4.5c-.1.1-.2.3-.1.5.2.3.7 1.2 1.8 1.9 1.4.9 2.5 1.2 2.8 1.3.3.1.5.1.7-.1l.8-.9c.2-.2.4-.3.7-.2.2.1 1.6.8 1.9.9.3.1.4.2.5.3.1.1.1.7-.2 1.3-.3.6-1.6 1.2-2.2 1.3-.6.1-1.4.1-2.3-.2-.5-.2-1.1-.5-1.9-.9-3.4-1.9-5.6-5.1-5.8-5.3-.2-.2-1.4-1.8-1.4-3.4 0-1.6.8-2.4 1.1-2.7z" fill="currentColor" /></svg>
                 WhatsApp
@@ -1745,7 +1746,7 @@ function VistaDelivery({ comercio, pedidos, repartidorNombre, onMarcarEntregado,
               {String(p.pago?.metodo || "").toLowerCase().includes("transferencia") || String(p.pago?.metodo || "").toLowerCase().includes("mercado") || p.pago?.pagado ? (
                 <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" fill="#10B981" fillOpacity="0.1"/><path d="M16 8l-6.5 7L7 12.5" stroke="#10B981" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
-                  <span style={{ fontSize: 13, fontWeight: 700, color: "#059669", textTransform: "uppercase", letterSpacing: 0.5 }}>Pagado</span>
+                  <span style={{ fontSize: 13, fontWeight: 700, color: STATUS.success.main, textTransform: "uppercase", letterSpacing: 0.5 }}>Pagado</span>
                 </div>
               ) : (
                 <div style={{ display: "flex", flexDirection: "column" }}>
@@ -1992,7 +1993,7 @@ function VistaPedidos({ comercioId, comercioNombre, pedidos, onUpdatePedido, isM
                 {estadoChip(ped)}
                 <div style={{ marginLeft: "auto", textAlign: "right" }}>
                   <div style={{ fontSize: 12, color: "var(--color-text-tertiary)" }}>{timeAgo(ped.hora)}</div>
-                  {ped.estado === "entregado" && ped.deliveryAt && <div style={{ fontSize: 11, color: "#10B981", fontWeight: 500, marginTop: 2 }}>Entregado {new Date(ped.deliveryAt).toLocaleTimeString("es-AR", {hour: "2-digit", minute:"2-digit"})}</div>}
+                  {ped.estado === "entregado" && ped.deliveryAt && <div style={{ fontSize: 11, color: STATUS.success.light, fontWeight: 500, marginTop: 2 }}>Entregado {new Date(ped.deliveryAt).toLocaleTimeString("es-AR", {hour: "2-digit", minute:"2-digit"})}</div>}
                 </div>
               </div>
               <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 2 }}>
@@ -2031,7 +2032,7 @@ function VistaPedidos({ comercioId, comercioNombre, pedidos, onUpdatePedido, isM
           {estadoChip(detalle)}
           <div style={{ textAlign: "right" }}>
             <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>{timeAgo(detalle.hora)}</div>
-            {detalle.estado === "entregado" && detalle.deliveryAt && <div style={{ fontSize: 11, color: "#10B981", fontWeight: 600, marginTop: 2 }}>Entregado {new Date(detalle.deliveryAt).toLocaleTimeString("es-AR", {hour: "2-digit", minute:"2-digit"})}</div>}
+            {detalle.estado === "entregado" && detalle.deliveryAt && <div style={{ fontSize: 11, color: STATUS.success.light, fontWeight: 600, marginTop: 2 }}>Entregado {new Date(detalle.deliveryAt).toLocaleTimeString("es-AR", {hour: "2-digit", minute:"2-digit"})}</div>}
           </div>
         </div>
         <Divider m="4px 0 10px" />
@@ -4482,9 +4483,9 @@ export default function App() {
     {/* PEDIDOS — alertas de opciones activas */}
     {tab === "pedidos" && (() => {
       const alertas = [
-        comercio?.forzarCierre && { color: "#E8390E", bg: "#FEF2F0", border: "#F9BBBB", icon: "🔴", texto: "Comercio cerrado temporalmente", sub: "Los clientes no pueden hacer pedidos." },
-        comercio?.deliverySuspendido && { color: "#1D4ED8", bg: "#EFF6FF", border: "#BFDBFE", icon: "🛵", texto: "Delivery suspendido", sub: "Solo está disponible el retiro en local." },
-        comercio?.avisoDemora && { color: "#7A520D", bg: "#FFFBEA", border: "#E8C87A", icon: "⚠️", texto: "Aviso de demora activo", sub: "Los clientes ven un aviso por condiciones climáticas." },
+        comercio?.forzarCierre && { color: STATUS.error.urgent, bg: ALERTS.closed.bg, border: ALERTS.closed.border, icon: "🔴", texto: "Comercio cerrado temporalmente", sub: "Los clientes no pueden hacer pedidos." },
+        comercio?.deliverySuspendido && { color: STATUS.info.lighter, bg: ALERTS.deliverySuspended.bg, border: ALERTS.deliverySuspended.border, icon: "🛵", texto: "Delivery suspendido", sub: "Solo está disponible el retiro en local." },
+        comercio?.avisoDemora && { color: STATUS.warning.main, bg: ALERTS.delay.bg, border: ALERTS.delay.border, icon: "⚠️", texto: "Aviso de demora activo", sub: "Los clientes ven un aviso por condiciones climáticas." },
       ].filter(Boolean);
       if (!alertas.length) return null;
       return <div style={{ display: "grid", gap: 8, marginBottom: 16 }}>

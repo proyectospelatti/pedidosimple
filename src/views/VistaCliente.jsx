@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useMemo } from "react";
+import { STATUS, SOCIAL, GRADIENTS } from "../ui/colors";
 
 export default function VistaCliente({
   comercio,
@@ -538,7 +539,7 @@ export default function VistaCliente({
     </div>
     {(comercio.contacto?.instagram || comercio.contacto?.telefono || comercio.contacto?.direccion || comercio.contacto?.horarios?.length > 0) && <ContactoClientePanel contacto={comercio.contacto} />}
     <div style={{ ...S.card, marginBottom: 12, padding: "12px 14px", display: "flex", alignItems: "center", gap: 10 }}>
-      <Dot color={deliveryDisponible ? "#1D9E75" : "#E24B4A"} />
+      <Dot color={deliveryDisponible ? STATUS.success.lighter : STATUS.error.main} />
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontSize: 14, fontWeight: 500, color: deliveryDisponible ? "#0E5A43" : "#8E2626" }}>
           {deliveryDisponible ? "Delivery disponible" : "Delivery no disponible"}
@@ -569,7 +570,7 @@ export default function VistaCliente({
     {menuFiltrado.length > 0 && categoriasVisibles.length === 0 && catActiva && <div style={{ ...S.card, padding: "14px 16px", marginBottom: 16, fontSize: 13, color: "var(--color-text-secondary)" }}>No hay productos en {catActiva} para esa busqueda.</div>}
     {categoriasVisibles.map((cat) => { const esPromo = isPromocat(cat); return <div key={cat} style={{ marginBottom: 28 }}>
       {esPromo
-        ? <div style={{ display: "flex", alignItems: "center", gap: 8, margin: "0 0 12px 0", background: "linear-gradient(90deg, #FF6B00, #E8390E)", borderRadius: 10, padding: "8px 14px" }}>
+        ? <div style={{ display: "flex", alignItems: "center", gap: 8, margin: "0 0 12px 0", background: GRADIENTS.firePromo, borderRadius: 10, padding: "8px 14px" }}>
             <span style={{ fontSize: 15 }}>🔥</span>
             <span style={{ fontSize: 12, fontWeight: 700, color: "#fff", textTransform: "uppercase", letterSpacing: 1.5 }}>{cat}</span>
           </div>
@@ -578,15 +579,15 @@ export default function VistaCliente({
       <div style={{ display: "grid", gap: 8 }}>
         {menuFiltrado.filter((i) => i.cat === cat).map((item) => {
           const enC = carrito.filter((c) => c.itemId === item.id).reduce((a, c) => a + c.qty, 0);
-          return <div key={item.id} style={{ ...S.card, padding: "14px 16px", display: "flex", alignItems: "center", gap: 14, opacity: cerrado ? .55 : 1, position: "relative", overflow: "hidden", ...(esPromo ? { borderColor: "rgba(255,107,0,0.55)", background: "rgba(255,107,0,0.08)", borderLeft: "3px solid #FF6B00" } : {}) }}>
-            {item.etiqueta && <div style={{ position: "absolute", top: 0, right: 0, background: "#E8390E", color: "#fff", fontSize: 11, fontWeight: 700, padding: "3px 10px", borderBottomLeftRadius: 8, letterSpacing: 0.3 }}>{item.etiqueta}</div>}
-            <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 15, paddingRight: item.etiqueta ? 60 : 0 }}>{item.nombre}</div>{item.descripcion && <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3, lineHeight: 1.4 }}>{item.descripcion}</div>}<div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6 }}>{item.precioOriginal > 0 && <span style={{ fontSize: 13, color: "var(--color-text-secondary)", textDecoration: "line-through" }}>$ {formatMoney(item.precioOriginal)}</span>}<span style={{ fontSize: 15, fontWeight: 500, color: item.precioOriginal > 0 ? "#E8390E" : "inherit" }}>{getItemPrecioResumen(item)}</span>{enC > 0 && <Chip c="green">{enC} en pedido</Chip>}</div></div>
+          return <div key={item.id} style={{ ...S.card, padding: "14px 16px", display: "flex", alignItems: "center", gap: 14, opacity: cerrado ? .55 : 1, position: "relative", overflow: "hidden", ...(esPromo ? { borderColor: "rgba(255,107,0,0.55)", background: "rgba(255,107,0,0.08)", borderLeft: `3px solid #FF6B00` } : {}) }}>
+            {item.etiqueta && <div style={{ position: "absolute", top: 0, right: 0, background: STATUS.error.urgent, color: "#fff", fontSize: 11, fontWeight: 700, padding: "3px 10px", borderBottomLeftRadius: 8, letterSpacing: 0.3 }}>{item.etiqueta}</div>}
+            <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 15, paddingRight: item.etiqueta ? 60 : 0 }}>{item.nombre}</div>{item.descripcion && <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3, lineHeight: 1.4 }}>{item.descripcion}</div>}<div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6 }}>{item.precioOriginal > 0 && <span style={{ fontSize: 13, color: "var(--color-text-secondary)", textDecoration: "line-through" }}>$ {formatMoney(item.precioOriginal)}</span>}<span style={{ fontSize: 15, fontWeight: 500, color: item.precioOriginal > 0 ? STATUS.error.urgent : "inherit" }}>{getItemPrecioResumen(item)}</span>{enC > 0 && <Chip c="green">{enC} en pedido</Chip>}</div></div>
             <button aria-label={`Agregar ${item.nombre}`} onClick={() => abrirPersonalizar(item)} style={{ flexShrink: 0, width: 36, height: 36, borderRadius: 99, background: cerrado ? "var(--color-background-secondary)" : "var(--color-text-primary)", color: cerrado ? "var(--color-text-secondary)" : "var(--color-background-primary)", border: "none", cursor: "pointer", fontSize: 20, display: "flex", alignItems: "center", justifyContent: "center" }}>+</button>
           </div>;
         })}
       </div>
     </div>; })}
-    {cerrado && totalItems === 0 ? <div style={{ position: "fixed", bottom: 20, left: "50%", transform: "translateX(-50%)", width: "calc(100% - 32px)", maxWidth: 440, zIndex: 50 }}><div style={{ background: "#FCEBEB", border: "0.5px solid #F09595", borderRadius: 14, padding: "14px 18px", display: "flex", alignItems: "center", gap: 12 }}><Dot color="#E24B4A" /><div><div style={{ fontSize: 14, fontWeight: 500, color: "#791F1F" }}>No estamos tomando pedidos ahora</div><div style={{ fontSize: 12, color: "#A32D2D", marginTop: 1 }}>{comercio?.forzarCierre ? "Volvemos pronto. Gracias por tu paciencia!" : hoy?.franja?.hora ? `Horario de pedidos hoy: ${formatHorarioDisplay(hoy.franja.hora)}` : "Sin horario de pedidos para hoy"}</div></div></div></div>
+    {cerrado && totalItems === 0 ? <div style={{ position: "fixed", bottom: 20, left: "50%", transform: "translateX(-50%)", width: "calc(100% - 32px)", maxWidth: 440, zIndex: 50 }}><div style={{ background: STATUS.error.bg, border: `0.5px solid ${STATUS.error.border}`, borderRadius: 14, padding: "14px 18px", display: "flex", alignItems: "center", gap: 12 }}><Dot color={STATUS.error.main} /><div><div style={{ fontSize: 14, fontWeight: 500, color: STATUS.error.darkText }}>No estamos tomando pedidos ahora</div><div style={{ fontSize: 12, color: STATUS.error.text, marginTop: 1 }}>{comercio?.forzarCierre ? "Volvemos pronto. Gracias por tu paciencia!" : hoy?.franja?.hora ? `Horario de pedidos hoy: ${formatHorarioDisplay(hoy.franja.hora)}` : "Sin horario de pedidos para hoy"}</div></div></div></div>
       : totalItems > 0 && <div style={{ position: "fixed", bottom: 20, left: "50%", transform: "translateX(-50%)", width: "calc(100% - 32px)", maxWidth: 440, zIndex: 50 }}><button onClick={() => setStep("carrito")} style={{ width: "100%", background: "var(--color-text-primary)", color: "var(--color-background-primary)", border: "none", borderRadius: 16, padding: "15px 20px", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 15, fontWeight: 500, boxShadow: "0 8px 32px rgba(0,0,0,0.22), 0 2px 8px rgba(0,0,0,0.12)" }}><span style={{ background: "rgba(255,255,255,.2)", borderRadius: 99, padding: "3px 11px", fontSize: 13, fontWeight: 400 }}>{totalItems} {totalItems === 1 ? "item" : "items"}</span><span>Ver pedido</span><span>$ {subtotal.toLocaleString("es-AR")}</span></button></div>}
   </div>;
 
@@ -835,12 +836,12 @@ export default function VistaCliente({
             <div style={{ fontSize: 13, color: "#2E7D32" }}>Tu transferencia fue verificada</div>
           </div>
         </div>
-        : <div style={{ marginBottom: 16, padding: "12px 14px", background: "#F0F8F6", border: "1px solid #25D366", borderRadius: 10, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+        : <div style={{ marginBottom: 16, padding: "12px 14px", background: "#F0F8F6", border: `1px solid ${SOCIAL.whatsapp}`, borderRadius: 10, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
           <div>
             <div style={{ fontSize: 12, fontWeight: 600, color: "#0B5E52", textTransform: "uppercase", letterSpacing: .5, marginBottom: 2 }}>Transferencia pendiente</div>
             <div style={{ fontSize: 13, color: "#0B5E52" }}>Envía el comprobante al comercio</div>
           </div>
-          {(pedidoConfirmadoId ? getTransferenciaWhatsappConPedido(pedidoConfirmadoId) : transferenciaWhatsapp) && <a href={pedidoConfirmadoId ? getTransferenciaWhatsappConPedido(pedidoConfirmadoId) : transferenciaWhatsapp} target="_blank" rel="noreferrer" style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13, fontWeight: 700, color: "#fff", background: "#25D366", borderRadius: 8, padding: "10px 14px", textDecoration: "none", flexShrink: 0, whiteSpace: "nowrap" }}>
+          {(pedidoConfirmadoId ? getTransferenciaWhatsappConPedido(pedidoConfirmadoId) : transferenciaWhatsapp) && <a href={pedidoConfirmadoId ? getTransferenciaWhatsappConPedido(pedidoConfirmadoId) : transferenciaWhatsapp} target="_blank" rel="noreferrer" style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13, fontWeight: 700, color: "#fff", background: SOCIAL.whatsapp, borderRadius: 8, padding: "10px 14px", textDecoration: "none", flexShrink: 0, whiteSpace: "nowrap" }}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M20 11.5a8.5 8.5 0 10-15.5 4.8L4 21l4.9-1.3A8.5 8.5 0 1020 11.5z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none"/><path d="M9.6 8.9c.2-.4.4-.4.6-.4h.5c.2 0 .4 0 .6.4.2.5.8 1.9.9 2 .1.2.1.4 0 .6l-.4.5c-.1.1-.2.3-.1.5.2.3.7 1.2 1.8 1.9 1.4.9 2.5 1.2 2.8 1.3.3.1.5.1.7-.1l.8-.9c.2-.2.4-.3.7-.2.2.1 1.6.8 1.9.9.3.1.4.2.5.3.1.1.1.7-.2 1.3-.3.6-1.6 1.2-2.2 1.3-.6.1-1.4.1-2.3-.2-.5-.2-1.1-.5-1.9-.9-3.4-1.9-5.6-5.1-5.8-5.3-.2-.2-1.4-1.8-1.4-3.4 0-1.6.8-2.4 1.1-2.7z" fill="currentColor" /></svg>
             Enviar comprobante
           </a>}

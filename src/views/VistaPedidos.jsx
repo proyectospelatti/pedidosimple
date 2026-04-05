@@ -5,6 +5,7 @@ import {
   SecondaryButton,
   SectionHeader,
 } from "../ui/designSystem";
+import { STATUS, SOCIAL } from "../ui/colors";
 
 // ─── SVG Icon helpers ────────────────────────────────────────────────────────
 function IconLocation({ size = 13, color = "currentColor" }) {
@@ -788,7 +789,7 @@ export default function VistaPedidos({
     { id: "preparado",  label: "Preparado", accent: "#2563EB", bg: "rgba(37,99,235,0.07)",  border: "rgba(37,99,235,0.35)"  },
     { id: "listo",      label: "Listo",     accent: "#7C3AED", bg: "rgba(124,58,237,0.07)", border: "rgba(124,58,237,0.35)" },
     { id: "en_camino",  label: "En camino", accent: "#0D9488", bg: "rgba(13,148,136,0.07)", border: "rgba(13,148,136,0.35)" },
-    { id: "entregado",  label: "Entregado", accent: "#16A34A", bg: "rgba(22,163,74,0.07)",  border: "rgba(22,163,74,0.35)"  },
+    { id: "entregado",  label: "Entregado", accent: STATUS.success.main, bg: "rgba(22,163,74,0.07)",  border: "rgba(22,163,74,0.35)"  },
   ];
 
   // ─── Sorted visibles ─────────────────────────────────────────────────────
@@ -810,8 +811,8 @@ export default function VistaPedidos({
       : { label: "", color: "gray" };
     const closedInfo = recentlyClosed[String(ped.id)];
     const closedBgColor = closedInfo?.estado === "entregado" ? "rgba(29,158,117,0.07)" : closedInfo?.estado === "rechazado" ? "rgba(226,75,74,0.07)" : undefined;
-    const closedBorderAccent = closedInfo?.estado === "entregado" ? "#16A34A" : closedInfo?.estado === "rechazado" ? "#E24B4A" : undefined;
-    const accentColor = closedInfo ? closedBorderAccent : esUrgente ? "#E8390E" : (est?.color || "var(--color-border-secondary)");
+    const closedBorderAccent = closedInfo?.estado === "entregado" ? STATUS.success.main : closedInfo?.estado === "rechazado" ? STATUS.error.main : undefined;
+    const accentColor = closedInfo ? closedBorderAccent : esUrgente ? STATUS.error.urgent : (est?.color || "var(--color-border-secondary)");
 
     const dev = ped.deliveryUserId ? (deliveryUsers || []).find(u => String(u.id) === String(ped.deliveryUserId)) : null;
 
@@ -835,7 +836,7 @@ export default function VistaPedidos({
             </span>
             {estadoChip(ped)}
             {closedInfo?.estado === "entregado" && (
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 4, background: "#16A34A", color: "#fff", fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 99 }}>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 4, background: STATUS.success.main, color: "#fff", fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 99 }}>
                 <svg width="10" height="10" viewBox="0 0 12 12" fill="none"><path d="M2 6l3 3 5-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
                 Entregado
               </span>
@@ -844,7 +845,7 @@ export default function VistaPedidos({
               <span style={{ background: "#E24B4A", color: "#fff", fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 99 }}>Rechazado</span>
             )}
             {esUrgente && !closedInfo && (
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 3, background: "#E8390E", color: "#fff", fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 99, letterSpacing: 0.4 }}>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 3, background: STATUS.error.urgent, color: "#fff", fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 99, letterSpacing: 0.4 }}>
                 <IconUrgent size={11} color="#fff" /> URGENTE
               </span>
             )}
@@ -906,8 +907,8 @@ export default function VistaPedidos({
 
           {/* ── Comentario box ── */}
           {comentarioPedido && (
-            <div style={{ display: "flex", gap: 6, alignItems: "flex-start", fontSize: 12, color: "#92400E", marginTop: 8, fontStyle: "italic", background: "#FEF3C7", border: "1px solid #FDE68A", padding: "6px 10px", borderRadius: 8 }}>
-              <span style={{ marginTop: 1, flexShrink: 0 }}><IconComment size={12} color="#92400E" /></span>
+            <div style={{ display: "flex", gap: 6, alignItems: "flex-start", fontSize: 12, color: STATUS.warning.veryLight, marginTop: 8, fontStyle: "italic", background: "#FEF3C7", border: "1px solid #FDE68A", padding: "6px 10px", borderRadius: 8 }}>
+              <span style={{ marginTop: 1, flexShrink: 0 }}><IconComment size={12} color={STATUS.warning.veryLight} /></span>
               <span style={{ lineHeight: 1.45 }}>{comentarioPedido}</span>
             </div>
           )}
@@ -946,9 +947,9 @@ export default function VistaPedidos({
                   height: 36,
                   padding: "0 10px",
                   borderRadius: 8,
-                  border: esUrgente ? "1.5px solid #E8390E" : "1px solid var(--color-border-secondary)",
+                  border: esUrgente ? `1.5px solid ${STATUS.error.urgent}` : "1px solid var(--color-border-secondary)",
                   background: esUrgente ? "rgba(232,57,14,0.1)" : "transparent",
-                  color: esUrgente ? "#E8390E" : "var(--color-text-tertiary)",
+                  color: esUrgente ? STATUS.error.urgent : "var(--color-text-tertiary)",
                   cursor: "pointer",
                   fontFamily: "inherit",
                   transition: "all 0.15s",
@@ -959,7 +960,7 @@ export default function VistaPedidos({
                   fontWeight: esUrgente ? 600 : 400,
                 }}
               >
-                <IconUrgent size={13} color={esUrgente ? "#E8390E" : "var(--color-text-tertiary)"} />
+                <IconUrgent size={13} color={esUrgente ? STATUS.error.urgent : "var(--color-text-tertiary)"} />
                 {esUrgente ? "Urgente" : ""}
               </button>
 
@@ -970,7 +971,7 @@ export default function VistaPedidos({
                   target="_blank"
                   rel="noreferrer"
                   title="Abrir WhatsApp del cliente"
-                  style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12.5, fontWeight: 600, color: "#fff", background: "#25D366", borderRadius: 8, padding: "6px 10px", textDecoration: "none", flexShrink: 0, height: 36 }}
+                  style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12.5, fontWeight: 600, color: "#fff", background: SOCIAL.whatsapp, borderRadius: 8, padding: "6px 10px", textDecoration: "none", flexShrink: 0, height: 36 }}
                 >
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M20 11.5a8.5 8.5 0 10-15.5 4.8L4 21l4.9-1.3A8.5 8.5 0 1020 11.5z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /><path d="M9.6 8.9c.2-.4.4-.4.6-.4h.5c.2 0 .4 0 .6.4.2.5.8 1.9.9 2 .1.2.1.4 0 .6l-.4.5c-.1.1-.2.3-.1.5.2.3.7 1.2 1.8 1.9 1.4.9 2.5 1.2 2.8 1.3.3.1.5.1.7-.1l.8-.9c.2-.2.4-.3.7-.2.2.1 1.6.8 1.9.9.3.1.4.2.5.3.1.1.1.7-.2 1.3-.3.6-1.6 1.2-2.2 1.3-.6.1-1.4.1-2.3-.2-.5-.2-1.1-.5-1.9-.9-3.4-1.9-5.6-5.1-5.8-5.3-.2-.2-1.4-1.8-1.4-3.4 0-1.6.8-2.4 1.1-2.7z" fill="currentColor" /></svg>
                   WA
@@ -1191,7 +1192,7 @@ export default function VistaPedidos({
           { label: "Nuevos",     value: nuevosHoy,     tone: "amber", accent: "#D97706" },
           { label: "En curso",   value: enCursoHoy,    tone: "blue",  accent: "#2563EB" },
           { label: "En camino",  value: enCaminoHoy,   tone: "teal",  accent: "#0D9488" },
-          { label: "Entregados", value: entregadosHoy, tone: "green", accent: "#16A34A" },
+          { label: "Entregados", value: entregadosHoy, tone: "green", accent: STATUS.success.main },
         ].map((card) => (
           <AppCard key={card.label} sx={{ p: "11px 13px", display: "grid", gap: 0.5 }}>
             <div style={{ fontSize: 11.5, fontWeight: 500, color: "var(--color-text-tertiary)", textTransform: "uppercase", letterSpacing: 0.5 }}>{card.label}</div>
