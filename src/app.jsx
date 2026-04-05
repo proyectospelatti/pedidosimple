@@ -2883,21 +2883,21 @@ export default function App() {
   useEffect(() => {
     if (typeof window === "undefined" || !usersReady || !sessionRestoreDone) return;
     const path = window.location.pathname;
-    console.log("DEBUG: Route redirect check - session:", !!session, "path:", path);
-    if (!session && path !== "/login") {
+    console.log("DEBUG: Route redirect check - session:", !!session, "path:", path, "isDeliveryRoute:", isDeliveryRoute);
+    if (!session && path !== "/login" && path !== "/delivery") {
       console.log("DEBUG: Redirecting to /login (no session)");
       window.history.pushState({}, "", "/login");
       setIsLoginRoute(true);
       setIsDeliveryRoute(false);
       return;
     }
-    if (session && path !== "/") {
-      console.log("DEBUG: Redirecting to / (session exists)");
+    if (session && !isDeliveryRoute && path !== "/") {
+      console.log("DEBUG: Redirecting to / (session exists, not delivery route)");
       window.history.pushState({}, "", "/");
       setIsLoginRoute(false);
       setIsDeliveryRoute(false);
     }
-  }, [session, usersReady, sessionRestoreDone]);
+  }, [session, usersReady, sessionRestoreDone, isDeliveryRoute]);
 
   useEffect(() => {
     if (!trackingPedidoId) return;
@@ -4418,6 +4418,7 @@ commerce count: {String(comerciosVisibles.length)}</div>
     }
     return withToasts(<div style={{ padding: isMobile ? "16px 0" : "24px 0", maxWidth: 640, margin: "0 auto" }}>
     {renderModal()}{renderConfirmActionModal()}<Topbar />
+    <DebugPanel state={debugState} title="ESTADO ADMIN-SA" />
     <SectionHeader title="Comercios" subtitle={`${comerciosVisibles.length} comercios registrados, ${pedidosVisibles.length} pedidos totales`} sx={{ mb: 2.25 }} actions={<PrimaryButton small onClick={() => { setForm({ nombre: "", siglas: "", descripcion: "", color: PALETA[0].color, textColor: PALETA[0].text }); setModal("addComercio"); }}>+ Nuevo comercio</PrimaryButton>} />
     <div style={{ display: "grid", gap: 10, marginBottom: 24 }}>{comerciosVisibles.map(c => <AppCard key={c.id} sx={{ p: "16px 18px", display: "flex", alignItems: isMobile ? "flex-start" : "center", flexWrap: isMobile ? "wrap" : "nowrap", gap: 1.75 }}>
       <Avatar siglas={c.siglas} color={c.color} textColor={c.textColor} />
