@@ -2542,20 +2542,16 @@ export default function App() {
 
   useEffect(() => {
     if (!usersReady) {
-      console.log("DEBUG: usersReady is false, setting sessionRestoreDone");
       setSessionRestoreDone(typeof window === "undefined");
       return;
     }
-    console.log("DEBUG: Starting session restore, current session:", !!session);
     let cancelled = false;
     (async () => {
       if (session) {
-        console.log("DEBUG: Session already exists, marking restore done");
         if (!cancelled) setSessionRestoreDone(true);
         return;
       }
       const stored = loadPersistedSession();
-      console.log("DEBUG: Loaded persisted session:", !!stored);
       if (!stored) {
         if (!cancelled) setSessionRestoreDone(true);
         return;
@@ -2600,7 +2596,6 @@ export default function App() {
             activo: true,
           };
       if (cancelled) return;
-      console.log("DEBUG: Setting up app state for restored user:", restored.usuario, restored.role);
       if (restored.role === "superadmin") {
         setCid(null);
         setAppView("admin-sa");
@@ -2615,10 +2610,8 @@ export default function App() {
         setAppView("admin-c");
       }
       if (cancelled) return;
-      console.log("DEBUG: Calling setSession with restored user");
       setSession(restored);
       if (cancelled) return;
-      console.log("DEBUG: Calling setSessionRestoreDone(true)");
       setSessionRestoreDone(true);
     })();
     return () => { cancelled = true; };

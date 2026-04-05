@@ -6,6 +6,117 @@ import {
   SectionHeader,
 } from "../ui/designSystem";
 
+// ─── SVG Icon helpers ────────────────────────────────────────────────────────
+function IconLocation({ size = 13, color = "currentColor" }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" style={{ flexShrink: 0 }}>
+      <path d="M8 1.5A4.5 4.5 0 0 1 12.5 6c0 3-4.5 8.5-4.5 8.5S3.5 9 3.5 6A4.5 4.5 0 0 1 8 1.5z" stroke={color} strokeWidth="1.4" strokeLinejoin="round" />
+      <circle cx="8" cy="6" r="1.5" stroke={color} strokeWidth="1.4" />
+    </svg>
+  );
+}
+function IconPhone({ size = 13, color = "currentColor" }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" style={{ flexShrink: 0 }}>
+      <path d="M3 2h2.5l1 3-1.5 1A9 9 0 0 0 9 11l1-1.5 3 1V13a1 1 0 0 1-1 1C5 14 2 7 2 4a1 1 0 0 1 1-2z" stroke={color} strokeWidth="1.4" strokeLinejoin="round" strokeLinecap="round" />
+    </svg>
+  );
+}
+function IconComment({ size = 13, color = "currentColor" }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" style={{ flexShrink: 0 }}>
+      <path d="M14 10a2 2 0 0 1-2 2H5l-3 2V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v6z" stroke={color} strokeWidth="1.4" strokeLinejoin="round" strokeLinecap="round" />
+    </svg>
+  );
+}
+function IconPackage({ size = 13, color = "currentColor" }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" style={{ flexShrink: 0 }}>
+      <rect x="1.5" y="5" width="13" height="9.5" rx="1" stroke={color} strokeWidth="1.4" />
+      <path d="M1.5 5l2-3.5h9l2 3.5" stroke={color} strokeWidth="1.4" strokeLinejoin="round" />
+      <path d="M6 5v4h4V5" stroke={color} strokeWidth="1.4" strokeLinejoin="round" />
+    </svg>
+  );
+}
+function IconMoto({ size = 14, color = "currentColor" }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" style={{ flexShrink: 0 }}>
+      <circle cx="4.5" cy="13.5" r="2.5" stroke={color} strokeWidth="1.4" />
+      <circle cx="15.5" cy="13.5" r="2.5" stroke={color} strokeWidth="1.4" />
+      <path d="M7 13.5h5.5M10 13.5l-2-5h4l2 3-4 2z" stroke={color} strokeWidth="1.4" strokeLinejoin="round" strokeLinecap="round" />
+      <path d="M8 8.5L6.5 6H9l1.5 2.5" stroke={color} strokeWidth="1.4" strokeLinejoin="round" />
+    </svg>
+  );
+}
+function IconSearch({ size = 15, color = "currentColor" }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" style={{ flexShrink: 0 }}>
+      <circle cx="7" cy="7" r="4.5" stroke={color} strokeWidth="1.5" />
+      <path d="M10.5 10.5L14 14" stroke={color} strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+function IconX({ size = 13, color = "currentColor" }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" style={{ flexShrink: 0 }}>
+      <path d="M3 3l10 10M13 3L3 13" stroke={color} strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  );
+}
+function IconKanban({ size = 14, color = "currentColor" }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" style={{ flexShrink: 0 }}>
+      <rect x="1" y="2" width="4" height="12" rx="1" stroke={color} strokeWidth="1.4" />
+      <rect x="6" y="2" width="4" height="8" rx="1" stroke={color} strokeWidth="1.4" />
+      <rect x="11" y="2" width="4" height="10" rx="1" stroke={color} strokeWidth="1.4" />
+    </svg>
+  );
+}
+function IconList({ size = 14, color = "currentColor" }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" style={{ flexShrink: 0 }}>
+      <path d="M2 4h12M2 8h12M2 12h12" stroke={color} strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
+  );
+}
+function IconUrgent({ size = 14, color = "#E8390E" }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" style={{ flexShrink: 0 }}>
+      <path d="M8 2L14.5 13.5H1.5L8 2z" stroke={color} strokeWidth="1.5" strokeLinejoin="round" />
+      <path d="M8 6v3.5" stroke={color} strokeWidth="1.5" strokeLinecap="round" />
+      <circle cx="8" cy="11.5" r="0.6" fill={color} />
+    </svg>
+  );
+}
+
+// ─── Skeleton loader ─────────────────────────────────────────────────────────
+function SkeletonCard() {
+  const pulse = {
+    background: "linear-gradient(90deg, var(--color-background-secondary) 25%, var(--color-background-tertiary) 50%, var(--color-background-secondary) 75%)",
+    backgroundSize: "200% 100%",
+    animation: "skeletonPulse 1.4s ease-in-out infinite",
+    borderRadius: 6,
+  };
+  return (
+    <AppCard sx={{ p: "14px 16px", display: "grid", gap: 1.2 }}>
+      <style>{`@keyframes skeletonPulse { 0%{background-position:200% 0} 100%{background-position:-200% 0} }`}</style>
+      <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+        <div style={{ ...pulse, width: 52, height: 16 }} />
+        <div style={{ ...pulse, width: 72, height: 20 }} />
+        <div style={{ marginLeft: "auto", ...pulse, width: 48, height: 12 }} />
+      </div>
+      <div style={{ ...pulse, width: "55%", height: 14 }} />
+      <div style={{ ...pulse, width: "75%", height: 12 }} />
+      <div style={{ ...pulse, width: "40%", height: 12 }} />
+      <div style={{ ...pulse, height: 32, borderRadius: 8, marginTop: 4 }} />
+      <div style={{ display: "flex", gap: 6, marginTop: 2 }}>
+        <div style={{ ...pulse, width: 70, height: 22, borderRadius: 99 }} />
+        <div style={{ ...pulse, width: 90, height: 22, borderRadius: 99 }} />
+      </div>
+    </AppCard>
+  );
+}
+
 export default function VistaPedidos({
   comercioId,
   comercioNombre,
@@ -21,7 +132,9 @@ export default function VistaPedidos({
   const [filtro, setFiltro] = useState("activos");
   const [filtroEstado, setFiltroEstado] = useState("todos");
   const [urgenteOptimistic, setUrgenteOptimistic] = useState({});
-  function cambiarTab(nuevoTab) { setFiltro(nuevoTab); setFiltroEstado("todos"); }
+  const [busqueda, setBusqueda] = useState("");
+  const [modoKanban, setModoKanban] = useState(false);
+  function cambiarTab(nuevoTab) { setFiltro(nuevoTab); setFiltroEstado("todos"); setBusqueda(""); }
   function isPedidoUrgente(ped) {
     if (Object.hasOwn(urgenteOptimistic, ped.id)) return urgenteOptimistic[ped.id];
     return Boolean(ped.urgente);
@@ -76,7 +189,18 @@ export default function VistaPedidos({
     if (filtroEstado === "en_curso") return activos.filter((p) => p.estado === "preparado" || p.estado === "listo");
     return activos.filter((p) => p.estado === filtroEstado);
   }, [activos, filtroEstado]);
-  const visibles = useMemo(() => filtro === "activos" ? activosFiltrados : historialFiltrado, [filtro, activosFiltrados, historialFiltrado]);
+  const visiblesBase = useMemo(() => filtro === "activos" ? activosFiltrados : historialFiltrado, [filtro, activosFiltrados, historialFiltrado]);
+  const visibles = useMemo(() => {
+    const q = busqueda.trim().toLowerCase();
+    if (!q) return visiblesBase;
+    return visiblesBase.filter((p) => {
+      const id = String(p.id).padStart(4, "0");
+      const nombre = String(p.cliente?.nombre || "").toLowerCase();
+      const tel = String(p.cliente?.telefono || "").replace(/\D/g, "");
+      const qDigits = q.replace(/\D/g, "");
+      return id.includes(q) || nombre.includes(q) || (qDigits && tel.includes(qDigits));
+    });
+  }, [visiblesBase, busqueda]);
   const informePedidos = useMemo(() => misPedidos.filter((p) => {
     const key = String(p?.fechaDia || "").trim() || toDateKey(p?.createdAt || p?.hora);
     return key === historialFecha;
@@ -658,63 +782,400 @@ export default function VistaPedidos({
   const pendientes = activos.filter((p) => p.estado === "pendiente").length;
   const PEDIDOS_TABS = [{ id: "activos", label: "Activos", badge: pendientes }, { id: "historial", label: "Historial" }];
 
+  // ─── Kanban columns config ───────────────────────────────────────────────
+  const KANBAN_COLS = [
+    { id: "pendiente",  label: "Pendiente", accent: "#D97706", bg: "rgba(217,119,6,0.07)",  border: "rgba(217,119,6,0.35)"  },
+    { id: "preparado",  label: "Preparado", accent: "#2563EB", bg: "rgba(37,99,235,0.07)",  border: "rgba(37,99,235,0.35)"  },
+    { id: "listo",      label: "Listo",     accent: "#7C3AED", bg: "rgba(124,58,237,0.07)", border: "rgba(124,58,237,0.35)" },
+    { id: "en_camino",  label: "En camino", accent: "#0D9488", bg: "rgba(13,148,136,0.07)", border: "rgba(13,148,136,0.35)" },
+    { id: "entregado",  label: "Entregado", accent: "#16A34A", bg: "rgba(22,163,74,0.07)",  border: "rgba(22,163,74,0.35)"  },
+  ];
+
+  // ─── Sorted visibles ─────────────────────────────────────────────────────
+  const visiblesSorted = useMemo(() => [...visibles].sort((a, b) => {
+    const au = isPedidoUrgente(a);
+    const bu = isPedidoUrgente(b);
+    if (au !== bu) return au ? -1 : 1;
+    return new Date(b.hora) - new Date(a.hora);
+  }), [visibles, urgenteOptimistic]);
+
+  // ─── Card renderer (shared between list and kanban) ───────────────────────
+  function renderPedidoCard(ped, { compact = false } = {}) {
+    const esUrgente = isPedidoUrgente(ped);
+    const est = ESTADOS.find((e) => e.id === ped.estado);
+    const bloqueoTomarPedido = ped?.estado === "pendiente" && isTransferenciaPago(ped?.pago) && !transferenciaComprobanteValidado(ped?.pago);
+    const comentarioPedido = String(ped.cliente?.comentario || "").trim();
+    const pagoInfo = typeof getPagoEstadoInfo === "function"
+      ? getPagoEstadoInfo(ped.pago?.estado, ped.pago?.metodo)
+      : { label: "", color: "gray" };
+    const closedInfo = recentlyClosed[String(ped.id)];
+    const closedBgColor = closedInfo?.estado === "entregado" ? "rgba(29,158,117,0.07)" : closedInfo?.estado === "rechazado" ? "rgba(226,75,74,0.07)" : undefined;
+    const closedBorderAccent = closedInfo?.estado === "entregado" ? "#16A34A" : closedInfo?.estado === "rechazado" ? "#E24B4A" : undefined;
+    const accentColor = closedInfo ? closedBorderAccent : esUrgente ? "#E8390E" : (est?.color || "var(--color-border-secondary)");
+
+    const dev = ped.deliveryUserId ? (deliveryUsers || []).find(u => String(u.id) === String(ped.deliveryUserId)) : null;
+
+    return (
+      <AppCard
+        key={ped.id}
+        sx={{
+          overflow: "hidden",
+          borderLeft: `4px solid ${accentColor}`,
+          background: closedBgColor,
+          opacity: closedInfo?.exiting ? 0 : 1,
+          transition: "opacity 0.45s ease, box-shadow 0.15s",
+          "&:hover": { boxShadow: "0 8px 24px rgba(0,0,0,0.1)" },
+        }}
+      >
+        {/* ── Header row ── */}
+        <div style={{ padding: compact ? "12px 14px 10px" : "14px 16px 12px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 8, flexWrap: "wrap" }}>
+            <span style={{ fontWeight: 700, fontSize: 13, color: "var(--color-text-tertiary)", letterSpacing: 0.3, fontVariantNumeric: "tabular-nums" }}>
+              #{String(ped.id).padStart(4, "0")}
+            </span>
+            {estadoChip(ped)}
+            {closedInfo?.estado === "entregado" && (
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 4, background: "#16A34A", color: "#fff", fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 99 }}>
+                <svg width="10" height="10" viewBox="0 0 12 12" fill="none"><path d="M2 6l3 3 5-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                Entregado
+              </span>
+            )}
+            {closedInfo?.estado === "rechazado" && (
+              <span style={{ background: "#E24B4A", color: "#fff", fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 99 }}>Rechazado</span>
+            )}
+            {esUrgente && !closedInfo && (
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 3, background: "#E8390E", color: "#fff", fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 99, letterSpacing: 0.4 }}>
+                <IconUrgent size={11} color="#fff" /> URGENTE
+              </span>
+            )}
+            <span style={{ fontSize: 11, color: "var(--color-text-tertiary)", marginLeft: "auto", flexShrink: 0 }}>{timeAgo(ped.hora)}</span>
+          </div>
+
+          {/* ── Cliente ── */}
+          <div style={{ fontSize: 15, fontWeight: 650, color: "var(--color-text-primary)", marginBottom: 5, lineHeight: 1.3 }}>
+            {ped.cliente.nombre}
+          </div>
+
+          <div style={{ display: "grid", gap: 3, marginBottom: 8 }}>
+            {ped.cliente.direccion && (
+              <div style={{ display: "flex", alignItems: "flex-start", gap: 5, fontSize: 12.5, color: "var(--color-text-secondary)" }}>
+                <span style={{ marginTop: 1 }}><IconLocation size={12} color="var(--color-text-tertiary)" /></span>
+                <span style={{ lineHeight: 1.4 }}>{ped.cliente.direccion}</span>
+              </div>
+            )}
+            {ped.cliente.telefono && (
+              <div style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 12.5, color: "var(--color-text-secondary)" }}>
+                <IconPhone size={12} color="var(--color-text-tertiary)" />
+                <span>{ped.cliente.telefono}</span>
+              </div>
+            )}
+          </div>
+
+          {/* ── Items ── */}
+          <div style={{ display: "flex", alignItems: "flex-start", gap: 6, background: "var(--color-background-secondary)", padding: "7px 10px", borderRadius: 8, marginBottom: 10 }}>
+            <span style={{ marginTop: 1, flexShrink: 0 }}><IconPackage size={12} color="var(--color-text-tertiary)" /></span>
+            <span style={{ fontSize: 12.5, color: "var(--color-text-secondary)", lineHeight: 1.45 }}>
+              {ped.items.map((i) => `${i.nombre} x${i.qty}`).join("  ·  ")}
+            </span>
+          </div>
+
+          {/* ── Chips row ── */}
+          <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+            <span style={{ fontSize: 16, fontWeight: 750, color: "var(--color-text-primary)", letterSpacing: -0.3, fontVariantNumeric: "tabular-nums" }}>
+              $ {ped.total.toLocaleString("es-AR")}
+            </span>
+            <Chip c="gray" small>{ped.envio.tipo}</Chip>
+            <Chip c="gray" small>{ped.pago.metodo}</Chip>
+            {dev && (
+              <Chip c="teal" small>
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
+                  <IconMoto size={11} color="currentColor" /> {dev.nombre}
+                </span>
+              </Chip>
+            )}
+            {pagoInfo?.label && <Chip c={pagoInfo.color || "gray"} small>{pagoInfo.label}</Chip>}
+            {bloqueoTomarPedido && <Chip c="amber" small>Falta comprobante</Chip>}
+            {comentarioPedido && (
+              <Chip c="amber" small>
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
+                  <IconComment size={10} color="currentColor" /> Comentario
+                </span>
+              </Chip>
+            )}
+          </div>
+
+          {/* ── Comentario box ── */}
+          {comentarioPedido && (
+            <div style={{ display: "flex", gap: 6, alignItems: "flex-start", fontSize: 12, color: "#92400E", marginTop: 8, fontStyle: "italic", background: "#FEF3C7", border: "1px solid #FDE68A", padding: "6px 10px", borderRadius: 8 }}>
+              <span style={{ marginTop: 1, flexShrink: 0 }}><IconComment size={12} color="#92400E" /></span>
+              <span style={{ lineHeight: 1.45 }}>{comentarioPedido}</span>
+            </div>
+          )}
+        </div>
+
+        {/* ── Actions bar ── */}
+        {!isClosed(ped) && (
+          <div style={{
+            borderTop: "1px solid var(--color-border-tertiary)",
+            padding: "9px 14px",
+            display: "flex",
+            flexDirection: isMobile ? "column" : "row",
+            gap: 7,
+            alignItems: isMobile ? "stretch" : "center",
+            background: esUrgente ? "rgba(232,57,14,0.05)" : "var(--color-background-secondary)",
+          }}>
+            {/* Left side actions */}
+            <div style={{ display: "flex", gap: 7, alignItems: "center", flexWrap: "wrap" }}>
+              <SecondaryButton small onClick={() => setDetalle(ped)}>Ver detalle</SecondaryButton>
+
+              {ped.estado === "en_camino" && (deliveryUsers || []).length > 1 && String(ped.envio?.tipo || "").toLowerCase().includes("delivery propio") && (
+                <SecondaryButton small onClick={() => setAssignDelivery({ pedidoId: ped.id, reasignando: true })}>
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                    <IconMoto size={13} color="currentColor" /> Cambiar delivery
+                  </span>
+                </SecondaryButton>
+              )}
+
+              {/* Urgente toggle */}
+              <button
+                type="button"
+                onClick={(e) => { e.stopPropagation(); toggleUrgente(ped); }}
+                title={esUrgente ? "Quitar urgencia" : "Marcar como urgente"}
+                style={{
+                  flexShrink: 0,
+                  height: 36,
+                  padding: "0 10px",
+                  borderRadius: 8,
+                  border: esUrgente ? "1.5px solid #E8390E" : "1px solid var(--color-border-secondary)",
+                  background: esUrgente ? "rgba(232,57,14,0.1)" : "transparent",
+                  color: esUrgente ? "#E8390E" : "var(--color-text-tertiary)",
+                  cursor: "pointer",
+                  fontFamily: "inherit",
+                  transition: "all 0.15s",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 4,
+                  fontSize: 12,
+                  fontWeight: esUrgente ? 600 : 400,
+                }}
+              >
+                <IconUrgent size={13} color={esUrgente ? "#E8390E" : "var(--color-text-tertiary)"} />
+                {esUrgente ? "Urgente" : ""}
+              </button>
+
+              {/* WhatsApp */}
+              {ped.cliente?.telefono && (
+                <a
+                  href={typeof getWhatsAppUrl === "function" ? getWhatsAppUrl(String(ped.cliente.telefono).trim(), `Hola!, te mando por el pedido N° ${String(ped.id).padStart(4, "0")}`) : "#"}
+                  target="_blank"
+                  rel="noreferrer"
+                  title="Abrir WhatsApp del cliente"
+                  style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12.5, fontWeight: 600, color: "#fff", background: "#25D366", borderRadius: 8, padding: "6px 10px", textDecoration: "none", flexShrink: 0, height: 36 }}
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M20 11.5a8.5 8.5 0 10-15.5 4.8L4 21l4.9-1.3A8.5 8.5 0 1020 11.5z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /><path d="M9.6 8.9c.2-.4.4-.4.6-.4h.5c.2 0 .4 0 .6.4.2.5.8 1.9.9 2 .1.2.1.4 0 .6l-.4.5c-.1.1-.2.3-.1.5.2.3.7 1.2 1.8 1.9 1.4.9 2.5 1.2 2.8 1.3.3.1.5.1.7-.1l.8-.9c.2-.2.4-.3.7-.2.2.1 1.6.8 1.9.9.3.1.4.2.5.3.1.1.1.7-.2 1.3-.3.6-1.6 1.2-2.2 1.3-.6.1-1.4.1-2.3-.2-.5-.2-1.1-.5-1.9-.9-3.4-1.9-5.6-5.1-5.8-5.3-.2-.2-1.4-1.8-1.4-3.4 0-1.6.8-2.4 1.1-2.7z" fill="currentColor" /></svg>
+                  WA
+                </a>
+              )}
+            </div>
+
+            {!isMobile && <div style={{ flex: 1 }} />}
+
+            {/* Right side: primary actions */}
+            {(ped.estado === "pendiente" || bloqueoTomarPedido || est?.next) && (
+              <div style={{ display: "flex", gap: 7 }}>
+                {ped.estado === "pendiente" && (
+                  <Btn small danger ghost full onClick={() => rechazar(ped.id)}>Rechazar</Btn>
+                )}
+                {bloqueoTomarPedido && (
+                  <Btn small primary full onClick={() => marcarComprobanteTransferencia(ped, true)}>
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                      <svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M3 8l3.5 3.5L13 4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                      Comprobante
+                    </span>
+                  </Btn>
+                )}
+                {est?.next && (
+                  <Btn small primary full disabled={bloqueoTomarPedido} onClick={() => nextEstado(ped)}>
+                    {est.nextLabel}
+                  </Btn>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ── Closed actions ── */}
+        {isClosed(ped) && !closedInfo && (
+          <div style={{ borderTop: "1px solid var(--color-border-tertiary)", padding: "9px 14px", background: "var(--color-background-secondary)" }}>
+            <div style={{ display: "flex", gap: 7, alignItems: "center" }}>
+              <SecondaryButton small onClick={() => setDetalle(ped)} sx={{ flex: 1 }}>Ver detalle</SecondaryButton>
+              {!isMobile && <div style={{ flex: 1 }} />}
+              <Btn small danger ghost full={isMobile} onClick={() => solicitarEliminarPedido(ped)}>Eliminar</Btn>
+            </div>
+          </div>
+        )}
+      </AppCard>
+    );
+  }
+
+  // ─── Kanban view renderer ─────────────────────────────────────────────────
+  function renderKanban() {
+    return (
+      <div style={{ display: "flex", gap: 12, overflowX: "auto", paddingBottom: 12, alignItems: "flex-start" }}>
+        {KANBAN_COLS.map((col) => {
+          const colPedidos = visiblesBase.filter((p) => {
+            if (col.id === "entregado") return isClosed(p) && !isRejected(p);
+            return p.estado === col.id && !isClosed(p);
+          }).sort((a, b) => {
+            const au = isPedidoUrgente(a);
+            const bu = isPedidoUrgente(b);
+            if (au !== bu) return au ? -1 : 1;
+            return new Date(b.hora) - new Date(a.hora);
+          });
+          return (
+            <div key={col.id} style={{ minWidth: 280, maxWidth: 320, flex: "0 0 300px" }}>
+              {/* Column header */}
+              <div style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                padding: "8px 12px",
+                marginBottom: 8,
+                background: col.bg,
+                border: `1px solid ${col.border}`,
+                borderRadius: 10,
+              }}>
+                <div style={{ width: 8, height: 8, borderRadius: 99, background: col.accent, flexShrink: 0 }} />
+                <span style={{ fontSize: 13, fontWeight: 700, color: col.accent, flex: 1 }}>{col.label}</span>
+                <span style={{ fontSize: 12, fontWeight: 700, background: col.accent, color: "#fff", borderRadius: 99, padding: "1px 8px", minWidth: 22, textAlign: "center" }}>
+                  {colPedidos.length}
+                </span>
+              </div>
+              {/* Cards */}
+              <div style={{ display: "grid", gap: 8 }}>
+                {colPedidos.length === 0 ? (
+                  <div style={{ padding: "20px 12px", textAlign: "center", color: "var(--color-text-tertiary)", fontSize: 12, background: "var(--color-background-secondary)", borderRadius: 10, border: "1px dashed var(--color-border-tertiary)" }}>
+                    Sin pedidos
+                  </div>
+                ) : (
+                  colPedidos.map((ped) => renderPedidoCard(ped, { compact: true }))
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+
   return <div>
     {renderDeliveryAssignmentModal()}
-    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 12, flexWrap: "wrap" }}>
-      <SectionHeader title="Pedidos" subtitle={pendientes > 0 ? `${pendientes} nuevo${pendientes > 1 ? "s" : ""}` : "Sin pendientes nuevos"} sx={{ mb: 0 }} />
-      <SecondaryButton small onClick={() => { const now = new Date(); const y = now.getFullYear(); const m = String(now.getMonth() + 1).padStart(2, "0"); const d = String(now.getDate()).padStart(2, "0"); setHistorialFecha(`${y}-${m}-${d}`); setShowInforme(true); }}>Informe de hoy</SecondaryButton>
-    </div>
-    <ResponsiveTabs tabs={PEDIDOS_TABS} value={filtro} onChange={cambiarTab} sx={{ mb: 2.25 }} />
-    {filtro === "historial" && <AppCard sx={{ p: "10px 12px", mb: 1.5 }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: isMobile ? "wrap" : "nowrap" }}>
-        <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Fecha del historial</div>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, width: isMobile ? "100%" : "auto" }}>
-          <input
-            type="date"
-            value={historialFecha}
-            onChange={(e) => setHistorialFecha(e.target.value)}
-            style={{ minHeight: 36, fontSize: 13, flex: isMobile ? 1 : "none" }}
-          />
-          <SecondaryButton small onClick={() => setShowInforme(true)}>
-            Ver informe
-          </SecondaryButton>
-        </div>
+
+    {/* ── Page header ── */}
+    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 14, flexWrap: "wrap" }}>
+      <SectionHeader
+        title="Pedidos"
+        subtitle={pendientes > 0 ? `${pendientes} nuevo${pendientes > 1 ? "s" : ""}` : "Sin pendientes"}
+        sx={{ mb: 0 }}
+      />
+      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+        {/* Kanban / List toggle — only on activos tab */}
+        {filtro === "activos" && (
+          <div style={{ display: "flex", borderRadius: 8, border: "1px solid var(--color-border-secondary)", overflow: "hidden" }}>
+            {[
+              { mode: false, icon: <IconList size={14} />, label: "Lista" },
+              { mode: true,  icon: <IconKanban size={14} />, label: "Kanban" },
+            ].map(({ mode, icon, label }) => (
+              <button
+                key={String(mode)}
+                onClick={() => setModoKanban(mode)}
+                title={label}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 5,
+                  padding: "6px 11px",
+                  fontSize: 12,
+                  fontWeight: modoKanban === mode ? 700 : 400,
+                  background: modoKanban === mode ? "var(--color-background-tertiary)" : "transparent",
+                  color: modoKanban === mode ? "var(--color-text-primary)" : "var(--color-text-secondary)",
+                  border: "none",
+                  cursor: "pointer",
+                  fontFamily: "inherit",
+                  transition: "all 0.15s",
+                }}
+              >
+                {icon}
+                {!isMobile && label}
+              </button>
+            ))}
+          </div>
+        )}
+        <SecondaryButton small onClick={() => {
+          const now = new Date();
+          const y = now.getFullYear();
+          const m = String(now.getMonth() + 1).padStart(2, "0");
+          const d = String(now.getDate()).padStart(2, "0");
+          setHistorialFecha(`${y}-${m}-${d}`);
+          setShowInforme(true);
+        }}>
+          Informe de hoy
+        </SecondaryButton>
       </div>
-    </AppCard>}
-    {filtro === "activos" && (() => {
+    </div>
+
+    {/* ── Tabs ── */}
+    <ResponsiveTabs tabs={PEDIDOS_TABS} value={filtro} onChange={cambiarTab} sx={{ mb: 2 }} />
+
+    {/* ── Historial date picker ── */}
+    {filtro === "historial" && (
+      <AppCard sx={{ p: "10px 12px", mb: 1.5 }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: isMobile ? "wrap" : "nowrap" }}>
+          <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Fecha del historial</div>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, width: isMobile ? "100%" : "auto" }}>
+            <input
+              type="date"
+              value={historialFecha}
+              onChange={(e) => setHistorialFecha(e.target.value)}
+              style={{ minHeight: 36, fontSize: 13, flex: isMobile ? 1 : "none" }}
+            />
+            <SecondaryButton small onClick={() => setShowInforme(true)}>Ver informe</SecondaryButton>
+          </div>
+        </div>
+      </AppCard>
+    )}
+
+    {/* ── Quick stats cards ── */}
+    {filtro === "activos" && !modoKanban && (() => {
       const FILTRO_CARDS = [
-        { id: "todos", label: "Todos", value: activos.length, tone: "gray", hint: "activos" },
-        { id: "pendiente", label: "Nuevos", value: nuevosHoy, tone: "amber", hint: "pendientes" },
-        { id: "en_curso", label: "En curso", value: enCursoHoy, tone: "blue", hint: "preparando/listo" },
-        { id: "en_camino", label: "En camino", value: enCaminoHoy, tone: "teal", hint: "despachados" },
+        { id: "todos",    label: "Todos",     value: activos.length, tone: "gray",  hint: "activos",          accent: "var(--color-text-secondary)" },
+        { id: "pendiente",label: "Nuevos",    value: nuevosHoy,      tone: "amber", hint: "pendientes",        accent: "#D97706" },
+        { id: "en_curso", label: "En curso",  value: enCursoHoy,     tone: "blue",  hint: "preparando/listo",  accent: "#2563EB" },
+        { id: "en_camino",label: "En camino", value: enCaminoHoy,    tone: "teal",  hint: "despachados",       accent: "#0D9488" },
       ];
-      const toneColors = { amber: "#B97A00", blue: "#3B6FD8", teal: "#0A8E87", gray: "var(--color-text-secondary)" };
-      const toneBg = { amber: "rgba(185,122,0,0.08)", blue: "rgba(59,111,216,0.08)", teal: "rgba(10,142,135,0.08)", gray: "var(--color-background-tertiary)" };
       return (
         <div style={{ display: "grid", gap: 8, gridTemplateColumns: isMobile ? "1fr 1fr" : "repeat(4, 1fr)", marginBottom: 14 }}>
           {FILTRO_CARDS.map((card) => {
             const isActive = filtroEstado === card.id;
-            const color = toneColors[card.tone];
             return (
               <AppCard
                 key={card.id}
                 onClick={() => setFiltroEstado(isActive && card.id !== "todos" ? "todos" : card.id)}
                 sx={{
-                  p: "10px 12px",
+                  p: "11px 13px",
                   display: "grid",
-                  gap: 0.6,
+                  gap: 0.5,
                   cursor: "pointer",
-                  borderColor: isActive ? color : "divider",
+                  borderColor: isActive ? card.accent : "divider",
                   borderWidth: isActive ? 2 : 1,
-                  background: isActive ? toneBg[card.tone] : "background.paper",
                   transition: "all 0.15s",
                   userSelect: "none",
-                  "&:hover": { borderColor: color, background: toneBg[card.tone] },
+                  "&:hover": { borderColor: card.accent },
                 }}
               >
-                <div style={{ fontSize: 12, color: isActive ? color : "var(--color-text-secondary)", fontWeight: isActive ? 600 : 400 }}>{card.label}</div>
-                <div style={{ fontSize: 19, fontWeight: 700, lineHeight: 1.1, color: isActive ? color : "inherit" }}>{card.value}</div>
-                <div style={{ display: "flex", justifyContent: "flex-start" }}>
+                <div style={{ fontSize: 11.5, fontWeight: isActive ? 700 : 500, color: isActive ? card.accent : "var(--color-text-tertiary)", textTransform: "uppercase", letterSpacing: 0.5 }}>{card.label}</div>
+                <div style={{ fontSize: 22, fontWeight: 800, lineHeight: 1.15, color: isActive ? card.accent : "var(--color-text-primary)", fontVariantNumeric: "tabular-nums" }}>{card.value}</div>
+                <div style={{ display: "flex" }}>
                   <Chip c={isActive ? card.tone : "gray"} small>{card.hint}</Chip>
                 </div>
               </AppCard>
@@ -723,129 +1184,98 @@ export default function VistaPedidos({
         </div>
       );
     })()}
-    {filtro === "historial" && <div style={{ display: "grid", gap: 8, gridTemplateColumns: isMobile ? "1fr 1fr" : "repeat(4, 1fr)", marginBottom: 14 }}>
-      {[
-        { label: "Nuevos", value: nuevosHoy, tone: "amber", hint: "pendientes" },
-        { label: "En curso", value: enCursoHoy, tone: "blue", hint: "preparando/listo" },
-        { label: "En camino", value: enCaminoHoy, tone: "teal", hint: "despachados" },
-        { label: "Entregados", value: entregadosHoy, tone: "green", hint: "hoy" },
-      ].map((card) => (
-        <AppCard key={card.label} sx={{ p: "10px 12px", display: "grid", gap: 0.6 }}>
-          <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>{card.label}</div>
-          <div style={{ fontSize: 19, fontWeight: 700, lineHeight: 1.1 }}>{card.value}</div>
-          <div style={{ display: "flex", justifyContent: "flex-start" }}>
-            <Chip c={card.tone} small>{card.hint}</Chip>
-          </div>
-        </AppCard>
-      ))}
-    </div>}
 
-    {visibles.length === 0 && <div style={{ textAlign: "center", padding: "40px 0", color: "var(--color-text-secondary)" }}>
-      <div style={{ fontSize: 32, marginBottom: 8, opacity: .25 }}></div>
-      <div style={{ fontSize: 13 }}>
-        {filtro === "historial"
-          ? "Sin historial para la fecha seleccionada."
-          : filtroEstado !== "todos"
-            ? <span>No hay pedidos con ese filtro. <button onClick={() => setFiltroEstado("todos")} style={{ background: "none", border: "none", color: "var(--color-text-primary)", textDecoration: "underline", cursor: "pointer", fontSize: 13, fontFamily: "inherit", padding: 0 }}>Ver todos</button></span>
-            : "No hay pedidos activos."}
+    {filtro === "historial" && (
+      <div style={{ display: "grid", gap: 8, gridTemplateColumns: isMobile ? "1fr 1fr" : "repeat(4, 1fr)", marginBottom: 14 }}>
+        {[
+          { label: "Nuevos",     value: nuevosHoy,     tone: "amber", accent: "#D97706" },
+          { label: "En curso",   value: enCursoHoy,    tone: "blue",  accent: "#2563EB" },
+          { label: "En camino",  value: enCaminoHoy,   tone: "teal",  accent: "#0D9488" },
+          { label: "Entregados", value: entregadosHoy, tone: "green", accent: "#16A34A" },
+        ].map((card) => (
+          <AppCard key={card.label} sx={{ p: "11px 13px", display: "grid", gap: 0.5 }}>
+            <div style={{ fontSize: 11.5, fontWeight: 500, color: "var(--color-text-tertiary)", textTransform: "uppercase", letterSpacing: 0.5 }}>{card.label}</div>
+            <div style={{ fontSize: 22, fontWeight: 800, lineHeight: 1.15, fontVariantNumeric: "tabular-nums" }}>{card.value}</div>
+            <div style={{ display: "flex" }}><Chip c={card.tone} small>hoy</Chip></div>
+          </AppCard>
+        ))}
       </div>
-    </div>}
+    )}
 
-    <div style={{ display: "grid", gap: 10 }}>
-      {visibles.sort((a, b) => {
-        const au = isPedidoUrgente(a);
-        const bu = isPedidoUrgente(b);
-        if (au !== bu) return au ? -1 : 1;
-        return new Date(b.hora) - new Date(a.hora);
-      }).map((ped) => {
-        const esUrgente = isPedidoUrgente(ped);
-        const est = ESTADOS.find((e) => e.id === ped.estado);
-        const bloqueoTomarPedido = ped?.estado === "pendiente" && isTransferenciaPago(ped?.pago) && !transferenciaComprobanteValidado(ped?.pago);
-        const comentarioPedido = String(ped.cliente?.comentario || "").trim();
-        const pagoInfo = typeof getPagoEstadoInfo === "function"
-          ? getPagoEstadoInfo(ped.pago?.estado, ped.pago?.metodo)
-          : { label: "", color: "gray" };
-        const closedInfo = recentlyClosed[String(ped.id)];
-        const closedBgColor = closedInfo?.estado === "entregado" ? "rgba(29,158,117,0.1)" : closedInfo?.estado === "rechazado" ? "rgba(226,75,74,0.1)" : undefined;
-        const closedBorderColor = closedInfo?.estado === "entregado" ? "#1D9E75" : closedInfo?.estado === "rechazado" ? "#E24B4A" : undefined;
-        return <AppCard key={ped.id} sx={{ overflow: "hidden", borderLeft: `4px solid ${closedInfo ? closedBorderColor : esUrgente ? "#E8390E" : (est?.color || "#ccc")}`, background: closedBgColor, opacity: closedInfo?.exiting ? 0 : 1, transition: closedInfo ? "opacity 0.5s ease" : undefined }}>
-          <div style={{ display: "flex", alignItems: "flex-start", gap: 12, padding: "14px 16px" }}>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
-                <span style={{ fontWeight: 600, fontSize: 15, color: "var(--color-text-primary)" }}>#{String(ped.id).padStart(4, "0")}</span>
-                {estadoChip(ped)}
-                {closedInfo?.estado === "entregado" && <span style={{ background: "#1D9E75", color: "#fff", fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 99, letterSpacing: 0.4 }}>✓ Entregado</span>}
-                {closedInfo?.estado === "rechazado" && <span style={{ background: "#E24B4A", color: "#fff", fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 99, letterSpacing: 0.4 }}>Rechazado</span>}
-                {esUrgente && !closedInfo && <span style={{ background: "#E8390E", color: "#fff", fontSize: 11, fontWeight: 700, padding: "2px 7px", borderRadius: 99, letterSpacing: 0.5 }}>URGENTE</span>}
-                <span style={{ fontSize: 12, color: "var(--color-text-tertiary)", marginLeft: "auto" }}>{timeAgo(ped.hora)}</span>
-              </div>
-              <div style={{ fontSize: 14, fontWeight: 500, color: "var(--color-text-primary)", marginBottom: 2 }}>
-                {ped.cliente.nombre}
-              </div>
-              <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 2 }}>
-                📍 {ped.cliente.direccion}
-              </div>
-              {ped.cliente.telefono && <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 4 }}>
-                📞 {ped.cliente.telefono}
-              </div>}
-              <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 8, background: "var(--color-background-secondary)", padding: "6px 8px", borderRadius: 6 }}>
-                {ped.items.map((i) => `${i.nombre} x${i.qty}`).join(", ")}
-              </div>
-              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                <span style={{ fontSize: 16, fontWeight: 700 }}>$ {ped.total.toLocaleString("es-AR")}</span>
-                <Chip c="gray" small>{ped.envio.tipo}</Chip>
-                <Chip c="gray" small>{ped.pago.metodo}</Chip>
-                {ped.deliveryUserId && (() => {
-                  const dev = (deliveryUsers || []).find(u => String(u.id) === String(ped.deliveryUserId));
-                  if (!dev) return null;
-                  return <Chip c="teal" small>🛵 {dev.nombre}</Chip>;
-                })()}
-                {pagoInfo?.label && <Chip c={pagoInfo.color || "gray"} small>{pagoInfo.label}</Chip>}
-                {bloqueoTomarPedido && <Chip c="amber" small>Falta comprobante</Chip>}
-                {comentarioPedido && <Chip c="amber" small>Comentario</Chip>}
-              </div>
-              {comentarioPedido && <div style={{ fontSize: 12, color: "#856404", marginTop: 8, fontStyle: "italic", background: "#FFF3CD", padding: "6px 8px", borderRadius: 6 }}>
-                💬 {comentarioPedido}
-              </div>}
-            </div>
-          </div>
+    {/* ── Search bar (list mode only) ── */}
+    {!modoKanban && (
+      <div style={{ position: "relative", marginBottom: 12 }}>
+        <span style={{ position: "absolute", left: 11, top: "50%", transform: "translateY(-50%)", pointerEvents: "none", display: "flex", alignItems: "center" }}>
+          <IconSearch size={15} color="var(--color-text-tertiary)" />
+        </span>
+        <input
+          type="text"
+          placeholder="Buscar por #ID, nombre o teléfono..."
+          value={busqueda}
+          onChange={(e) => setBusqueda(e.target.value)}
+          style={{
+            width: "100%",
+            height: 40,
+            paddingLeft: 34,
+            paddingRight: busqueda ? 36 : 12,
+            fontSize: 13.5,
+            borderRadius: 10,
+            border: busqueda ? "1.5px solid var(--color-border-primary)" : "1px solid var(--color-border-secondary)",
+            background: "var(--color-background-secondary)",
+            color: "var(--color-text-primary)",
+            fontFamily: "inherit",
+            outline: "none",
+            transition: "border-color 0.15s",
+          }}
+        />
+        {busqueda && (
+          <button
+            onClick={() => setBusqueda("")}
+            style={{ position: "absolute", right: 10, top: "50%", transform: "translateY(-50%)", background: "none", border: "none", cursor: "pointer", padding: 2, display: "flex", alignItems: "center", color: "var(--color-text-tertiary)" }}
+          >
+            <IconX size={13} />
+          </button>
+        )}
+      </div>
+    )}
 
-          {!isClosed(ped) && <div style={{ borderTop: "0.5px solid var(--color-border-tertiary)", padding: "10px 16px", display: "flex", flexDirection: isMobile ? "column" : "row", gap: 8, alignItems: isMobile ? "stretch" : "center", background: esUrgente ? "rgba(232,57,14,0.06)" : "var(--color-background-secondary)" }}>
-            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-              <SecondaryButton small onClick={() => setDetalle(ped)} sx={{ flex: 1 }}>Ver detalle</SecondaryButton>
-              {ped.estado === "en_camino" && (deliveryUsers || []).length > 1 && <SecondaryButton small onClick={() => setAssignDelivery({ pedidoId: ped.id, reasignando: true })}>🛵 Cambiar delivery</SecondaryButton>}
-              <button
-                type="button"
-                onClick={(e) => { e.stopPropagation(); toggleUrgente(ped); }}
-                title={esUrgente ? "Quitar urgencia" : "Marcar como urgente"}
-                style={{ flexShrink: 0, height: 36, padding: "0 10px", borderRadius: 8, border: esUrgente ? "1.5px solid #E8390E" : "1px solid var(--color-border-secondary)", background: esUrgente ? "rgba(232,57,14,0.1)" : "transparent", color: esUrgente ? "#E8390E" : "var(--color-text-tertiary)", fontSize: 14, cursor: "pointer", fontFamily: "inherit", transition: "all 0.15s" }}
-              >
-                {esUrgente ? "🔴" : "⚪"}
-              </button>
-              {ped.cliente?.telefono && <a href={typeof getWhatsAppUrl === "function" ? getWhatsAppUrl(String(ped.cliente.telefono).trim(), `Hola!, te mando por el pedido N° ${String(ped.id).padStart(4, "0")}`) : "#"} target="_blank" rel="noreferrer" title="Abrir WhatsApp del cliente" style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 13, fontWeight: 600, color: "#fff", background: "#25D366", borderRadius: 8, padding: "6px 10px", textDecoration: "none", flexShrink: 0 }}>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M20 11.5a8.5 8.5 0 10-15.5 4.8L4 21l4.9-1.3A8.5 8.5 0 1020 11.5z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /><path d="M9.6 8.9c.2-.4.4-.4.6-.4h.5c.2 0 .4 0 .6.4.2.5.8 1.9.9 2 .1.2.1.4 0 .6l-.4.5c-.1.1-.2.3-.1.5.2.3.7 1.2 1.8 1.9 1.4.9 2.5 1.2 2.8 1.3.3.1.5.1.7-.1l.8-.9c.2-.2.4-.3.7-.2.2.1 1.6.8 1.9.9.3.1.4.2.5.3.1.1.1.7-.2 1.3-.3.6-1.6 1.2-2.2 1.3-.6.1-1.4.1-2.3-.2-.5-.2-1.1-.5-1.9-.9-3.4-1.9-5.6-5.1-5.8-5.3-.2-.2-1.4-1.8-1.4-3.4 0-1.6.8-2.4 1.1-2.7z" fill="currentColor" /></svg>
-                WA
-              </a>}
-            </div>
-            {!isMobile && <div style={{ flex: 1 }} />}
-            {(ped.estado === "pendiente" || bloqueoTomarPedido || est?.next) && (
-              <div style={{ display: "flex", gap: 8 }}>
-                {ped.estado === "pendiente" && <Btn small danger ghost full onClick={() => rechazar(ped.id)}>Rechazar</Btn>}
-                {bloqueoTomarPedido && <Btn small primary full onClick={() => marcarComprobanteTransferencia(ped, true)}>✓ Comprobante</Btn>}
-                {est?.next && <Btn small primary full disabled={bloqueoTomarPedido} onClick={() => nextEstado(ped)}>{est.nextLabel}</Btn>}
-              </div>
-            )}
-          </div>}
-          {isClosed(ped) && !closedInfo && <div style={{ borderTop: "0.5px solid var(--color-border-tertiary)", padding: "10px 16px", background: "var(--color-background-secondary)" }}>
-            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-              <SecondaryButton small onClick={() => setDetalle(ped)} sx={{ flex: 1 }}>Ver detalle</SecondaryButton>
-              {!isMobile && <div style={{ flex: 1 }} />}
-              <Btn small danger ghost full={isMobile} onClick={() => solicitarEliminarPedido(ped)}>Eliminar</Btn>
-            </div>
-          </div>}
-        </AppCard>;
-      })}
-    </div>
+    {/* ── Result count when searching ── */}
+    {busqueda.trim() && (
+      <div style={{ fontSize: 12, color: "var(--color-text-tertiary)", marginBottom: 10 }}>
+        {visibles.length === 0
+          ? "Sin resultados para la búsqueda."
+          : `${visibles.length} resultado${visibles.length !== 1 ? "s" : ""} para "${busqueda.trim()}"`}
+      </div>
+    )}
+
+    {/* ── Empty state ── */}
+    {!modoKanban && visibles.length === 0 && (
+      <div style={{ textAlign: "center", padding: "44px 0 36px", color: "var(--color-text-secondary)" }}>
+        <div style={{ fontSize: 36, marginBottom: 10, opacity: 0.18 }}>
+          <IconPackage size={48} color="var(--color-text-tertiary)" />
+        </div>
+        <div style={{ fontSize: 13.5, fontWeight: 500 }}>
+          {busqueda.trim()
+            ? <span>Sin resultados. <button onClick={() => setBusqueda("")} style={{ background: "none", border: "none", color: "var(--color-text-primary)", textDecoration: "underline", cursor: "pointer", fontSize: 13.5, fontFamily: "inherit", padding: 0 }}>Limpiar búsqueda</button></span>
+            : filtro === "historial"
+              ? "Sin historial para la fecha seleccionada."
+              : filtroEstado !== "todos"
+                ? <span>Sin pedidos con ese filtro. <button onClick={() => setFiltroEstado("todos")} style={{ background: "none", border: "none", color: "var(--color-text-primary)", textDecoration: "underline", cursor: "pointer", fontSize: 13.5, fontFamily: "inherit", padding: 0 }}>Ver todos</button></span>
+                : "No hay pedidos activos."
+          }
+        </div>
+      </div>
+    )}
+
+    {/* ── Kanban or List ── */}
+    {modoKanban && filtro === "activos"
+      ? renderKanban()
+      : (
+        <div style={{ display: "grid", gap: 10 }}>
+          {visiblesSorted.map((ped) => renderPedidoCard(ped))}
+        </div>
+      )
+    }
 
     {detalle && <Modal title={`Pedido #${String(detalle.id).padStart(4, "0")}`} onClose={() => setDetalle(null)}>
       <div style={{ display: "grid", gap: 3 }}>
