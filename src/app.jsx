@@ -2596,7 +2596,6 @@ export default function App() {
             activo: true,
           };
       if (cancelled) return;
-      setSession(restored);
       if (restored.role === "superadmin") {
         setCid(null);
         setAppView("admin-sa");
@@ -2610,6 +2609,9 @@ export default function App() {
         setMenuEditMode(false);
         setAppView("admin-c");
       }
+      if (cancelled) return;
+      setSession(restored);
+      if (cancelled) return;
       setSessionRestoreDone(true);
     })();
     return () => { cancelled = true; };
@@ -2877,6 +2879,11 @@ export default function App() {
     if (!session && path === "/") {
       window.history.pushState({}, "", "/login");
       setIsLoginRoute(true);
+      setIsDeliveryRoute(false);
+    }
+    if (session && (path === "/login" || path === "/")) {
+      window.history.pushState({}, "", "/");
+      setIsLoginRoute(false);
       setIsDeliveryRoute(false);
     }
   }, [session, usersReady, sessionRestoreDone]);
