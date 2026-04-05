@@ -4376,8 +4376,10 @@ export default function App() {
     />
   </Suspense>);
 
-  //  SUPER ADMIN 
-  if (appView === "admin-sa") return withToasts(<div style={{ padding: isMobile ? "16px 0" : "24px 0", maxWidth: 640, margin: "0 auto" }}>
+  //  SUPER ADMIN
+  if (appView === "admin-sa") {
+    console.log("DEBUG: Rendering admin-sa view, comerciosVisibles=", comerciosVisibles.length, "pedidosVisibles=", pedidosVisibles.length, "lazySharedUi=", !!lazySharedUi, "data=", data.length);
+    return withToasts(<div style={{ padding: isMobile ? "16px 0" : "24px 0", maxWidth: 640, margin: "0 auto" }}>
     {renderModal()}{renderConfirmActionModal()}<Topbar />
     <SectionHeader title="Comercios" subtitle={`${comerciosVisibles.length} comercios registrados, ${pedidosVisibles.length} pedidos totales`} sx={{ mb: 2.25 }} actions={<PrimaryButton small onClick={() => { setForm({ nombre: "", siglas: "", descripcion: "", color: PALETA[0].color, textColor: PALETA[0].text }); setModal("addComercio"); }}>+ Nuevo comercio</PrimaryButton>} />
     <div style={{ display: "grid", gap: 10, marginBottom: 24 }}>{comerciosVisibles.map(c => <AppCard key={c.id} sx={{ p: "16px 18px", display: "flex", alignItems: isMobile ? "flex-start" : "center", flexWrap: isMobile ? "wrap" : "nowrap", gap: 1.75 }}>
@@ -4393,6 +4395,7 @@ export default function App() {
     </AppCard>)}</div>
     <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(3,1fr)", gap: 10 }}>{[["Activos", comerciosVisibles.filter(c => c.activo).length], ["Pedidos hoy", pedidosVisibles.length], ["Preparados", pedidosVisibles.filter(p => p.estado === "preparado").length]].map(([l, v]) => <div key={l} style={{ background: "var(--color-background-secondary)", borderRadius: R.lg, padding: "16px" }}><div style={{ fontSize: 26, fontWeight: 500, marginBottom: 4 }}>{v}</div><div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>{l}</div></div>)}</div>
   </div>);
+  }
 
   //  ADMIN COMERCIO 
   const TABS = [
