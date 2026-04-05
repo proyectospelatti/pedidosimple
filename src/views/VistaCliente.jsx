@@ -852,8 +852,8 @@ export default function VistaCliente({
       </div>}
       {carrito.map((c) => <div key={c.key} style={{ display: "flex", justifyContent: "space-between", fontSize: 14, padding: "4px 0" }}><span>{c.nombre} {c.qty}</span><span style={{ color: "var(--color-text-secondary)" }}>$ {formatMoney(c.precio * c.qty)}</span></div>)}
       <Divider m="10px 0" />
-      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, padding: "3px 0" }}><span style={{ color: "var(--color-text-secondary)" }}>{envioSeleccionado?.tipo}</span><span>{envioSeleccionado?.costo === 0 ? "Gratis" : `$ ${envioSeleccionado?.costo?.toLocaleString("es-AR")}`}</span></div>
-      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 16, fontWeight: 500, paddingTop: 8 }}><span>Total</span><span>$ {total.toLocaleString("es-AR")}</span></div>
+      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, padding: "3px 0" }}><span style={{ color: "var(--color-text-secondary)" }}>{(envioSeleccionado || pedidoConfirmado?.envio)?.tipo || "Envio"}</span><span>{Number((envioSeleccionado || pedidoConfirmado?.envio)?.costo ?? 0) === 0 ? "Gratis" : `$ ${Number((envioSeleccionado || pedidoConfirmado?.envio)?.costo ?? 0).toLocaleString("es-AR")}`}</span></div>
+      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 16, fontWeight: 500, paddingTop: 8 }}><span>Total</span><span>$ {Number(pedidoConfirmado?.total || total).toLocaleString("es-AR")}</span></div>
     </div>
     {pagoEsMercadoPago && pedidoConfirmadoId && typeof onCreateMercadoPagoCheckout === "function" && (
       <Btn full primary onClick={async () => {
