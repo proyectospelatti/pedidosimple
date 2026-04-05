@@ -60,7 +60,7 @@ export default function VistaCliente({
   const [personalizando, setPersonalizando] = useState(null);
   const [ingrTemp, setIngrTemp] = useState({});
   const [unidadTemp, setUnidadTemp] = useState(null);
-  const [step, setStep] = useState("menu");
+  const [step, setStep] = useState(() => pedidoConfirmadoFromUrl ? "confirmado" : "menu");
   const [sendingPedido, setSendingPedido] = useState(false);
   const [envioSel, setEnvioSel] = useState(null);
   const [pagoSel, setPagoSel] = useState(null);
@@ -89,7 +89,7 @@ export default function VistaCliente({
   }, [catActiva]);
   const [clienteForm, setClienteForm] = useState({ nombre: "", telefono: "", direccion: "" });
   const [comentarioPedido, setComentarioPedido] = useState("");
-  const [pedidoConfirmadoId, setPedidoConfirmadoId] = useState(null);
+  const [pedidoConfirmadoId, setPedidoConfirmadoId] = useState(() => pedidoConfirmadoFromUrl || null);
   const [pedidoConfirmado, setPedidoConfirmado] = useState(null);
   const [mercadoPagoConfigState, setMercadoPagoConfigState] = useState({
     loading: false,
@@ -99,6 +99,7 @@ export default function VistaCliente({
   });
   const onCheckMercadoPagoConfigRef = useRef(onCheckMercadoPagoConfig);
   const trackingFromUrl = typeof window !== "undefined" ? (new URLSearchParams(window.location.search).get("seguimiento") || "").trim() : "";
+  const pedidoConfirmadoFromUrl = typeof window !== "undefined" ? (new URLSearchParams(window.location.search).get("pedidoConfirmado") || "").trim() : "";
   const trackingDisponible = (lastTrackingPedidoId || trackingFromUrl || "").trim();
 
   useEffect(() => {
@@ -109,6 +110,15 @@ export default function VistaCliente({
       }
     }
   }, [pedidoConfirmadoId, pedidos]);
+
+  useEffect(() => {
+    if (pedidoConfirmadoFromUrl && pedidos.length > 0) {
+      const pedidoFromUrl = pedidos.find(p => String(p.id) === pedidoConfirmadoFromUrl);
+      if (pedidoFromUrl) {
+        setPedidoConfirmado(pedidoFromUrl);
+      }
+    }
+  }, [pedidoConfirmadoFromUrl, pedidos]);
 
   const menuActivos = comercio.menu.filter((i) => i.on);
   const busquedaNorm = normalizeText(busqueda);
@@ -740,9 +750,15 @@ export default function VistaCliente({
             setSendingPedido(false);
             return;
           }
-          setPedidoConfirmadoId(result?.pedido?.id ?? null);
+          const pedidoId = result?.pedido?.id ?? null;
+          setPedidoConfirmadoId(pedidoId);
           setPedidoConfirmado(result?.pedido ?? null);
           setStep("confirmado");
+          if (pedidoId && typeof window !== "undefined") {
+            const url = new URL(window.location);
+            url.searchParams.set("pedidoConfirmado", pedidoId);
+            window.history.pushState({}, "", url.toString());
+          }
         } else {
           const defaultError = pagoEsMercadoPago
             ? "No se pudo iniciar Mercado Pago. El pedido no se genero. Elegi otro metodo de pago."
