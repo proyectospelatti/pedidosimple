@@ -56,6 +56,8 @@ export default function VistaCliente({
     return unidades.map((u) => `${u.nombre}: $ ${formatMoney(u.precio)}`).join("  ·  ");
   };
 
+  const pedidoConfirmadoFromUrl = typeof window !== "undefined" ? (new URLSearchParams(window.location.search).get("pedidoConfirmado") || "").trim() : "";
+
   const [carrito, setCarrito] = useState([]);
   const [personalizando, setPersonalizando] = useState(null);
   const [ingrTemp, setIngrTemp] = useState({});
@@ -99,7 +101,6 @@ export default function VistaCliente({
   });
   const onCheckMercadoPagoConfigRef = useRef(onCheckMercadoPagoConfig);
   const trackingFromUrl = typeof window !== "undefined" ? (new URLSearchParams(window.location.search).get("seguimiento") || "").trim() : "";
-  const pedidoConfirmadoFromUrl = typeof window !== "undefined" ? (new URLSearchParams(window.location.search).get("pedidoConfirmado") || "").trim() : "";
   const trackingDisponible = (lastTrackingPedidoId || trackingFromUrl || "").trim();
 
   useEffect(() => {
