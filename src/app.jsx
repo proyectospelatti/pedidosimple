@@ -3784,8 +3784,8 @@ export default function App() {
     const debugInfo = `usersReady: ${usersReady} | sessionRestoreDone: ${sessionRestoreDone} | session: ${!!session}`;
     console.log("DEBUG LOADING:", debugInfo);
     return withToasts(<div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "32px 16px", background: "var(--color-background-secondary)", color: "var(--color-text-secondary)", flexDirection: "column", gap: 20 }}>
-      <div>{!usersReady ? "Cargando acceso seguro..." : "Restaurando sesion..."}</div>
-      <div style={{ fontSize: 10, color: "var(--color-text-tertiary)", fontFamily: "monospace", textAlign: "center", maxWidth: 300 }}>{debugInfo}</div>
+      <div style={{ fontSize: 18, fontWeight: 500 }}>{!usersReady ? "Cargando acceso seguro..." : "Restaurando sesion..."}</div>
+      <div style={{ fontSize: 11, color: "var(--color-text-tertiary)", fontFamily: "monospace", textAlign: "center", maxWidth: 300, whiteSpace: "pre-wrap", lineHeight: 1.6 }}>{debugInfo}</div>
     </div>);
   }
 
@@ -4310,10 +4310,31 @@ export default function App() {
       </div>
     </Modal>;
   }
-  console.log("DEBUG RENDER: appView=", appView, "session.role=", session?.role, "cid=", cid, "usersReady=", usersReady, "sessionRestoreDone=", sessionRestoreDone);
+  const debugState = {
+    appView,
+    sessionRole: session?.role,
+    cid,
+    usersReady,
+    sessionRestoreDone,
+    dataLength: data.length,
+    pedidosLength: pedidos.length,
+    lazySharedUi: !!lazySharedUi,
+    lazySharedUtils: !!lazySharedUtils,
+    comerciosVisibles: data.filter(c => !isComercioSoftDeleted(c)).length,
+  };
+  console.log("DEBUG RENDER:", debugState);
   if (typeof window !== "undefined") {
-    window.debugAppState = { appView, sessionRole: session?.role, cid, usersReady, sessionRestoreDone, dataLength: data.length, lazySharedUi: !!lazySharedUi, lazySharedUtils: !!lazySharedUtils };
+    window.debugAppState = debugState;
   }
+
+  const DebugPanel = ({ state, title }) => (
+    <div style={{ position: "fixed", bottom: 0, left: 0, right: 0, background: "#1a1a1a", color: "#00ff00", padding: "10px", fontSize: "10px", fontFamily: "monospace", zIndex: 9999, maxHeight: "200px", overflow: "auto", lineHeight: 1.4 }}>
+      <div style={{ fontWeight: "bold", marginBottom: "5px", color: "#ffff00" }}>{title}</div>
+      {Object.entries(state).map(([k, v]) => (
+        <div key={k}>{k}: {String(v)}</div>
+      ))}
+    </div>
+  );
   if (appView === "delivery" && session?.role === "delivery") {
     const comercioDelivery = data.find(c => Number(c.id) === Number(cid));
     const deliveryUserIdSesion = session.deliveryUserId ?? session.id;
@@ -4384,10 +4405,16 @@ export default function App() {
     console.log("DEBUG: Rendering admin-sa view, comerciosVisibles=", comerciosVisibles.length, "pedidosVisibles=", pedidosVisibles.length, "lazySharedUi=", !!lazySharedUi, "data=", data.length);
     if (!lazySharedUi || !data || data.length === 0) {
       console.error("DEBUG ERROR: Missing data for admin-sa render:", { lazySharedUi: !!lazySharedUi, data: data.length });
-      return withToasts(<div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "32px 16px", background: "var(--color-background-secondary)", color: "var(--color-text-danger)", flexDirection: "column", gap: 10 }}>
-        <div>Error cargando datos</div>
-        <div style={{ fontSize: 12, fontFamily: "monospace", maxWidth: 300, textAlign: "center" }}>lazySharedUi: {String(!!lazySharedUi)} | data: {String(data.length)}</div>
-      </div>);
+      return withToasts(<>
+        <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "32px 16px", background: "#ffcccc", color: "#cc0000", flexDirection: "column", gap: 20 }}>
+          <div style={{ fontSize: 24, fontWeight: "bold" }}>❌ ERROR</div>
+          <div style={{ fontSize: 16, fontWeight: "bold" }}>Error cargando datos</div>
+          <div style={{ fontSize: 13, fontFamily: "monospace", maxWidth: 300, textAlign: "center", whiteSpace: "pre-wrap", lineHeight: 1.6, background: "#fff", color: "#000", padding: "10px", borderRadius: "5px" }}>lazySharedUi: {String(!!lazySharedUi)}
+data: {String(data.length)} items
+commerce count: {String(comerciosVisibles.length)}</div>
+        </div>
+        <DebugPanel state={debugState} title="ESTADO AL FALLAR" />
+      </>);
     }
     return withToasts(<div style={{ padding: isMobile ? "16px 0" : "24px 0", maxWidth: 640, margin: "0 auto" }}>
     {renderModal()}{renderConfirmActionModal()}<Topbar />
