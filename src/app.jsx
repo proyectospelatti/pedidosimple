@@ -4310,7 +4310,10 @@ export default function App() {
       </div>
     </Modal>;
   }
-  console.log("DEBUG RENDER: appView=", appView, "session.role=", session?.role, "cid=", cid);
+  console.log("DEBUG RENDER: appView=", appView, "session.role=", session?.role, "cid=", cid, "usersReady=", usersReady, "sessionRestoreDone=", sessionRestoreDone);
+  if (typeof window !== "undefined") {
+    window.debugAppState = { appView, sessionRole: session?.role, cid, usersReady, sessionRestoreDone, dataLength: data.length, lazySharedUi: !!lazySharedUi, lazySharedUtils: !!lazySharedUtils };
+  }
   if (appView === "delivery" && session?.role === "delivery") {
     const comercioDelivery = data.find(c => Number(c.id) === Number(cid));
     const deliveryUserIdSesion = session.deliveryUserId ?? session.id;
@@ -4379,6 +4382,13 @@ export default function App() {
   //  SUPER ADMIN
   if (appView === "admin-sa") {
     console.log("DEBUG: Rendering admin-sa view, comerciosVisibles=", comerciosVisibles.length, "pedidosVisibles=", pedidosVisibles.length, "lazySharedUi=", !!lazySharedUi, "data=", data.length);
+    if (!lazySharedUi || !data || data.length === 0) {
+      console.error("DEBUG ERROR: Missing data for admin-sa render:", { lazySharedUi: !!lazySharedUi, data: data.length });
+      return withToasts(<div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "32px 16px", background: "var(--color-background-secondary)", color: "var(--color-text-danger)", flexDirection: "column", gap: 10 }}>
+        <div>Error cargando datos</div>
+        <div style={{ fontSize: 12, fontFamily: "monospace", maxWidth: 300, textAlign: "center" }}>lazySharedUi: {String(!!lazySharedUi)} | data: {String(data.length)}</div>
+      </div>);
+    }
     return withToasts(<div style={{ padding: isMobile ? "16px 0" : "24px 0", maxWidth: 640, margin: "0 auto" }}>
     {renderModal()}{renderConfirmActionModal()}<Topbar />
     <SectionHeader title="Comercios" subtitle={`${comerciosVisibles.length} comercios registrados, ${pedidosVisibles.length} pedidos totales`} sx={{ mb: 2.25 }} actions={<PrimaryButton small onClick={() => { setForm({ nombre: "", siglas: "", descripcion: "", color: PALETA[0].color, textColor: PALETA[0].text }); setModal("addComercio"); }}>+ Nuevo comercio</PrimaryButton>} />
