@@ -2874,14 +2874,15 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (typeof window === "undefined" || !usersReady || sessionRestoreDone === false) return;
+    if (typeof window === "undefined" || !usersReady || !sessionRestoreDone) return;
     const path = window.location.pathname;
-    if (!session && path === "/") {
+    if (!session && path !== "/login") {
       window.history.pushState({}, "", "/login");
       setIsLoginRoute(true);
       setIsDeliveryRoute(false);
+      return;
     }
-    if (session && (path === "/login" || path === "/")) {
+    if (session && path !== "/") {
       window.history.pushState({}, "", "/");
       setIsLoginRoute(false);
       setIsDeliveryRoute(false);
@@ -3769,14 +3770,11 @@ export default function App() {
     </Suspense>);
   }
 
-  if (!session || (isDeliveryRoute && session.role !== "delivery")) {
-    if (!usersReady) {
-      return withToasts(<div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "32px 16px", background: isDeliveryRoute ? "#0f172a" : "var(--color-background-secondary)", color: isDeliveryRoute ? "#94a3b8" : "var(--color-text-secondary)" }}>Cargando acceso seguro...</div>);
-    }
-    if (!sessionRestoreDone) {
-      return withToasts(<div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "32px 16px", background: isDeliveryRoute ? "#0f172a" : "var(--color-background-secondary)", color: isDeliveryRoute ? "#94a3b8" : "var(--color-text-secondary)" }}>Restaurando sesion...</div>);
-    }
+  if (!usersReady || !sessionRestoreDone) {
+    return withToasts(<div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "32px 16px", background: "var(--color-background-secondary)", color: "var(--color-text-secondary)" }}>{!usersReady ? "Cargando acceso seguro..." : "Restaurando sesion..."}</div>);
+  }
 
+  if (!session || (isDeliveryRoute && session.role !== "delivery")) {
     if (isDeliveryRoute) {
       return withToasts(<DeliveryLoginScreen users={users} onLogin={user => { setSession(user); setCid(Number(user.comercioId ?? user.id)); setAppView("delivery"); }} />);
     }
