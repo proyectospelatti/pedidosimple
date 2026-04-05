@@ -4395,23 +4395,16 @@ export default function App() {
 
   //  SUPER ADMIN
   if (appView === "admin-sa") {
-    console.log("DEBUG: Rendering admin-sa view, comerciosVisibles=", comerciosVisibles.length, "pedidosVisibles=", pedidosVisibles.length, "lazySharedUi=", !!lazySharedUi, "data=", data.length);
     if (!lazySharedUi || !data || data.length === 0) {
-      console.error("DEBUG ERROR: Missing data for admin-sa render:", { lazySharedUi: !!lazySharedUi, data: data.length });
       return withToasts(<>
         <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "32px 16px", background: "#ffcccc", color: "#cc0000", flexDirection: "column", gap: 20 }}>
           <div style={{ fontSize: 24, fontWeight: "bold" }}>❌ ERROR</div>
           <div style={{ fontSize: 16, fontWeight: "bold" }}>Error cargando datos</div>
-          <div style={{ fontSize: 13, fontFamily: "monospace", maxWidth: 300, textAlign: "center", whiteSpace: "pre-wrap", lineHeight: 1.6, background: "#fff", color: "#000", padding: "10px", borderRadius: "5px" }}>lazySharedUi: {String(!!lazySharedUi)}
-data: {String(data.length)} items
-commerce count: {String(comerciosVisibles.length)}</div>
         </div>
-        <DebugPanel state={debugState} title="ESTADO AL FALLAR" />
       </>);
     }
-    return withToasts(<div style={{ padding: isMobile ? "16px 0" : "24px 0", maxWidth: 640, margin: "0 auto" }}>
+    return withToasts(<div style={{ padding: isMobile ? "16px 0" : "24px", maxWidth: isMobile ? "100%" : 1200, margin: "0 auto" }}>
     {renderModal()}{renderConfirmActionModal()}<Topbar />
-    <DebugPanel state={debugState} title="ESTADO ADMIN-SA" />
     <SectionHeader title="Comercios" subtitle={`${comerciosVisibles.length} comercios registrados, ${pedidosVisibles.length} pedidos totales`} sx={{ mb: 2.25 }} actions={<PrimaryButton small onClick={() => { setForm({ nombre: "", siglas: "", descripcion: "", color: PALETA[0].color, textColor: PALETA[0].text }); setModal("addComercio"); }}>+ Nuevo comercio</PrimaryButton>} />
     <div style={{ display: "grid", gap: 10, marginBottom: 24 }}>{comerciosVisibles.map(c => <AppCard key={c.id} sx={{ p: "16px 18px", display: "flex", alignItems: isMobile ? "flex-start" : "center", flexWrap: isMobile ? "wrap" : "nowrap", gap: 1.75 }}>
       <Avatar siglas={c.siglas} color={c.color} textColor={c.textColor} />
@@ -4435,7 +4428,7 @@ commerce count: {String(comerciosVisibles.length)}</div>
     { id: "clientes", label: "Clientes" },
   ];
   const EDIT_TABS = [{ id: "menu", label: "Menu" }, { id: "envios", label: "Envios" }, { id: "pagos", label: "Pagos" }, { id: "opciones", label: "Opciones" }];
-  return withToasts(<div style={{ padding: isMobile ? "16px 0" : "24px 0", maxWidth: 640, margin: "0 auto" }}>
+  return withToasts(<div style={{ padding: isMobile ? "16px 0" : "24px", maxWidth: isMobile ? "100%" : 1200, margin: "0 auto" }}>
     {renderModal()}
     {renderConfirmActionModal()}
     {showAI && <AIAgent comercio={comercio} onUpdateComercio={u => { const normalized = normalizeComercioModel(u); setData(p => p.map(c => c.id === cid ? normalized : c)); persistComercio(normalized); }} onClose={() => setShowAI(false)} />}
