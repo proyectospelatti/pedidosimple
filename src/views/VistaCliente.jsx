@@ -71,6 +71,15 @@ export default function VistaCliente({
   const [busqueda, setBusqueda] = useState("");
   const catsScrollRef = useRef(null);
   const [showCatsFade, setShowCatsFade] = useState(true);
+
+  // Reset temporary ingredient/unit state when modal closes
+  useEffect(() => {
+    if (!personalizando) {
+      setIngrTemp({});
+      setUnidadTemp(null);
+    }
+  }, [personalizando?.id]);
+
   useEffect(() => {
     const el = catsScrollRef.current;
     if (!el) return;
@@ -545,7 +554,7 @@ export default function VistaCliente({
     <div style={{ marginBottom: 12 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, border: "0.5px solid var(--color-border-secondary)", borderRadius: 12, padding: "0 10px", background: "var(--color-background-primary)" }}>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" style={{ color: "var(--color-text-secondary)", flexShrink: 0 }}><circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="1.8" /><path d="M20 20l-3.5-3.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
-        <input value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar productos..." style={{ border: "none", background: "transparent", outline: "none", fontSize: 14, height: 36, flex: 1, minWidth: 0, padding: 0 }} />
+        <input aria-label="Buscar productos por nombre" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar productos..." style={{ border: "none", background: "transparent", outline: "none", fontSize: 14, height: 36, flex: 1, minWidth: 0, padding: 0 }} />
         {busqueda && <button aria-label="Limpiar busqueda" onClick={() => setBusqueda("")} style={{ border: "none", background: "none", color: "var(--color-text-secondary)", cursor: "pointer", fontSize: 16, lineHeight: 1, padding: 2 }}>x</button>}
       </div>
     </div>
@@ -572,7 +581,7 @@ export default function VistaCliente({
           return <div key={item.id} style={{ ...S.card, padding: "14px 16px", display: "flex", alignItems: "center", gap: 14, opacity: cerrado ? .55 : 1, position: "relative", overflow: "hidden", ...(esPromo ? { borderColor: "rgba(255,107,0,0.55)", background: "rgba(255,107,0,0.08)", borderLeft: "3px solid #FF6B00" } : {}) }}>
             {item.etiqueta && <div style={{ position: "absolute", top: 0, right: 0, background: "#E8390E", color: "#fff", fontSize: 11, fontWeight: 700, padding: "3px 10px", borderBottomLeftRadius: 8, letterSpacing: 0.3 }}>{item.etiqueta}</div>}
             <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 15, paddingRight: item.etiqueta ? 60 : 0 }}>{item.nombre}</div>{item.descripcion && <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3, lineHeight: 1.4 }}>{item.descripcion}</div>}<div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6 }}>{item.precioOriginal > 0 && <span style={{ fontSize: 13, color: "var(--color-text-secondary)", textDecoration: "line-through" }}>$ {formatMoney(item.precioOriginal)}</span>}<span style={{ fontSize: 15, fontWeight: 500, color: item.precioOriginal > 0 ? "#E8390E" : "inherit" }}>{getItemPrecioResumen(item)}</span>{enC > 0 && <Chip c="green">{enC} en pedido</Chip>}</div></div>
-            <button onClick={() => abrirPersonalizar(item)} style={{ flexShrink: 0, width: 36, height: 36, borderRadius: 99, background: cerrado ? "var(--color-background-secondary)" : "var(--color-text-primary)", color: cerrado ? "var(--color-text-secondary)" : "var(--color-background-primary)", border: "none", cursor: "pointer", fontSize: 20, display: "flex", alignItems: "center", justifyContent: "center" }}>+</button>
+            <button aria-label={`Agregar ${item.nombre}`} onClick={() => abrirPersonalizar(item)} style={{ flexShrink: 0, width: 36, height: 36, borderRadius: 99, background: cerrado ? "var(--color-background-secondary)" : "var(--color-text-primary)", color: cerrado ? "var(--color-text-secondary)" : "var(--color-background-primary)", border: "none", cursor: "pointer", fontSize: 20, display: "flex", alignItems: "center", justifyContent: "center" }}>+</button>
           </div>;
         })}
       </div>
@@ -592,9 +601,9 @@ export default function VistaCliente({
             <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 3 }}>{c.ingredientes.map((g) => formatIngredienteTexto(g)).filter(Boolean).join(", ")}</div>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
-            <button onClick={() => setCarrito((p) => p.map((x) => x.key === c.key ? { ...x, qty: x.qty - 1 } : x).filter((x) => x.qty > 0))} style={{ width: 30, height: 30, borderRadius: 99, border: "0.5px solid var(--color-border-secondary)", background: "none", cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center" }}>-</button>
+            <button aria-label={`Disminuir cantidad de ${c.nombre}`} onClick={() => setCarrito((p) => p.map((x) => x.key === c.key ? { ...x, qty: x.qty - 1 } : x).filter((x) => x.qty > 0))} style={{ width: 30, height: 30, borderRadius: 99, border: "0.5px solid var(--color-border-secondary)", background: "none", cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center" }}>-</button>
             <span style={{ fontSize: 15, fontWeight: 500, minWidth: 18, textAlign: "center" }}>{c.qty}</span>
-            <button onClick={() => setCarrito((p) => p.map((x) => x.key === c.key ? { ...x, qty: x.qty + 1 } : x))} style={{ width: 30, height: 30, borderRadius: 99, border: "0.5px solid var(--color-border-secondary)", background: "none", cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center" }}>+</button>
+            <button aria-label={`Aumentar cantidad de ${c.nombre}`} onClick={() => setCarrito((p) => p.map((x) => x.key === c.key ? { ...x, qty: x.qty + 1 } : x))} style={{ width: 30, height: 30, borderRadius: 99, border: "0.5px solid var(--color-border-secondary)", background: "none", cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center" }}>+</button>
             <button title="Eliminar item" onClick={() => setCarrito((p) => p.filter((x) => x.key !== c.key))} style={{ height: 30, padding: "0 10px", borderRadius: 99, border: "0.5px solid #E5A4A4", background: "#FFF4F4", color: "#B63A3A", cursor: "pointer", fontSize: 12, fontWeight: 500 }}>Quitar</button>
           </div>
           <span style={{ fontSize: 14, fontWeight: 500, minWidth: 80, textAlign: "right" }}>$ {formatMoney(c.precio * c.qty)}</span>
@@ -717,7 +726,7 @@ export default function VistaCliente({
     {pagoSel && envioSeleccionado && <><div style={{ background: "var(--color-background-secondary)", borderRadius: R.lg, padding: "14px 16px", marginBottom: 16 }}>{carrito.map((c) => <div key={c.key} style={{ display: "flex", justifyContent: "space-between", fontSize: 14, padding: "3px 0" }}><span style={{ color: "var(--color-text-secondary)" }}>{c.nombre} {c.qty}</span><span>$ {formatMoney(c.precio * c.qty)}</span></div>)}<Divider m="8px 0" /><div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, padding: "3px 0" }}><span style={{ color: "var(--color-text-secondary)" }}>{envioSeleccionado?.tipo}</span><span>{envioSeleccionado?.costo === 0 ? "Gratis" : `$ ${formatMoney(envioSeleccionado?.costo)}`}</span></div><div style={{ display: "flex", justifyContent: "space-between", fontSize: 16, fontWeight: 500, paddingTop: 8 }}><span>Total</span><span>$ {formatMoney(total)}</span></div></div>
       {pagoEsEfectivo && <div style={{ marginBottom: 14 }}>
         <Field label="Pagas con ($)" hint={`Total: $ ${total.toLocaleString("es-AR")}`}>
-          <input type="number" min={total} step="1" value={efectivoCon} onChange={(e) => setEfectivoCon(e.target.value)} placeholder={`Ej: ${Math.ceil(total / 1000) * 1000}`} style={{ width: "100%", boxSizing: "border-box" }} />
+          <input aria-label="Monto de dinero en efectivo" type="number" min={total} step="1" value={efectivoCon} onChange={(e) => setEfectivoCon(e.target.value)} placeholder={`Ej: ${Math.ceil(total / 1000) * 1000}`} style={{ width: "100%", boxSizing: "border-box" }} />
         </Field>
         {!montoEfectivoValido && <div style={{ fontSize: 12, color: "var(--color-text-danger)", marginTop: 4 }}>Ingresa un monto igual o mayor al total.</div>}
       </div>}

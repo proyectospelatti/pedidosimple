@@ -2876,16 +2876,13 @@ export default function App() {
   useEffect(() => {
     if (typeof window === "undefined" || !usersReady || !sessionRestoreDone) return;
     const path = window.location.pathname;
-    console.log("DEBUG: Route redirect check - session:", !!session, "path:", path, "isDeliveryRoute:", isDeliveryRoute);
     if (!session && path !== "/login" && path !== "/delivery") {
-      console.log("DEBUG: Redirecting to /login (no session)");
       window.history.pushState({}, "", "/login");
       setIsLoginRoute(true);
       setIsDeliveryRoute(false);
       return;
     }
     if (session && !isDeliveryRoute && path !== "/") {
-      console.log("DEBUG: Redirecting to / (session exists, not delivery route)");
       window.history.pushState({}, "", "/");
       setIsLoginRoute(false);
       setIsDeliveryRoute(false);
@@ -3775,7 +3772,6 @@ export default function App() {
 
   if (!usersReady || !sessionRestoreDone) {
     const debugInfo = `usersReady: ${usersReady} | sessionRestoreDone: ${sessionRestoreDone} | session: ${!!session}`;
-    console.log("DEBUG LOADING:", debugInfo);
     return withToasts(<div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "32px 16px", background: "var(--color-background-secondary)", color: "var(--color-text-secondary)", flexDirection: "column", gap: 20 }}>
       <div style={{ fontSize: 18, fontWeight: 500 }}>{!usersReady ? "Cargando acceso seguro..." : "Restaurando sesion..."}</div>
       <div style={{ fontSize: 11, color: "var(--color-text-tertiary)", fontFamily: "monospace", textAlign: "center", maxWidth: 300, whiteSpace: "pre-wrap", lineHeight: 1.6 }}>{debugInfo}</div>
@@ -4315,7 +4311,6 @@ export default function App() {
     lazySharedUtils: !!lazySharedUtils,
     comerciosVisibles: data.filter(c => !isComercioSoftDeleted(c)).length,
   };
-  console.log("DEBUG RENDER:", debugState);
   if (typeof window !== "undefined") {
     window.debugAppState = debugState;
   }
@@ -4337,7 +4332,6 @@ export default function App() {
       !p.rechazado &&
       String(p.deliveryUserId) === String(deliveryUserIdSesion)
     );
-    console.log("DEBUG: Rendering delivery view");
     return withToasts(<VistaDelivery
       comercio={comercioDelivery}
       pedidos={pedidosDelivery}
