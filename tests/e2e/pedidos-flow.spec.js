@@ -1,9 +1,12 @@
 import { test, expect } from '@playwright/test'
-import { loginAsSuperAdmin } from './helpers'
+import { loginAsSuperAdmin, setupPizzeriaTestQA } from './helpers'
 
 const COMERCIO_SLUG = 'pizzeria-test-qa'
 
 test('flujo de pedidos: detalle e intercambio de estado', async ({ page }) => {
+  // Asegurar que el comercio de prueba esté configurado correctamente
+  await setupPizzeriaTestQA(page)
+
   // Crear un pedido de prueba como cliente (necesario porque ENABLE_DB_SEED=false)
   await loginAsSuperAdmin(page)
   await page.goto(`/menu/${COMERCIO_SLUG}`)

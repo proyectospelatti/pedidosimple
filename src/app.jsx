@@ -2267,7 +2267,7 @@ function VistaCliente({ comercio, onBack, onNuevoPedido, hideBack = false, backL
         {menuFiltrado.filter(i => i.cat === cat).map(item => {
           const enC = carrito.filter(c => c.itemId === item.id).reduce((a, c) => a + c.qty, 0); return <div key={item.id} style={{ ...S.card, padding: "14px 16px", display: "flex", alignItems: "center", gap: 14, opacity: cerrado ? .55 : 1 }}>
             <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 15 }}>{item.nombre}</div>{item.descripcion && <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3, lineHeight: 1.4 }}>{item.descripcion}</div>}<div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6 }}><span style={{ fontSize: 15, fontWeight: 500 }}>$ {item.precio.toLocaleString("es-AR")}</span>{enC > 0 && <Chip c="green">{enC} en pedido</Chip>}</div></div>
-            <button onClick={() => !cerrado && abrirPersonalizar(item)} style={{ flexShrink: 0, width: 36, height: 36, borderRadius: 99, background: cerrado ? "var(--color-background-secondary)" : "var(--color-text-primary)", color: cerrado ? "var(--color-text-secondary)" : "var(--color-background-primary)", border: "none", cursor: cerrado ? "not-allowed" : "pointer", fontSize: 20, display: "flex", alignItems: "center", justifyContent: "center" }}>+</button>
+            <button onClick={() => abrirPersonalizar(item)} style={{ flexShrink: 0, width: 36, height: 36, borderRadius: 99, background: cerrado ? "var(--color-background-secondary)" : "var(--color-text-primary)", color: cerrado ? "var(--color-text-secondary)" : "var(--color-background-primary)", border: "none", cursor: "pointer", fontSize: 20, display: "flex", alignItems: "center", justifyContent: "center" }}>+</button>
           </div>;
         })}
       </div>
@@ -4456,17 +4456,17 @@ commerce count: {String(comerciosVisibles.length)}</div>
     </div>}
 
     {/* Header comercio */}
-    <AppCard sx={{ p: "14px 16px", mb: 2.5 }}>
+    {comercio ? <AppCard sx={{ p: "14px 16px", mb: 2.5 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: isMobile ? "wrap" : "nowrap" }}>
         {session.role === "superadmin" && <><Btn ghost small onClick={() => setAppView("admin-sa")}> Comercios</Btn><div style={{ width: "0.5px", height: 20, background: "var(--color-border-secondary)" }} /></>}
-        <Avatar siglas={comercio.siglas} color={comercio.color} textColor={comercio.textColor} size={38} />
-        <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 500, fontSize: 16 }}>{comercio.nombre}</div><div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 1, wordBreak: "break-all" }}>/menu/{comercio.slug}</div></div>
+        <Avatar siglas={comercio?.siglas || "?"} color={comercio?.color || "#e67e22"} textColor={comercio?.textColor || "#fff"} size={38} />
+        <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 500, fontSize: 16 }}>{comercio?.nombre || "Comercio"}</div><div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 1, wordBreak: "break-all" }}>/menu/{comercio?.slug || ""}</div></div>
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginLeft: isMobile ? 0 : "auto", width: isMobile ? "100%" : "auto", justifyContent: isMobile ? "flex-end" : "flex-start" }}>
-          {session.role === "superadmin" && <><Toggle val={comercio.activo} onChange={v => upd(cid, c => ({ ...c, activo: v }))} />
-            <Chip c={comercio.activo ? "green" : "red"}>{comercio.activo ? "Activo" : "Inactivo"}</Chip></>}
+          {session.role === "superadmin" && <><Toggle val={comercio?.activo} onChange={v => upd(cid, c => ({ ...c, activo: v }))} />
+            <Chip c={comercio?.activo ? "green" : "red"}>{comercio?.activo ? "Activo" : "Inactivo"}</Chip></>}
         </div>
       </div>
-    </AppCard>
+    </AppCard> : <div style={{ padding: "20px 16px", textAlign: "center", color: "var(--color-text-secondary)", fontSize: 14 }}>Cargando comercio...</div>}
 
     {tab === "edicion" && (
       <AppCard sx={{
