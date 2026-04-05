@@ -982,12 +982,12 @@ export default function VistaPedidos({
 
             {/* Right side: primary actions */}
             {(ped.estado === "pendiente" || bloqueoTomarPedido || est?.next) && (
-              <div style={{ display: "flex", gap: 7 }}>
+              <div style={{ display: "flex", gap: 7, flexWrap: compact ? "wrap" : "nowrap" }}>
                 {ped.estado === "pendiente" && (
-                  <Btn small danger ghost full onClick={() => rechazar(ped.id)}>Rechazar</Btn>
+                  <Btn small danger ghost full={!compact} onClick={() => rechazar(ped.id)}>Rechazar</Btn>
                 )}
                 {bloqueoTomarPedido && (
-                  <Btn small primary full onClick={() => marcarComprobanteTransferencia(ped, true)}>
+                  <Btn small primary full={!compact} onClick={() => marcarComprobanteTransferencia(ped, true)}>
                     <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
                       <svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M3 8l3.5 3.5L13 4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
                       Comprobante
@@ -995,7 +995,7 @@ export default function VistaPedidos({
                   </Btn>
                 )}
                 {est?.next && (
-                  <Btn small primary full disabled={bloqueoTomarPedido} onClick={() => nextEstado(ped)}>
+                  <Btn small primary full={!compact} disabled={bloqueoTomarPedido} onClick={() => nextEstado(ped)}>
                     {est.nextLabel}
                   </Btn>
                 )}
