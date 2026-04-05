@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from "react";
 
 export default function VistaSeguimiento({ pedido, comercio, estados, ui, utils, onBack }) {
   const { Btn, Chip, Avatar, Divider, Dot, notify, S } = ui;
-  const { timeAgo, getPagoEstadoInfo } = utils;
+  const { timeAgo, getPagoEstadoInfo, getWhatsAppComprobanteUrl } = utils;
 
   const estadoActual = pedido?.estado;
   const pedidoRechazado = String(estadoActual || "").toLowerCase() === "rechazado" || pedido?.rechazado === true;
@@ -210,6 +210,40 @@ export default function VistaSeguimiento({ pedido, comercio, estados, ui, utils,
         <span style={{ color: "var(--color-text-secondary)" }}>Pago ({pedido?.pago?.metodo || "-"})</span>
         {pagoInfo?.label ? <Chip c={pagoInfo.color || "gray"} small>{pagoInfo.label}</Chip> : <span>-</span>}
       </div>
+      {pedido?.pago?.transferencia && <>
+        <div style={{ marginTop: 12, paddingTop: 12, borderTop: "0.5px solid var(--color-border-tertiary)", padding: "12px", background: "#E6F1FB", borderRadius: 8, borderLeft: "4px solid #0C447C" }}>
+          <div style={{ fontSize: 12, fontWeight: 600, color: "#0C447C", textTransform: "uppercase", letterSpacing: .7, marginBottom: 12 }}>🏦 Datos para transferencia</div>
+          {pedido.pago.transferencia.alias && <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "10px 0", marginBottom: 10, borderBottom: "1px solid rgba(12, 68, 124, 0.2)" }}>
+            <div>
+              <div style={{ fontSize: 11, fontWeight: 500, color: "#0C447C", textTransform: "uppercase", letterSpacing: .5, marginBottom: 2 }}>Alias</div>
+              <div style={{ fontSize: 16, fontWeight: 700, color: "#0C447C" }}>{pedido.pago.transferencia.alias}</div>
+            </div>
+            <button onClick={() => { navigator.clipboard.writeText(pedido.pago.transferencia.alias); }} style={{ flexShrink: 0, background: "#0C447C", color: "#fff", border: "none", borderRadius: 6, padding: "6px 10px", cursor: "pointer", fontSize: 12, fontWeight: 600 }}>📋 Copiar</button>
+          </div>}
+          {pedido.pago.transferencia.cbu && <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: "1px solid rgba(12, 68, 124, 0.2)" }}><span style={{ color: "#0C447C", fontSize: 12, fontWeight: 600 }}>CBU</span><span style={{ textAlign: "right", fontWeight: 500, color: "#0C447C" }}>{pedido.pago.transferencia.cbu}</span></div>}
+          {pedido.pago.transferencia.cuit && <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: "1px solid rgba(12, 68, 124, 0.2)" }}><span style={{ color: "#0C447C", fontSize: 12, fontWeight: 600 }}>CUIT</span><span style={{ textAlign: "right", fontWeight: 500, color: "#0C447C" }}>{pedido.pago.transferencia.cuit}</span></div>}
+          {pedido.pago.transferencia.titular && <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "8px 0" }}><span style={{ color: "#0C447C", fontSize: 12, fontWeight: 600 }}>Titular</span><span style={{ textAlign: "right", fontWeight: 500, color: "#0C447C" }}>{pedido.pago.transferencia.titular}</span></div>}
+        </div>
+        {pedido.pago.comprobanteWhatsapp && (pedido.pago?.comprobanteTransferenciaRecibido ?
+          <div style={{ marginTop: 12, padding: "12px 14px", background: "#E8F5E9", border: "1px solid #4CAF50", borderRadius: 10, display: "flex", alignItems: "center", gap: 12 }}>
+            <div style={{ fontSize: 20 }}>✓</div>
+            <div>
+              <div style={{ fontSize: 12, fontWeight: 600, color: "#1B5E20", textTransform: "uppercase", letterSpacing: .5, marginBottom: 2 }}>Comprobante acreditado</div>
+              <div style={{ fontSize: 13, color: "#2E7D32" }}>Tu transferencia fue verificada</div>
+            </div>
+          </div>
+          : <div style={{ marginTop: 12, padding: "12px 14px", background: "#F0F8F6", border: "1px solid #25D366", borderRadius: 10, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+            <div>
+              <div style={{ fontSize: 12, fontWeight: 600, color: "#0B5E52", textTransform: "uppercase", letterSpacing: .5, marginBottom: 2 }}>Comprobante pendiente</div>
+              <div style={{ fontSize: 13, color: "#0B5E52" }}>Envía el comprobante al comercio</div>
+            </div>
+            <a href={typeof getWhatsAppComprobanteUrl === "function" ? getWhatsAppComprobanteUrl(pedido.pago.comprobanteWhatsapp, `Hola!, te adjunto el comprobante de transferencia, Pedido N° ${String(pedido.id).padStart(4, "0")}`) : "#"} target="_blank" rel="noreferrer" style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13, fontWeight: 700, color: "#fff", background: "#25D366", borderRadius: 8, padding: "10px 14px", textDecoration: "none", flexShrink: 0, whiteSpace: "nowrap" }}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M20 11.5a8.5 8.5 0 10-15.5 4.8L4 21l4.9-1.3A8.5 8.5 0 1020 11.5z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none"/><path d="M9.6 8.9c.2-.4.4-.4.6-.4h.5c.2 0 .4 0 .6.4.2.5.8 1.9.9 2 .1.2.1.4 0 .6l-.4.5c-.1.1-.2.3-.1.5.2.3.7 1.2 1.8 1.9 1.4.9 2.5 1.2 2.8 1.3.3.1.5.1.7-.1l.8-.9c.2-.2.4-.3.7-.2.2.1 1.6.8 1.9.9.3.1.4.2.5.3.1.1.1.7-.2 1.3-.3.6-1.6 1.2-2.2 1.3-.6.1-1.4.1-2.3-.2-.5-.2-1.1-.5-1.9-.9-3.4-1.9-5.6-5.1-5.8-5.3-.2-.2-1.4-1.8-1.4-3.4 0-1.6.8-2.4 1.1-2.7z" fill="currentColor" /></svg>
+              Enviar comprobante
+            </a>
+          </div>
+        )}
+      </>}
     </div>
 
     <div style={{ display: "grid", gap: 8 }}>

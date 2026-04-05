@@ -3731,6 +3731,7 @@ export default function App() {
         onCreateMercadoPagoCheckout={onCreateMercadoPagoCheckout}
         onOpenTracking={openTrackingPedido}
         lastTrackingPedidoId={resolveActiveTrackingId(menuTrackingPedidoId || lastTrackingByComercio[String(comercioPublico.id)] || null, pedidos)}
+        pedidos={pedidos}
         orderBackendReady={dbEnabled && dbReady}
         ui={lazySharedUi}
         utils={lazySharedUtils}
@@ -4323,6 +4324,7 @@ export default function App() {
       onCreateMercadoPagoCheckout={onCreateMercadoPagoCheckout}
       onOpenTracking={openTrackingPedido}
       lastTrackingPedidoId={resolveActiveTrackingId(menuTrackingPedidoId || lastTrackingByComercio[String(data.find(c => c.id === cid)?.id)] || null, pedidos)}
+      pedidos={pedidos}
       orderBackendReady={dbEnabled && dbReady}
       ui={lazySharedUi}
       utils={lazySharedUtils}
