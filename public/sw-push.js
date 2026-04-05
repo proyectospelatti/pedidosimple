@@ -14,7 +14,7 @@
     body,
     icon: "/favicon.ico",
     badge: "/favicon.ico",
-    tag: String(payload?.tag || "pedido_push"),
+    tag: String(payload?.tag || `pedido_push_${data?.pedidoId || Date.now()}`),
     renotify: true,
     data,
   };
