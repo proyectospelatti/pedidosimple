@@ -124,10 +124,10 @@ export default function VistaCliente({
             key: `${item.nombre}_${idx}`,
             itemId: item.itemId || "",
             nombre: item.nombre,
-            precio: item.precio,
-            precioBase: item.precioBase || item.precio,
-            precioExtras: item.precioExtras || 0,
-            qty: item.qty,
+            precio: Number(item.precio ?? 0),
+            precioBase: Number(item.precioBase ?? item.precio ?? 0),
+            precioExtras: Number(item.precioExtras ?? 0),
+            qty: Number(item.qty ?? 1),
             ingredientes: (item.ingredientes || []).map(ing => ({ nombre: ing }))
           }));
           setCarrito(carritoReconstruido);
@@ -135,7 +135,10 @@ export default function VistaCliente({
 
         // Setear envío
         if (pedidoFromUrl.envio) {
-          setEnvioSel(pedidoFromUrl.envio);
+          setEnvioSel({
+            ...pedidoFromUrl.envio,
+            costo: Number(pedidoFromUrl.envio.costo ?? 0)
+          });
         }
 
         // Setear pago
