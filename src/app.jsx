@@ -880,6 +880,16 @@ function isDeliveryLoginPath(pathname) {
   const clean = raw.length > 1 ? raw.replace(/\/+$/, "") : raw;
   return /^\/delivery$/i.test(clean);
 }
+function isLoginPath(pathname) {
+  const raw = String(pathname || "/");
+  const clean = raw.length > 1 ? raw.replace(/\/+$/, "") : raw;
+  return /^\/login$/i.test(clean);
+}
+function isAdminLoginPath(pathname) {
+  const raw = String(pathname || "/");
+  const clean = raw.length > 1 ? raw.replace(/\/+$/, "") : raw;
+  return /^(\/login)?$/i.test(clean);
+}
 function getMenuSlugFromPath(pathname) {
   const raw = String(pathname || "/");
   const clean = raw.length > 1 ? raw.replace(/\/+$/, "") : raw;
@@ -1804,7 +1814,7 @@ function LoginScreen({ onLogin, users }) {
         <Btn primary full onClick={go} disabled={loading}>{loading ? "Ingresando..." : "Ingresar"}</Btn>
       </div>
       <div style={{ textAlign: "center", marginTop: 16 }}>
-        <button onClick={() => { if (typeof window !== "undefined") window.location.href = "/delivery"; }} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 12, color: "var(--color-text-secondary)", textDecoration: "underline" }}>Sos repartidor? Ingresá desde acá</button>
+        <button onClick={() => { if (typeof window !== "undefined") window.location.href = "/delivery"; }} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 12, color: "var(--color-text-secondary)", textDecoration: "underline" }}>¿Sos repartidor? Ingresá desde acá</button>
       </div>
     </div>
   </div>;
@@ -1846,7 +1856,7 @@ function DeliveryLoginScreen({ onLogin, users }) {
         <button onClick={go} disabled={loading} style={{ width: "100%", padding: "12px 0", borderRadius: R.md, border: "none", cursor: loading ? "not-allowed" : "pointer", fontSize: 15, fontWeight: 600, background: "linear-gradient(135deg,#0ea5e9,#06b6d4)", color: "#fff", boxShadow: "0 4px 14px rgba(14,165,233,0.3)", opacity: loading ? 0.6 : 1, transition: "opacity .15s" }}>{loading ? "Ingresando..." : "Ingresar"}</button>
       </div>
       <div style={{ textAlign: "center", marginTop: 16 }}>
-        <button onClick={() => { if (typeof window !== "undefined") window.location.href = "/"; }} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 12, color: "#64748b", textDecoration: "underline" }}>Sos comerciante? Ingresá desde acá</button>
+        <button onClick={() => { if (typeof window !== "undefined") window.location.href = "/login"; }} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 12, color: "#64748b", textDecoration: "underline" }}>¿Sos comerciante? Ingresá desde acá</button>
       </div>
     </div>
   </div>;
@@ -2420,6 +2430,7 @@ export default function App() {
   const [trackingPedidoId, setTrackingPedidoId] = useState(() => typeof window !== "undefined" ? getTrackingPedidoIdFromPath(window.location.pathname) : null);
   const [menuTrackingPedidoId, setMenuTrackingPedidoId] = useState(() => typeof window !== "undefined" ? getTrackingFromSearch(window.location.search) : null);
   const [isDeliveryRoute, setIsDeliveryRoute] = useState(() => typeof window !== "undefined" ? isDeliveryLoginPath(window.location.pathname) : false);
+  const [isLoginRoute, setIsLoginRoute] = useState(() => typeof window !== "undefined" ? isAdminLoginPath(window.location.pathname) : false);
   const [lastTrackingByComercio, setLastTrackingByComercio] = useState(() => {
     if (typeof window === "undefined") return {};
     try {
@@ -2852,11 +2863,23 @@ export default function App() {
       setPublicMenuSlug(getMenuSlugFromPath(path));
       setTrackingPedidoId(getTrackingPedidoIdFromPath(path));
       setMenuTrackingPedidoId(getTrackingFromSearch(window.location.search));
+      setIsDeliveryRoute(isDeliveryLoginPath(path));
+      setIsLoginRoute(isAdminLoginPath(path));
     };
     syncPath();
     window.addEventListener("popstate", syncPath);
     return () => window.removeEventListener("popstate", syncPath);
   }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !usersReady || sessionRestoreDone === false) return;
+    const path = window.location.pathname;
+    if (!session && path === "/") {
+      window.history.pushState({}, "", "/login");
+      setIsLoginRoute(true);
+      setIsDeliveryRoute(false);
+    }
+  }, [session, usersReady, sessionRestoreDone]);
 
   useEffect(() => {
     if (!trackingPedidoId) return;
@@ -3717,7 +3740,7 @@ export default function App() {
         <div style={{ ...S.card, padding: "20px 22px", maxWidth: 420, width: "100%", display: "grid", gap: 10, textAlign: "center" }}>
           <div style={{ fontSize: 18, fontWeight: 600 }}>Menu no disponible</div>
           <div style={{ fontSize: 14, color: "var(--color-text-secondary)" }}>El enlace solicitado no existe o el comercio esta inactivo.</div>
-          <Btn onClick={() => { if (typeof window !== "undefined") window.location.href = "/"; }}>Ir al inicio</Btn>
+          <Btn onClick={() => { if (typeof window !== "undefined") window.location.href = "/login"; }}>Ir a login</Btn>
         </div>
       </div>);
     }
@@ -3748,7 +3771,7 @@ export default function App() {
     }
 
     if (isDeliveryRoute) {
-      return withToasts(<DeliveryLoginScreen users={users} onLogin={user => { setSession(user); setCid(Number(user.comercioId ?? user.id)); setAppView("delivery"); if (typeof window !== "undefined") window.history.pushState({}, "", "/"); }} />);
+      return withToasts(<DeliveryLoginScreen users={users} onLogin={user => { setSession(user); setCid(Number(user.comercioId ?? user.id)); setAppView("delivery"); }} />);
     }
     return withToasts(<LoginScreen users={users.filter(u => u.role !== "delivery")} onLogin={user => { setSession(user); if (user.role === "superadmin") { setCid(null); setAppView("admin-sa"); } else { setCid(Number(user.comercioId ?? user.id)); setTab("pedidos"); setEditTab("menu"); setMenuEditMode(false); setAppView("admin-c"); } }} />);
   }
@@ -3792,8 +3815,8 @@ export default function App() {
     setEditId(null);
     setForm({});
     if (typeof window !== "undefined") {
-      if (window.location.pathname !== "/") {
-        window.history.pushState({}, "", "/");
+      if (window.location.pathname !== "/login") {
+        window.history.pushState({}, "", "/login");
       }
       setPublicMenuSlug(null);
       setTrackingPedidoId(null);
