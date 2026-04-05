@@ -4310,6 +4310,7 @@ export default function App() {
       </div>
     </Modal>;
   }
+  console.log("DEBUG RENDER: appView=", appView, "session.role=", session?.role, "cid=", cid);
   if (appView === "delivery" && session?.role === "delivery") {
     const comercioDelivery = data.find(c => Number(c.id) === Number(cid));
     const deliveryUserIdSesion = session.deliveryUserId ?? session.id;
@@ -4319,6 +4320,7 @@ export default function App() {
       !p.rechazado &&
       String(p.deliveryUserId) === String(deliveryUserIdSesion)
     );
+    console.log("DEBUG: Rendering delivery view");
     return withToasts(<VistaDelivery
       comercio={comercioDelivery}
       pedidos={pedidosDelivery}
