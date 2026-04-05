@@ -117,6 +117,36 @@ export default function VistaCliente({
       const pedidoFromUrl = pedidos.find(p => String(p.id) === pedidoConfirmadoFromUrl);
       if (pedidoFromUrl) {
         setPedidoConfirmado(pedidoFromUrl);
+
+        // Reconstruir carrito desde items del pedido
+        if (pedidoFromUrl.items && Array.isArray(pedidoFromUrl.items)) {
+          const carritoReconstruido = pedidoFromUrl.items.map((item, idx) => ({
+            key: `${item.nombre}_${idx}`,
+            itemId: item.itemId || "",
+            nombre: item.nombre,
+            precio: item.precio,
+            precioBase: item.precioBase || item.precio,
+            precioExtras: item.precioExtras || 0,
+            qty: item.qty,
+            ingredientes: (item.ingredientes || []).map(ing => ({ nombre: ing }))
+          }));
+          setCarrito(carritoReconstruido);
+        }
+
+        // Setear envío
+        if (pedidoFromUrl.envio) {
+          setEnvioSel(pedidoFromUrl.envio);
+        }
+
+        // Setear pago
+        if (pedidoFromUrl.pago) {
+          setPagoSel(pedidoFromUrl.pago);
+        }
+
+        // Setear cliente
+        if (pedidoFromUrl.cliente) {
+          setClienteForm(pedidoFromUrl.cliente);
+        }
       }
     }
   }, [pedidoConfirmadoFromUrl, pedidos]);
