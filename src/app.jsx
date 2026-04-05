@@ -4403,7 +4403,7 @@ export default function App() {
         </div>
       </>);
     }
-    return withToasts(<div style={{ padding: isMobile ? "16px 0" : "24px", maxWidth: isMobile ? "100%" : 1200, margin: "0 auto" }}>
+    return withToasts(<div style={{ padding: isMobile ? "16px 0" : "24px", maxWidth: isMobile ? "100%" : 1600, margin: "0 auto" }}>
     {renderModal()}{renderConfirmActionModal()}<Topbar />
     <SectionHeader title="Comercios" subtitle={`${comerciosVisibles.length} comercios registrados, ${pedidosVisibles.length} pedidos totales`} sx={{ mb: 2.25 }} actions={<PrimaryButton small onClick={() => { setForm({ nombre: "", siglas: "", descripcion: "", color: PALETA[0].color, textColor: PALETA[0].text }); setModal("addComercio"); }}>+ Nuevo comercio</PrimaryButton>} />
     <div style={{ display: "grid", gap: 10, marginBottom: 24 }}>{comerciosVisibles.map(c => <AppCard key={c.id} sx={{ p: "16px 18px", display: "flex", alignItems: isMobile ? "flex-start" : "center", flexWrap: isMobile ? "wrap" : "nowrap", gap: 1.75 }}>
@@ -4421,14 +4421,14 @@ export default function App() {
   </div>);
   }
 
-  //  ADMIN COMERCIO 
+  //  ADMIN COMERCIO
   const TABS = [
     { id: "pedidos", label: "Pedidos", badge: misPedidosActivos },
     { id: "edicion", label: "Edicion" },
     { id: "clientes", label: "Clientes" },
   ];
   const EDIT_TABS = [{ id: "menu", label: "Menu" }, { id: "envios", label: "Envios" }, { id: "pagos", label: "Pagos" }, { id: "opciones", label: "Opciones" }];
-  return withToasts(<div style={{ padding: isMobile ? "16px 0" : "24px", maxWidth: isMobile ? "100%" : 1200, margin: "0 auto" }}>
+  return withToasts(<div style={{ padding: isMobile ? "16px 0" : "24px", maxWidth: isMobile ? "100%" : 1600, margin: "0 auto" }}>
     {renderModal()}
     {renderConfirmActionModal()}
     {showAI && <AIAgent comercio={comercio} onUpdateComercio={u => { const normalized = normalizeComercioModel(u); setData(p => p.map(c => c.id === cid ? normalized : c)); persistComercio(normalized); }} onClose={() => setShowAI(false)} />}

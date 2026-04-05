@@ -83,7 +83,7 @@ body {
   color: var(--color-text-primary);
   background: var(--color-background-primary);
   padding: 0 clamp(12px, 2vw, 20px);
-  max-width: 1400px;
+  max-width: 1700px;
   margin: 0 auto;
   min-height: 100vh;
   overflow-x: hidden;
