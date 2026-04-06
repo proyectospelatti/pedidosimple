@@ -4415,11 +4415,11 @@ export default function App() {
             const itemsCat = comercio.menu.filter(i => i.cat === cat);
             return <>
               <div style={{ fontSize: 11, fontWeight: 500, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: 1, marginBottom: 8, paddingLeft: 2 }}>{cat}</div>
-              <AppCard sx={{ overflow: "hidden" }}>
-                {itemsCat.length === 0 && <div style={{ padding: "14px 16px", fontSize: 13, color: "var(--color-text-secondary)" }}>Sin productos en esta categoria.</div>}
+              <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                {itemsCat.length === 0 && <AppCard sx={{ overflow: "hidden" }}><div style={{ padding: "14px 16px", fontSize: 13, color: "var(--color-text-secondary)" }}>Sin productos en esta categoria.</div></AppCard>}
                 {itemsCat.map((item, idx, arr) => {
                   const expanded = expandedItem === item.id;
-                  return <div key={item.id}>
+                  return <AppCard key={item.id} sx={{ overflow: "hidden" }}>
                     <div style={{ display: "flex", alignItems: isMobile ? "flex-start" : "center", flexDirection: isMobile ? "column" : "row", gap: 12, padding: "14px 16px" }}>
                       <div style={{ flex: 1, width: "100%", minWidth: 0 }}>
                         <div style={{ fontSize: 14, color: item.on ? "var(--color-text-primary)" : "var(--color-text-secondary)" }}>{item.nombre}</div>
@@ -4446,10 +4446,9 @@ export default function App() {
                         <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", userSelect: "none" }}><div onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } setNewIngr(p => ({ ...p, [item.id]: { ...p[item.id], on: p[item.id]?.on === false } })); }} style={{ width: 18, height: 18, borderRadius: 5, border: `1.5px solid ${newIngr[item.id]?.on !== false ? "#1D9E75" : "var(--color-border-secondary)"}`, background: newIngr[item.id]?.on !== false ? "#1D9E75" : "transparent", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, transition: "all .15s" }}>{newIngr[item.id]?.on !== false && <svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>}</div><span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Seleccionado por defecto</span></label>
                       </div>
                     </div>}
-                    {idx < arr.length - 1 && <Divider />}
-                  </div>;
+                  </AppCard>;
                 })}
-              </AppCard>
+              </div>
             </>;
           })()}
         </div>)}
