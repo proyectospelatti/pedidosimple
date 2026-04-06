@@ -98,6 +98,15 @@ function IconList({ size = 14, color = "currentColor" }) {
     </svg>
   );
 }
+function IconNote({ size = 13, color = "currentColor" }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" style={{ flexShrink: 0 }}>
+      <path d="M9.5 1.5H3a1 1 0 00-1 1v11a1 1 0 001 1h10a1 1 0 001-1V5.5L9.5 1.5z" stroke={color} strokeWidth="1.3" strokeLinejoin="round" />
+      <path d="M9.5 1.5V5.5H13.5" stroke={color} strokeWidth="1.3" strokeLinejoin="round" />
+      <path d="M5 8h6M5 10.5h4" stroke={color} strokeWidth="1.3" strokeLinecap="round" />
+    </svg>
+  );
+}
 function IconUrgent({ size = 14, color = "#E8390E" }) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" fill="none" style={{ flexShrink: 0 }}>
@@ -174,6 +183,17 @@ export default function VistaPedidos({
   const [assignDelivery, setAssignDelivery] = useState(null); // { pedidoId: string }
   const [showInforme, setShowInforme] = useState(false);
   const [busquedaFocus, setBusquedaFocus] = useState(false);
+  const [editNotaInterna, setEditNotaInterna] = useState(null); // { pedidoId, texto }
+  function guardarNotaInterna() {
+    if (!editNotaInterna) return;
+    const texto = (editNotaInterna.texto || "").trim();
+    onUpdatePedido(editNotaInterna.pedidoId, { notaInterna: texto || null, notaInternaAt: texto ? new Date().toISOString() : null });
+    if (detalle?.id === editNotaInterna.pedidoId) {
+      setDetalle(prev => ({ ...prev, notaInterna: texto || null, notaInternaAt: texto ? new Date().toISOString() : null }));
+    }
+    setEditNotaInterna(null);
+    if (typeof notify === "function") notify(texto ? "Nota interna guardada" : "Nota interna eliminada", "success");
+  }
   const [historialFecha, setHistorialFecha] = useState(() => {
     const now = new Date();
     const y = now.getFullYear();
@@ -860,6 +880,7 @@ export default function VistaPedidos({
     const est = ESTADOS.find((e) => e.id === ped.estado);
     const bloqueoTomarPedido = ped?.estado === "pendiente" && isTransferenciaPago(ped?.pago) && !transferenciaComprobanteValidado(ped?.pago);
     const comentarioPedido = String(ped.cliente?.comentario || "").trim();
+    const notaInternaPed = String(ped.notaInterna || "").trim();
     const pagoInfo = typeof getPagoEstadoInfo === "function"
       ? getPagoEstadoInfo(ped.pago?.estado, ped.pago?.metodo)
       : { label: "", color: "gray" };
@@ -975,7 +996,14 @@ export default function VistaPedidos({
             {comentarioPedido && (
               <Chip c="amber" small>
                 <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
-                  <IconComment size={10} color="currentColor" /> Nota
+                  <IconComment size={10} color="currentColor" /> Nota cliente
+                </span>
+              </Chip>
+            )}
+            {notaInternaPed && (
+              <Chip c="blue" small>
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
+                  <IconNote size={10} color="currentColor" /> Nota interna
                 </span>
               </Chip>
             )}
@@ -986,6 +1014,15 @@ export default function VistaPedidos({
             <div style={{ display: "flex", gap: 7, alignItems: "flex-start", fontSize: 12.5, color: "#92400E", marginTop: 10, fontStyle: "italic", background: "linear-gradient(135deg, #FEF3C7, #FEF9C3)", border: "1px solid #FDE68A", padding: "8px 12px", borderRadius: R }}>
               <span style={{ marginTop: 1, flexShrink: 0 }}><IconComment size={13} color="#92400E" /></span>
               <span style={{ lineHeight: 1.5 }}>{comentarioPedido}</span>
+            </div>
+          )}
+
+          {/* ── Nota interna box ── */}
+          {notaInternaPed && (
+            <div style={{ display: "flex", gap: 7, alignItems: "flex-start", fontSize: 12.5, color: "#1E40AF", marginTop: comentarioPedido ? 6 : 10, background: "linear-gradient(135deg, #DBEAFE, #EFF6FF)", border: "1px solid #93C5FD", padding: "8px 12px", borderRadius: R, cursor: "pointer" }} onClick={() => setEditNotaInterna({ pedidoId: ped.id, texto: notaInternaPed })}>
+              <span style={{ marginTop: 1, flexShrink: 0 }}><IconNote size={13} color="#1E40AF" /></span>
+              <span style={{ lineHeight: 1.5, flex: 1 }}>{notaInternaPed}</span>
+              <span style={{ fontSize: 10, color: "#3B82F6", flexShrink: 0, alignSelf: "center" }}>editar</span>
             </div>
           )}
         </div>
@@ -1666,7 +1703,47 @@ export default function VistaPedidos({
           </div>;
         })()}
         <div style={{ display: "flex", justifyContent: "space-between", fontSize: 16, fontWeight: 500, paddingTop: 8 }}><span>Total</span><span>$ {detalle.total.toLocaleString("es-AR")}</span></div>
-        <div style={{ display: "flex", gap: 8, paddingTop: 8 }}><Btn full onClick={() => imprimirTicket(detalle)}>Imprimir ticket</Btn><Btn full secondary onClick={() => {
+        <Divider m="8px 0 8px" />
+        <div style={{ display: "grid", gap: 6 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div style={{ fontSize: 12, fontWeight: 500, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: .8 }}>Nota interna</div>
+            {!editNotaInterna && (
+              <button type="button" onClick={() => setEditNotaInterna({ pedidoId: detalle.id, texto: detalle.notaInterna || "" })} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 12, color: "#3B82F6", fontWeight: 600, fontFamily: "inherit", padding: 0 }}>
+                {String(detalle.notaInterna || "").trim() ? "Editar" : "+ Agregar nota"}
+              </button>
+            )}
+          </div>
+          {editNotaInterna?.pedidoId === detalle.id ? (
+            <div style={{ display: "grid", gap: 6 }}>
+              <textarea
+                autoFocus
+                rows={3}
+                value={editNotaInterna.texto}
+                onChange={e => setEditNotaInterna(prev => ({ ...prev, texto: e.target.value }))}
+                placeholder="Escribí una nota interna sobre este pedido... (solo visible para el comercio)"
+                style={{ width: "100%", fontSize: 13, padding: "8px 10px", borderRadius: R, border: "1.5px solid #93C5FD", background: "#EFF6FF", color: "var(--color-text-primary)", fontFamily: "inherit", resize: "vertical", boxSizing: "border-box", outline: "none" }}
+                onKeyDown={e => { if (e.key === "Escape") setEditNotaInterna(null); }}
+              />
+              <div style={{ display: "flex", gap: 6 }}>
+                <Btn small primary onClick={guardarNotaInterna}>Guardar</Btn>
+                <Btn small onClick={() => setEditNotaInterna(null)}>Cancelar</Btn>
+                {String(detalle.notaInterna || "").trim() && (
+                  <Btn small danger onClick={() => {
+                    onUpdatePedido(detalle.id, { notaInterna: null, notaInternaAt: null });
+                    setDetalle(prev => ({ ...prev, notaInterna: null, notaInternaAt: null }));
+                    setEditNotaInterna(null);
+                    if (typeof notify === "function") notify("Nota interna eliminada", "success");
+                  }}>Eliminar nota</Btn>
+                )}
+              </div>
+            </div>
+          ) : (
+            String(detalle.notaInterna || "").trim()
+              ? <div style={{ fontSize: 13, color: "#1E40AF", background: "linear-gradient(135deg, #DBEAFE, #EFF6FF)", border: "1px solid #93C5FD", padding: "8px 12px", borderRadius: R, lineHeight: 1.5 }}>{detalle.notaInterna}</div>
+              : <div style={{ fontSize: 12.5, color: "var(--color-text-tertiary)", fontStyle: "italic" }}>Sin notas internas para este pedido.</div>
+          )}
+        </div>
+        <div style={{ display: "flex", gap: 8, paddingTop: 4 }}><Btn full onClick={() => imprimirTicket(detalle)}>Imprimir ticket</Btn><Btn full secondary onClick={() => {
           const link = `${window.location.origin}/seguimiento/${detalle.id}`;
           navigator.clipboard.writeText(link).then(() => {
             if (typeof notify === "function") notify("Enlace copiado", "success");
