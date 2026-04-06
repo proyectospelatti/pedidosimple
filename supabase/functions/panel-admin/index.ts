@@ -453,6 +453,7 @@ async function handleRejectPedido(
     .from("pedidos")
     .update({
       estado: "rechazado",
+      rechazado: true,
       pago: pagoActualizado,
     })
     .eq("id", pedidoId)

@@ -3394,8 +3394,14 @@ export default function App() {
       return;
     }
     if (esRechazo && dbEnabled && dbReady && !panelAdminAuth) {
-      notify("No se pudo rechazar: sesion administrativa invalida para devolver el pago.", "error");
-      return;
+      // Sin credenciales admin no podemos devolver pagos de Mercado Pago vía edge function,
+      // pero SÍ podemos marcar como rechazado directamente en la DB.
+      const pedidoActual = pedidos.find(x => x.id === id);
+      const metodoKey = normalizeText(pedidoActual?.pago?.metodo || "");
+      if (metodoKey === "mercado pago") {
+        notify("Pedido rechazado, pero no se pudo devolver el pago de Mercado Pago (sesion admin faltante).", "warning");
+      }
+      // Continuar al flujo normal de update (no retornar)
     }
 
     // Al marcar entregado, si el pago es en efectivo actualizar estado a cobrado
