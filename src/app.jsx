@@ -3142,6 +3142,12 @@ export default function App() {
     }
   }, [data, dbEnabled, dbReady]);
 
+  // Limpiar notificaciones cuando la app se abre
+  useEffect(() => {
+    if (typeof window === "undefined" || !navigator.serviceWorker) return;
+    navigator.serviceWorker.controller?.postMessage({ type: "NOTIFICATION_CLEARED" });
+  }, []);
+
   const upd = (id, fn) => setData(prev => {
     let updated = null;
     const next = prev.map(c => {
@@ -4423,12 +4429,6 @@ export default function App() {
     { id: "clientes", label: "Clientes" },
   ];
   const EDIT_TABS = [{ id: "menu", label: "Menu" }, { id: "envios", label: "Envios" }, { id: "pagos", label: "Pagos" }, { id: "opciones", label: "Opciones" }];
-
-  // Limpiar notificaciones cuando la app se abre
-  useEffect(() => {
-    if (typeof window === "undefined" || !navigator.serviceWorker) return;
-    navigator.serviceWorker.controller?.postMessage({ type: "NOTIFICATION_CLEARED" });
-  }, []);
 
   return withToasts(<div style={{ padding: isMobile ? "16px 0" : "24px", maxWidth: isMobile ? "100%" : 1600, margin: "0 auto" }}>
     {renderModal()}
