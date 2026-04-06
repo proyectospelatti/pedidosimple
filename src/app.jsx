@@ -3382,6 +3382,7 @@ export default function App() {
       const patch = {
         estado: "rechazado",
         rechazado: true,
+        updatedAt: new Date().toISOString(),
       };
       if (data?.pago) patch.pago = normalizePagoModel(data.pago);
       setPedidos(prev => prev.map(x => x.id === id ? normalizePedidoModel({ ...x, ...patch }) : x));
@@ -3402,6 +3403,9 @@ export default function App() {
         notify("Pedido rechazado, pero no se pudo devolver el pago de Mercado Pago (sesion admin faltante).", "warning");
       }
       // Continuar al flujo normal de update (no retornar)
+    }
+    if (esRechazo) {
+      normalizedChanges.updatedAt = new Date().toISOString();
     }
 
     // Al marcar entregado, si el pago es en efectivo actualizar estado a cobrado

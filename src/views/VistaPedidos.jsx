@@ -202,10 +202,16 @@ export default function VistaPedidos({
   const misPedidos = useMemo(() => pedidos.filter((p) => p.comercioId === comercioId), [pedidos, comercioId]);
   const activos = useMemo(() => misPedidos.filter((p) => !isClosed(p) || recentlyClosed[String(p.id)]), [misPedidos, recentlyClosed]);
   const historial = useMemo(() => misPedidos.filter((p) => isClosed(p)), [misPedidos]);
-  const historialFiltrado = useMemo(() => historial.filter((p) => {
+  const pedidoMatchesFecha = (p, fecha) => {
     const key = String(p?.fechaDia || "").trim() || toDateKey(p?.createdAt || p?.hora);
-    return key === historialFecha;
-  }), [historial, historialFecha]);
+    if (key === fecha) return true;
+    if (isRejected(p) && p?.updatedAt) {
+      const rejectedKey = toDateKey(p.updatedAt);
+      if (rejectedKey === fecha) return true;
+    }
+    return false;
+  };
+  const historialFiltrado = useMemo(() => historial.filter((p) => pedidoMatchesFecha(p, historialFecha)), [historial, historialFecha]);
   const activosFiltrados = useMemo(() => {
     if (filtroEstado === "todos") return activos;
     if (filtroEstado === "en_curso") return activos.filter((p) => p.estado === "preparado" || p.estado === "listo");
@@ -223,10 +229,7 @@ export default function VistaPedidos({
       return id.includes(q) || nombre.includes(q) || (qDigits && tel.includes(qDigits));
     });
   }, [visiblesBase, busqueda]);
-  const informePedidos = useMemo(() => misPedidos.filter((p) => {
-    const key = String(p?.fechaDia || "").trim() || toDateKey(p?.createdAt || p?.hora);
-    return key === historialFecha;
-  }), [misPedidos, historialFecha]);
+  const informePedidos = useMemo(() => misPedidos.filter((p) => pedidoMatchesFecha(p, historialFecha)), [misPedidos, historialFecha]);
   const informeTotalPedidos = informePedidos.length;
   const informeRechazados = informePedidos.filter((p) => isRejected(p)).length;
   const informeAceptados = Math.max(0, informeTotalPedidos - informeRechazados);
