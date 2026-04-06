@@ -163,6 +163,17 @@ select {
   cursor: pointer;
 }
 
+.glass-panel {
+  background: rgba(255, 255, 255, 0.72) !important;
+  backdrop-filter: blur(24px) !important;
+  -webkit-backdrop-filter: blur(24px) !important;
+}
+@media (prefers-color-scheme: dark) {
+  .glass-panel {
+    background: rgba(22, 22, 22, 0.72) !important;
+  }
+}
+
 textarea {
   min-height: 90px;
   padding: 10px 12px;
