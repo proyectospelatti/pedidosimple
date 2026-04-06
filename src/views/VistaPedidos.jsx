@@ -149,6 +149,8 @@ export default function VistaPedidos({
   const [recentlyClosed, setRecentlyClosed] = useState({});
   const prevActivosIdsRef = useRef(null);
   const prevPendientesRef = useRef(null);
+  const dataStableRef = useRef(false);
+  const dataStableTimerRef = useRef(null);
   const [assignDelivery, setAssignDelivery] = useState(null); // { pedidoId: string }
   const [showInforme, setShowInforme] = useState(false);
   const [historialFecha, setHistorialFecha] = useState(() => {
@@ -731,7 +733,24 @@ export default function VistaPedidos({
     } catch (_) {}
   }
 
+  // Mark data as "stable" only after pedidos stop changing for a short window.
+  // This prevents toasts firing for all existing orders when DB data first loads.
   useEffect(() => {
+    if (dataStableRef.current) return;
+    if (dataStableTimerRef.current) clearTimeout(dataStableTimerRef.current);
+    // Snapshot current closed/pending IDs without notifying
+    prevActivosIdsRef.current = new Set(misPedidos.filter((p) => isClosed(p)).map((p) => String(p.id)));
+    prevPendientesRef.current = new Set(activos.filter((p) => p.estado === "pendiente").map((p) => p.id));
+    dataStableTimerRef.current = setTimeout(() => {
+      dataStableRef.current = true;
+    }, 3000);
+    return () => {
+      if (dataStableTimerRef.current) clearTimeout(dataStableTimerRef.current);
+    };
+  }, [misPedidos, activos]);
+
+  useEffect(() => {
+    if (!dataStableRef.current) return;
     const currentClosedIds = new Set(misPedidos.filter((p) => isClosed(p)).map((p) => String(p.id)));
     if (prevActivosIdsRef.current !== null) {
       for (const idStr of currentClosedIds) {
@@ -772,6 +791,7 @@ export default function VistaPedidos({
   }, [misPedidos]);
 
   useEffect(() => {
+    if (!dataStableRef.current) return;
     const currentIds = new Set(activos.filter((p) => p.estado === "pendiente").map((p) => p.id));
     if (prevPendientesRef.current !== null) {
       const hayNuevo = [...currentIds].some((id) => !prevPendientesRef.current.has(id));
