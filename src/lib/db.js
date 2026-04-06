@@ -393,7 +393,8 @@ export async function fetchPedidos() {
   const { data, error } = await client
     .from("pedidos")
     .select("*")
-    .order("created_at", { ascending: false });
+    .order("created_at", { ascending: false })
+    .limit(5000);
   if (error) return { data: null, error };
   return { data: (data || []).map(mapPedidoRowToModel), error: null };
 }

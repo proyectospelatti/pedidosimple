@@ -153,7 +153,9 @@ export default function VistaPedidos({
   const [urgenteOptimistic, setUrgenteOptimistic] = useState({});
   const [busqueda, setBusqueda] = useState("");
   const [modoKanban, setModoKanban] = useState(false);
-  function cambiarTab(nuevoTab) { setFiltro(nuevoTab); setFiltroEstado("todos"); setBusqueda(""); }
+  const HISTORIAL_PAGE_SIZE = 30;
+  const [historialLimit, setHistorialLimit] = useState(HISTORIAL_PAGE_SIZE);
+  function cambiarTab(nuevoTab) { setFiltro(nuevoTab); setFiltroEstado("todos"); setBusqueda(""); setHistorialLimit(HISTORIAL_PAGE_SIZE); }
   function isPedidoUrgente(ped) {
     if (Object.hasOwn(urgenteOptimistic, ped.id)) return urgenteOptimistic[ped.id];
     return Boolean(ped.urgente);
@@ -202,16 +204,15 @@ export default function VistaPedidos({
   const misPedidos = useMemo(() => pedidos.filter((p) => p.comercioId === comercioId), [pedidos, comercioId]);
   const activos = useMemo(() => misPedidos.filter((p) => !isClosed(p) || recentlyClosed[String(p.id)]), [misPedidos, recentlyClosed]);
   const historial = useMemo(() => misPedidos.filter((p) => isClosed(p)), [misPedidos]);
-  const pedidoMatchesFecha = (p, fecha) => {
-    const key = String(p?.fechaDia || "").trim() || toDateKey(p?.createdAt || p?.hora);
-    if (key === fecha) return true;
-    if (isRejected(p) && p?.updatedAt) {
-      const rejectedKey = toDateKey(p.updatedAt);
-      if (rejectedKey === fecha) return true;
-    }
-    return false;
-  };
-  const historialFiltrado = useMemo(() => historial.filter((p) => pedidoMatchesFecha(p, historialFecha)), [historial, historialFecha]);
+  const historialFiltrado = useMemo(() => {
+    const matchFecha = (p) => {
+      const key = String(p?.fechaDia || "").trim() || toDateKey(p?.createdAt || p?.hora);
+      if (key === historialFecha) return true;
+      if (isRejected(p) && p?.updatedAt) return toDateKey(p.updatedAt) === historialFecha;
+      return false;
+    };
+    return historial.filter(matchFecha);
+  }, [historial, historialFecha]);
   const activosFiltrados = useMemo(() => {
     if (filtroEstado === "todos") return activos;
     if (filtroEstado === "en_curso") return activos.filter((p) => p.estado === "preparado" || p.estado === "listo");
@@ -229,7 +230,15 @@ export default function VistaPedidos({
       return id.includes(q) || nombre.includes(q) || (qDigits && tel.includes(qDigits));
     });
   }, [visiblesBase, busqueda]);
-  const informePedidos = useMemo(() => misPedidos.filter((p) => pedidoMatchesFecha(p, historialFecha)), [misPedidos, historialFecha]);
+  const informePedidos = useMemo(() => {
+    const matchFecha = (p) => {
+      const key = String(p?.fechaDia || "").trim() || toDateKey(p?.createdAt || p?.hora);
+      if (key === historialFecha) return true;
+      if (isRejected(p) && p?.updatedAt) return toDateKey(p.updatedAt) === historialFecha;
+      return false;
+    };
+    return misPedidos.filter(matchFecha);
+  }, [misPedidos, historialFecha]);
   const informeTotalPedidos = informePedidos.length;
   const informeRechazados = informePedidos.filter((p) => isRejected(p)).length;
   const informeAceptados = Math.max(0, informeTotalPedidos - informeRechazados);
@@ -1512,11 +1521,34 @@ export default function VistaPedidos({
     {/* ── Kanban or List ── */}
     {modoKanban && filtro === "activos"
       ? renderKanban()
-      : (
-        <div style={{ display: "grid", gap: 12 }}>
-          {visiblesSorted.map((ped) => renderPedidoCard(ped))}
-        </div>
-      )
+      : (() => {
+          const paginated = filtro === "historial" ? visiblesSorted.slice(0, historialLimit) : visiblesSorted;
+          const hasMore = filtro === "historial" && visiblesSorted.length > historialLimit;
+          return (
+            <div style={{ display: "grid", gap: 12 }}>
+              {paginated.map((ped) => renderPedidoCard(ped))}
+              {hasMore && (
+                <button
+                  type="button"
+                  onClick={() => setHistorialLimit(prev => prev + HISTORIAL_PAGE_SIZE)}
+                  style={{
+                    background: "none",
+                    border: "1px solid var(--color-border-secondary)",
+                    borderRadius: 10,
+                    padding: "10px 0",
+                    fontSize: 13,
+                    fontWeight: 600,
+                    color: "var(--color-text-primary)",
+                    cursor: "pointer",
+                    fontFamily: "inherit",
+                  }}
+                >
+                  Mostrar mas ({visiblesSorted.length - historialLimit} restantes)
+                </button>
+              )}
+            </div>
+          );
+        })()
     }
 
     {detalle && <Modal title={`Pedido #${String(detalle.id).padStart(4, "0")}`} onClose={() => setDetalle(null)}>
