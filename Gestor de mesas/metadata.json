@@ -1,0 +1,5 @@
+{
+  "name": "RestoFlow - Gestor de Mesas",
+  "description": "Sistema profesional de gestión de mesas para restaurantes con seguimiento de estado en tiempo real, cronómetros de ocupación y control de capacidad.",
+  "requestFramePermissions": []
+}

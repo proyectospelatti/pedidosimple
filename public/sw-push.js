@@ -55,3 +55,13 @@ self.addEventListener("notificationclick", (event) => {
     return undefined;
   })());
 });
+
+// Limpiar notificaciones cuando hay una ventana visible
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "NOTIFICATION_CLEARED") {
+    // Cerrar todas las notificaciones
+    self.registration.getNotifications().then((notifications) => {
+      notifications.forEach((notification) => notification.close());
+    });
+  }
+});
