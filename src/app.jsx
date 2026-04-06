@@ -404,26 +404,7 @@ const INIT = [
 ];
 
 // Pedidos de ejemplo
-const PEDIDOS_INIT = [
-  {
-    id: 1, comercioId: 1, estado: "pendiente", hora: new Date(Date.now() - 8 * 60000).toISOString(),
-    cliente: { nombre: "Maria Garcia", telefono: "11 4567-8901", direccion: "Av. Corrientes 1234, CABA" },
-    items: [{ nombre: "Bife de chorizo", qty: 1, precio: 7500, ingredientes: ["Bife de chorizo", "Chimichurri", "Papas fritas"] }, { nombre: "Coca-Cola", qty: 2, precio: 900, ingredientes: [] }],
-    envio: { tipo: "Delivery propio", costo: 500 }, pago: { metodo: "Mercado Pago" }, total: 9800
-  },
-  {
-    id: 2, comercioId: 1, estado: "preparado", hora: new Date(Date.now() - 22 * 60000).toISOString(),
-    cliente: { nombre: "Carlos Perez", telefono: "11 3344-5566", direccion: "Retiro en local" },
-    items: [{ nombre: "Empanadas x6", qty: 2, precio: 2800, ingredientes: ["Carne picada", "Cebolla", "Aceitunas"] }],
-    envio: { tipo: "Retiro en local", costo: 0 }, pago: { metodo: "Efectivo" }, total: 5600
-  },
-  {
-    id: 3, comercioId: 2, estado: "pendiente", hora: new Date(Date.now() - 3 * 60000).toISOString(),
-    cliente: { nombre: "Laura Martinez", telefono: "11 7788-9900", direccion: "Av. Santa Fe 890, CABA" },
-    items: [{ nombre: "Napolitana", qty: 1, precio: 5800, ingredientes: ["Salsa de tomate", "Mozzarella", "Tomate en rodajas"] }, { nombre: "Mozzarella", qty: 1, precio: 5200, ingredientes: ["Salsa de tomate", "Mozzarella"] }],
-    envio: { tipo: "Delivery propio", costo: 400 }, pago: { metodo: "Efectivo" }, total: 11400
-  },
-];
+const PEDIDOS_INIT = [];
 
 const PALETA = BRAND_PALETTE.map(p => ({ color: p.bg, text: p.text }));
 const ENVIOS_OPT = ["Delivery propio", "Retiro en local", "PedidosYa", "Rappi", "iFood"];
