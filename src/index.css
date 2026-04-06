@@ -42,10 +42,10 @@ html {
   --font-sans: "Manrope", "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", "SF Mono", monospace;
 
-  --border-radius-sm: 6px;
-  --border-radius-md: 10px;
-  --border-radius-lg: 14px;
-  --border-radius-xl: 18px;
+  --border-radius-sm: 0px;
+  --border-radius-md: 0px;
+  --border-radius-lg: 0px;
+  --border-radius-xl: 0px;
 
   --shadow-sm: 0 1px 3px rgba(14, 14, 14, 0.05);
   --shadow-md: 0 8px 18px rgba(14, 14, 14, 0.07);
@@ -177,4 +177,12 @@ textarea {
   #root {
     padding: 8px 0 calc(18px + env(safe-area-inset-bottom, 0px));
   }
+}
+
+.anim-card-hover {
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.anim-card-hover:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.08);
 }

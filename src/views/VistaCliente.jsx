@@ -442,7 +442,7 @@ export default function VistaCliente({
     return <div style={{ display: "flex", alignItems: "center", gap: 4, marginBottom: 20 }}>
       {labels.map((l, i) => <div key={l} style={{ display: "flex", alignItems: "center", gap: 4 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
-          <div style={{ width: 22, height: 22, borderRadius: 99, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 500, background: i < si - 1 ? "#1D9E75" : i === si - 1 ? "var(--color-text-primary)" : "var(--color-background-secondary)", color: i <= si - 1 ? "#fff" : "var(--color-text-secondary)" }}>{i < si - 1 ? "" : i + 1}</div>
+          <div style={{ width: 22, height: 22, borderRadius: 0, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 500, background: i < si - 1 ? "#1D9E75" : i === si - 1 ? "var(--color-text-primary)" : "var(--color-background-secondary)", color: i <= si - 1 ? "#fff" : "var(--color-text-secondary)" }}>{i < si - 1 ? "" : i + 1}</div>
           <span style={{ fontSize: 12, color: i === si - 1 ? "var(--color-text-primary)" : "var(--color-text-secondary)", fontWeight: i === si - 1 ? 500 : 400 }}>{l}</span>
         </div>
         {i < labels.length - 1 && <div style={{ width: 16, height: "0.5px", background: "var(--color-border-secondary)", margin: "0 2px" }} />}
@@ -452,8 +452,8 @@ export default function VistaCliente({
 
   if (step === "menu") return <div style={{ maxWidth: 480, margin: "0 auto", paddingBottom: 100 }}>
     {personalizando && <div style={{ position: "fixed", inset: 0, zIndex: 100, display: "flex", alignItems: "flex-end", justifyContent: "center", background: "rgba(0,0,0,.4)" }}>
-      <div style={{ background: "var(--color-background-primary)", borderRadius: "20px 20px 0 0", width: "100%", maxWidth: 480, maxHeight: "80vh", display: "flex", flexDirection: "column" }}><div style={{ width: 36, height: 4, borderRadius: 99, background: "var(--color-border-secondary)", margin: "12px auto 0" }} />
-        <div style={{ padding: "14px 20px 0", display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}><div><div style={{ fontWeight: 500, fontSize: 17 }}>{personalizando.nombre}</div>{personalizando.descripcion && <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 2 }}>{personalizando.descripcion}</div>}</div><button aria-label="Cerrar" onClick={() => setPersonalizando(null)} style={{ background: "var(--color-background-secondary)", border: "none", width: 28, height: 28, borderRadius: 99, cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--color-text-secondary)" }}>x</button></div>
+      <div style={{ background: "var(--color-background-primary)", borderRadius: 0, width: "100%", maxWidth: 480, maxHeight: "80vh", display: "flex", flexDirection: "column" }}><div style={{ width: 36, height: 4, borderRadius: 0, background: "var(--color-border-secondary)", margin: "12px auto 0" }} />
+        <div style={{ padding: "14px 20px 0", display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}><div><div style={{ fontWeight: 500, fontSize: 17 }}>{personalizando.nombre}</div>{personalizando.descripcion && <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 2 }}>{personalizando.descripcion}</div>}</div><button aria-label="Cerrar" onClick={() => setPersonalizando(null)} style={{ background: "var(--color-background-secondary)", border: "none", width: 28, height: 28, borderRadius: 0, cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--color-text-secondary)" }}>x</button></div>
         {unidadesPersonalizacion.length > 0 && <div style={{ padding: "10px 20px 6px", display: "grid", gap: 8 }}>
           <div style={{ fontSize: 11, fontWeight: 500, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: .9 }}>Tamaño</div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -464,7 +464,7 @@ export default function VistaCliente({
                 onClick={() => setUnidadTemp(u)}
                 style={{
                   border: activo ? "1.5px solid var(--color-text-primary)" : "0.5px solid var(--color-border-secondary)",
-                  borderRadius: 12,
+                  borderRadius: 0,
                   background: activo ? "var(--color-background-secondary)" : "var(--color-background-primary)",
                   color: "var(--color-text-primary)",
                   padding: "8px 12px",
@@ -516,17 +516,17 @@ export default function VistaCliente({
         </div>
       </div>
     </div>}
-    {bannerUrl && showBanner && <div style={{ marginBottom: 14, borderRadius: 14, overflow: "hidden", border: "0.5px solid var(--color-border-tertiary)", background: "var(--color-background-secondary)" }}>
+    {bannerUrl && showBanner && <div style={{ marginBottom: 14, borderRadius: 0, overflow: "hidden", border: "0.5px solid var(--color-border-tertiary)", background: "var(--color-background-secondary)" }}>
       <img src={bannerUrl} alt={`Banner ${comercio.nombre}`} onError={() => setShowBanner(false)} style={{ display: "block", width: "100%", height: 150, objectFit: "cover" }} />
     </div>}
-    {comercio.deliverySuspendido && <div style={{ marginBottom: 14, borderRadius: 12, border: "1px solid #BFDBFE", background: "#EFF6FF", padding: "14px 18px", display: "flex", alignItems: "flex-start", gap: 12 }}>
+    {comercio.deliverySuspendido && <div style={{ marginBottom: 14, borderRadius: 0, border: "1px solid #BFDBFE", background: "#EFF6FF", padding: "14px 18px", display: "flex", alignItems: "flex-start", gap: 12 }}>
       <span style={{ fontSize: 20, flexShrink: 0, lineHeight: 1 }}>🛵</span>
       <div>
         <div style={{ fontSize: 14, fontWeight: 600, color: "#1D4ED8" }}>Delivery no disponible hoy</div>
         <div style={{ fontSize: 13, color: "#1E40AF", marginTop: 3, lineHeight: 1.5 }}>Por el momento no contamos con servicio de delivery. Podés pasar a retirar tu pedido por el local.</div>
       </div>
     </div>}
-    {comercio.avisoDemora && <div style={{ marginBottom: 14, borderRadius: 12, border: "1px solid #E8C87A", background: "#FFFBEA", padding: "14px 18px", display: "flex", alignItems: "flex-start", gap: 12 }}>
+    {comercio.avisoDemora && <div style={{ marginBottom: 14, borderRadius: 0, border: "1px solid #E8C87A", background: "#FFFBEA", padding: "14px 18px", display: "flex", alignItems: "flex-start", gap: 12 }}>
       <span style={{ fontSize: 20, flexShrink: 0, lineHeight: 1 }}>⚠️</span>
       <div>
         <div style={{ fontSize: 14, fontWeight: 600, color: "#7A520D" }}>Aviso importante</div>
@@ -553,7 +553,7 @@ export default function VistaCliente({
       <Btn full onClick={() => onOpenTracking(trackingDisponible)}>Seguir ultimo pedido</Btn>
     </div>}
     <div style={{ marginBottom: 12 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, border: "0.5px solid var(--color-border-secondary)", borderRadius: 12, padding: "0 10px", background: "var(--color-background-primary)" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, border: "0.5px solid var(--color-border-secondary)", borderRadius: 0, padding: "0 10px", background: "var(--color-background-primary)" }}>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" style={{ color: "var(--color-text-secondary)", flexShrink: 0 }}><circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="1.8" /><path d="M20 20l-3.5-3.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
         <input aria-label="Buscar productos por nombre" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar productos..." style={{ border: "none", background: "transparent", outline: "none", fontSize: 14, height: 36, flex: 1, minWidth: 0, padding: 0 }} />
         {busqueda && <button aria-label="Limpiar busqueda" onClick={() => setBusqueda("")} style={{ border: "none", background: "none", color: "var(--color-text-secondary)", cursor: "pointer", fontSize: 16, lineHeight: 1, padding: 2 }}>x</button>}
@@ -561,8 +561,8 @@ export default function VistaCliente({
     </div>
     <div style={{ position: "relative" }}>
       <div ref={catsScrollRef} onScroll={(e) => { const el = e.currentTarget; setShowCatsFade(el.scrollLeft + el.clientWidth < el.scrollWidth - 4); }} style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 12, scrollbarWidth: "none" }}>
-        <button data-cat-todo onClick={() => setCatActiva(null)} style={{ flexShrink: 0, background: !catActiva ? "var(--color-text-primary)" : "var(--color-background-secondary)", color: !catActiva ? "var(--color-background-primary)" : "var(--color-text-secondary)", border: "none", borderRadius: 99, fontSize: 13, padding: "6px 14px", cursor: "pointer" }}>Todo</button>
-        {cats.map((cat) => <button key={cat} data-cat={cat} onClick={() => setCatActiva(catActiva === cat ? null : cat)} style={{ flexShrink: 0, background: catActiva === cat ? "var(--color-text-primary)" : "var(--color-background-secondary)", color: catActiva === cat ? "var(--color-background-primary)" : "var(--color-text-secondary)", border: "none", borderRadius: 99, fontSize: 13, padding: "6px 14px", cursor: "pointer" }}>{cat}</button>)}
+        <button data-cat-todo onClick={() => setCatActiva(null)} style={{ flexShrink: 0, background: !catActiva ? "var(--color-text-primary)" : "var(--color-background-secondary)", color: !catActiva ? "var(--color-background-primary)" : "var(--color-text-secondary)", border: "none", borderRadius: 0, fontSize: 13, padding: "6px 14px", cursor: "pointer" }}>Todo</button>
+        {cats.map((cat) => <button key={cat} data-cat={cat} onClick={() => setCatActiva(catActiva === cat ? null : cat)} style={{ flexShrink: 0, background: catActiva === cat ? "var(--color-text-primary)" : "var(--color-background-secondary)", color: catActiva === cat ? "var(--color-background-primary)" : "var(--color-text-secondary)", border: "none", borderRadius: 0, fontSize: 13, padding: "6px 14px", cursor: "pointer" }}>{cat}</button>)}
       </div>
       {showCatsFade && <div style={{ position: "absolute", top: 0, right: 0, width: 48, height: "calc(100% - 12px)", background: "linear-gradient(to right, transparent, var(--color-background-primary))", pointerEvents: "none" }} />}
     </div>
@@ -579,16 +579,16 @@ export default function VistaCliente({
       <div style={{ display: "grid", gap: 8 }}>
         {menuFiltrado.filter((i) => i.cat === cat).map((item) => {
           const enC = carrito.filter((c) => c.itemId === item.id).reduce((a, c) => a + c.qty, 0);
-          return <div key={item.id} style={{ ...S.card, padding: "14px 16px", display: "flex", alignItems: "center", gap: 14, opacity: cerrado ? .55 : 1, position: "relative", overflow: "hidden", ...(esPromo ? { borderColor: "rgba(255,107,0,0.55)", background: "rgba(255,107,0,0.08)", borderLeft: `3px solid #FF6B00` } : {}) }}>
-            {item.etiqueta && <div style={{ position: "absolute", top: 0, right: 0, background: STATUS.error.urgent, color: "#fff", fontSize: 11, fontWeight: 700, padding: "3px 10px", borderBottomLeftRadius: 8, letterSpacing: 0.3 }}>{item.etiqueta}</div>}
+          return <div key={item.id} className="anim-card-hover" style={{ ...S.card, padding: "14px 16px", display: "flex", alignItems: "center", gap: 14, opacity: cerrado ? .55 : 1, position: "relative", overflow: "hidden", ...(esPromo ? { borderColor: "rgba(255,107,0,0.55)", background: "rgba(255,107,0,0.08)", borderLeft: `3px solid #FF6B00` } : {}) }}>
+            {item.etiqueta && <div style={{ position: "absolute", top: 0, right: 0, background: STATUS.error.urgent, color: "#fff", fontSize: 11, fontWeight: 700, padding: "3px 10px", borderBottomLeftRadius: 0, letterSpacing: 0.3 }}>{item.etiqueta}</div>}
             <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 15, paddingRight: item.etiqueta ? 60 : 0 }}>{item.nombre}</div>{item.descripcion && <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3, lineHeight: 1.4 }}>{item.descripcion}</div>}<div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6 }}>{item.precioOriginal > 0 && <span style={{ fontSize: 13, color: "var(--color-text-secondary)", textDecoration: "line-through" }}>$ {formatMoney(item.precioOriginal)}</span>}<span style={{ fontSize: 15, fontWeight: 500, color: item.precioOriginal > 0 ? STATUS.error.urgent : "inherit" }}>{getItemPrecioResumen(item)}</span>{enC > 0 && <Chip c="green">{enC} en pedido</Chip>}</div></div>
-            <button aria-label={`Agregar ${item.nombre}`} onClick={() => abrirPersonalizar(item)} style={{ flexShrink: 0, width: 36, height: 36, borderRadius: 99, background: cerrado ? "var(--color-background-secondary)" : "var(--color-text-primary)", color: cerrado ? "var(--color-text-secondary)" : "var(--color-background-primary)", border: "none", cursor: "pointer", fontSize: 20, display: "flex", alignItems: "center", justifyContent: "center" }}>+</button>
+            <button aria-label={`Agregar ${item.nombre}`} onClick={() => abrirPersonalizar(item)} style={{ flexShrink: 0, width: 36, height: 36, borderRadius: 0, background: cerrado ? "var(--color-background-secondary)" : "var(--color-text-primary)", color: cerrado ? "var(--color-text-secondary)" : "var(--color-background-primary)", border: "none", cursor: "pointer", fontSize: 20, display: "flex", alignItems: "center", justifyContent: "center" }}>+</button>
           </div>;
         })}
       </div>
     </div>; })}
-    {cerrado && totalItems === 0 ? <div style={{ position: "fixed", bottom: 20, left: "50%", transform: "translateX(-50%)", width: "calc(100% - 32px)", maxWidth: 440, zIndex: 50 }}><div style={{ background: STATUS.error.bg, border: `0.5px solid ${STATUS.error.border}`, borderRadius: 14, padding: "14px 18px", display: "flex", alignItems: "center", gap: 12 }}><Dot color={STATUS.error.main} /><div><div style={{ fontSize: 14, fontWeight: 500, color: STATUS.error.darkText }}>No estamos tomando pedidos ahora</div><div style={{ fontSize: 12, color: STATUS.error.text, marginTop: 1 }}>{comercio?.forzarCierre ? "Volvemos pronto. Gracias por tu paciencia!" : hoy?.franja?.hora ? `Horario de pedidos hoy: ${formatHorarioDisplay(hoy.franja.hora)}` : "Sin horario de pedidos para hoy"}</div></div></div></div>
-      : totalItems > 0 && <div style={{ position: "fixed", bottom: 20, left: "50%", transform: "translateX(-50%)", width: "calc(100% - 32px)", maxWidth: 440, zIndex: 50 }}><button onClick={() => setStep("carrito")} style={{ width: "100%", background: "var(--color-text-primary)", color: "var(--color-background-primary)", border: "none", borderRadius: 16, padding: "15px 20px", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 15, fontWeight: 500, boxShadow: "0 8px 32px rgba(0,0,0,0.22), 0 2px 8px rgba(0,0,0,0.12)" }}><span style={{ background: "rgba(255,255,255,.2)", borderRadius: 99, padding: "3px 11px", fontSize: 13, fontWeight: 400 }}>{totalItems} {totalItems === 1 ? "item" : "items"}</span><span>Ver pedido</span><span>$ {subtotal.toLocaleString("es-AR")}</span></button></div>}
+    {cerrado && totalItems === 0 ? <div style={{ position: "fixed", bottom: 20, left: "50%", transform: "translateX(-50%)", width: "calc(100% - 32px)", maxWidth: 440, zIndex: 50 }}><div style={{ background: STATUS.error.bg, border: `0.5px solid ${STATUS.error.border}`, borderRadius: 0, padding: "14px 18px", display: "flex", alignItems: "center", gap: 12 }}><Dot color={STATUS.error.main} /><div><div style={{ fontSize: 14, fontWeight: 500, color: STATUS.error.darkText }}>No estamos tomando pedidos ahora</div><div style={{ fontSize: 12, color: STATUS.error.text, marginTop: 1 }}>{comercio?.forzarCierre ? "Volvemos pronto. Gracias por tu paciencia!" : hoy?.franja?.hora ? `Horario de pedidos hoy: ${formatHorarioDisplay(hoy.franja.hora)}` : "Sin horario de pedidos para hoy"}</div></div></div></div>
+      : totalItems > 0 && <div style={{ position: "fixed", bottom: 20, left: "50%", transform: "translateX(-50%)", width: "calc(100% - 32px)", maxWidth: 440, zIndex: 50 }}><button className="anim-card-hover" onClick={() => setStep("carrito")} style={{ width: "100%", background: "var(--color-text-primary)", color: "var(--color-background-primary)", border: "none", borderRadius: 0, padding: "15px 20px", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 15, fontWeight: 500, boxShadow: "0 8px 32px rgba(0,0,0,0.22)" }}><span style={{ background: "rgba(255,255,255,.2)", borderRadius: 0, padding: "3px 11px", fontSize: 13, fontWeight: 400 }}>{totalItems} {totalItems === 1 ? "item" : "items"}</span><span>Ver pedido</span><span>$ {subtotal.toLocaleString("es-AR")}</span></button></div>}
   </div>;
 
   if (step === "carrito") return <div style={{ maxWidth: 480, margin: "0 auto", padding: "24px 0" }}>
@@ -602,10 +602,10 @@ export default function VistaCliente({
             <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 3 }}>{c.ingredientes.map((g) => formatIngredienteTexto(g)).filter(Boolean).join(", ")}</div>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
-            <button aria-label={`Disminuir cantidad de ${c.nombre}`} onClick={() => setCarrito((p) => p.map((x) => x.key === c.key ? { ...x, qty: x.qty - 1 } : x).filter((x) => x.qty > 0))} style={{ width: 30, height: 30, borderRadius: 99, border: "0.5px solid var(--color-border-secondary)", background: "none", cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center" }}>-</button>
+            <button aria-label={`Disminuir cantidad de ${c.nombre}`} onClick={() => setCarrito((p) => p.map((x) => x.key === c.key ? { ...x, qty: x.qty - 1 } : x).filter((x) => x.qty > 0))} style={{ width: 30, height: 30, borderRadius: 0, border: "0.5px solid var(--color-border-secondary)", background: "none", cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center" }}>-</button>
             <span style={{ fontSize: 15, fontWeight: 500, minWidth: 18, textAlign: "center" }}>{c.qty}</span>
-            <button aria-label={`Aumentar cantidad de ${c.nombre}`} onClick={() => setCarrito((p) => p.map((x) => x.key === c.key ? { ...x, qty: x.qty + 1 } : x))} style={{ width: 30, height: 30, borderRadius: 99, border: "0.5px solid var(--color-border-secondary)", background: "none", cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center" }}>+</button>
-            <button title="Eliminar item" onClick={() => setCarrito((p) => p.filter((x) => x.key !== c.key))} style={{ height: 30, padding: "0 10px", borderRadius: 99, border: "0.5px solid #E5A4A4", background: "#FFF4F4", color: "#B63A3A", cursor: "pointer", fontSize: 12, fontWeight: 500 }}>Quitar</button>
+            <button aria-label={`Aumentar cantidad de ${c.nombre}`} onClick={() => setCarrito((p) => p.map((x) => x.key === c.key ? { ...x, qty: x.qty + 1 } : x))} style={{ width: 30, height: 30, borderRadius: 0, border: "0.5px solid var(--color-border-secondary)", background: "none", cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center" }}>+</button>
+            <button title="Eliminar item" onClick={() => setCarrito((p) => p.filter((x) => x.key !== c.key))} style={{ height: 30, padding: "0 10px", borderRadius: 0, border: "0.5px solid #E5A4A4", background: "#FFF4F4", color: "#B63A3A", cursor: "pointer", fontSize: 12, fontWeight: 500 }}>Quitar</button>
           </div>
           <span style={{ fontSize: 14, fontWeight: 500, minWidth: 80, textAlign: "right" }}>$ {formatMoney(c.precio * c.qty)}</span>
         </div>
@@ -659,7 +659,7 @@ export default function VistaCliente({
             border: envioSelActual?.id === e.id ? "2px solid var(--color-text-primary)" : "0.5px solid var(--color-border-tertiary)"
           }}
         >
-          <div style={{ width: 20, height: 20, borderRadius: 99, border: `2px solid ${envioSelActual?.id === e.id ? "var(--color-text-primary)" : "var(--color-border-secondary)"}`, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{envioSelActual?.id === e.id && <div style={{ width: 8, height: 8, borderRadius: 99, background: "var(--color-text-primary)" }} />}</div>
+          <div style={{ width: 20, height: 20, borderRadius: 0, border: `2px solid ${envioSelActual?.id === e.id ? "var(--color-text-primary)" : "var(--color-border-secondary)"}`, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{envioSelActual?.id === e.id && <div style={{ width: 10, height: 10, borderRadius: 0, background: "var(--color-text-primary)" }} />}</div>
           <div style={{ flex: 1 }}>
             <div style={{ fontSize: 15 }}>{e.tipo}</div>
             <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 2 }}>{e.costo === 0 ? "Sin costo adicional" : `+ $ ${e.costo.toLocaleString("es-AR")}`}</div>
@@ -713,8 +713,8 @@ export default function VistaCliente({
             border: pagoSel?.id === p.id ? "2px solid var(--color-text-primary)" : "0.5px solid var(--color-border-tertiary)",
           }}
         >
-          <div style={{ width: 20, height: 20, borderRadius: 99, border: `2px solid ${pagoSel?.id === p.id ? "var(--color-text-primary)" : "var(--color-border-secondary)"}`, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-            {pagoSel?.id === p.id && <div style={{ width: 8, height: 8, borderRadius: 99, background: "var(--color-text-primary)" }} />}
+          <div style={{ width: 20, height: 20, borderRadius: 0, border: `2px solid ${pagoSel?.id === p.id ? "var(--color-text-primary)" : "var(--color-border-secondary)"}`, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+            {pagoSel?.id === p.id && <div style={{ width: 10, height: 10, borderRadius: 0, background: "var(--color-text-primary)" }} />}
           </div>
           <span style={{ flex: 1, fontSize: 15 }}>{p.metodo}</span>
           {disabled && <Chip c="red" small>{mercadoPagoDisabled && mercadoPagoConfigState.loading ? "Verificando" : "No disponible"}</Chip>}

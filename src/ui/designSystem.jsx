@@ -13,7 +13,7 @@ export function PrimaryButton({ children, small, full, disabled, onClick, sx, ..
       sx={{
         minHeight: small ? 40 : 44,
         fontWeight: 700,
-        borderRadius: "4px",
+        borderRadius: 0,
         ...sx,
       }}
       {...rest}
@@ -37,7 +37,7 @@ export function SecondaryButton({ children, small, full, disabled, onClick, sx, 
         color: "text.primary",
         borderColor: "divider",
         fontWeight: 650,
-        borderRadius: "4px",
+        borderRadius: 0,
         '&:hover': { borderColor: "text.secondary" },
         ...sx,
       }}
@@ -58,7 +58,7 @@ export function DangerButton({ children, small, full, disabled, onClick, ghost, 
         fullWidth={!!full}
         disabled={disabled}
         onClick={onClick}
-        sx={{ minHeight: small ? 40 : 44, fontWeight: 700, borderRadius: "4px", ...sx }}
+        sx={{ minHeight: small ? 40 : 44, fontWeight: 700, borderRadius: 0, ...sx }}
         {...rest}
       >
         {children}
@@ -76,7 +76,7 @@ export function DangerButton({ children, small, full, disabled, onClick, ghost, 
       onClick={onClick}
       sx={{
         minHeight: small ? 40 : 44,
-        borderRadius: "4px",
+        borderRadius: 0,
         backgroundColor: (theme) => alpha(theme.palette.error.main, theme.palette.mode === "dark" ? 0.16 : 0.1),
         borderColor: (theme) => alpha(theme.palette.error.main, 0.45),
         color: "error.main",
@@ -111,6 +111,7 @@ export function StatusChip({ tone = "gray", small, children, sx, ...rest }) {
       label={children}
       size={small ? "small" : "medium"}
       sx={{
+        borderRadius: 0,
         backgroundColor: colors.bg,
         color: colors.fg,
         border: `1px solid ${colors.border}`,
@@ -130,7 +131,7 @@ export function AppCard({ children, sx, ...rest }) {
     <Paper
       elevation={0}
       sx={{
-        borderRadius: 2.5,
+        borderRadius: 0,
         border: "1px solid",
         borderColor: "divider",
         backgroundColor: "background.paper",

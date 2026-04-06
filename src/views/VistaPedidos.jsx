@@ -8,7 +8,7 @@ import {
 import { STATUS, SOCIAL } from "../ui/colors";
 
 /** Esquinas poco redondeadas: cajas más cuadradas y formales */
-const R = "4px";
+const R = "0px";
 
 /** Altura única para la barra de acciones de cada pedido (alineado con MUI `small`) */
 const PEDIDO_ACTION_H = 40;
@@ -582,17 +582,17 @@ export default function VistaPedidos({
     .section { margin-bottom: 20px; }
     .section h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .8px; color: #555; border-bottom: 1.5px solid #ddd; padding-bottom: 4px; margin: 0 0 8px; }
     .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; }
-    .kpi { border: 1px solid #ddd; border-radius: 4px; padding: 8px 10px; }
+    .kpi { border: 1px solid #ddd; border-radius: 0px; padding: 8px 10px; }
     .kpi .val { font-size: 22px; font-weight: 800; line-height: 1; }
     .kpi .lbl { font-size: 11px; color: #666; margin-top: 2px; }
-    .hero { border: 1px solid #b3e4d8; border-radius: 4px; padding: 12px 14px; background: #f0faf7; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; }
+    .hero { border: 1px solid #b3e4d8; border-radius: 0px; padding: 12px 14px; background: #f0faf7; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; }
     .hero .amount { font-size: 28px; font-weight: 800; }
     .hero .lbl { font-size: 11px; color: #555; margin-top: 2px; }
     table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
     th { text-align: left; border-bottom: 2px solid #ddd; padding: 5px 6px; font-size: 11px; color: #555; }
     td { padding: 5px 6px; border-bottom: 1px solid #eee; vertical-align: top; }
     tr:last-child td { border-bottom: none; }
-    .bar { height: 8px; border-radius: 2px; background: #eee; overflow: hidden; display: flex; margin-top: 6px; }
+    .bar { height: 8px; border-radius: 0px; background: #eee; overflow: hidden; display: flex; margin-top: 6px; }
     .bar-g { background: #1D9E75; }
     .bar-r { background: #E24B4A; }
     .foot { margin-top: 24px; font-size: 10px; color: #aaa; text-align: center; }
@@ -1534,7 +1534,7 @@ export default function VistaPedidos({
                   style={{
                     background: "none",
                     border: "1px solid var(--color-border-secondary)",
-                    borderRadius: 10,
+                    borderRadius: R,
                     padding: "10px 0",
                     fontSize: 13,
                     fontWeight: 600,

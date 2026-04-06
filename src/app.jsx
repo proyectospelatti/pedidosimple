@@ -1036,7 +1036,7 @@ function getWhatsAppComprobanteUrl(value, message) {
 }
 
 //  DESIGN TOKENS 
-const R = { sm: "8px", md: "10px", lg: "14px", xl: "18px" };
+const R = { sm: "0px", md: "0px", lg: "0px", xl: "0px" };
 const S = { card: { background: "var(--color-surface-card)", border: "1px solid var(--color-border-tertiary)", borderRadius: R.lg, boxShadow: "0 6px 14px rgba(0,0,0,0.06)" } };
 
 //  ATOMS 
@@ -2654,13 +2654,15 @@ export default function App() {
   useEffect(() => {
     if (typeof window === "undefined" || !usersReady || !sessionRestoreDone) return;
     const path = window.location.pathname;
-    if (!session && path !== "/login" && path !== "/delivery") {
+    const isPublicPath = getMenuSlugFromPath(path) !== null || getTrackingPedidoIdFromPath(path) !== null;
+    
+    if (!session && path !== "/login" && path !== "/delivery" && !isPublicPath) {
       window.history.pushState({}, "", "/login");
       setIsLoginRoute(true);
       setIsDeliveryRoute(false);
       return;
     }
-    if (session && !isDeliveryRoute && path !== "/") {
+    if (session && !isDeliveryRoute && path !== "/" && !isPublicPath) {
       window.history.pushState({}, "", "/");
       setIsLoginRoute(false);
       setIsDeliveryRoute(false);
@@ -4349,7 +4351,7 @@ export default function App() {
     </div>}
 
     {/* EDICION */}
-    {tab === "edicion" && <ResponsiveTabs tabs={EDIT_TABS} value={editTab} onChange={setEditTab} sx={{ mb: 2.25, borderBottom: "none", background: "rgba(255,255,255,0.45)", borderRadius: 2 }} />}
+    {tab === "edicion" && <ResponsiveTabs tabs={EDIT_TABS} value={editTab} onChange={setEditTab} sx={{ mb: 2.25, background: "var(--color-background-secondary)", borderRadius: 0, p: 0.5 }} />}
 
     {/* MENU */}
     {tab === "edicion" && editTab === "menu" && (() => {
