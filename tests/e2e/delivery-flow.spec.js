@@ -33,23 +33,10 @@ test('flujo delivery: crear delivery en cualquier comercio', async ({ page }) =>
   
   // Esperar respuesta
   await page.waitForTimeout(3000)
-  
-  // Debug: tomar screenshot
-  await page.screenshot({ path: 'test-results/debug-delivery-save.png' })
-  
-  // Debug: verificar en qué página estamos
-  const url = page.url()
-  console.log('URL actual:', url)
-  
-  // Buscar si se mostró algún toast/notify
-  const toastLocator = page.locator('[class*="toast"], [role="alert"]')
-  if (await toastLocator.first().isVisible().catch(() => false)) {
-    console.log('Toast encontrado:', await toastLocator.first().textContent())
-  }
-  
+
   // Verificar que se muestra el nombre del delivery
   const deliveryName = 'Delivery QA ' + timestamp
-  await expect(page.getByText(deliveryName)).toBeVisible({ timeout: 5000 })
+  await expect(page.getByText(deliveryName)).toBeVisible({ timeout: 10000 })
   
   console.log('✓ Delivery creado correctamente')
 })

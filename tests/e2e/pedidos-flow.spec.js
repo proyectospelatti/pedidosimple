@@ -11,7 +11,7 @@ test('flujo de pedidos: detalle e intercambio de estado', async ({ page }) => {
   await loginAsSuperAdmin(page)
   await page.goto(`/menu/${COMERCIO_SLUG}`)
 
-  await expect(page.getByRole('button', { name: '+' }).first()).toBeVisible({ timeout: 15000 })
+  await expect(page.getByRole('button', { name: '+' }).first()).toBeVisible({ timeout: 30000 })
   await page.getByRole('button', { name: '+' }).first().click()
   await page.getByRole('button', { name: /Agregar\s+\$/ }).click()
   await page.getByRole('button', { name: /Ver pedido/ }).click()

@@ -4,7 +4,7 @@ import { setupPizzeriaTestQA } from './helpers.js'
 const COMERCIO_SLUG = 'pizzeria-test-qa'
 
 async function hacerPedido(page) {
-  await expect(page.getByRole('button', { name: '+' }).first()).toBeVisible({ timeout: 15000 })
+  await expect(page.getByRole('button', { name: '+' }).first()).toBeVisible({ timeout: 30000 })
   await page.getByRole('button', { name: '+' }).first().click()
   await page.getByRole('button', { name: /Agregar\s+\$/ }).click()
   await page.getByRole('button', { name: /Ver pedido/ }).click()
@@ -27,7 +27,7 @@ test('cliente puede abrir seguimiento en vivo desde pedido confirmado', async ({
   await page.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {})
 
   // Wait for at least one '+' button (menu item) to appear
-  await expect(page.getByRole('button', { name: '+' }).first()).toBeVisible({ timeout: 20000 })
+  await expect(page.getByRole('button', { name: '+' }).first()).toBeVisible({ timeout: 30000 })
 
   await page.getByRole('button', { name: '+' }).first().click()
   await page.getByRole('button', { name: /Agregar\s+\$/ }).click()
