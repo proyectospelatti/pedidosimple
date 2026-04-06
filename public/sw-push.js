@@ -59,9 +59,18 @@ self.addEventListener("notificationclick", (event) => {
 // Limpiar notificaciones cuando hay una ventana visible
 self.addEventListener("message", (event) => {
   if (event.data && event.data.type === "NOTIFICATION_CLEARED") {
-    // Cerrar todas las notificaciones
+    // Cerrar todas las notificaciones inmediatamente
     self.registration.getNotifications().then((notifications) => {
       notifications.forEach((notification) => notification.close());
     });
   }
+});
+
+// Limpiar notificaciones al activar el service worker
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    self.registration.getNotifications().then((notifications) => {
+      notifications.forEach((notification) => notification.close());
+    })
+  );
 });

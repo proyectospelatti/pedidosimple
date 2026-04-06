@@ -3126,7 +3126,12 @@ export default function App() {
   // Limpiar notificaciones cuando la app se abre
   useEffect(() => {
     if (typeof window === "undefined" || !navigator.serviceWorker) return;
+    // Enviar mensaje inmediatamente y después de un pequeño delay
     navigator.serviceWorker.controller?.postMessage({ type: "NOTIFICATION_CLEARED" });
+    const timer = setTimeout(() => {
+      navigator.serviceWorker.controller?.postMessage({ type: "NOTIFICATION_CLEARED" });
+    }, 500);
+    return () => clearTimeout(timer);
   }, []);
 
   const upd = (id, fn) => setData(prev => {
