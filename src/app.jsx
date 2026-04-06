@@ -401,6 +401,29 @@ const INIT = [
     envios: [{ id: 1, tipo: "Delivery propio", costo: 400, on: true }, { id: 2, tipo: "PedidosYa", costo: 0, on: true }],
     pagos: [{ id: 1, metodo: "Efectivo", on: true }, { id: 2, metodo: "Mercado Pago", on: true }, { id: 3, metodo: "Transferencia", on: true }],
   },
+  {
+    id: 3, nombre: "Fuego Hamburguesas", siglas: "FH", slug: "fuego-hamburguesas", color: "#FFECE5", textColor: "#8A2A0D", activo: true,
+    descripcion: "Especialistas en hamburguesas a las brasas hechas con pasion y fuego.",
+    contacto: {
+      instagram: "fuegohamburguesas",
+      telefono: "11 5566-7788",
+      direccion: "Av. Libertador 1500, CABA",
+      banner: "",
+      horarios: [{ dia: "Martes a domingo", hora: "19:00  23:30" }, { dia: "Lunes", hora: "Cerrado" }],
+      transferencia: { ...EMPTY_TRANSFERENCIA_INFO },
+    },
+    menu: [
+      { id: 1, cat: "Hamburguesas", nombre: "Fuego Serranito", precio: 4500, on: true, descripcion: "Clasica con un toque de la sierra.", ingredientes: [{ id: 1, nombre: "Queso Blanco", on: true, removable: true }, { id: 2, nombre: "Jamon", on: true, removable: true }, { id: 3, nombre: "Hamburguesa", on: true, removable: false }, { id: 4, nombre: "Lechuga", on: true, removable: true }, { id: 5, nombre: "Tomate", on: true, removable: true }] },
+      { id: 2, cat: "Hamburguesas", nombre: "Fuego BBQ", precio: 4800, on: true, descripcion: "La preferida de los amantes del sabor ahumado.", ingredientes: [{ id: 1, nombre: "Queso Cheddar", on: true, removable: true }, { id: 2, nombre: "Salsa Barbacoa", on: true, removable: true }, { id: 3, nombre: "Hamburguesa", on: true, removable: false }, { id: 4, nombre: "Lechuga", on: true, removable: true }, { id: 5, nombre: "Tomate", on: true, removable: true }] },
+      { id: 3, cat: "Hamburguesas", nombre: "Fuego Clasica", precio: 4200, on: true, descripcion: "Simple y perfecta.", ingredientes: [{ id: 1, nombre: "Hamburguesa", on: true, removable: false }, { id: 2, nombre: "Cebolla Cruda", on: true, removable: true }, { id: 3, nombre: "Lechuga", on: true, removable: true }, { id: 4, nombre: "Tomate", on: true, removable: true }] },
+      { id: 4, cat: "Hamburguesas", nombre: "Fuego Deluxe", precio: 5100, on: true, descripcion: "Un nivel mas.", ingredientes: [{ id: 1, nombre: "Cebolla Caramelizada", on: true, removable: true }, { id: 2, nombre: "Queso Cheddar", on: true, removable: true }, { id: 3, nombre: "Hamburguesa", on: true, removable: false }, { id: 4, nombre: "Lechuga", on: true, removable: true }] },
+      { id: 5, cat: "Hamburguesas", nombre: "Fuego Ranchero", precio: 4900, on: true, descripcion: "El sabor del campo en tu hamburguesa.", ingredientes: [{ id: 1, nombre: "Huevo a la Plancha", on: true, removable: true }, { id: 2, nombre: "Mostaza", on: true, removable: true }, { id: 3, nombre: "Hamburguesa", on: true, removable: false }, { id: 4, nombre: "Lechuga", on: true, removable: true }] },
+      { id: 6, cat: "Hamburguesas", nombre: "Fuego Explosiva", precio: 6500, on: true, descripcion: "Doble carne, maxima explosion de sabor picante.", ingredientes: [{ id: 1, nombre: "Doble Hamburguesa", on: true, removable: false }, { id: 2, nombre: "Queso Cheddar", on: true, removable: true }, { id: 3, nombre: "Jamon", on: true, removable: true }, { id: 4, nombre: "Lechuga", on: true, removable: true }, { id: 5, nombre: "Salsa Picante", on: true, removable: true }] },
+      { id: 7, cat: "Hamburguesas", nombre: "Fuego Ranchero (doble)", precio: 6200, on: true, descripcion: "Version gigante de nuestra Fuego Ranchero.", ingredientes: [{ id: 1, nombre: "Huevo a la Plancha", on: true, removable: true }, { id: 2, nombre: "Mostaza", on: true, removable: true }, { id: 3, nombre: "Doble Hamburguesa", on: true, removable: false }, { id: 4, nombre: "Lechuga", on: true, removable: true }] },
+    ],
+    envios: [{ id: 1, tipo: "Delivery propio", costo: 600, on: true }, { id: 2, tipo: "Retiro en local", costo: 0, on: true }],
+    pagos: [{ id: 1, metodo: "Efectivo", on: true }, { id: 2, metodo: "Mercado Pago", on: true }, { id: 3, metodo: "Transferencia", on: true }],
+  },
 ];
 
 // Pedidos de ejemplo
