@@ -890,9 +890,9 @@ export default function VistaPedidos({
         }}
       >
         {/* ── Header row ── */}
-        <div style={{ padding: compact ? "12px 14px 10px" : "14px 16px 12px" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 8, flexWrap: "wrap" }}>
-            <span style={{ fontWeight: 700, fontSize: 13, color: "var(--color-text-tertiary)", letterSpacing: 0.3, fontVariantNumeric: "tabular-nums" }}>
+        <div style={{ padding: compact ? "14px 14px 12px" : "16px 18px 14px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 10, flexWrap: "wrap" }}>
+            <span style={{ fontWeight: 800, fontSize: 13.5, color: accentColor, letterSpacing: 0.5, fontVariantNumeric: "tabular-nums", background: closedBgColor || (esUrgente ? "rgba(232,57,14,0.08)" : "var(--color-background-secondary)"), padding: "3px 10px", borderRadius: R, border: `1px solid ${accentColor}22` }}>
               #{String(ped.id).padStart(4, "0")}
             </span>
             {estadoChip(ped)}
@@ -906,27 +906,27 @@ export default function VistaPedidos({
               <span style={{ background: "#E24B4A", color: "#fff", fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: R }}>Rechazado</span>
             )}
             {esUrgente && !closedInfo && (
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 3, background: STATUS.error.urgent, color: "#fff", fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: R, letterSpacing: 0.4 }}>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 3, background: STATUS.error.urgent, color: "#fff", fontSize: 11, fontWeight: 700, padding: "3px 10px", borderRadius: R, letterSpacing: 0.4, animation: "urgentePulse 1.8s ease-in-out infinite" }}>
                 <IconUrgent size={11} color="#fff" /> URGENTE
               </span>
             )}
-            <span style={{ fontSize: 11, color: "var(--color-text-tertiary)", marginLeft: "auto", flexShrink: 0 }}>{timeAgo(ped.hora)}</span>
+            <span style={{ fontSize: 11, color: "var(--color-text-tertiary)", marginLeft: "auto", flexShrink: 0, fontVariantNumeric: "tabular-nums" }}>{timeAgo(ped.hora)}</span>
           </div>
 
           {/* ── Cliente ── */}
-          <div style={{ fontSize: 15, fontWeight: 650, color: "var(--color-text-primary)", marginBottom: 5, lineHeight: 1.3 }}>
+          <div style={{ fontSize: 16, fontWeight: 700, color: "var(--color-text-primary)", marginBottom: 6, lineHeight: 1.3, letterSpacing: -0.2 }}>
             {ped.cliente.nombre}
           </div>
 
-          <div style={{ display: "grid", gap: 3, marginBottom: 8 }}>
+          <div style={{ display: "grid", gap: 4, marginBottom: 10 }}>
             {ped.cliente.direccion && (
-              <div style={{ display: "flex", alignItems: "flex-start", gap: 5, fontSize: 12.5, color: "var(--color-text-secondary)" }}>
-                <span style={{ marginTop: 1 }}><IconLocation size={12} color="var(--color-text-tertiary)" /></span>
-                <span style={{ lineHeight: 1.4 }}>{ped.cliente.direccion}</span>
+              <div style={{ display: "flex", alignItems: "flex-start", gap: 6, fontSize: 12.5, color: "var(--color-text-secondary)" }}>
+                <span style={{ marginTop: 2, flexShrink: 0 }}><IconLocation size={12} color="var(--color-text-tertiary)" /></span>
+                <span style={{ lineHeight: 1.45 }}>{ped.cliente.direccion}</span>
               </div>
             )}
             {ped.cliente.telefono && (
-              <div style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 12.5, color: "var(--color-text-secondary)" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, color: "var(--color-text-secondary)" }}>
                 <IconPhone size={12} color="var(--color-text-tertiary)" />
                 <span>{ped.cliente.telefono}</span>
               </div>
@@ -935,26 +935,30 @@ export default function VistaPedidos({
 
           {/* ── Items ── */}
           <div style={{
-            display: "flex",
-            alignItems: "flex-start",
-            gap: 8,
+            display: "grid",
+            gap: 0,
             background: "var(--color-background-secondary)",
-            padding: "8px 11px 8px 10px",
+            padding: "10px 12px",
             borderRadius: R,
-            marginBottom: 10,
+            marginBottom: 12,
             border: "1px solid var(--color-border-tertiary)",
-            borderLeft: `3px solid ${toneColor(est?.color)}`,
-          }}
-          >
-            <span style={{ marginTop: 1, flexShrink: 0, opacity: 0.85 }}><IconPackage size={12} color="var(--color-text-tertiary)" /></span>
-            <span style={{ fontSize: 12.5, color: "var(--color-text-secondary)", lineHeight: 1.5 }}>
-              {ped.items.map((i) => `${i.nombre} x${i.qty}`).join("  ·  ")}
-            </span>
+            borderLeft: `3.5px solid ${toneColor(est?.color)}`,
+          }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}>
+              <IconPackage size={12} color={toneColor(est?.color)} />
+              <span style={{ fontSize: 11, fontWeight: 650, color: "var(--color-text-tertiary)", textTransform: "uppercase", letterSpacing: 0.6 }}>{ped.items.reduce((a, i) => a + Number(i.qty), 0)} items</span>
+            </div>
+            {ped.items.map((it, idx) => (
+              <div key={idx} style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", padding: "3px 0", fontSize: 13, borderTop: idx > 0 ? "1px solid var(--color-border-tertiary)" : "none" }}>
+                <span style={{ color: "var(--color-text-secondary)" }}>{it.nombre} <span style={{ fontWeight: 600, color: "var(--color-text-primary)" }}>×{it.qty}</span></span>
+                <span style={{ fontWeight: 600, fontVariantNumeric: "tabular-nums", color: "var(--color-text-primary)", fontSize: 12.5 }}>$ {(Number(it.precio || 0) * Number(it.qty || 0)).toLocaleString("es-AR")}</span>
+              </div>
+            ))}
           </div>
 
           {/* ── Chips row ── */}
           <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-            <span style={{ fontSize: 16, fontWeight: 750, color: "var(--color-text-primary)", letterSpacing: -0.3, fontVariantNumeric: "tabular-nums" }}>
+            <span style={{ fontSize: 18, fontWeight: 800, color: "var(--color-text-primary)", letterSpacing: -0.4, fontVariantNumeric: "tabular-nums" }}>
               $ {ped.total.toLocaleString("es-AR")}
             </span>
             <Chip c="gray" small>{ped.envio.tipo}</Chip>
@@ -971,7 +975,7 @@ export default function VistaPedidos({
             {comentarioPedido && (
               <Chip c="amber" small>
                 <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
-                  <IconComment size={10} color="currentColor" /> Comentario
+                  <IconComment size={10} color="currentColor" /> Nota
                 </span>
               </Chip>
             )}
@@ -979,9 +983,9 @@ export default function VistaPedidos({
 
           {/* ── Comentario box ── */}
           {comentarioPedido && (
-            <div style={{ display: "flex", gap: 6, alignItems: "flex-start", fontSize: 12, color: STATUS.warning.veryLight, marginTop: 8, fontStyle: "italic", background: "#FEF3C7", border: "1px solid #FDE68A", padding: "6px 10px", borderRadius: R }}>
-              <span style={{ marginTop: 1, flexShrink: 0 }}><IconComment size={12} color={STATUS.warning.veryLight} /></span>
-              <span style={{ lineHeight: 1.45 }}>{comentarioPedido}</span>
+            <div style={{ display: "flex", gap: 7, alignItems: "flex-start", fontSize: 12.5, color: "#92400E", marginTop: 10, fontStyle: "italic", background: "linear-gradient(135deg, #FEF3C7, #FEF9C3)", border: "1px solid #FDE68A", padding: "8px 12px", borderRadius: R }}>
+              <span style={{ marginTop: 1, flexShrink: 0 }}><IconComment size={13} color="#92400E" /></span>
+              <span style={{ lineHeight: 1.5 }}>{comentarioPedido}</span>
             </div>
           )}
         </div>
@@ -1233,6 +1237,16 @@ export default function VistaPedidos({
   }
 
   return <div style={{ width: "100%", maxWidth: "100%", boxSizing: "border-box" }}>
+    <style>{`
+      @keyframes urgentePulse {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.7; }
+      }
+      @keyframes emptyFloat {
+        0%, 100% { transform: translateY(0); }
+        50% { transform: translateY(-6px); }
+      }
+    `}</style>
     {renderDeliveryAssignmentModal()}
 
     {/* ── Page header + tabs ── */}
@@ -1356,13 +1370,13 @@ export default function VistaPedidos({
     {/* ── Quick stats cards ── */}
     {filtro === "activos" && !modoKanban && (() => {
       const FILTRO_CARDS = [
-        { id: "todos",    label: "Todos",     value: activos.length, tone: "gray",  hint: "activos",          accent: "var(--color-text-secondary)" },
-        { id: "pendiente",label: "Nuevos",    value: nuevosHoy,      tone: "amber", hint: "pendientes",        accent: "#D97706" },
-        { id: "en_curso", label: "En curso",  value: enCursoHoy,     tone: "blue",  hint: "preparando/listo",  accent: "#2563EB" },
-        { id: "en_camino",label: "En camino", value: enCaminoHoy,    tone: "teal",  hint: "despachados",       accent: "#0D9488" },
+        { id: "todos",    label: "Todos",     value: activos.length, tone: "gray",  hint: "activos",          accent: "var(--color-text-secondary)", emoji: "📋" },
+        { id: "pendiente",label: "Nuevos",    value: nuevosHoy,      tone: "amber", hint: "pendientes",        accent: "#D97706", emoji: "🔔" },
+        { id: "en_curso", label: "En curso",  value: enCursoHoy,     tone: "blue",  hint: "preparando/listo",  accent: "#2563EB", emoji: "🔧" },
+        { id: "en_camino",label: "En camino", value: enCaminoHoy,    tone: "teal",  hint: "despachados",       accent: "#0D9488", emoji: "🛵" },
       ];
       return (
-        <div style={{ display: "grid", gap: 8, gridTemplateColumns: isMobile ? "1fr 1fr" : "repeat(4, 1fr)", marginBottom: 14 }}>
+        <div style={{ display: "grid", gap: 10, gridTemplateColumns: isMobile ? "1fr 1fr" : "repeat(4, 1fr)", marginBottom: 16 }}>
           {FILTRO_CARDS.map((card) => {
             const isActive = filtroEstado === card.id;
             return (
@@ -1371,24 +1385,29 @@ export default function VistaPedidos({
                 onClick={() => setFiltroEstado(isActive && card.id !== "todos" ? "todos" : card.id)}
                 sx={{
                   borderRadius: R,
-                  p: "11px 13px",
+                  p: "13px 14px",
                   display: "grid",
                   gap: 0.5,
                   cursor: "pointer",
                   borderColor: isActive ? card.accent : "divider",
                   borderWidth: isActive ? 2 : 1,
-                  transition: "border-color 0.15s, box-shadow 0.15s",
+                  transition: "all 0.2s ease",
                   userSelect: "none",
+                  transform: isActive ? "translateY(-2px)" : "none",
                   "&:hover": {
                     borderColor: card.accent,
+                    transform: "translateY(-2px)",
                     boxShadow: (theme) => theme.palette.mode === "dark"
-                      ? "0 6px 18px rgba(0,0,0,0.28)"
-                      : "0 6px 18px rgba(15, 23, 42, 0.07)",
+                      ? "0 8px 24px rgba(0,0,0,0.35)"
+                      : "0 8px 24px rgba(15, 23, 42, 0.09)",
                   },
                 }}
               >
-                <div style={{ fontSize: 11.5, fontWeight: isActive ? 700 : 500, color: isActive ? card.accent : "var(--color-text-tertiary)", textTransform: "uppercase", letterSpacing: 0.5 }}>{card.label}</div>
-                <div style={{ fontSize: 22, fontWeight: 800, lineHeight: 1.15, color: isActive ? card.accent : "var(--color-text-primary)", fontVariantNumeric: "tabular-nums" }}>{card.value}</div>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <span style={{ fontSize: 11.5, fontWeight: isActive ? 750 : 550, color: isActive ? card.accent : "var(--color-text-tertiary)", textTransform: "uppercase", letterSpacing: 0.6 }}>{card.label}</span>
+                  <span style={{ fontSize: 16, lineHeight: 1 }}>{card.emoji}</span>
+                </div>
+                <div style={{ fontSize: 26, fontWeight: 800, lineHeight: 1.1, color: isActive ? card.accent : "var(--color-text-primary)", fontVariantNumeric: "tabular-nums" }}>{card.value}</div>
                 <div style={{ display: "flex" }}>
                   <Chip c={isActive ? card.tone : "gray"} small>{card.hint}</Chip>
                 </div>
@@ -1487,32 +1506,33 @@ export default function VistaPedidos({
 
     {/* ── Empty state ── */}
     {!modoKanban && visibles.length === 0 && (
-      <AppCard sx={{ borderRadius: R, p: "36px 20px", textAlign: "center", background: "var(--color-background-secondary)" }}>
+      <AppCard sx={{ borderRadius: R, p: "48px 24px", textAlign: "center", background: "var(--color-background-secondary)", border: "1px dashed var(--color-border-secondary)" }}>
         <div style={{
-          width: 72,
-          height: 72,
-          margin: "0 auto 16px",
+          width: 80,
+          height: 80,
+          margin: "0 auto 20px",
           borderRadius: R,
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          background: "var(--color-background-tertiary)",
-          border: "1px dashed var(--color-border-secondary)",
+          background: "linear-gradient(135deg, var(--color-background-tertiary), var(--color-background-secondary))",
+          border: "1.5px dashed var(--color-border-secondary)",
+          animation: "emptyFloat 3s ease-in-out infinite",
         }}
         >
-          <IconPackage size={36} color="var(--color-text-tertiary)" />
+          <IconPackage size={40} color="var(--color-text-tertiary)" />
         </div>
-        <div style={{ fontSize: 15, fontWeight: 650, color: "var(--color-text-primary)", marginBottom: 6 }}>
-          {busqueda.trim() ? "No hay coincidencias" : filtro === "historial" ? "Sin pedidos en esta fecha" : filtroEstado !== "todos" ? "Nada con este filtro" : "No hay pedidos activos"}
+        <div style={{ fontSize: 17, fontWeight: 700, color: "var(--color-text-primary)", marginBottom: 8, letterSpacing: -0.2 }}>
+          {busqueda.trim() ? "No hay coincidencias" : filtro === "historial" ? "Sin pedidos en esta fecha" : filtroEstado !== "todos" ? "Nada con este filtro" : "Sin pedidos activos"}
         </div>
-        <div style={{ fontSize: 13, color: "var(--color-text-secondary)", lineHeight: 1.5, maxWidth: "100%" }}>
+        <div style={{ fontSize: 13.5, color: "var(--color-text-secondary)", lineHeight: 1.6, maxWidth: 380, margin: "0 auto" }}>
           {busqueda.trim()
-            ? <span>Probá otro término o <button type="button" onClick={() => setBusqueda("")} style={{ background: "none", border: "none", color: "var(--color-text-primary)", textDecoration: "underline", cursor: "pointer", fontSize: 13, fontFamily: "inherit", padding: 0, fontWeight: 600 }}>limpiar la búsqueda</button>.</span>
+            ? <span>Probá otro término o <button type="button" onClick={() => setBusqueda("")} style={{ background: "none", border: "none", color: "var(--color-text-primary)", textDecoration: "underline", cursor: "pointer", fontSize: 13.5, fontFamily: "inherit", padding: 0, fontWeight: 600 }}>limpiar la búsqueda</button>.</span>
             : filtro === "historial"
               ? "Elegí otra fecha o revisá el informe del día."
               : filtroEstado !== "todos"
-                ? <span><button type="button" onClick={() => setFiltroEstado("todos")} style={{ background: "none", border: "none", color: "var(--color-text-primary)", textDecoration: "underline", cursor: "pointer", fontSize: 13, fontFamily: "inherit", padding: 0, fontWeight: 600 }}>Ver todos los activos</button></span>
-                : "Los nuevos pedidos aparecerán acá cuando los clientes envíen su pedido."
+                ? <span><button type="button" onClick={() => setFiltroEstado("todos")} style={{ background: "none", border: "none", color: "var(--color-text-primary)", textDecoration: "underline", cursor: "pointer", fontSize: 13.5, fontFamily: "inherit", padding: 0, fontWeight: 600 }}>Ver todos los activos</button></span>
+                : "Los nuevos pedidos aparecerán acá cuando los clientes envíen su pedido desde el menú."
           }
         </div>
       </AppCard>
