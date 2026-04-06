@@ -9,6 +9,12 @@
   const title = String(payload?.title || "Nuevo pedido");
   const body = String(payload?.body || "Tienes un pedido nuevo.");
   const data = payload?.data || {};
+  const pedidoId = String(data?.pedidoId || "");
+
+  // No mostrar notificaciones de pedidos entregados/rechazados
+  if (body.includes("entregado") || body.includes("rechazado")) {
+    return;
+  }
 
   const options = {
     body,
