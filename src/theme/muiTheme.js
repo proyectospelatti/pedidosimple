@@ -133,7 +133,7 @@ export function createAppTheme(mode = "light") {
         },
         styleOverrides: {
           root: {
-            borderRadius: 12,
+            borderRadius: 4,
             minHeight: 44,
             paddingInline: 16,
             fontWeight: 700,

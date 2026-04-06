@@ -1104,13 +1104,13 @@ function IconBtn({ onClick, children, danger, title }) {
 function Btn({ onClick, children, small, danger, ghost, primary, full, disabled }) {
   if (primary) return <PrimaryButton onClick={onClick} small={small} full={full} disabled={disabled}>{children}</PrimaryButton>;
   if (danger) return <DangerButton onClick={onClick} small={small} full={full} disabled={disabled} ghost={ghost}>{children}</DangerButton>;
-  if (ghost) return <SecondaryButton onClick={onClick} small={small} full={full} disabled={disabled} sx={{ borderColor: "transparent", backgroundColor: "transparent" }}>{children}</SecondaryButton>;
+  if (ghost) return <SecondaryButton onClick={onClick} small={small} full={full} disabled={disabled} sx={{ borderColor: "transparent", backgroundColor: "transparent", borderRadius: "4px" }}>{children}</SecondaryButton>;
   return <SecondaryButton onClick={onClick} small={small} full={full} disabled={disabled}>{children}</SecondaryButton>;
 }
 function Field({ label, hint, children }) { return <div><div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6, alignItems: "baseline", flexWrap: "wrap", gap: 6 }}><span style={{ fontSize: 13, fontWeight: 600, color: "var(--color-text-secondary)" }}>{label}</span>{hint && <span style={{ fontSize: 12, color: "var(--color-text-tertiary)" }}>{hint}</span>}</div>{children}</div>; }
 
 //  MODAL 
-function Modal({ title, onClose, children, size }) { return <div style={{ position: "fixed", inset: 0, zIndex: 200, display: "flex", alignItems: "center", justifyContent: "center", padding: 16, background: "rgba(0,0,0,.4)", backdropFilter: "blur(4px)" }}><div style={{ background: "var(--color-background-primary)", borderRadius: 20, border: "0.5px solid var(--color-border-secondary)", width: "100%", maxWidth: size || 460, maxHeight: "88vh", display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: "0 20px 60px rgba(0,0,0,0.16), 0 4px 16px rgba(0,0,0,0.08)" }}><div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "17px 22px 16px", borderBottom: "0.5px solid var(--color-border-tertiary)" }}><span style={{ fontWeight: 500, fontSize: 16 }}>{title}</span><button aria-label="Cerrar" onClick={onClose} style={{ background: "var(--color-background-secondary)", border: "none", width: 28, height: 28, borderRadius: 99, cursor: "pointer", color: "var(--color-text-secondary)", fontSize: 16, display: "flex", alignItems: "center", justifyContent: "center" }}>x</button></div><div style={{ padding: "20px 22px", overflowY: "auto", overflowX: "hidden", flex: 1, display: "grid", gap: 16 }}>{children}</div></div></div>; }
+function Modal({ title, onClose, children, size }) { return <div style={{ position: "fixed", inset: 0, zIndex: 200, display: "flex", alignItems: "center", justifyContent: "center", padding: 16, background: "rgba(0,0,0,.4)", backdropFilter: "blur(4px)" }}><div style={{ background: "var(--color-background-primary)", borderRadius: 20, border: "0.5px solid var(--color-border-secondary)", width: "100%", maxWidth: size || 460, maxHeight: "88vh", display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: "0 20px 60px rgba(0,0,0,0.16), 0 4px 16px rgba(0,0,0,0.08)" }}><div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "17px 22px 16px", borderBottom: "0.5px solid var(--color-border-tertiary)" }}><span style={{ fontWeight: 500, fontSize: 16 }}>{title}</span><button aria-label="Cerrar" onClick={onClose} style={{ background: "var(--color-background-secondary)", border: "1px solid var(--color-border-tertiary)", width: 28, height: 28, borderRadius: 4, cursor: "pointer", color: "var(--color-text-secondary)", fontSize: 16, display: "flex", alignItems: "center", justifyContent: "center" }}>x</button></div><div style={{ padding: "20px 22px", overflowY: "auto", overflowX: "hidden", flex: 1, display: "grid", gap: 16 }}>{children}</div></div></div>; }
 
 function ToastStack({ toasts, onClose }) {
   if (!Array.isArray(toasts) || toasts.length === 0) return null;
@@ -4354,7 +4354,7 @@ export default function App() {
   }
   //  HOME
   if (appView === "home" && session?.role === "comercio") { setCid(Number(session.comercioId ?? session.id)); setTab("pedidos"); setEditTab("menu"); setMenuEditMode(false); setAppView("admin-c"); }
-  if (appView === "home") return withToasts(<div style={{ padding: isMobile ? "18px 0" : "32px 0", maxWidth: 520, margin: "0 auto" }}>
+  if (appView === "home") return withToasts(<div style={{ padding: isMobile ? "18px 0" : "32px 0", width: "100%", maxWidth: "100%", boxSizing: "border-box" }}>
     <div style={{ marginBottom: 6, fontSize: 11, fontWeight: 600, letterSpacing: 1.2, color: "var(--color-text-secondary)", textTransform: "uppercase" }}>Plataforma de delivery</div>
     <SectionHeader title="Bienvenido" subtitle="Explora el menu de nuestros comercios o entra al panel de administracion." sx={{ mb: 2.5 }} />
     <div onClick={() => { if (session?.role === "superadmin") setAppView("admin-sa"); else if (session?.role === "comercio") { setCid(Number(session.comercioId ?? session.id)); setTab("pedidos"); setEditTab("menu"); setMenuEditMode(false); setAppView("admin-c"); } else setSession(null); }} style={{ ...S.card, cursor: "pointer", padding: "18px 20px", display: "flex", alignItems: "center", gap: 16, marginBottom: 24 }}>
@@ -4397,7 +4397,7 @@ export default function App() {
         </div>
       </>);
     }
-    return withToasts(<div style={{ padding: isMobile ? "16px 0" : "24px", maxWidth: isMobile ? "100%" : 1600, margin: "0 auto" }}>
+    return withToasts(<div style={{ padding: isMobile ? "16px 0" : "24px", width: "100%", maxWidth: "100%", boxSizing: "border-box" }}>
     {renderModal()}{renderConfirmActionModal()}<Topbar />
     <SectionHeader title="Comercios" subtitle={`${comerciosVisibles.length} comercios registrados, ${pedidosVisibles.length} pedidos totales`} sx={{ mb: 2.25 }} actions={<PrimaryButton small onClick={() => { setForm({ nombre: "", siglas: "", descripcion: "", color: PALETA[0].color, textColor: PALETA[0].text }); setModal("addComercio"); }}>+ Nuevo comercio</PrimaryButton>} />
     <div style={{ display: "grid", gap: 10, marginBottom: 24 }}>{comerciosVisibles.map(c => <AppCard key={c.id} sx={{ p: "16px 18px", display: "flex", alignItems: isMobile ? "flex-start" : "center", flexWrap: isMobile ? "wrap" : "nowrap", gap: 1.75 }}>
@@ -4423,7 +4423,7 @@ export default function App() {
   ];
   const EDIT_TABS = [{ id: "menu", label: "Menu" }, { id: "envios", label: "Envios" }, { id: "pagos", label: "Pagos" }, { id: "opciones", label: "Opciones" }];
 
-  return withToasts(<div style={{ padding: isMobile ? "16px 0" : "24px", maxWidth: isMobile ? "100%" : 1600, margin: "0 auto" }}>
+  return withToasts(<div style={{ padding: isMobile ? "16px 0" : "24px", width: "100%", maxWidth: "100%", boxSizing: "border-box" }}>
     {renderModal()}
     {renderConfirmActionModal()}
     {showAI && <AIAgent comercio={comercio} onUpdateComercio={u => { const normalized = normalizeComercioModel(u); setData(p => p.map(c => c.id === cid ? normalized : c)); persistComercio(normalized); }} onClose={() => setShowAI(false)} />}

@@ -7,6 +7,24 @@ import {
 } from "../ui/designSystem";
 import { STATUS, SOCIAL } from "../ui/colors";
 
+/** Esquinas poco redondeadas: cajas más cuadradas y formales */
+const R = "4px";
+
+/** Altura única para la barra de acciones de cada pedido (alineado con MUI `small`) */
+const PEDIDO_ACTION_H = 40;
+const pedidoActionSecondarySx = {
+  minHeight: PEDIDO_ACTION_H,
+  height: PEDIDO_ACTION_H,
+  maxHeight: PEDIDO_ACTION_H,
+  fontSize: 13,
+  fontWeight: 650,
+  whiteSpace: "nowrap",
+  px: 1.5,
+  py: 0,
+  lineHeight: 1,
+  boxSizing: "border-box",
+};
+
 // ─── SVG Icon helpers ────────────────────────────────────────────────────────
 function IconLocation({ size = 13, color = "currentColor" }) {
   return (
@@ -96,10 +114,10 @@ function SkeletonCard() {
     background: "linear-gradient(90deg, var(--color-background-secondary) 25%, var(--color-background-tertiary) 50%, var(--color-background-secondary) 75%)",
     backgroundSize: "200% 100%",
     animation: "skeletonPulse 1.4s ease-in-out infinite",
-    borderRadius: 6,
+    borderRadius: R,
   };
   return (
-    <AppCard sx={{ p: "14px 16px", display: "grid", gap: 1.2 }}>
+    <AppCard sx={{ borderRadius: R, p: "14px 16px", display: "grid", gap: 1.2 }}>
       <style>{`@keyframes skeletonPulse { 0%{background-position:200% 0} 100%{background-position:-200% 0} }`}</style>
       <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
         <div style={{ ...pulse, width: 52, height: 16 }} />
@@ -109,10 +127,10 @@ function SkeletonCard() {
       <div style={{ ...pulse, width: "55%", height: 14 }} />
       <div style={{ ...pulse, width: "75%", height: 12 }} />
       <div style={{ ...pulse, width: "40%", height: 12 }} />
-      <div style={{ ...pulse, height: 32, borderRadius: 8, marginTop: 4 }} />
+      <div style={{ ...pulse, height: 32, marginTop: 4 }} />
       <div style={{ display: "flex", gap: 6, marginTop: 2 }}>
-        <div style={{ ...pulse, width: 70, height: 22, borderRadius: 99 }} />
-        <div style={{ ...pulse, width: 90, height: 22, borderRadius: 99 }} />
+        <div style={{ ...pulse, width: 70, height: 22 }} />
+        <div style={{ ...pulse, width: 90, height: 22 }} />
       </div>
     </AppCard>
   );
@@ -153,6 +171,7 @@ export default function VistaPedidos({
   const dataStableTimerRef = useRef(null);
   const [assignDelivery, setAssignDelivery] = useState(null); // { pedidoId: string }
   const [showInforme, setShowInforme] = useState(false);
+  const [busquedaFocus, setBusquedaFocus] = useState(false);
   const [historialFecha, setHistorialFecha] = useState(() => {
     const now = new Date();
     const y = now.getFullYear();
@@ -369,7 +388,7 @@ export default function VistaPedidos({
                 padding: "12px 14px",
                 background: "var(--color-background-secondary)",
                 border: "1px solid var(--color-border-secondary)",
-                borderRadius: 12,
+                borderRadius: R,
                 cursor: "pointer",
                 textAlign: "left",
                 width: "100%",
@@ -551,17 +570,17 @@ export default function VistaPedidos({
     .section { margin-bottom: 20px; }
     .section h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .8px; color: #555; border-bottom: 1.5px solid #ddd; padding-bottom: 4px; margin: 0 0 8px; }
     .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; }
-    .kpi { border: 1px solid #ddd; border-radius: 8px; padding: 8px 10px; }
+    .kpi { border: 1px solid #ddd; border-radius: 4px; padding: 8px 10px; }
     .kpi .val { font-size: 22px; font-weight: 800; line-height: 1; }
     .kpi .lbl { font-size: 11px; color: #666; margin-top: 2px; }
-    .hero { border: 1px solid #b3e4d8; border-radius: 8px; padding: 12px 14px; background: #f0faf7; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; }
+    .hero { border: 1px solid #b3e4d8; border-radius: 4px; padding: 12px 14px; background: #f0faf7; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; }
     .hero .amount { font-size: 28px; font-weight: 800; }
     .hero .lbl { font-size: 11px; color: #555; margin-top: 2px; }
     table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
     th { text-align: left; border-bottom: 2px solid #ddd; padding: 5px 6px; font-size: 11px; color: #555; }
     td { padding: 5px 6px; border-bottom: 1px solid #eee; vertical-align: top; }
     tr:last-child td { border-bottom: none; }
-    .bar { height: 8px; border-radius: 999px; background: #eee; overflow: hidden; display: flex; margin-top: 6px; }
+    .bar { height: 8px; border-radius: 2px; background: #eee; overflow: hidden; display: flex; margin-top: 6px; }
     .bar-g { background: #1D9E75; }
     .bar-r { background: #E24B4A; }
     .foot { margin-top: 24px; font-size: 10px; color: #aaa; text-align: center; }
@@ -801,6 +820,9 @@ export default function VistaPedidos({
   }, [activos]);
 
   const pendientes = activos.filter((p) => p.estado === "pendiente").length;
+  const headerSubtitle = comercioNombre
+    ? `${comercioNombre} · ${pendientes > 0 ? `${pendientes} nuevo${pendientes > 1 ? "s" : ""}` : "Sin pendientes"}`
+    : (pendientes > 0 ? `${pendientes} nuevo${pendientes > 1 ? "s" : ""}` : "Sin pendientes");
   const PEDIDOS_TABS = [{ id: "activos", label: "Activos", badge: pendientes }, { id: "historial", label: "Historial" }];
 
   // ─── Kanban columns config ───────────────────────────────────────────────
@@ -840,12 +862,19 @@ export default function VistaPedidos({
       <AppCard
         key={ped.id}
         sx={{
+          borderRadius: R,
           overflow: "hidden",
+          /* En Kanban el contenedor es flex column; sin esto las tarjetas se encogen y el contenido se corta */
+          ...(compact ? { flexShrink: 0 } : {}),
           borderLeft: `4px solid ${accentColor}`,
           background: closedBgColor,
           opacity: closedInfo?.exiting ? 0 : 1,
-          transition: "opacity 0.45s ease, box-shadow 0.15s",
-          "&:hover": { boxShadow: "0 8px 24px rgba(0,0,0,0.1)" },
+          transition: "opacity 0.45s ease, box-shadow 0.18s, transform 0.18s",
+          "&:hover": {
+            boxShadow: (theme) => theme.palette.mode === "dark"
+              ? "0 10px 28px rgba(0,0,0,0.35)"
+              : "0 10px 28px rgba(15, 23, 42, 0.09)",
+          },
         }}
       >
         {/* ── Header row ── */}
@@ -856,16 +885,16 @@ export default function VistaPedidos({
             </span>
             {estadoChip(ped)}
             {closedInfo?.estado === "entregado" && (
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 4, background: STATUS.success.main, color: "#fff", fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 99 }}>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 4, background: STATUS.success.main, color: "#fff", fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: R }}>
                 <svg width="10" height="10" viewBox="0 0 12 12" fill="none"><path d="M2 6l3 3 5-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
                 Entregado
               </span>
             )}
             {closedInfo?.estado === "rechazado" && (
-              <span style={{ background: "#E24B4A", color: "#fff", fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 99 }}>Rechazado</span>
+              <span style={{ background: "#E24B4A", color: "#fff", fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: R }}>Rechazado</span>
             )}
             {esUrgente && !closedInfo && (
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 3, background: STATUS.error.urgent, color: "#fff", fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 99, letterSpacing: 0.4 }}>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 3, background: STATUS.error.urgent, color: "#fff", fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: R, letterSpacing: 0.4 }}>
                 <IconUrgent size={11} color="#fff" /> URGENTE
               </span>
             )}
@@ -893,9 +922,20 @@ export default function VistaPedidos({
           </div>
 
           {/* ── Items ── */}
-          <div style={{ display: "flex", alignItems: "flex-start", gap: 6, background: "var(--color-background-secondary)", padding: "7px 10px", borderRadius: 8, marginBottom: 10 }}>
-            <span style={{ marginTop: 1, flexShrink: 0 }}><IconPackage size={12} color="var(--color-text-tertiary)" /></span>
-            <span style={{ fontSize: 12.5, color: "var(--color-text-secondary)", lineHeight: 1.45 }}>
+          <div style={{
+            display: "flex",
+            alignItems: "flex-start",
+            gap: 8,
+            background: "var(--color-background-secondary)",
+            padding: "8px 11px 8px 10px",
+            borderRadius: R,
+            marginBottom: 10,
+            border: "1px solid var(--color-border-tertiary)",
+            borderLeft: `3px solid ${toneColor(est?.color)}`,
+          }}
+          >
+            <span style={{ marginTop: 1, flexShrink: 0, opacity: 0.85 }}><IconPackage size={12} color="var(--color-text-tertiary)" /></span>
+            <span style={{ fontSize: 12.5, color: "var(--color-text-secondary)", lineHeight: 1.5 }}>
               {ped.items.map((i) => `${i.nombre} x${i.qty}`).join("  ·  ")}
             </span>
           </div>
@@ -927,71 +967,97 @@ export default function VistaPedidos({
 
           {/* ── Comentario box ── */}
           {comentarioPedido && (
-            <div style={{ display: "flex", gap: 6, alignItems: "flex-start", fontSize: 12, color: STATUS.warning.veryLight, marginTop: 8, fontStyle: "italic", background: "#FEF3C7", border: "1px solid #FDE68A", padding: "6px 10px", borderRadius: 8 }}>
+            <div style={{ display: "flex", gap: 6, alignItems: "flex-start", fontSize: 12, color: STATUS.warning.veryLight, marginTop: 8, fontStyle: "italic", background: "#FEF3C7", border: "1px solid #FDE68A", padding: "6px 10px", borderRadius: R }}>
               <span style={{ marginTop: 1, flexShrink: 0 }}><IconComment size={12} color={STATUS.warning.veryLight} /></span>
               <span style={{ lineHeight: 1.45 }}>{comentarioPedido}</span>
             </div>
           )}
         </div>
 
-        {/* ── Actions bar ── */}
+        {/* ── Actions bar (altura y estilo unificados; `full` solo en móvil) ── */}
         {!isClosed(ped) && (
           <div style={{
             borderTop: "1px solid var(--color-border-tertiary)",
-            padding: "9px 14px",
-            display: "flex",
-            flexDirection: isMobile ? "column" : "row",
-            gap: 7,
-            alignItems: isMobile ? "stretch" : "center",
+            padding: compact ? "8px 10px" : "10px 12px",
+            display: "grid",
+            gridTemplateColumns: (isMobile || compact) ? "1fr" : "minmax(0, 1fr) auto",
+            gap: (isMobile || compact) ? 8 : 12,
+            alignItems: "center",
             background: esUrgente ? "rgba(232,57,14,0.05)" : "var(--color-background-secondary)",
-          }}>
-            {/* Left side actions */}
-            <div style={{ display: "flex", gap: 7, alignItems: "center", flexWrap: "wrap" }}>
-              <SecondaryButton small onClick={() => setDetalle(ped)}>Ver detalle</SecondaryButton>
+          }}
+          >
+            <div style={{
+              display: "flex",
+              flexWrap: "wrap",
+              gap: compact ? 6 : 8,
+              alignItems: "center",
+              minWidth: 0,
+            }}
+            >
+              <SecondaryButton small sx={pedidoActionSecondarySx} onClick={() => setDetalle(ped)}>Ver detalle</SecondaryButton>
 
               {ped.estado === "en_camino" && (deliveryUsers || []).length > 1 && String(ped.envio?.tipo || "").toLowerCase().includes("delivery propio") && (
-                <SecondaryButton small onClick={() => setAssignDelivery({ pedidoId: ped.id, reasignando: true })}>
+                <SecondaryButton small sx={pedidoActionSecondarySx} onClick={() => setAssignDelivery({ pedidoId: ped.id, reasignando: true })}>
                   <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
                     <IconMoto size={13} color="currentColor" /> Cambiar delivery
                   </span>
                 </SecondaryButton>
               )}
 
-              {/* Urgente toggle */}
               <button
                 type="button"
                 onClick={(e) => { e.stopPropagation(); toggleUrgente(ped); }}
                 title={esUrgente ? "Quitar urgencia" : "Marcar como urgente"}
                 style={{
                   flexShrink: 0,
-                  height: 36,
-                  padding: "0 10px",
-                  borderRadius: 8,
+                  boxSizing: "border-box",
+                  width: esUrgente ? "auto" : PEDIDO_ACTION_H,
+                  minWidth: PEDIDO_ACTION_H,
+                  height: PEDIDO_ACTION_H,
+                  padding: esUrgente ? "0 12px" : 0,
+                  borderRadius: R,
                   border: esUrgente ? `1.5px solid ${STATUS.error.urgent}` : "1px solid var(--color-border-secondary)",
-                  background: esUrgente ? "rgba(232,57,14,0.1)" : "transparent",
-                  color: esUrgente ? STATUS.error.urgent : "var(--color-text-tertiary)",
+                  background: esUrgente ? "rgba(232,57,14,0.12)" : "var(--color-background-primary)",
+                  color: esUrgente ? STATUS.error.urgent : "var(--color-text-secondary)",
                   cursor: "pointer",
                   fontFamily: "inherit",
-                  transition: "all 0.15s",
+                  transition: "background 0.15s, border-color 0.15s",
                   display: "inline-flex",
                   alignItems: "center",
-                  gap: 4,
-                  fontSize: 12,
-                  fontWeight: esUrgente ? 600 : 400,
+                  justifyContent: "center",
+                  gap: 6,
+                  fontSize: 13,
+                  fontWeight: esUrgente ? 650 : 500,
                 }}
               >
-                <IconUrgent size={13} color={esUrgente ? STATUS.error.urgent : "var(--color-text-tertiary)"} />
+                <IconUrgent size={14} color={esUrgente ? STATUS.error.urgent : "var(--color-text-secondary)"} />
                 {esUrgente ? "Urgente" : ""}
               </button>
 
-              {/* WhatsApp */}
               {ped.cliente?.telefono && (
                 <a
                   href={typeof getWhatsAppUrl === "function" ? getWhatsAppUrl(String(ped.cliente.telefono).trim(), `Hola!, te mando por el pedido N° ${String(ped.id).padStart(4, "0")}`) : "#"}
                   target="_blank"
                   rel="noreferrer"
                   title="Abrir WhatsApp del cliente"
-                  style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12.5, fontWeight: 600, color: "#fff", background: SOCIAL.whatsapp, borderRadius: 8, padding: "6px 10px", textDecoration: "none", flexShrink: 0, height: 36 }}
+                  style={{
+                    boxSizing: "border-box",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: 6,
+                    height: PEDIDO_ACTION_H,
+                    minWidth: PEDIDO_ACTION_H,
+                    padding: "0 12px",
+                    fontSize: 13,
+                    fontWeight: 650,
+                    color: "#fff",
+                    background: SOCIAL.whatsapp,
+                    borderRadius: R,
+                    textDecoration: "none",
+                    flexShrink: 0,
+                    border: `1px solid ${SOCIAL.whatsapp}`,
+                  }}
                 >
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M20 11.5a8.5 8.5 0 10-15.5 4.8L4 21l4.9-1.3A8.5 8.5 0 1020 11.5z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /><path d="M9.6 8.9c.2-.4.4-.4.6-.4h.5c.2 0 .4 0 .6.4.2.5.8 1.9.9 2 .1.2.1.4 0 .6l-.4.5c-.1.1-.2.3-.1.5.2.3.7 1.2 1.8 1.9 1.4.9 2.5 1.2 2.8 1.3.3.1.5.1.7-.1l.8-.9c.2-.2.4-.3.7-.2.2.1 1.6.8 1.9.9.3.1.4.2.5.3.1.1.1.7-.2 1.3-.3.6-1.6 1.2-2.2 1.3-.6.1-1.4.1-2.3-.2-.5-.2-1.1-.5-1.9-.9-3.4-1.9-5.6-5.1-5.8-5.3-.2-.2-1.4-1.8-1.4-3.4 0-1.6.8-2.4 1.1-2.7z" fill="currentColor" /></svg>
                   WA
@@ -999,16 +1065,22 @@ export default function VistaPedidos({
               )}
             </div>
 
-            {!isMobile && <div style={{ flex: 1 }} />}
-
-            {/* Right side: primary actions */}
             {(ped.estado === "pendiente" || bloqueoTomarPedido || est?.next) && (
-              <div style={{ display: "flex", gap: 7, flexWrap: compact ? "wrap" : "nowrap" }}>
+              <div style={{
+                display: "flex",
+                flexWrap: "wrap",
+                gap: compact ? 6 : 8,
+                alignItems: "center",
+                justifyContent: (isMobile || compact) ? "stretch" : "flex-end",
+                width: (isMobile || compact) ? "100%" : "auto",
+                minWidth: 0,
+              }}
+              >
                 {ped.estado === "pendiente" && (
-                  <Btn small danger ghost full={!compact} onClick={() => rechazar(ped.id)}>Rechazar</Btn>
+                  <Btn small danger full={isMobile || compact} onClick={() => rechazar(ped.id)}>Rechazar</Btn>
                 )}
                 {bloqueoTomarPedido && (
-                  <Btn small primary full={!compact} onClick={() => marcarComprobanteTransferencia(ped, true)}>
+                  <Btn small primary full={isMobile || compact} onClick={() => marcarComprobanteTransferencia(ped, true)}>
                     <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
                       <svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M3 8l3.5 3.5L13 4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
                       Comprobante
@@ -1016,7 +1088,7 @@ export default function VistaPedidos({
                   </Btn>
                 )}
                 {est?.next && (
-                  <Btn small primary full={!compact} disabled={bloqueoTomarPedido} onClick={() => nextEstado(ped)}>
+                  <Btn small primary full={isMobile || compact} disabled={bloqueoTomarPedido} onClick={() => nextEstado(ped)}>
                     {est.nextLabel}
                   </Btn>
                 )}
@@ -1027,11 +1099,11 @@ export default function VistaPedidos({
 
         {/* ── Closed actions ── */}
         {isClosed(ped) && !closedInfo && (
-          <div style={{ borderTop: "1px solid var(--color-border-tertiary)", padding: "9px 14px", background: "var(--color-background-secondary)" }}>
-            <div style={{ display: "flex", gap: 7, alignItems: "center" }}>
-              <SecondaryButton small onClick={() => setDetalle(ped)} sx={{ flex: 1 }}>Ver detalle</SecondaryButton>
-              {!isMobile && <div style={{ flex: 1 }} />}
-              <Btn small danger ghost full={isMobile} onClick={() => solicitarEliminarPedido(ped)}>Eliminar</Btn>
+          <div style={{ borderTop: "1px solid var(--color-border-tertiary)", padding: "10px 12px", background: "var(--color-background-secondary)" }}>
+            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+              <SecondaryButton small onClick={() => setDetalle(ped)} sx={{ ...pedidoActionSecondarySx, ...(isMobile ? { flex: 1 } : {}) }}>Ver detalle</SecondaryButton>
+              {!isMobile && <div style={{ flex: 1, minWidth: 8 }} />}
+              <Btn small danger full={isMobile} onClick={() => solicitarEliminarPedido(ped)}>Eliminar</Btn>
             </div>
           </div>
         )}
@@ -1042,7 +1114,22 @@ export default function VistaPedidos({
   // ─── Kanban view renderer ─────────────────────────────────────────────────
   function renderKanban() {
     return (
-      <div style={{ display: "flex", gap: 12, overflowX: "auto", paddingBottom: 12, alignItems: "flex-start" }}>
+      <div
+        style={{
+          display: "flex",
+          gap: 14,
+          overflowX: "auto",
+          paddingBottom: 14,
+          paddingTop: 4,
+          marginLeft: -4,
+          marginRight: -4,
+          paddingLeft: 4,
+          paddingRight: 4,
+          alignItems: "flex-start",
+          scrollSnapType: "x proximity",
+          WebkitOverflowScrolling: "touch",
+        }}
+      >
         {KANBAN_COLS.map((col) => {
           const colPedidos = visiblesBase.filter((p) => {
             if (col.id === "entregado") return isClosed(p) && !isRejected(p);
@@ -1054,29 +1141,73 @@ export default function VistaPedidos({
             return new Date(b.hora) - new Date(a.hora);
           });
           return (
-            <div key={col.id} style={{ minWidth: 280, maxWidth: 320, flex: "0 0 300px" }}>
+            <div
+              key={col.id}
+              style={{
+                minWidth: 288,
+                maxWidth: 328,
+                flex: "0 0 304px",
+                scrollSnapAlign: "start",
+                display: "flex",
+                flexDirection: "column",
+                /* Altura fija: si solo hay max-height, el flex interno a veces no limita y el contenido se “corta” o se superpone */
+                height: "min(72vh, 820px)",
+                maxHeight: "min(72vh, 820px)",
+                minHeight: 280,
+                overflow: "hidden",
+                borderRadius: R,
+                border: "1px solid var(--color-border-tertiary)",
+                background: "var(--color-background-secondary)",
+                boxShadow: "0 1px 0 rgba(0,0,0,0.04)",
+              }}
+            >
               {/* Column header */}
               <div style={{
                 display: "flex",
                 alignItems: "center",
                 gap: 8,
-                padding: "8px 12px",
-                marginBottom: 8,
+                padding: "10px 12px",
+                flexShrink: 0,
+                position: "sticky",
+                top: 0,
+                zIndex: 2,
                 background: col.bg,
-                border: `1px solid ${col.border}`,
-                borderRadius: 10,
+                borderBottom: `1px solid ${col.border}`,
+                borderRadius: `${R} ${R} 0 0`,
+                backdropFilter: "blur(8px)",
               }}>
-                <div style={{ width: 8, height: 8, borderRadius: 99, background: col.accent, flexShrink: 0 }} />
-                <span style={{ fontSize: 13, fontWeight: 700, color: col.accent, flex: 1 }}>{col.label}</span>
-                <span style={{ fontSize: 12, fontWeight: 700, background: col.accent, color: "#fff", borderRadius: 99, padding: "1px 8px", minWidth: 22, textAlign: "center" }}>
+                <div style={{ width: 8, height: 8, borderRadius: 2, background: col.accent, flexShrink: 0, boxShadow: `0 0 0 2px ${col.border}` }} />
+                <span style={{ fontSize: 13, fontWeight: 750, color: col.accent, flex: 1, letterSpacing: 0.2 }}>{col.label}</span>
+                <span style={{ fontSize: 11, fontWeight: 750, background: col.accent, color: "#fff", borderRadius: R, padding: "3px 9px", minWidth: 24, textAlign: "center", fontVariantNumeric: "tabular-nums" }}>
                   {colPedidos.length}
                 </span>
               </div>
-              {/* Cards */}
-              <div style={{ display: "grid", gap: 8 }}>
+              {/* Cards: flex + scroll para que ninguna tarjeta quede recortada entre columnas */}
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 10,
+                  padding: "10px 10px 14px",
+                  overflowY: "auto",
+                  overflowX: "hidden",
+                  flex: "1 1 0%",
+                  minHeight: 0,
+                  WebkitOverflowScrolling: "touch",
+                }}
+              >
                 {colPedidos.length === 0 ? (
-                  <div style={{ padding: "20px 12px", textAlign: "center", color: "var(--color-text-tertiary)", fontSize: 12, background: "var(--color-background-secondary)", borderRadius: 10, border: "1px dashed var(--color-border-tertiary)" }}>
-                    Sin pedidos
+                  <div style={{
+                    padding: "22px 12px",
+                    textAlign: "center",
+                    color: "var(--color-text-tertiary)",
+                    fontSize: 12,
+                    lineHeight: 1.45,
+                    background: "var(--color-background-primary)",
+                    borderRadius: R,
+                    border: "1px dashed var(--color-border-secondary)",
+                  }}>
+                    Sin pedidos en esta etapa
                   </div>
                 ) : (
                   colPedidos.map((ped) => renderPedidoCard(ped, { compact: true }))
@@ -1089,76 +1220,120 @@ export default function VistaPedidos({
     );
   }
 
-  return <div>
+  return <div style={{ width: "100%", maxWidth: "100%", boxSizing: "border-box" }}>
     {renderDeliveryAssignmentModal()}
 
-    {/* ── Page header ── */}
-    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 14, flexWrap: "wrap" }}>
-      <SectionHeader
-        title="Pedidos"
-        subtitle={pendientes > 0 ? `${pendientes} nuevo${pendientes > 1 ? "s" : ""}` : "Sin pendientes"}
-        sx={{ mb: 0 }}
-      />
-      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-        {/* Kanban / List toggle — only on activos tab */}
-        {filtro === "activos" && (
-          <div style={{ display: "flex", borderRadius: 8, border: "1px solid var(--color-border-secondary)", overflow: "hidden" }}>
-            {[
-              { mode: false, icon: <IconList size={14} />, label: "Lista" },
-              { mode: true,  icon: <IconKanban size={14} />, label: "Kanban" },
-            ].map(({ mode, icon, label }) => (
-              <button
-                key={String(mode)}
-                onClick={() => setModoKanban(mode)}
-                title={label}
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 5,
-                  padding: "6px 11px",
-                  fontSize: 12,
-                  fontWeight: modoKanban === mode ? 700 : 400,
-                  background: modoKanban === mode ? "var(--color-background-tertiary)" : "transparent",
-                  color: modoKanban === mode ? "var(--color-text-primary)" : "var(--color-text-secondary)",
-                  border: "none",
-                  cursor: "pointer",
-                  fontFamily: "inherit",
-                  transition: "all 0.15s",
-                }}
-              >
-                {icon}
-                {!isMobile && label}
-              </button>
-            ))}
-          </div>
-        )}
-        <SecondaryButton small onClick={() => {
-          const now = new Date();
-          const y = now.getFullYear();
-          const m = String(now.getMonth() + 1).padStart(2, "0");
-          const d = String(now.getDate()).padStart(2, "0");
-          setHistorialFecha(`${y}-${m}-${d}`);
-          setShowInforme(true);
-        }}>
-          Informe de hoy
-        </SecondaryButton>
+    {/* ── Page header + tabs ── */}
+    <AppCard
+      sx={{
+        borderRadius: R,
+        p: 0,
+        mb: 2,
+        overflow: "hidden",
+        borderColor: "divider",
+        background: (theme) => (theme.palette.mode === "dark"
+          ? "linear-gradient(155deg, rgba(29, 158, 117, 0.11) 0%, rgba(27, 27, 25, 1) 48%)"
+          : "linear-gradient(155deg, rgba(29, 158, 117, 0.09) 0%, rgba(248, 248, 247, 1) 42%)"),
+      }}
+    >
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "14px 16px 10px", flexWrap: "wrap" }}>
+        <SectionHeader
+          title="Pedidos"
+          subtitle={headerSubtitle}
+          sx={{ mb: 0 }}
+        />
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          {filtro === "activos" && (
+            <div
+              role="group"
+              aria-label="Vista de pedidos"
+              style={{
+                display: "flex",
+                borderRadius: R,
+                border: "1px solid var(--color-border-secondary)",
+                overflow: "hidden",
+                background: "var(--color-background-primary)",
+                boxShadow: "inset 0 1px 0 rgba(255,255,255,0.06)",
+              }}
+            >
+              {[
+                { mode: false, icon: <IconList size={14} />, label: "Lista" },
+                { mode: true, icon: <IconKanban size={14} />, label: "Kanban" },
+              ].map(({ mode, icon, label }) => (
+                <button
+                  key={String(mode)}
+                  type="button"
+                  onClick={() => setModoKanban(mode)}
+                  title={label}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 5,
+                    padding: "7px 12px",
+                    fontSize: 12,
+                    fontWeight: modoKanban === mode ? 750 : 500,
+                    background: modoKanban === mode ? "var(--color-background-tertiary)" : "transparent",
+                    color: modoKanban === mode ? "var(--color-text-primary)" : "var(--color-text-secondary)",
+                    border: "none",
+                    cursor: "pointer",
+                    fontFamily: "inherit",
+                    transition: "background 0.15s, color 0.15s",
+                  }}
+                >
+                  {icon}
+                  {!isMobile && label}
+                </button>
+              ))}
+            </div>
+          )}
+          <SecondaryButton small onClick={() => {
+            const now = new Date();
+            const y = now.getFullYear();
+            const m = String(now.getMonth() + 1).padStart(2, "0");
+            const d = String(now.getDate()).padStart(2, "0");
+            setHistorialFecha(`${y}-${m}-${d}`);
+            setShowInforme(true);
+          }}>
+            Informe de hoy
+          </SecondaryButton>
+        </div>
       </div>
-    </div>
-
-    {/* ── Tabs ── */}
-    <ResponsiveTabs tabs={PEDIDOS_TABS} value={filtro} onChange={cambiarTab} sx={{ mb: 2 }} />
+      <ResponsiveTabs
+        tabs={PEDIDOS_TABS}
+        value={filtro}
+        onChange={cambiarTab}
+        sx={{
+          mb: 0,
+          px: 1,
+          minHeight: 44,
+          borderTop: "1px solid",
+          borderColor: "divider",
+          background: (theme) => (theme.palette.mode === "dark" ? "rgba(0,0,0,0.12)" : "rgba(255,255,255,0.35)"),
+        }}
+      />
+    </AppCard>
 
     {/* ── Historial date picker ── */}
     {filtro === "historial" && (
-      <AppCard sx={{ p: "10px 12px", mb: 1.5 }}>
+      <AppCard sx={{ borderRadius: R, p: "12px 14px", mb: 1.5, background: "var(--color-background-secondary)" }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: isMobile ? "wrap" : "nowrap" }}>
-          <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Fecha del historial</div>
+          <div style={{ fontSize: 13, fontWeight: 600, color: "var(--color-text-primary)" }}>Fecha del historial</div>
           <div style={{ display: "flex", alignItems: "center", gap: 8, width: isMobile ? "100%" : "auto" }}>
             <input
               type="date"
               value={historialFecha}
               onChange={(e) => setHistorialFecha(e.target.value)}
-              style={{ minHeight: 36, fontSize: 13, flex: isMobile ? 1 : "none" }}
+              style={{
+                minHeight: 38,
+                fontSize: 13,
+                flex: isMobile ? 1 : "none",
+                borderRadius: R,
+                border: "1px solid var(--color-border-secondary)",
+                padding: "0 10px",
+                background: "var(--color-background-primary)",
+                color: "var(--color-text-primary)",
+                fontFamily: "inherit",
+              }}
             />
             <SecondaryButton small onClick={() => setShowInforme(true)}>Ver informe</SecondaryButton>
           </div>
@@ -1183,15 +1358,21 @@ export default function VistaPedidos({
                 key={card.id}
                 onClick={() => setFiltroEstado(isActive && card.id !== "todos" ? "todos" : card.id)}
                 sx={{
+                  borderRadius: R,
                   p: "11px 13px",
                   display: "grid",
                   gap: 0.5,
                   cursor: "pointer",
                   borderColor: isActive ? card.accent : "divider",
                   borderWidth: isActive ? 2 : 1,
-                  transition: "all 0.15s",
+                  transition: "border-color 0.15s, box-shadow 0.15s",
                   userSelect: "none",
-                  "&:hover": { borderColor: card.accent },
+                  "&:hover": {
+                    borderColor: card.accent,
+                    boxShadow: (theme) => theme.palette.mode === "dark"
+                      ? "0 6px 18px rgba(0,0,0,0.28)"
+                      : "0 6px 18px rgba(15, 23, 42, 0.07)",
+                  },
                 }}
               >
                 <div style={{ fontSize: 11.5, fontWeight: isActive ? 700 : 500, color: isActive ? card.accent : "var(--color-text-tertiary)", textTransform: "uppercase", letterSpacing: 0.5 }}>{card.label}</div>
@@ -1214,7 +1395,7 @@ export default function VistaPedidos({
           { label: "En camino",  value: enCaminoHoy,   tone: "teal",  accent: "#0D9488" },
           { label: "Entregados", value: entregadosHoy, tone: "green", accent: STATUS.success.main },
         ].map((card) => (
-          <AppCard key={card.label} sx={{ p: "11px 13px", display: "grid", gap: 0.5 }}>
+          <AppCard key={card.label} sx={{ borderRadius: R, p: "11px 13px", display: "grid", gap: 0.5 }}>
             <div style={{ fontSize: 11.5, fontWeight: 500, color: "var(--color-text-tertiary)", textTransform: "uppercase", letterSpacing: 0.5 }}>{card.label}</div>
             <div style={{ fontSize: 22, fontWeight: 800, lineHeight: 1.15, fontVariantNumeric: "tabular-nums" }}>{card.value}</div>
             <div style={{ display: "flex" }}><Chip c={card.tone} small>hoy</Chip></div>
@@ -1226,33 +1407,56 @@ export default function VistaPedidos({
     {/* ── Search bar (list mode only) ── */}
     {!modoKanban && (
       <div style={{ position: "relative", marginBottom: 12 }}>
-        <span style={{ position: "absolute", left: 11, top: "50%", transform: "translateY(-50%)", pointerEvents: "none", display: "flex", alignItems: "center" }}>
+        <span style={{ position: "absolute", left: 13, top: "50%", transform: "translateY(-50%)", pointerEvents: "none", display: "flex", alignItems: "center", opacity: busquedaFocus ? 1 : 0.75 }}>
           <IconSearch size={15} color="var(--color-text-tertiary)" />
         </span>
         <input
-          type="text"
+          type="search"
+          autoComplete="off"
           placeholder="Buscar por #ID, nombre o teléfono..."
           value={busqueda}
           onChange={(e) => setBusqueda(e.target.value)}
+          onFocus={() => setBusquedaFocus(true)}
+          onBlur={() => setBusquedaFocus(false)}
           style={{
             width: "100%",
-            height: 40,
-            paddingLeft: 34,
-            paddingRight: busqueda ? 36 : 12,
+            height: 42,
+            paddingLeft: 38,
+            paddingRight: busqueda ? 44 : 12,
             fontSize: 13.5,
-            borderRadius: 10,
-            border: busqueda ? "1.5px solid var(--color-border-primary)" : "1px solid var(--color-border-secondary)",
+            borderRadius: R,
+            border: busqueda || busquedaFocus ? "1.5px solid var(--color-border-primary)" : "1px solid var(--color-border-secondary)",
             background: "var(--color-background-secondary)",
             color: "var(--color-text-primary)",
             fontFamily: "inherit",
             outline: "none",
-            transition: "border-color 0.15s",
+            boxShadow: busquedaFocus ? "0 0 0 3px rgba(29, 158, 117, 0.2)" : "none",
+            transition: "border-color 0.15s, box-shadow 0.15s",
           }}
         />
         {busqueda && (
           <button
+            type="button"
+            aria-label="Limpiar búsqueda"
             onClick={() => setBusqueda("")}
-            style={{ position: "absolute", right: 10, top: "50%", transform: "translateY(-50%)", background: "none", border: "none", cursor: "pointer", padding: 2, display: "flex", alignItems: "center", color: "var(--color-text-tertiary)" }}
+            style={{
+              position: "absolute",
+              right: 8,
+              top: "50%",
+              transform: "translateY(-50%)",
+              width: 28,
+              height: 28,
+              borderRadius: R,
+              background: "var(--color-background-tertiary)",
+              border: "1px solid var(--color-border-tertiary)",
+              cursor: "pointer",
+              padding: 0,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              color: "var(--color-text-secondary)",
+              transition: "background 0.15s, border-color 0.15s",
+            }}
           >
             <IconX size={13} />
           </button>
@@ -1271,28 +1475,42 @@ export default function VistaPedidos({
 
     {/* ── Empty state ── */}
     {!modoKanban && visibles.length === 0 && (
-      <div style={{ textAlign: "center", padding: "44px 0 36px", color: "var(--color-text-secondary)" }}>
-        <div style={{ fontSize: 36, marginBottom: 10, opacity: 0.18 }}>
-          <IconPackage size={48} color="var(--color-text-tertiary)" />
+      <AppCard sx={{ borderRadius: R, p: "36px 20px", textAlign: "center", background: "var(--color-background-secondary)" }}>
+        <div style={{
+          width: 72,
+          height: 72,
+          margin: "0 auto 16px",
+          borderRadius: R,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          background: "var(--color-background-tertiary)",
+          border: "1px dashed var(--color-border-secondary)",
+        }}
+        >
+          <IconPackage size={36} color="var(--color-text-tertiary)" />
         </div>
-        <div style={{ fontSize: 13.5, fontWeight: 500 }}>
+        <div style={{ fontSize: 15, fontWeight: 650, color: "var(--color-text-primary)", marginBottom: 6 }}>
+          {busqueda.trim() ? "No hay coincidencias" : filtro === "historial" ? "Sin pedidos en esta fecha" : filtroEstado !== "todos" ? "Nada con este filtro" : "No hay pedidos activos"}
+        </div>
+        <div style={{ fontSize: 13, color: "var(--color-text-secondary)", lineHeight: 1.5, maxWidth: "100%" }}>
           {busqueda.trim()
-            ? <span>Sin resultados. <button onClick={() => setBusqueda("")} style={{ background: "none", border: "none", color: "var(--color-text-primary)", textDecoration: "underline", cursor: "pointer", fontSize: 13.5, fontFamily: "inherit", padding: 0 }}>Limpiar búsqueda</button></span>
+            ? <span>Probá otro término o <button type="button" onClick={() => setBusqueda("")} style={{ background: "none", border: "none", color: "var(--color-text-primary)", textDecoration: "underline", cursor: "pointer", fontSize: 13, fontFamily: "inherit", padding: 0, fontWeight: 600 }}>limpiar la búsqueda</button>.</span>
             : filtro === "historial"
-              ? "Sin historial para la fecha seleccionada."
+              ? "Elegí otra fecha o revisá el informe del día."
               : filtroEstado !== "todos"
-                ? <span>Sin pedidos con ese filtro. <button onClick={() => setFiltroEstado("todos")} style={{ background: "none", border: "none", color: "var(--color-text-primary)", textDecoration: "underline", cursor: "pointer", fontSize: 13.5, fontFamily: "inherit", padding: 0 }}>Ver todos</button></span>
-                : "No hay pedidos activos."
+                ? <span><button type="button" onClick={() => setFiltroEstado("todos")} style={{ background: "none", border: "none", color: "var(--color-text-primary)", textDecoration: "underline", cursor: "pointer", fontSize: 13, fontFamily: "inherit", padding: 0, fontWeight: 600 }}>Ver todos los activos</button></span>
+                : "Los nuevos pedidos aparecerán acá cuando los clientes envíen su pedido."
           }
         </div>
-      </div>
+      </AppCard>
     )}
 
     {/* ── Kanban or List ── */}
     {modoKanban && filtro === "activos"
       ? renderKanban()
       : (
-        <div style={{ display: "grid", gap: 10 }}>
+        <div style={{ display: "grid", gap: 12 }}>
           {visiblesSorted.map((ped) => renderPedidoCard(ped))}
         </div>
       )
@@ -1426,6 +1644,7 @@ export default function VistaPedidos({
     {showInforme && <Modal title={`Informe ${formatFechaInforme(historialFecha)}`} onClose={() => setShowInforme(false)} size={isMobile ? 460 : 680}>
       <div style={{ display: "grid", gap: isMobile ? 8 : 10 }}>
         <AppCard sx={{
+          borderRadius: R,
           p: isMobile ? "10px 10px" : "12px 12px",
           border: "1px solid rgba(96, 177, 255, 0.35)",
           background: "linear-gradient(135deg, rgba(29, 158, 117, 0.13), rgba(110, 165, 255, 0.14))",
@@ -1453,7 +1672,7 @@ export default function VistaPedidos({
           <SecondaryButton small onClick={imprimirInforme}>Imprimir / PDF</SecondaryButton>
         </div>
 
-        <AppCard sx={{ p: isMobile ? "10px 10px" : "11px 11px" }}>
+        <AppCard sx={{ borderRadius: R, p: isMobile ? "10px 10px" : "11px 11px" }}>
           <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginBottom: 6, textTransform: "uppercase", letterSpacing: .8 }}>
             Metricas principales
           </div>
@@ -1466,7 +1685,7 @@ export default function VistaPedidos({
             ].map((item) => (
               <div key={item.label} style={{
                 border: "1px solid var(--color-border-secondary)",
-                borderRadius: 12,
+                borderRadius: R,
                 padding: "8px 8px",
                 minHeight: isMobile ? 66 : 70,
                 display: "grid",
@@ -1476,13 +1695,13 @@ export default function VistaPedidos({
               }}>
                 <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>{item.label}</div>
                 <div style={{ fontSize: isMobile ? 23 : 24, fontWeight: 800, lineHeight: 1, fontVariantNumeric: "tabular-nums" }}>{item.value}</div>
-                <div style={{ height: 4, width: 30, borderRadius: 999, background: toneColor(item.tone) }} />
+                <div style={{ height: 4, width: 30, borderRadius: 2, background: toneColor(item.tone) }} />
               </div>
             ))}
           </div>
         </AppCard>
 
-        <AppCard sx={{ p: isMobile ? "10px 10px" : "11px 11px", display: "grid", gap: 8 }}>
+        <AppCard sx={{ borderRadius: R, p: isMobile ? "10px 10px" : "11px 11px", display: "grid", gap: 8 }}>
           <div style={{ fontSize: 12, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: .8 }}>
             Facturacion por metodo de pago
           </div>
@@ -1501,7 +1720,7 @@ export default function VistaPedidos({
                     alignItems: "center",
                     gap: 10,
                     border: "1px solid var(--color-border-secondary)",
-                    borderRadius: 10,
+                    borderRadius: R,
                     padding: "8px 10px",
                     background: "var(--color-background-secondary)",
                   }}
@@ -1519,7 +1738,7 @@ export default function VistaPedidos({
           )}
         </AppCard>
 
-        <AppCard sx={{ p: isMobile ? "10px 10px" : "11px 11px", display: "grid", gap: 8 }}>
+        <AppCard sx={{ borderRadius: R, p: isMobile ? "10px 10px" : "11px 11px", display: "grid", gap: 8 }}>
           <div style={{ fontSize: 12, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: .8 }}>
             Pedidos por tipo de envio
           </div>
@@ -1530,7 +1749,7 @@ export default function VistaPedidos({
               {informeByEnvio.map((item) => {
                 const pct = informeTotalPedidos > 0 ? Math.round((item.cantidad / informeTotalPedidos) * 100) : 0;
                 return (
-                  <div key={item.label} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, border: "1px solid var(--color-border-secondary)", borderRadius: 10, padding: "8px 10px", background: "var(--color-background-secondary)" }}>
+                  <div key={item.label} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, border: "1px solid var(--color-border-secondary)", borderRadius: R, padding: "8px 10px", background: "var(--color-background-secondary)" }}>
                     <div style={{ display: "grid", gap: 2 }}>
                       <div style={{ fontSize: 14, fontWeight: 700 }}>{item.label}</div>
                       <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>{pct}% del total</div>
@@ -1544,14 +1763,14 @@ export default function VistaPedidos({
         </AppCard>
 
         <div style={{ display: "grid", gap: 6, gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr" }}>
-          <AppCard sx={{ p: isMobile ? "10px 10px" : "11px 11px", display: "grid", gap: 6 }}>
+          <AppCard sx={{ borderRadius: R, p: isMobile ? "10px 10px" : "11px 11px", display: "grid", gap: 6 }}>
             <div style={{ fontSize: 12, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: .8 }}>Comportamiento</div>
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}><span style={{ color: "var(--color-text-secondary)" }}>Entregados</span><strong>{informeEntregados}</strong></div>
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}><span style={{ color: "var(--color-text-secondary)" }}>Ticket promedio</span><strong>$ {informeTicketPromedio.toLocaleString("es-AR")}</strong></div>
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}><span style={{ color: "var(--color-text-secondary)" }}>Tasa de rechazo</span><strong>{informeTasaRechazo}%</strong></div>
             {informeRangoHorario && <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}><span style={{ color: "var(--color-text-secondary)" }}>Horario</span><strong>{informeRangoHorario.desde} – {informeRangoHorario.hasta}</strong></div>}
           </AppCard>
-          <AppCard sx={{ p: isMobile ? "10px 10px" : "11px 11px", display: "grid", gap: 6 }}>
+          <AppCard sx={{ borderRadius: R, p: isMobile ? "10px 10px" : "11px 11px", display: "grid", gap: 6 }}>
             <div style={{ fontSize: 12, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: .8 }}>Preferencias</div>
             <div style={{ display: "grid", gap: 3 }}>
               <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Pago mas usado</div>
@@ -1567,12 +1786,12 @@ export default function VistaPedidos({
           </AppCard>
         </div>
 
-        <AppCard sx={{ p: isMobile ? "10px 10px" : "11px 11px", display: "grid", gap: 6 }}>
+        <AppCard sx={{ borderRadius: R, p: isMobile ? "10px 10px" : "11px 11px", display: "grid", gap: 6 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Conversion del dia</div>
             <div style={{ fontSize: 13, fontWeight: 700 }}>{informeTasaAceptacion}% aceptacion</div>
           </div>
-          <div style={{ height: 8, borderRadius: 999, overflow: "hidden", background: "var(--color-background-tertiary)", display: "flex" }}>
+          <div style={{ height: 8, borderRadius: 2, overflow: "hidden", background: "var(--color-background-tertiary)", display: "flex" }}>
             <div style={{ width: `${informeTasaAceptacion}%`, background: "linear-gradient(90deg, #1D9E75, #56c7a0)" }} />
             <div style={{ width: `${informeTasaRechazo}%`, background: "linear-gradient(90deg, #E24B4A, #ff8f8e)" }} />
           </div>
@@ -1583,7 +1802,7 @@ export default function VistaPedidos({
         </AppCard>
 
         {informePedidos.length > 0 && (
-          <AppCard sx={{ p: isMobile ? "10px 10px" : "11px 11px", display: "grid", gap: 8 }}>
+          <AppCard sx={{ borderRadius: R, p: isMobile ? "10px 10px" : "11px 11px", display: "grid", gap: 8 }}>
             <div style={{ fontSize: 12, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: .8 }}>
               Pedidos del dia
             </div>
@@ -1594,7 +1813,7 @@ export default function VistaPedidos({
                 const hora = p.hora ? new Date(p.hora).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" }) : "";
                 const items = (p.items || []).map((i) => `${i.nombre} x${i.qty}`).join(", ");
                 return (
-                  <div key={p.id} style={{ display: "flex", alignItems: "flex-start", gap: 10, padding: "7px 8px", borderRadius: 8, background: "var(--color-background-secondary)", fontSize: 12 }}>
+                  <div key={p.id} style={{ display: "flex", alignItems: "flex-start", gap: 10, padding: "7px 8px", borderRadius: R, background: "var(--color-background-secondary)", fontSize: 12 }}>
                     <div style={{ fontVariantNumeric: "tabular-nums", color: "var(--color-text-tertiary)", flexShrink: 0, paddingTop: 1 }}>{hora}</div>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontWeight: 600, fontSize: 13 }}>#{String(p.id).padStart(4, "0")} {p.cliente?.nombre || ""}</div>

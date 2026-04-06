@@ -13,6 +13,7 @@ export function PrimaryButton({ children, small, full, disabled, onClick, sx, ..
       sx={{
         minHeight: small ? 40 : 44,
         fontWeight: 700,
+        borderRadius: "4px",
         ...sx,
       }}
       {...rest}
@@ -36,6 +37,7 @@ export function SecondaryButton({ children, small, full, disabled, onClick, sx, 
         color: "text.primary",
         borderColor: "divider",
         fontWeight: 650,
+        borderRadius: "4px",
         '&:hover': { borderColor: "text.secondary" },
         ...sx,
       }}
@@ -56,7 +58,7 @@ export function DangerButton({ children, small, full, disabled, onClick, ghost, 
         fullWidth={!!full}
         disabled={disabled}
         onClick={onClick}
-        sx={{ minHeight: small ? 40 : 44, fontWeight: 700, ...sx }}
+        sx={{ minHeight: small ? 40 : 44, fontWeight: 700, borderRadius: "4px", ...sx }}
         {...rest}
       >
         {children}
@@ -74,6 +76,7 @@ export function DangerButton({ children, small, full, disabled, onClick, ghost, 
       onClick={onClick}
       sx={{
         minHeight: small ? 40 : 44,
+        borderRadius: "4px",
         backgroundColor: (theme) => alpha(theme.palette.error.main, theme.palette.mode === "dark" ? 0.16 : 0.1),
         borderColor: (theme) => alpha(theme.palette.error.main, 0.45),
         color: "error.main",
