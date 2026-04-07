@@ -275,12 +275,9 @@ function getUnidadPrecio(item, nombre) {
 }
 
 function buildUnidadesFromForm(form) {
-  const unidad = normalizeMoney(form?.precioUnidad);
-  const media = normalizeMoney(form?.precioMedia);
-  const out = [];
-  if (unidad > 0) out.push({ id: 1, nombre: "Unidad", precio: unidad, on: true });
-  if (media > 0) out.push({ id: 2, nombre: "Media", precio: media, on: true });
-  return out;
+  return (form?.variantes || [])
+    .filter(v => String(v.nombre || "").trim() && normalizeMoney(v.precio) > 0)
+    .map((v, i) => ({ id: i + 1, nombre: String(v.nombre).trim(), precio: normalizeMoney(v.precio), on: true }));
 }
 
 function normalizeMenuIngredientModel(ingrediente) {
@@ -3925,10 +3922,16 @@ export default function App() {
         </Field>
         <Field label="Descripcion"><input value={form.descripcion || ""} onChange={e => setForm(f => ({ ...f, descripcion: e.target.value }))} placeholder="Descripcion breve" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
         <Field label="Precio ($)"><input type="number" value={form.precio || ""} onChange={e => setForm(f => ({ ...f, precio: e.target.value }))} placeholder="0" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
-        <Field label="Opciones por unidad" hint="Opcional. Si completas estos precios, el cliente podra elegir al pedir.">
-          <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 8 }}>
-            <input type="number" value={form.precioUnidad || ""} onChange={e => setForm(f => ({ ...f, precioUnidad: e.target.value }))} placeholder="Precio Unidad" style={{ width: "100%", boxSizing: "border-box" }} />
-            <input type="number" value={form.precioMedia || ""} onChange={e => setForm(f => ({ ...f, precioMedia: e.target.value }))} placeholder="Precio Media" style={{ width: "100%", boxSizing: "border-box" }} />
+        <Field label="Variantes / Opciones" hint="Opcional. Ej: Unidad, Media docena, Docena. El cliente elige al agregar.">
+          <div style={{ display: "grid", gap: 6 }}>
+            {(form.variantes || []).map((v, i) => (
+              <div key={i} style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                <input value={v.nombre} onChange={e => setForm(f => ({ ...f, variantes: f.variantes.map((x, j) => j === i ? { ...x, nombre: e.target.value } : x) }))} placeholder="Nombre (ej: Docena)" style={{ flex: 1, boxSizing: "border-box", fontSize: 13 }} />
+                <input type="number" value={v.precio} onChange={e => setForm(f => ({ ...f, variantes: f.variantes.map((x, j) => j === i ? { ...x, precio: e.target.value } : x) }))} placeholder="Precio" style={{ width: 90, boxSizing: "border-box", fontSize: 13 }} />
+                <button onClick={() => setForm(f => ({ ...f, variantes: f.variantes.filter((_, j) => j !== i) }))} style={{ background: "none", border: "none", cursor: "pointer", color: "var(--color-text-tertiary)", fontSize: 16, padding: "0 4px" }}>x</button>
+              </div>
+            ))}
+            <Btn small onClick={() => setForm(f => ({ ...f, variantes: [...(f.variantes || []), { nombre: "", precio: "" }] }))}>+ Variante</Btn>
           </div>
         </Field>
         <Field label="Etiqueta de promo" hint="Opcional. Ej: 2x1, 20% OFF, Promo"><input value={form.etiqueta || ""} onChange={e => setForm(f => ({ ...f, etiqueta: e.target.value.slice(0, 20) }))} placeholder="Dejar vacio si no hay promo" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
@@ -4542,7 +4545,7 @@ export default function App() {
             })}
           </div>
         </div>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: isMobile ? "wrap" : "nowrap", gap: isMobile ? 8 : 0, marginBottom: 16 }}><span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>{comercio.menu.length} productos  {comercio.menu.filter(i => i.on).length} disponibles</span><Btn small disabled={!menuEditMode} onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } setForm({ nombre: "", cat: cats[0] || "", catCustom: cats.length === 0, descripcion: "", precio: "", precioUnidad: "", precioMedia: "", minIngredientes: "", maxIngredientes: "" }); setModal("addItem"); }}>+ Producto</Btn></div>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: isMobile ? "wrap" : "nowrap", gap: isMobile ? 8 : 0, marginBottom: 16 }}><span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>{comercio.menu.length} productos  {comercio.menu.filter(i => i.on).length} disponibles</span><Btn small disabled={!menuEditMode} onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } setForm({ nombre: "", cat: cats[0] || "", catCustom: cats.length === 0, descripcion: "", precio: "", variantes: [], minIngredientes: "", maxIngredientes: "" }); setModal("addItem"); }}>+ Producto</Btn></div>
         {cats.length === 0 && <div style={{ textAlign: "center", padding: "40px 0", color: "var(--color-text-secondary)" }}><div style={{ fontSize: 28, marginBottom: 8, opacity: .3 }}></div><div style={{ fontSize: 13 }}>Sin productos.</div></div>}
         {cats.map(cat => <div key={cat} style={{ marginBottom: 22 }}>
           {(() => {
@@ -4566,7 +4569,7 @@ export default function App() {
                         <Toggle val={item.on} onChange={v => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } updItem(item.id, i => ({ ...i, on: v })); }} size={20} />
                         {idx > 0 && <IconBtn title="Subir producto" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } moveMenuItem(item.id, cat, -1); }}>{"\u2191"}</IconBtn>}
                         {idx < arr.length - 1 && <IconBtn title="Bajar producto" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } moveMenuItem(item.id, cat, 1); }}>{"\u2193"}</IconBtn>}
-                        <IconBtn title="Editar producto" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } setForm({ nombre: item.nombre, cat: item.cat, descripcion: item.descripcion || "", precio: item.precio, precioUnidad: getUnidadPrecio(item, "unidad"), precioMedia: getUnidadPrecio(item, "media"), minIngredientes: item.minIngredientes || "", maxIngredientes: item.maxIngredientes || "", etiqueta: item.etiqueta || "", precioOriginal: item.precioOriginal || "" }); setEditId(item.id); setModal("editItem"); }}><svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></IconBtn>
+                        <IconBtn title="Editar producto" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } setForm({ nombre: item.nombre, cat: item.cat, descripcion: item.descripcion || "", precio: item.precio, variantes: getItemUnidadesActivas(item).map(u => ({ nombre: u.nombre, precio: String(u.precio) })), minIngredientes: item.minIngredientes || "", maxIngredientes: item.maxIngredientes || "", etiqueta: item.etiqueta || "", precioOriginal: item.precioOriginal || "" }); setEditId(item.id); setModal("editItem"); }}><svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></IconBtn>
                         <IconBtn danger title="Eliminar producto" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } askConfirm({ title: "Eliminar producto", message: `Se eliminara \"${item.nombre}\" del menu. Esta accion no se puede deshacer.`, confirmLabel: "Eliminar producto", onConfirm: () => upd(cid, c => ({ ...c, menu: c.menu.filter(i => i.id !== item.id) })), danger: true }); }}>x</IconBtn>
                       </div>
                     </div>
