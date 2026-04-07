@@ -59,7 +59,26 @@ export default function VistaCliente({
 
   const pedidoConfirmadoFromUrl = typeof window !== "undefined" ? (new URLSearchParams(window.location.search).get("pedidoConfirmado") || "").trim() : "";
 
-  const [carrito, setCarrito] = useState([]);
+  const carritoStorageKey = comercio?.id ? `carrito_${comercio.id}` : null;
+  const clienteStorageKey = comercio?.id ? `cliente_${comercio.id}` : null;
+  const [carrito, setCarrito] = useState(() => {
+    if (!carritoStorageKey) return [];
+    // Si hay pedido confirmado en URL, limpiar storage y no restaurar
+    if (pedidoConfirmadoFromUrl) {
+      try { localStorage.removeItem(carritoStorageKey); } catch {}
+      return [];
+    }
+    try {
+      const saved = localStorage.getItem(carritoStorageKey);
+      if (!saved) return [];
+      const parsed = JSON.parse(saved);
+      const items = parsed?.items;
+      const ts = parsed?.ts;
+      if (!Array.isArray(items) || !items.length) return [];
+      if (ts && Date.now() - ts > 24 * 60 * 60 * 1000) { localStorage.removeItem(carritoStorageKey); return []; }
+      return items;
+    } catch { return []; }
+  });
   const [personalizando, setPersonalizando] = useState(null);
   const [ingrTemp, setIngrTemp] = useState({});
   const [unidadTemp, setUnidadTemp] = useState(null);
@@ -99,7 +118,15 @@ export default function VistaCliente({
     const offset = pillLeft - containerLeft - (el.clientWidth / 2) + (pillWidth / 2);
     el.scrollBy({ left: offset, behavior: "smooth" });
   }, [catActiva]);
-  const [clienteForm, setClienteForm] = useState({ nombre: "", telefono: "", direccion: "" });
+  const [clienteForm, setClienteForm] = useState(() => {
+    if (!clienteStorageKey) return { nombre: "", telefono: "", direccion: "" };
+    try {
+      const saved = localStorage.getItem(clienteStorageKey);
+      if (!saved) return { nombre: "", telefono: "", direccion: "" };
+      const parsed = JSON.parse(saved);
+      return { nombre: parsed.nombre || "", telefono: parsed.telefono || "", direccion: parsed.direccion || "" };
+    } catch { return { nombre: "", telefono: "", direccion: "" }; }
+  });
   const [comentarioPedido, setComentarioPedido] = useState("");
   const [pedidoConfirmadoId, setPedidoConfirmadoId] = useState(() => pedidoConfirmadoFromUrl || null);
   const [pedidoConfirmado, setPedidoConfirmado] = useState(null);
@@ -112,6 +139,25 @@ export default function VistaCliente({
   const onCheckMercadoPagoConfigRef = useRef(onCheckMercadoPagoConfig);
   const trackingFromUrl = typeof window !== "undefined" ? (new URLSearchParams(window.location.search).get("seguimiento") || "").trim() : "";
   const trackingDisponible = (lastTrackingPedidoId || trackingFromUrl || "").trim();
+
+  // ── Persistir carrito en localStorage ──
+  const carritoGuardadoRef = useRef(false);
+  useEffect(() => {
+    if (!carritoStorageKey) return;
+    // No guardar si estamos en pantalla de confirmado (pedido ya enviado)
+    if (step === "confirmado") { try { localStorage.removeItem(carritoStorageKey); } catch {} return; }
+    if (carrito.length === 0) { localStorage.removeItem(carritoStorageKey); return; }
+    carritoGuardadoRef.current = true;
+    try { localStorage.setItem(carritoStorageKey, JSON.stringify({ items: carrito, ts: Date.now() })); } catch {}
+  }, [carrito, carritoStorageKey, step]);
+
+  // ── Persistir datos del cliente ──
+  useEffect(() => {
+    if (!clienteStorageKey) return;
+    const { nombre, telefono, direccion } = clienteForm;
+    if (!nombre && !telefono && !direccion) { try { localStorage.removeItem(clienteStorageKey); } catch {} return; }
+    try { localStorage.setItem(clienteStorageKey, JSON.stringify({ nombre, telefono, direccion })); } catch {}
+  }, [clienteForm, clienteStorageKey]);
 
   useEffect(() => {
     if (pedidoConfirmadoId && pedidos.length > 0) {
@@ -783,6 +829,9 @@ export default function VistaCliente({
           items: carrito.map((c) => ({ nombre: c.nombre, qty: c.qty, precio: c.precio, precioBase: c.precioBase, precioExtras: c.precioExtras, ingredientes: c.ingredientes.map((g) => formatIngredienteTexto(g)).filter(Boolean) })),
           envio: envioSeleccionado, pago: pagoPedido, total }, { requireMercadoPagoCheckout: pagoEsMercadoPago });
         if (result?.ok) {
+          // Limpiar carrito del estado y localStorage al confirmar (antes de cualquier redirect)
+          setCarrito([]);
+          if (carritoStorageKey) try { localStorage.removeItem(carritoStorageKey); } catch {}
           if (pagoEsMercadoPago) {
             const initPoint = String(result?.checkout?.initPoint || "").trim();
             if (initPoint && typeof window !== "undefined") {
@@ -882,6 +931,21 @@ export default function VistaCliente({
       </Btn>
     )}
     {pedidoConfirmadoId&&typeof onOpenTracking==="function"&&<Btn full primary onClick={() => onOpenTracking(pedidoConfirmadoId)}>Ver seguimiento en vivo</Btn>}
-    <Btn full onClick={() => { setCarrito([]); setStep("menu"); setEnvioSel(null); setPagoSel(null); setEfectivoCon(""); setComentarioPedido(""); setPedidoConfirmadoId(null); setClienteForm({ nombre: "", telefono: "", direccion: "" }); }}>Hacer otro pedido</Btn>
+    <Btn full onClick={() => {
+      // Limpiar localStorage sincrónicamente ANTES de todo
+      if (carritoStorageKey) try { localStorage.removeItem(carritoStorageKey); } catch {}
+      if (clienteStorageKey) try { localStorage.removeItem(clienteStorageKey); } catch {}
+      setCarrito([]);
+      setStep("menu");
+      setEnvioSel(null); setPagoSel(null); setEfectivoCon("");
+      setComentarioPedido(""); setPedidoConfirmadoId(null); setPedidoConfirmado(null);
+      setClienteForm({ nombre: "", telefono: "", direccion: "" });
+      // Limpiar URL
+      if (typeof window !== "undefined") {
+        const url = new URL(window.location);
+        url.searchParams.delete("pedidoConfirmado");
+        window.history.replaceState({}, "", url.toString());
+      }
+    }}>Hacer otro pedido</Btn>
   </div>;
 }
