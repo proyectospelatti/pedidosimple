@@ -82,6 +82,7 @@ export default function VistaCliente({
   const [personalizando, setPersonalizando] = useState(null);
   const [ingrTemp, setIngrTemp] = useState({});
   const [unidadTemp, setUnidadTemp] = useState(null);
+  const [qtyTemp, setQtyTemp] = useState(1);
   const [step, setStep] = useState(() => pedidoConfirmadoFromUrl ? "confirmado" : "menu");
   const [sendingPedido, setSendingPedido] = useState(false);
   const [envioSel, setEnvioSel] = useState(null);
@@ -516,6 +517,7 @@ export default function VistaCliente({
     const unidades = getItemUnidadesActivas(item);
     setUnidadTemp(unidades[0] || null);
     setIngrTemp(inicial);
+    setQtyTemp(1);
     setPersonalizando(item);
   }
 
@@ -533,16 +535,18 @@ export default function VistaCliente({
     const unidadKey = unidadSel ? `u:${unidadSel.id}` : "u:base";
     const key = item.id + "_" + unidadKey + "_" + item.ingredientes.map((g) => ingr[g.id] !== false ? `${g.id}:${getIngredienteExtra(g)}` : `${g.id}:0`).join("|");
     const nombreCarrito = unidadSel ? `${item.nombre} (${unidadSel.nombre})` : item.nombre;
+    const addQty = qtyTemp > 0 ? qtyTemp : 1;
     setCarrito((p) => {
       const ex = p.find((c) => c.key === key);
       return ex
-        ? p.map((c) => c.key === key ? { ...c, qty: c.qty + 1 } : c)
-        : [...p, { key, itemId: item.id, nombre: nombreCarrito, precio: precioUnitario, precioBase, precioExtras: extrasSeleccionados, qty: 1, ingredientes: ingActivos, unidad: unidadSel ? { id: unidadSel.id, nombre: unidadSel.nombre, precio: unidadSel.precio } : null }];
+        ? p.map((c) => c.key === key ? { ...c, qty: c.qty + addQty } : c)
+        : [...p, { key, itemId: item.id, nombre: nombreCarrito, precio: precioUnitario, precioBase, precioExtras: extrasSeleccionados, qty: addQty, ingredientes: ingActivos, unidad: unidadSel ? { id: unidadSel.id, nombre: unidadSel.nombre, precio: unidadSel.precio } : null }];
     });
     if (comercio?.mitadItemRequerido && unidadSel && String(unidadSel.nombre || "").toLowerCase() === "media") {
       if (typeof notify === "function") notify("Recordá elegir la otra mitad para completar la pizza.", "info");
     }
     setUnidadTemp(null);
+    setQtyTemp(1);
     setPersonalizando(null);
   }
 
@@ -657,7 +661,14 @@ export default function VistaCliente({
         </div>}
         <div style={{ padding: "14px 20px 20px" }}>
           {minimoPersonalizacion && seleccionadosPersonalizacion < minimoPersonalizacion && <div style={{ fontSize: 12, color: "var(--color-text-danger)", marginBottom: 8 }}>Debes seleccionar al menos {minimoPersonalizacion} ingredientes.</div>}
-          <Btn primary full disabled={Boolean(minimoPersonalizacion && seleccionadosPersonalizacion < minimoPersonalizacion)} onClick={() => agregarAlCarrito(personalizando, personalizando.ingredientes.length > 0 ? ingrTemp : personalizando.ingredientes.reduce((a, g) => ({ ...a, [g.id]: true }), {}))}>Agregar  $ {formatMoney(precioPersonalizacion)}</Btn>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 0, border: `1px solid ${T.border || "var(--color-border-secondary)"}`, borderRadius: 8, overflow: "hidden", flexShrink: 0 }}>
+              <button onClick={() => setQtyTemp((q) => Math.max(1, q - 1))} style={{ width: 36, height: 36, background: "var(--color-background-secondary)", border: "none", cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--color-text-primary)" }}>-</button>
+              <span style={{ minWidth: 32, textAlign: "center", fontWeight: 700, fontSize: 15 }}>{qtyTemp}</span>
+              <button onClick={() => setQtyTemp((q) => q + 1)} style={{ width: 36, height: 36, background: "var(--color-background-secondary)", border: "none", cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--color-text-primary)" }}>+</button>
+            </div>
+            <Btn primary full disabled={Boolean(minimoPersonalizacion && seleccionadosPersonalizacion < minimoPersonalizacion)} onClick={() => agregarAlCarrito(personalizando, personalizando.ingredientes.length > 0 ? ingrTemp : personalizando.ingredientes.reduce((a, g) => ({ ...a, [g.id]: true }), {}))}>Agregar {qtyTemp > 1 ? `${qtyTemp} x ` : ""}$ {formatMoney(precioPersonalizacion * qtyTemp)}</Btn>
+          </div>
         </div>
       </div>
     </div>}
