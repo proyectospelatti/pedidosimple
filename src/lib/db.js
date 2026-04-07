@@ -116,6 +116,17 @@ function mapComercioRowToModel(row) {
     deliverySuspendido: Boolean(row.contacto?.deliverySuspendido),
     softDeleted: Boolean(row.soft_deleted ?? row.contacto?._deleted),
     softDeletedAt: row.soft_deleted_at ?? row.contacto?._deletedAt ?? null,
+    // Personalización del menú
+    menuTema: row.menu_tema || "clasico",
+    menuFuente: row.menu_fuente || "default",
+    bannerEstilo: row.banner_estilo || "completo",
+    logoUrl: row.logo_url || null,
+    colorPrimario: row.color_primario || null,
+    colorTexto: row.color_texto || null,
+    colorFondo: row.color_fondo || null,
+    colorCard: row.color_card || null,
+    colorTextoGeneral: row.color_texto_general || null,
+    colorBordeBtn: row.color_borde_btn || null,
   };
 }
 
@@ -145,6 +156,17 @@ function mapComercioModelToRow(comercio) {
     menu: comercio.menu || [],
     envios: comercio.envios || [],
     pagos: comercio.pagos || [],
+    // Personalización del menú
+    menu_tema: comercio.menuTema || "clasico",
+    menu_fuente: comercio.menuFuente || "default",
+    banner_estilo: comercio.bannerEstilo || "completo",
+    logo_url: comercio.logoUrl || null,
+    color_primario: comercio.colorPrimario || null,
+    color_texto: comercio.colorTexto || null,
+    color_fondo: comercio.colorFondo || null,
+    color_card: comercio.colorCard || null,
+    color_texto_general: comercio.colorTextoGeneral || null,
+    color_borde_btn: comercio.colorBordeBtn || null,
   };
 }
 

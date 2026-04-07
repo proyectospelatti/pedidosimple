@@ -77,6 +77,33 @@ export const BRAND_PALETTE = [
   { bg: "#FAEEDA", text: "#633806", name: "Naranja" },
   { bg: "#FAECE7", text: "#712B13", name: "Rosa Naranja" },
   { bg: "#FBEAF0", text: "#72243E", name: "Rosa" },
+  { bg: "#FEF3C7", text: "#78350F", name: "Dorado" },
+  { bg: "#E0F2FE", text: "#075985", name: "Celeste" },
+  { bg: "#F0FDF4", text: "#14532D", name: "Menta" },
+  { bg: "#FFF1F2", text: "#881337", name: "Rojo" },
+  { bg: "#F5F3FF", text: "#4C1D95", name: "Violeta" },
+  { bg: "#1E293B", text: "#F8FAFC", name: "Oscuro" },
+];
+
+// ─── MENU THEMES ─────────────────────────────────────────────────────────────
+export const MENU_THEMES = {
+  clasico: { id: "clasico", name: "Clásico", description: "Limpio y tradicional" },
+  moderno: { id: "moderno", name: "Moderno", description: "Bordes suaves, sombras" },
+  oscuro: { id: "oscuro", name: "Oscuro", description: "Fondo oscuro, elegante" },
+  minimal: { id: "minimal", name: "Minimal", description: "Simple, sin decoración" },
+};
+
+export const MENU_FONTS = [
+  { id: "default", name: "Por defecto", family: "inherit" },
+  { id: "serif", name: "Elegante", family: "Georgia, 'Times New Roman', serif" },
+  { id: "rounded", name: "Redondeada", family: "'Nunito', 'Varela Round', system-ui, sans-serif" },
+  { id: "modern", name: "Moderna", family: "'Inter', 'Segoe UI', system-ui, sans-serif" },
+];
+
+export const BANNER_STYLES = [
+  { id: "completo", name: "Completo" },
+  { id: "compacto", name: "Compacto" },
+  { id: "sin_banner", name: "Sin banner" },
 ];
 
 // ─── SOCIAL & SERVICES ───────────────────────────────────────────────────────

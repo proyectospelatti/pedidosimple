@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useMemo } from "react";
-import { STATUS, SOCIAL, GRADIENTS } from "../ui/colors";
+import { STATUS, SOCIAL, GRADIENTS, MENU_FONTS } from "../ui/colors";
 
 export default function VistaCliente({
   comercio,
@@ -89,6 +89,41 @@ export default function VistaCliente({
   const [efectivoCon, setEfectivoCon] = useState("");
   const [catActiva, setCatActiva] = useState(null);
   const [busqueda, setBusqueda] = useState("");
+  const [showHistorial, setShowHistorial] = useState(false);
+
+  // ── Favoritos (localStorage por comercio) ──
+  const favStorageKey = comercio?.id ? `favs_${comercio.id}` : null;
+  const [favoritos, setFavoritos] = useState(() => {
+    if (!favStorageKey) return {};
+    try { const s = localStorage.getItem(favStorageKey); return s ? JSON.parse(s) : {}; } catch { return {}; }
+  });
+  useEffect(() => {
+    if (!favStorageKey) return;
+    if (Object.keys(favoritos).length === 0) { try { localStorage.removeItem(favStorageKey); } catch {} return; }
+    try { localStorage.setItem(favStorageKey, JSON.stringify(favoritos)); } catch {}
+  }, [favoritos, favStorageKey]);
+  const toggleFav = (itemId) => setFavoritos(prev => {
+    const next = { ...prev };
+    if (next[itemId]) delete next[itemId]; else next[itemId] = true;
+    return next;
+  });
+  const hasFavs = Object.keys(favoritos).length > 0;
+
+  // ── Historial de pedidos (localStorage por comercio) ──
+  const historialStorageKey = comercio?.id ? `historial_${comercio.id}` : null;
+  const [historialIds, setHistorialIds] = useState(() => {
+    if (!historialStorageKey) return [];
+    try { const s = localStorage.getItem(historialStorageKey); return s ? JSON.parse(s) : []; } catch { return []; }
+  });
+  const guardarEnHistorial = (pedidoId) => {
+    if (!historialStorageKey || !pedidoId) return;
+    setHistorialIds(prev => {
+      const next = [pedidoId, ...prev.filter(id => id !== pedidoId)].slice(0, 20);
+      try { localStorage.setItem(historialStorageKey, JSON.stringify(next)); } catch {}
+      return next;
+    });
+  };
+  const historialPedidos = useMemo(() => historialIds.map(id => pedidos.find(p => String(p.id) === String(id))).filter(Boolean), [historialIds, pedidos]);
   const catsScrollRef = useRef(null);
   const [showCatsFade, setShowCatsFade] = useState(true);
 
@@ -212,11 +247,18 @@ export default function VistaCliente({
 
   const menuActivos = comercio.menu.filter((i) => i.on);
   const busquedaNorm = normalizeText(busqueda);
-  const menuFiltrado = menuActivos.filter((item) => {
+  const menuFiltradoBase = menuActivos.filter((item) => {
     if (!busquedaNorm) return true;
     const ingredientes = (item.ingredientes || []).map((g) => g?.nombre || "").join(" ");
     const texto = normalizeText(`${item.nombre || ""} ${item.descripcion || ""} ${item.cat || ""} ${ingredientes}`);
     return texto.includes(busquedaNorm);
+  });
+  // Favoritos primero dentro de cada categoría
+  const menuFiltrado = [...menuFiltradoBase].sort((a, b) => {
+    if (a.cat !== b.cat) return 0;
+    const fa = favoritos[a.id] ? 1 : 0;
+    const fb = favoritos[b.id] ? 1 : 0;
+    return fb - fa;
   });
   const isPromocat = (cat) => normalizeText(cat || "").startsWith("promo");
   const storedCatOrder = comercio.contacto?.menuCategorias || [];
@@ -312,6 +354,44 @@ export default function VistaCliente({
   const mercadoPagoBloqueado = pagoEsMercadoPago && !mercadoPagoConfigurado;
   const bannerUrl = String(comercio.contacto?.banner || "").trim();
   const [showBanner, setShowBanner] = useState(Boolean(bannerUrl));
+
+  // ── Personalización del menú ──
+  const tema = comercio.menuTema || "clasico";
+  const fuente = MENU_FONTS.find(f => f.id === (comercio.menuFuente || "default")) || MENU_FONTS[0];
+  const bannerEstilo = comercio.bannerEstilo || "completo";
+  const logoUrl = String(comercio.logoUrl || "").trim();
+  const accentColor = comercio.colorPrimario || null;
+  const accentText = comercio.colorTexto || "#FFFFFF";
+  const colorFondo = comercio.colorFondo || null;
+  const colorCard = comercio.colorCard || null;
+  const colorTextoGeneral = comercio.colorTextoGeneral || null;
+  const colorBordeBtn = comercio.colorBordeBtn || null;
+  const isDark = tema === "oscuro";
+  const isModern = tema === "moderno";
+  const isMinimal = tema === "minimal";
+  const hasCustom = Boolean(colorFondo || colorCard || colorTextoGeneral || accentColor);
+  const T = {
+    bg: colorFondo || (isDark ? "#0F172A" : "var(--color-background-primary)"),
+    bgCard: colorCard || (isDark ? "#1E293B" : isModern ? "var(--color-background-primary)" : "var(--color-background-primary)"),
+    text: colorTextoGeneral || (isDark ? "#F1F5F9" : "var(--color-text-primary)"),
+    textSec: colorTextoGeneral ? `${colorTextoGeneral}99` : (isDark ? "#94A3B8" : "var(--color-text-secondary)"),
+    border: isDark ? "#334155" : isMinimal ? "transparent" : hasCustom ? `${colorTextoGeneral || "#000000"}22` : "var(--color-border-tertiary)",
+    cardRadius: isModern ? 14 : isMinimal ? 0 : 0,
+    cardShadow: isModern ? "0 2px 12px rgba(0,0,0,0.08)" : "none",
+    cardBorder: isDark ? "1px solid #334155" : isMinimal ? "none" : hasCustom ? `0.5px solid ${colorTextoGeneral || "#000000"}22` : "0.5px solid var(--color-border-tertiary)",
+    btnBg: accentColor || (isDark ? "#F1F5F9" : "var(--color-text-primary)"),
+    btnText: accentColor ? accentText : (isDark ? "#0F172A" : "var(--color-background-primary)"),
+    btnBorder: colorBordeBtn ? `1.5px solid ${colorBordeBtn}` : "none",
+    pillActiveBg: accentColor || (isDark ? "#F1F5F9" : "var(--color-text-primary)"),
+    pillActiveText: accentColor ? accentText : (isDark ? "#0F172A" : "var(--color-background-primary)"),
+    pillBg: colorCard || (isDark ? "#1E293B" : "var(--color-background-primary)"),
+    pillText: colorTextoGeneral || (isDark ? "#CBD5E1" : "var(--color-text-primary)"),
+    pillBorder: colorBordeBtn || (isDark ? "#475569" : "var(--color-text-primary)"),
+    searchBg: colorCard || (isDark ? "#1E293B" : "var(--color-background-primary)"),
+    searchBorder: isDark ? "#475569" : hasCustom ? `${colorTextoGeneral || "#000000"}33` : "var(--color-border-secondary)",
+    stickyBg: colorFondo || (isDark ? "#0F172A" : undefined),
+    headerFont: fuente.family,
+  };
 
   useEffect(() => {
     onCheckMercadoPagoConfigRef.current = onCheckMercadoPagoConfig;
@@ -482,6 +562,25 @@ export default function VistaCliente({
   const STEPS = ["menu", "carrito", "datos", "envio", "pago", "confirmado"];
   const si = STEPS.indexOf(step);
 
+  function SkeletonPulse({ w = "100%", h = 14, r = 4, mb = 0 }) {
+    return <div style={{ width: w, height: h, borderRadius: r, background: isDark || hasCustom ? `${T.text}15` : "var(--color-background-secondary)", marginBottom: mb, animation: "skeleton-pulse 1.2s ease-in-out infinite" }} />;
+  }
+  function MenuSkeleton() {
+    return <div style={{ padding: "0 0 40px" }}>
+      <div style={{ display: "flex", gap: 8, marginBottom: 20 }}>
+        {[80, 60, 70].map((w, i) => <SkeletonPulse key={i} w={w} h={32} r={isModern ? 20 : 0} />)}
+      </div>
+      {[0, 1, 2, 3, 4].map(i => <div key={i} style={{ ...S.card, padding: "14px 16px", marginBottom: 8, display: "flex", alignItems: "center", gap: 14, background: T.bgCard, border: T.cardBorder, borderRadius: T.cardRadius }}>
+        <div style={{ flex: 1 }}>
+          <SkeletonPulse w="60%" h={16} mb={8} />
+          <SkeletonPulse w="85%" h={12} mb={6} />
+          <SkeletonPulse w="30%" h={14} />
+        </div>
+        <SkeletonPulse w={36} h={36} r={isModern ? 10 : 0} />
+      </div>)}
+    </div>;
+  }
+
   function StepBar() {
     if (step === "menu" || step === "confirmado") return null;
     const labels = ["Pedido", "Tus datos", "Envio", "Pago"];
@@ -496,7 +595,7 @@ export default function VistaCliente({
     </div>;
   }
 
-  if (step === "menu") return <div style={{ maxWidth: 480, margin: "0 auto", paddingBottom: 100 }}>
+  if (step === "menu") return <div style={{ maxWidth: 480, margin: "0 auto", paddingBottom: 100, background: T.bg, color: T.text, fontFamily: fuente.family, minHeight: (isDark || hasCustom) ? "100vh" : undefined }}>
     {personalizando && <div style={{ position: "fixed", inset: 0, zIndex: 100, display: "flex", alignItems: "flex-end", justifyContent: "center", background: "rgba(0,0,0,.4)" }}>
       <div style={{ background: "var(--color-background-primary)", borderRadius: 0, width: "100%", maxWidth: 480, maxHeight: "80vh", display: "flex", flexDirection: "column" }}><div style={{ width: 36, height: 4, borderRadius: 0, background: "var(--color-border-secondary)", margin: "12px auto 0" }} />
         <div style={{ padding: "14px 20px 0", display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}><div><div style={{ fontWeight: 500, fontSize: 17 }}>{personalizando.nombre}</div>{personalizando.descripcion && <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 2 }}>{personalizando.descripcion}</div>}</div><button aria-label="Cerrar" onClick={() => setPersonalizando(null)} style={{ background: "var(--color-background-secondary)", border: "none", width: 28, height: 28, borderRadius: 0, cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--color-text-secondary)" }}>x</button></div>
@@ -562,8 +661,8 @@ export default function VistaCliente({
         </div>
       </div>
     </div>}
-    {bannerUrl && showBanner && <div style={{ marginBottom: 14, borderRadius: 0, overflow: "hidden", border: "0.5px solid var(--color-border-tertiary)", background: "var(--color-background-secondary)" }}>
-      <img src={bannerUrl} alt={`Banner ${comercio.nombre}`} onError={() => setShowBanner(false)} style={{ display: "block", width: "100%", height: 150, objectFit: "cover" }} />
+    {bannerUrl && showBanner && bannerEstilo !== "sin_banner" && <div style={{ marginBottom: isModern ? 18 : 14, borderRadius: isModern ? 14 : 0, overflow: "hidden", border: isDark ? "none" : `0.5px solid ${T.border}`, background: T.bgCard }}>
+      <img src={bannerUrl} alt={`Banner ${comercio.nombre}`} onError={() => setShowBanner(false)} style={{ display: "block", width: "100%", height: bannerEstilo === "compacto" ? 100 : 150, objectFit: "cover" }} />
     </div>}
     {comercio.deliverySuspendido && <div style={{ marginBottom: 14, borderRadius: 0, border: "1px solid #BFDBFE", background: "#EFF6FF", padding: "14px 18px", display: "flex", alignItems: "flex-start", gap: 12 }}>
       <span style={{ fontSize: 20, flexShrink: 0, lineHeight: 1 }}>🛵</span>
@@ -581,16 +680,21 @@ export default function VistaCliente({
     </div>}
     <div style={{ padding: "22px 0 16px", display: "flex", alignItems: "center", gap: 14 }}>
       {!hideBack && <Btn ghost small onClick={onBack}>{backLabel}</Btn>}
-      <div><div style={{ fontWeight: 500, fontSize: 18 }}>{comercio.nombre}</div>{comercio.descripcion && <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 2, marginBottom: 4 }}>{comercio.descripcion}</div>}{comercio.contacto?.horarios?.length > 0 && <HorarioStatus horarios={comercio.contacto.horarios} />}</div>
+      {logoUrl && <img src={logoUrl} alt="Logo" style={{ width: 48, height: 48, borderRadius: isModern ? 12 : 8, objectFit: "cover", flexShrink: 0, border: `0.5px solid ${T.border}` }} />}
+      <div>
+        <div style={{ fontWeight: isModern ? 700 : 500, fontSize: isModern ? 22 : 18, fontFamily: T.headerFont, color: T.text }}>{comercio.nombre}</div>
+        {comercio.descripcion && <div style={{ fontSize: 13, color: T.textSec, marginTop: 2, marginBottom: 4 }}>{comercio.descripcion}</div>}
+        {comercio.contacto?.horarios?.length > 0 && <HorarioStatus horarios={comercio.contacto.horarios} />}
+      </div>
     </div>
     {(comercio.contacto?.instagram || comercio.contacto?.telefono || comercio.contacto?.direccion || comercio.contacto?.horarios?.length > 0) && <ContactoClientePanel contacto={comercio.contacto} />}
-    <div style={{ ...S.card, marginBottom: 12, padding: "12px 14px", display: "flex", alignItems: "center", gap: 10 }}>
+    <div style={{ ...S.card, marginBottom: 12, padding: "12px 14px", display: "flex", alignItems: "center", gap: 10, background: T.bgCard, border: T.cardBorder, borderRadius: T.cardRadius }}>
       <Dot color={deliveryDisponible ? STATUS.success.lighter : STATUS.error.main} />
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 14, fontWeight: 500, color: deliveryDisponible ? "#0E5A43" : "#8E2626" }}>
+        <div style={{ fontSize: 14, fontWeight: 500, color: deliveryDisponible ? (isDark ? "#6EE7B7" : "#0E5A43") : (isDark ? "#FCA5A5" : "#8E2626") }}>
           {deliveryDisponible ? "Delivery disponible" : "Delivery no disponible"}
         </div>
-        <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 2 }}>
+        <div style={{ fontSize: 12, color: T.textSec, marginTop: 2 }}>
           {deliveryMensaje}
         </div>
       </div>
@@ -598,45 +702,83 @@ export default function VistaCliente({
     {trackingDisponible&&typeof onOpenTracking==="function"&&<div style={{marginBottom:12}}>
       <Btn full onClick={() => onOpenTracking(trackingDisponible)}>Seguir ultimo pedido</Btn>
     </div>}
-    <div className="glass-panel" style={{ position: "sticky", top: 0, zIndex: 40, margin: "0 -16px 16px", padding: "12px 16px 0", borderBottom: "0.5px solid var(--color-border-secondary)" }}>
+    {historialIds.length > 0 && <div style={{ marginBottom: 12 }}>
+      <button onClick={() => setShowHistorial(!showHistorial)} style={{ width: "100%", background: T.bgCard, border: T.cardBorder, borderRadius: T.cardRadius, padding: "10px 14px", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", color: T.text, fontSize: 14, fontWeight: 500 }}>
+        <span>Mis pedidos anteriores ({historialIds.length})</span>
+        <span style={{ fontSize: 12, transform: showHistorial ? "rotate(180deg)" : "none", transition: "transform 0.2s" }}>▼</span>
+      </button>
+      {showHistorial && <div style={{ marginTop: 8, display: "grid", gap: 6 }}>
+        {historialPedidos.length === 0 && <div style={{ fontSize: 13, color: T.textSec, padding: "8px 14px" }}>Los pedidos ya no estan disponibles.</div>}
+        {historialPedidos.map(p => {
+          const estadoColor = p.estado === "entregado" ? "#16A34A" : p.estado === "rechazado" ? "#E24B4A" : p.estado === "pendiente" ? "#D97706" : "#3B82F6";
+          const fecha = p.hora ? new Date(p.hora) : null;
+          const fechaStr = fecha ? `${fecha.getDate()}/${fecha.getMonth()+1} ${fecha.getHours()}:${String(fecha.getMinutes()).padStart(2,"0")}` : "";
+          const itemsStr = (p.items || []).slice(0, 3).map(i => i.nombre).join(", ");
+          return <div key={p.id} style={{ ...S.card, padding: "10px 14px", background: T.bgCard, border: T.cardBorder, borderRadius: T.cardRadius, display: "flex", alignItems: "center", gap: 10 }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <span style={{ fontSize: 13, fontWeight: 500, color: T.text }}>{fechaStr}</span>
+                <span style={{ fontSize: 11, fontWeight: 600, color: estadoColor, textTransform: "capitalize" }}>{p.estado}</span>
+              </div>
+              <div style={{ fontSize: 12, color: T.textSec, marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{itemsStr}{(p.items||[]).length > 3 ? "..." : ""}</div>
+              <div style={{ fontSize: 13, fontWeight: 500, color: T.text, marginTop: 2 }}>$ {formatMoney(p.total || 0)}</div>
+            </div>
+            {typeof onOpenTracking === "function" && <button onClick={() => onOpenTracking(String(p.id))} style={{ background: T.btnBg, color: T.btnText, border: T.btnBorder, borderRadius: isModern ? 8 : 0, padding: "6px 10px", cursor: "pointer", fontSize: 12, fontWeight: 600, flexShrink: 0 }}>Ver</button>}
+          </div>;
+        })}
+      </div>}
+    </div>}
+    <div className={(isDark || hasCustom) ? undefined : "glass-panel"} style={{ position: "sticky", top: 0, zIndex: 40, margin: "0 -16px 16px", padding: "12px 16px 0", borderBottom: isDark ? "1px solid #334155" : `0.5px solid ${T.border}`, background: T.stickyBg || T.bg }}>
       <div style={{ marginBottom: 12 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, border: "0.5px solid var(--color-border-secondary)", borderRadius: 0, padding: "0 10px", background: "var(--color-background-primary)" }}>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" style={{ color: "var(--color-text-secondary)", flexShrink: 0 }}><circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="1.8" /><path d="M20 20l-3.5-3.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
-          <input aria-label="Buscar productos por nombre" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar productos..." style={{ border: "none", background: "transparent", outline: "none", fontSize: 14, height: 36, flex: 1, minWidth: 0, padding: 0 }} />
-          {busqueda && <button aria-label="Limpiar busqueda" onClick={() => setBusqueda("")} style={{ border: "none", background: "none", color: "var(--color-text-secondary)", cursor: "pointer", fontSize: 16, lineHeight: 1, padding: 2 }}>x</button>}
+        <div style={{ display: "flex", alignItems: "center", gap: 8, border: `0.5px solid ${T.searchBorder}`, borderRadius: isModern ? 10 : 0, padding: "0 10px", background: T.searchBg }}>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" style={{ color: T.textSec, flexShrink: 0 }}><circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="1.8" /><path d="M20 20l-3.5-3.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
+          <input aria-label="Buscar productos por nombre" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar productos..." style={{ border: "none", background: "transparent", outline: "none", fontSize: 14, height: 36, flex: 1, minWidth: 0, padding: 0, color: T.text }} />
+          {busqueda && <button aria-label="Limpiar busqueda" onClick={() => setBusqueda("")} style={{ border: "none", background: "none", color: T.textSec, cursor: "pointer", fontSize: 16, lineHeight: 1, padding: 2 }}>x</button>}
         </div>
       </div>
       <div style={{ position: "relative" }}>
         <div ref={catsScrollRef} onScroll={(e) => { const el = e.currentTarget; setShowCatsFade(el.scrollLeft + el.clientWidth < el.scrollWidth - 4); }} style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 12, scrollbarWidth: "none" }}>
-          <button data-cat-todo onClick={() => setCatActiva(null)} style={{ flexShrink: 0, background: !catActiva ? "var(--color-text-primary)" : "var(--color-background-primary)", color: !catActiva ? "var(--color-background-primary)" : "var(--color-text-primary)", border: "0.5px solid var(--color-text-primary)", borderRadius: 0, fontSize: 13, padding: "6px 14px", cursor: "pointer" }}>Todo</button>
-          {cats.map((cat) => <button key={cat} data-cat={cat} onClick={() => setCatActiva(catActiva === cat ? null : cat)} style={{ flexShrink: 0, background: catActiva === cat ? "var(--color-text-primary)" : "var(--color-background-primary)", color: catActiva === cat ? "var(--color-background-primary)" : "var(--color-text-primary)", border: "0.5px solid var(--color-text-primary)", borderRadius: 0, fontSize: 13, padding: "6px 14px", cursor: "pointer" }}>{cat}</button>)}
+          <button data-cat-todo onClick={() => setCatActiva(null)} style={{ flexShrink: 0, background: !catActiva ? T.pillActiveBg : T.pillBg, color: !catActiva ? T.pillActiveText : T.pillText, border: `0.5px solid ${T.pillBorder}`, borderRadius: isModern ? 20 : 0, fontSize: 13, padding: "6px 14px", cursor: "pointer" }}>Todo</button>
+          {cats.map((cat) => <button key={cat} data-cat={cat} onClick={() => setCatActiva(catActiva === cat ? null : cat)} style={{ flexShrink: 0, background: catActiva === cat ? T.pillActiveBg : T.pillBg, color: catActiva === cat ? T.pillActiveText : T.pillText, border: `0.5px solid ${T.pillBorder}`, borderRadius: isModern ? 20 : 0, fontSize: 13, padding: "6px 14px", cursor: "pointer" }}>{cat}</button>)}
         </div>
-        {showCatsFade && <div style={{ position: "absolute", top: 0, right: 0, width: 48, height: "calc(100% - 12px)", background: "linear-gradient(to right, transparent, var(--color-background-primary))", opacity: 0.8, pointerEvents: "none" }} />}
+        {showCatsFade && <div style={{ position: "absolute", top: 0, right: 0, width: 48, height: "calc(100% - 12px)", background: `linear-gradient(to right, transparent, ${T.bg})`, opacity: 0.8, pointerEvents: "none" }} />}
       </div>
     </div>
-    {menuFiltrado.length === 0 && <div style={{ ...S.card, padding: "14px 16px", marginBottom: 16, fontSize: 13, color: "var(--color-text-secondary)" }}>No encontramos productos para esa busqueda.</div>}
-    {menuFiltrado.length > 0 && categoriasVisibles.length === 0 && catActiva && <div style={{ ...S.card, padding: "14px 16px", marginBottom: 16, fontSize: 13, color: "var(--color-text-secondary)" }}>No hay productos en {catActiva} para esa busqueda.</div>}
+    {menuActivos.length === 0 && !busqueda && <MenuSkeleton />}
+    {menuActivos.length > 0 && menuFiltrado.length === 0 && <div style={{ ...S.card, padding: "14px 16px", marginBottom: 16, fontSize: 13, color: T.textSec, background: T.bgCard, border: T.cardBorder }}>No encontramos productos para esa busqueda.</div>}
+    {menuFiltrado.length > 0 && categoriasVisibles.length === 0 && catActiva && <div style={{ ...S.card, padding: "14px 16px", marginBottom: 16, fontSize: 13, color: T.textSec, background: T.bgCard, border: T.cardBorder }}>No hay productos en {catActiva} para esa busqueda.</div>}
     {categoriasVisibles.map((cat) => { const esPromo = isPromocat(cat); return <div key={cat} style={{ marginBottom: 28 }}>
       {esPromo
         ? <div style={{ display: "flex", alignItems: "center", gap: 8, margin: "0 0 12px 0", background: GRADIENTS.firePromo, borderRadius: 10, padding: "8px 14px" }}>
             <span style={{ fontSize: 15 }}>🔥</span>
             <span style={{ fontSize: 12, fontWeight: 700, color: "#fff", textTransform: "uppercase", letterSpacing: 1.5 }}>{cat}</span>
           </div>
-        : <div style={{ fontSize: 11, fontWeight: 500, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: 1, margin: "0 0 10px 2px" }}>{cat}</div>
+        : <div style={{ fontSize: 11, fontWeight: 500, color: T.textSec, textTransform: "uppercase", letterSpacing: 1, margin: "0 0 10px 2px" }}>{cat}</div>
       }
       <div style={{ display: "grid", gap: 8 }}>
         {menuFiltrado.filter((i) => i.cat === cat).map((item) => {
           const enC = carrito.filter((c) => c.itemId === item.id).reduce((a, c) => a + c.qty, 0);
-          return <div key={item.id} className="anim-card-hover" style={{ ...S.card, padding: "14px 16px", display: "flex", alignItems: "center", gap: 14, opacity: cerrado ? .55 : 1, position: "relative", overflow: "hidden", ...(esPromo ? { borderColor: "rgba(255,107,0,0.55)", background: "rgba(255,107,0,0.08)", borderLeft: `3px solid #FF6B00` } : {}) }}>
-            {item.etiqueta && <div style={{ position: "absolute", top: 0, right: 0, background: STATUS.error.urgent, color: "#fff", fontSize: 11, fontWeight: 700, padding: "3px 10px", borderBottomLeftRadius: 0, letterSpacing: 0.3 }}>{item.etiqueta}</div>}
-            <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 15, paddingRight: item.etiqueta ? 60 : 0 }}>{item.nombre}</div>{item.descripcion && <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3, lineHeight: 1.4 }}>{item.descripcion}</div>}<div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6 }}>{item.precioOriginal > 0 && <span style={{ fontSize: 13, color: "var(--color-text-secondary)", textDecoration: "line-through" }}>$ {formatMoney(item.precioOriginal)}</span>}<span style={{ fontSize: 15, fontWeight: 500, color: item.precioOriginal > 0 ? STATUS.error.urgent : "inherit" }}>{getItemPrecioResumen(item)}</span>{enC > 0 && <Chip c="green">{enC} en pedido</Chip>}</div></div>
-            <button aria-label={`Agregar ${item.nombre}`} onClick={() => abrirPersonalizar(item)} style={{ flexShrink: 0, width: 36, height: 36, borderRadius: 0, background: cerrado ? "var(--color-background-secondary)" : "var(--color-text-primary)", color: cerrado ? "var(--color-text-secondary)" : "var(--color-background-primary)", border: "none", cursor: "pointer", fontSize: 20, display: "flex", alignItems: "center", justifyContent: "center" }}>+</button>
+          const isFav = Boolean(favoritos[item.id]);
+          return <div key={item.id} className="anim-card-hover" style={{ ...S.card, padding: "14px 16px", display: "flex", alignItems: "center", gap: 14, opacity: cerrado ? .55 : 1, position: "relative", overflow: "hidden", background: T.bgCard, border: T.cardBorder, borderRadius: T.cardRadius, boxShadow: T.cardShadow, color: T.text, ...(esPromo ? { borderColor: "rgba(255,107,0,0.55)", background: isDark ? "rgba(255,107,0,0.12)" : "rgba(255,107,0,0.08)", borderLeft: `3px solid #FF6B00` } : {}) }}>
+            {item.etiqueta && <div style={{ position: "absolute", top: 0, right: 0, background: STATUS.error.urgent, color: "#fff", fontSize: 11, fontWeight: 700, padding: "3px 10px", borderBottomLeftRadius: isModern ? 10 : 0, letterSpacing: 0.3 }}>{item.etiqueta}</div>}
+            <button aria-label={isFav ? "Quitar de favoritos" : "Agregar a favoritos"} onClick={(e) => { e.stopPropagation(); toggleFav(item.id); }} style={{ position: "absolute", top: 4, right: item.etiqueta ? 80 : 4, background: "none", border: "none", cursor: "pointer", padding: 3, fontSize: 16, lineHeight: 1, color: isFav ? "#F59E0B" : `${T.textSec}77`, zIndex: 1, transition: "color 0.15s" }}>{isFav ? "\u2605" : "\u2606"}</button>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: 15, paddingRight: item.etiqueta ? 60 : 0, color: T.text }}>{item.nombre}</div>
+              {item.descripcion && <div style={{ fontSize: 13, color: T.textSec, marginTop: 3, lineHeight: 1.4 }}>{item.descripcion}</div>}
+              {(() => { const us = getItemUnidadesActivas(item); return us.length > 1 ? <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 6 }}>{us.map(u => <span key={u.id} style={{ fontSize: 11, padding: "2px 8px", borderRadius: 20, border: `1px solid ${T.border || "var(--color-border-secondary)"}`, color: T.textSec, whiteSpace: "nowrap" }}>{u.nombre} · $ {formatMoney(u.precio)}</span>)}</div> : null; })()}
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6 }}>
+                {item.precioOriginal > 0 && <span style={{ fontSize: 13, color: T.textSec, textDecoration: "line-through" }}>$ {formatMoney(item.precioOriginal)}</span>}
+                {(() => { const us = getItemUnidadesActivas(item); if (us.length > 1) { return <span style={{ fontSize: 13, color: T.textSec }}>desde $ {formatMoney(Math.min(...us.map(u => u.precio)))}</span>; } return <span style={{ fontSize: 15, fontWeight: 500, color: item.precioOriginal > 0 ? STATUS.error.urgent : T.text }}>{getItemPrecioResumen(item)}</span>; })()}
+                {enC > 0 && <Chip c="green">{enC} en pedido</Chip>}
+              </div>
+            </div>
+            <button aria-label={`Agregar ${item.nombre}`} onClick={() => abrirPersonalizar(item)} style={{ flexShrink: 0, width: 36, height: 36, borderRadius: isModern ? 10 : 0, background: cerrado ? (hasCustom ? `${T.bgCard}` : isDark ? "#334155" : "var(--color-background-secondary)") : T.btnBg, color: cerrado ? T.textSec : T.btnText, border: T.btnBorder, cursor: "pointer", fontSize: 20, display: "flex", alignItems: "center", justifyContent: "center" }}>+</button>
           </div>;
         })}
       </div>
     </div>; })}
-    {cerrado && totalItems === 0 ? <div className="glass-panel" style={{ position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 50, borderTop: `1px solid ${STATUS.error.border}` }}><div style={{ maxWidth: 480, margin: "0 auto", padding: "16px 20px 32px", display: "flex", alignItems: "center", gap: 12 }}><Dot color={STATUS.error.main} /><div><div style={{ fontSize: 14, fontWeight: 500, color: STATUS.error.darkText }}>No estamos tomando pedidos ahora</div><div style={{ fontSize: 12, color: STATUS.error.text, marginTop: 1 }}>{comercio?.forzarCierre ? "Volvemos pronto. Gracias por tu paciencia!" : hoy?.franja?.hora ? `Horario de pedidos hoy: ${formatHorarioDisplay(hoy.franja.hora)}` : "Sin horario de pedidos para hoy"}</div></div></div></div>
-      : totalItems > 0 && <div className="glass-panel" style={{ position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 50, borderTop: "0.5px solid var(--color-border-secondary)" }}><div style={{ maxWidth: 480, margin: "0 auto", padding: "16px 16px 28px" }}><button className="anim-card-hover" onClick={() => setStep("carrito")} style={{ width: "100%", background: "var(--color-text-primary)", color: "var(--color-background-primary)", border: "none", borderRadius: 0, padding: "16px 20px", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 16, fontWeight: 600, boxShadow: "0 10px 30px rgba(0,0,0,0.25)" }}><span style={{ border: "1px solid rgba(255,255,255,.3)", borderRadius: 0, padding: "4px 12px", fontSize: 13, fontWeight: 500 }}>{totalItems} {totalItems === 1 ? "item" : "items"}</span><span>Ver pedido</span><span>$ {subtotal.toLocaleString("es-AR")}</span></button></div></div>}
+    {cerrado && totalItems === 0 ? <div className={(isDark || hasCustom) ? undefined : "glass-panel"} style={{ position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 50, borderTop: `1px solid ${STATUS.error.border}`, background: (isDark || hasCustom) ? T.bg : undefined }}><div style={{ maxWidth: 480, margin: "0 auto", padding: "16px 20px 32px", display: "flex", alignItems: "center", gap: 12 }}><Dot color={STATUS.error.main} /><div><div style={{ fontSize: 14, fontWeight: 500, color: STATUS.error.darkText }}>No estamos tomando pedidos ahora</div><div style={{ fontSize: 12, color: STATUS.error.text, marginTop: 1 }}>{comercio?.forzarCierre ? "Volvemos pronto. Gracias por tu paciencia!" : hoy?.franja?.hora ? `Horario de pedidos hoy: ${formatHorarioDisplay(hoy.franja.hora)}` : "Sin horario de pedidos para hoy"}</div></div></div></div>
+      : totalItems > 0 && <div className={(isDark || hasCustom) ? undefined : "glass-panel"} style={{ position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 50, borderTop: isDark ? "1px solid #334155" : `0.5px solid ${T.border}`, background: T.stickyBg || T.bg }}><div style={{ maxWidth: 480, margin: "0 auto", padding: "16px 16px 28px" }}><button className="anim-card-hover" onClick={() => setStep("carrito")} style={{ width: "100%", background: T.btnBg, color: T.btnText, border: T.btnBorder, borderRadius: isModern ? 14 : 0, padding: "16px 20px", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 16, fontWeight: 600, boxShadow: "0 10px 30px rgba(0,0,0,0.25)" }}><span style={{ border: "1px solid rgba(255,255,255,.3)", borderRadius: isModern ? 8 : 0, padding: "4px 12px", fontSize: 13, fontWeight: 500 }}>{totalItems} {totalItems === 1 ? "item" : "items"}</span><span>Ver pedido</span><span>$ {subtotal.toLocaleString("es-AR")}</span></button></div></div>}
   </div>;
 
   if (step === "carrito") return <div style={{ maxWidth: 480, margin: "0 auto", padding: "24px 0" }}>
@@ -846,6 +988,7 @@ export default function VistaCliente({
             return;
           }
           const pedidoId = result?.pedido?.id ?? null;
+          guardarEnHistorial(pedidoId);
           setPedidoConfirmadoId(pedidoId);
           setPedidoConfirmado(result?.pedido ?? null);
           setStep("confirmado");

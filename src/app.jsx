@@ -46,7 +46,7 @@ import {
   SectionHeader,
   StatusChip,
 } from "./ui/designSystem";
-import { BRAND_PALETTE, STATUS, SOCIAL, ALERTS, NEUTRAL, GRADIENTS } from "./ui/colors";
+import { BRAND_PALETTE, STATUS, SOCIAL, ALERTS, NEUTRAL, GRADIENTS, MENU_THEMES, MENU_FONTS, BANNER_STYLES } from "./ui/colors";
 import KeyboardArrowUpRoundedIcon from "@mui/icons-material/KeyboardArrowUpRounded";
 import KeyboardArrowDownRoundedIcon from "@mui/icons-material/KeyboardArrowDownRounded";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
@@ -56,6 +56,7 @@ import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 const LazyVistaPedidos = lazy(() => import("./views/VistaPedidos"));
 const LazyVistaCliente = lazy(() => import("./views/VistaCliente"));
 const LazyVistaSeguimiento = lazy(() => import("./views/VistaSeguimiento"));
+const LazyVistaMesas = lazy(() => import("./views/VistaMesas"));
 
 //  DATA 
 const USERS_INIT = [
@@ -340,6 +341,17 @@ function normalizeComercioModel(comercio) {
     menu: normalizeMenuModel(comercio.menu),
     envios: normalizeEnviosModel(comercio.envios),
     contacto: normalizeComercioContacto(comercio.contacto),
+    // Personalización del menú
+    menuTema: comercio?.menuTema || "clasico",
+    menuFuente: comercio?.menuFuente || "default",
+    bannerEstilo: comercio?.bannerEstilo || "completo",
+    logoUrl: comercio?.logoUrl || null,
+    colorPrimario: comercio?.colorPrimario || null,
+    colorTexto: comercio?.colorTexto || null,
+    colorFondo: comercio?.colorFondo || null,
+    colorCard: comercio?.colorCard || null,
+    colorTextoGeneral: comercio?.colorTextoGeneral || null,
+    colorBordeBtn: comercio?.colorBordeBtn || null,
   };
 }
 
@@ -894,6 +906,11 @@ function isAdminLoginPath(pathname) {
   const raw = String(pathname || "/");
   const clean = raw.length > 1 ? raw.replace(/\/+$/, "") : raw;
   return /^(\/login)?$/i.test(clean);
+}
+function isMesasPath(pathname) {
+  const raw = String(pathname || "/");
+  const clean = raw.length > 1 ? raw.replace(/\/+$/, "") : raw;
+  return /^\/mesas$/i.test(clean);
 }
 function getMenuSlugFromPath(pathname) {
   const raw = String(pathname || "/");
@@ -2231,6 +2248,7 @@ export default function App() {
   const [menuTrackingPedidoId, setMenuTrackingPedidoId] = useState(() => typeof window !== "undefined" ? getTrackingFromSearch(window.location.search) : null);
   const [isDeliveryRoute, setIsDeliveryRoute] = useState(() => typeof window !== "undefined" ? isDeliveryLoginPath(window.location.pathname) : false);
   const [isLoginRoute, setIsLoginRoute] = useState(() => typeof window !== "undefined" ? isAdminLoginPath(window.location.pathname) : false);
+  const [isMesasRoute, setIsMesasRoute] = useState(() => typeof window !== "undefined" ? isMesasPath(window.location.pathname) : false);
   const [lastTrackingByComercio, setLastTrackingByComercio] = useState(() => {
     if (typeof window === "undefined") return {};
     try {
@@ -2399,7 +2417,11 @@ export default function App() {
       if (cancelled) return;
       if (restored.role === "superadmin") {
         setCid(null);
-        setAppView("admin-sa");
+        if (typeof window !== "undefined" && isMesasPath(window.location.pathname)) {
+          setAppView("mesas");
+        } else {
+          setAppView("admin-sa");
+        }
       } else if (restored.role === "delivery") {
         setCid(Number(restored.comercioId ?? restored.id));
         setAppView("delivery");
@@ -2408,7 +2430,11 @@ export default function App() {
         setTab("pedidos");
         setEditTab("menu");
         setMenuEditMode(false);
-        setAppView("admin-c");
+        if (typeof window !== "undefined" && isMesasPath(window.location.pathname)) {
+          setAppView("mesas");
+        } else {
+          setAppView("admin-c");
+        }
       }
       if (cancelled) return;
       setSession(restored);
@@ -2668,6 +2694,7 @@ export default function App() {
       setMenuTrackingPedidoId(getTrackingFromSearch(window.location.search));
       setIsDeliveryRoute(isDeliveryLoginPath(path));
       setIsLoginRoute(isAdminLoginPath(path));
+      setIsMesasRoute(isMesasPath(path));
     };
     syncPath();
     window.addEventListener("popstate", syncPath);
@@ -2678,14 +2705,26 @@ export default function App() {
     if (typeof window === "undefined" || !usersReady || !sessionRestoreDone) return;
     const path = window.location.pathname;
     const isPublicPath = getMenuSlugFromPath(path) !== null || getTrackingPedidoIdFromPath(path) !== null;
-    
+    const isMesas = isMesasPath(path);
+
+    if (!session && isMesas) {
+      window.history.pushState({}, "", "/login");
+      setIsLoginRoute(true);
+      setIsMesasRoute(false);
+      return;
+    }
     if (!session && path !== "/login" && path !== "/delivery" && !isPublicPath) {
       window.history.pushState({}, "", "/login");
       setIsLoginRoute(true);
       setIsDeliveryRoute(false);
       return;
     }
-    if (session && !isDeliveryRoute && path !== "/" && !isPublicPath) {
+    if (isMesas && session) {
+      setAppView("mesas");
+      setIsMesasRoute(true);
+      return;
+    }
+    if (session && !isDeliveryRoute && path !== "/" && !isPublicPath && !isMesas) {
       window.history.pushState({}, "", "/");
       setIsLoginRoute(false);
       setIsDeliveryRoute(false);
@@ -3413,7 +3452,6 @@ export default function App() {
       if (window.location.pathname !== target) {
         window.history.pushState({}, "", target);
       }
-      setPublicMenuSlug(null);
       setTrackingPedidoId(id);
       setMenuTrackingPedidoId(null);
     }
@@ -3638,7 +3676,10 @@ export default function App() {
           <Chip c={session.role === "superadmin" ? "purple" : "teal"} small>{session.role === "superadmin" ? "Super admin" : "Comercio"}</Chip>
           <Chip c={dbEnabled ? "green" : "gray"} small>{dbEnabled ? "Supabase" : "Local"}</Chip>
         </div>
-        <Btn small full={isMobile} onClick={logout}>Cerrar sesion</Btn>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          {(session.role === "comercio" || session.role === "superadmin") && <Btn small full={isMobile} onClick={() => { setAppView("mesas"); window.history.pushState({}, "", "/mesas"); setIsMesasRoute(true); }}>Mesas</Btn>}
+          <Btn small full={isMobile} onClick={logout}>Cerrar sesion</Btn>
+        </div>
       </div>
     </AppCard>;
   }
@@ -3695,6 +3736,94 @@ export default function App() {
           {passMismatch && <div style={{ fontSize: 12, color: "var(--color-text-danger)" }}>Las contrasenas no coinciden.</div>}
         </>}
         <Field label="Color"><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>{PALETA.map(p => <div key={p.color} onClick={() => setForm(f => ({ ...f, color: p.color, textColor: p.text }))} style={{ width: 32, height: 32, borderRadius: 9, background: p.color, cursor: "pointer", border: form.color === p.color ? "2px solid var(--color-text-primary)" : "2px solid transparent" }} />)}</div></Field>
+
+        {/* ── Personalización del menú ── */}
+        {isEdit && <>
+          <div style={{ borderTop: "1px solid var(--color-border-tertiary)", margin: "4px 0" }} />
+          <div style={{ fontSize: 13, fontWeight: 600, color: "var(--color-text-primary)", letterSpacing: 0.3 }}>Personalizar menú</div>
+
+          <Field label="Tema visual">
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+              {Object.values(MENU_THEMES).map(t => (
+                <div key={t.id} onClick={() => setForm(f => ({ ...f, menuTema: t.id }))}
+                  style={{
+                    padding: "10px 12px", borderRadius: 10, cursor: "pointer", textAlign: "center",
+                    border: (form.menuTema || "clasico") === t.id ? "2px solid var(--color-text-primary)" : "1.5px solid var(--color-border-tertiary)",
+                    background: t.id === "oscuro" ? "#1E293B" : "var(--color-background-secondary)",
+                    color: t.id === "oscuro" ? "#F8FAFC" : "var(--color-text-primary)",
+                  }}>
+                  <div style={{ fontSize: 13, fontWeight: 600 }}>{t.name}</div>
+                  <div style={{ fontSize: 11, opacity: .7, marginTop: 2 }}>{t.description}</div>
+                </div>
+              ))}
+            </div>
+          </Field>
+
+          <Field label="Tipografía del título">
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              {MENU_FONTS.map(f => (
+                <div key={f.id} onClick={() => setForm(prev => ({ ...prev, menuFuente: f.id }))}
+                  style={{
+                    padding: "8px 14px", borderRadius: 8, cursor: "pointer",
+                    fontFamily: f.family, fontSize: 14, fontWeight: 600,
+                    border: (form.menuFuente || "default") === f.id ? "2px solid var(--color-text-primary)" : "1.5px solid var(--color-border-tertiary)",
+                    background: "var(--color-background-secondary)", color: "var(--color-text-primary)",
+                  }}>
+                  {f.name}
+                </div>
+              ))}
+            </div>
+          </Field>
+
+          <Field label="Estilo del banner">
+            <div style={{ display: "flex", gap: 8 }}>
+              {BANNER_STYLES.map(b => (
+                <div key={b.id} onClick={() => setForm(prev => ({ ...prev, bannerEstilo: b.id }))}
+                  style={{
+                    padding: "8px 16px", borderRadius: 8, cursor: "pointer", fontSize: 13, fontWeight: 500,
+                    border: (form.bannerEstilo || "completo") === b.id ? "2px solid var(--color-text-primary)" : "1.5px solid var(--color-border-tertiary)",
+                    background: "var(--color-background-secondary)", color: "var(--color-text-primary)",
+                  }}>
+                  {b.name}
+                </div>
+              ))}
+            </div>
+          </Field>
+
+          <Field label="URL del logo" hint="Opcional">
+            <input value={form.logoUrl || ""} onChange={e => setForm(f => ({ ...f, logoUrl: e.target.value }))} placeholder="https://ejemplo.com/logo.png" style={{ width: "100%", boxSizing: "border-box" }} />
+          </Field>
+
+          <Field label="Colores del menú" hint="Personaliza cada elemento">
+            <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-start" }}>
+              {[
+                { key: "colorPrimario", label: "Botones", hint: "Fondo del botón" },
+                { key: "colorTexto", label: "Texto btn", hint: "Texto del botón" },
+                { key: "colorFondo", label: "Fondo", hint: "Fondo del menú" },
+                { key: "colorCard", label: "Cards", hint: "Fondo de items" },
+                { key: "colorTextoGeneral", label: "Texto", hint: "Texto principal" },
+                { key: "colorBordeBtn", label: "Borde btn", hint: "Borde de botones" },
+              ].map(({ key, label, hint }) => (
+                <div key={key} style={{ display: "flex", flexDirection: "column", gap: 4, alignItems: "center", minWidth: 56 }}>
+                  <div style={{ position: "relative", width: 40, height: 40, borderRadius: 10, overflow: "hidden", border: "1.5px solid var(--color-border-tertiary)", cursor: "pointer", background: form[key] || "linear-gradient(135deg, #ccc 25%, #eee 25%, #eee 50%, #ccc 50%, #ccc 75%, #eee 75%)", backgroundSize: form[key] ? undefined : "8px 8px" }}>
+                    <input
+                      type="color"
+                      value={form[key] || "#ffffff"}
+                      onChange={e => setForm(f => ({ ...f, [key]: e.target.value }))}
+                      style={{ position: "absolute", inset: 0, width: "140%", height: "140%", top: "-20%", left: "-20%", opacity: 0, cursor: "pointer" }}
+                      title={hint}
+                    />
+                  </div>
+                  <div style={{ fontSize: 10, color: "var(--color-text-secondary)", textAlign: "center", lineHeight: 1.2 }}>{label}</div>
+                  {form[key] && (
+                    <button onClick={() => setForm(f => ({ ...f, [key]: null }))} title="Resetear" style={{ fontSize: 9, color: "var(--color-text-tertiary)", background: "none", border: "none", cursor: "pointer", padding: 0, lineHeight: 1 }}>auto</button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </Field>
+        </>}
+
         <Btn primary full disabled={!form.nombre || !form.siglas || invalidNewUser} onClick={async () => {
           if (!form.nombre || !form.siglas) return;
           const slug = form.nombre.toLowerCase().replace(/\s+/g, "-").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
@@ -4160,6 +4289,11 @@ export default function App() {
       ))}
     </div>
   );
+  if (appView === "mesas" && comercio) {
+    return withToasts(<Suspense fallback={<div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--color-text-secondary)" }}>Cargando mesas...</div>}>
+      <LazyVistaMesas comercio={comercio} onBack={() => { setAppView("admin-c"); window.history.pushState({}, "", "/"); setIsMesasRoute(false); }} ui={lazySharedUi} utils={lazySharedUtils} />
+    </Suspense>);
+  }
   if (appView === "delivery" && session?.role === "delivery") {
     const comercioDelivery = data.find(c => Number(c.id) === Number(cid));
     const deliveryUserIdSesion = session.deliveryUserId ?? session.id;
@@ -4242,7 +4376,7 @@ export default function App() {
       <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 500, fontSize: 15, marginBottom: 5 }}>{c.nombre}</div><div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}><Chip c="gray" small>{c.menu.length} productos</Chip><Chip c="gray" small>{pedidosVisibles.filter(p => p.comercioId === c.id && !isPedidoFinalizado(p)).length} pedidos activos</Chip><Chip c={c.activo ? "green" : "red"} small>{c.activo ? "Activo" : "Inactivo"}</Chip></div></div>
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0, flexWrap: "wrap", width: isMobile ? "100%" : "auto", justifyContent: "flex-start" }}>
         <Toggle val={c.activo} onChange={v => upd(c.id, x => ({ ...x, activo: v }))} />
-        <Btn small onClick={() => { setForm({ nombre: c.nombre, siglas: c.siglas, descripcion: c.descripcion || "", color: c.color, textColor: c.textColor }); setEditId(c.id); setModal("editComercio"); }}>Editar</Btn>
+        <Btn small onClick={() => { setForm({ nombre: c.nombre, siglas: c.siglas, descripcion: c.descripcion || "", color: c.color, textColor: c.textColor, menuTema: c.menuTema || "clasico", menuFuente: c.menuFuente || "default", bannerEstilo: c.bannerEstilo || "completo", logoUrl: c.logoUrl || "", colorPrimario: c.colorPrimario || null, colorTexto: c.colorTexto || null, colorFondo: c.colorFondo || null, colorCard: c.colorCard || null, colorTextoGeneral: c.colorTextoGeneral || null, colorBordeBtn: c.colorBordeBtn || null }); setEditId(c.id); setModal("editComercio"); }}>Editar</Btn>
         <Btn small onClick={() => openPasswordModal(c.id)}>Contrasena</Btn>
         <Btn small danger onClick={() => openDeleteComercioModal(c.id)}>Eliminar</Btn>
         <Btn small onClick={() => { setCid(c.id); setTab("pedidos"); setEditTab("menu"); setMenuEditMode(false); setAppView("admin-c"); }}>Gestionar </Btn>

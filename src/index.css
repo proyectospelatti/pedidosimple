@@ -163,6 +163,11 @@ select {
   cursor: pointer;
 }
 
+@keyframes skeleton-pulse {
+  0%, 100% { opacity: 0.4; }
+  50% { opacity: 1; }
+}
+
 .glass-panel {
   background: rgba(255, 255, 255, 0.72) !important;
   backdrop-filter: blur(24px) !important;
