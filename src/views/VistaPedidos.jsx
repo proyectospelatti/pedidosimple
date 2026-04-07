@@ -183,16 +183,53 @@ export default function VistaPedidos({
   const [assignDelivery, setAssignDelivery] = useState(null); // { pedidoId: string }
   const [showInforme, setShowInforme] = useState(false);
   const [busquedaFocus, setBusquedaFocus] = useState(false);
-  const [editNotaInterna, setEditNotaInterna] = useState(null); // { pedidoId, texto }
+  const [editNotaInterna, setEditNotaInterna] = useState(null); // { pedidoId, notaId?, texto }
+
+  // ── Helpers para migrar nota vieja a array ──
+  function getNotasInternas(ped) {
+    if (Array.isArray(ped.notasInternas) && ped.notasInternas.length) return ped.notasInternas;
+    // Migración: si tiene notaInterna vieja, convertir
+    const old = String(ped.notaInterna || "").trim();
+    if (old) return [{ id: "migrated-1", texto: old, creadoAt: ped.notaInternaAt || new Date().toISOString() }];
+    return [];
+  }
+
+  function agregarNotaInterna(pedidoId, texto) {
+    const ped = pedidos.find(p => p.id === pedidoId);
+    const notas = [...getNotasInternas(ped || {}), { id: `n-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, texto, creadoAt: new Date().toISOString() }];
+    onUpdatePedido(pedidoId, { notasInternas: notas, notaInterna: null, notaInternaAt: null });
+    if (detalle?.id === pedidoId) setDetalle(prev => ({ ...prev, notasInternas: notas, notaInterna: null, notaInternaAt: null }));
+    setEditNotaInterna(null);
+    if (typeof notify === "function") notify("Nota agregada", "success");
+  }
+
+  function editarNotaInterna(pedidoId, notaId, nuevoTexto) {
+    const ped = pedidos.find(p => p.id === pedidoId);
+    const notas = getNotasInternas(ped || {}).map(n => n.id === notaId ? { ...n, texto: nuevoTexto, editadoAt: new Date().toISOString() } : n);
+    onUpdatePedido(pedidoId, { notasInternas: notas, notaInterna: null, notaInternaAt: null });
+    if (detalle?.id === pedidoId) setDetalle(prev => ({ ...prev, notasInternas: notas, notaInterna: null, notaInternaAt: null }));
+    setEditNotaInterna(null);
+    if (typeof notify === "function") notify("Nota editada", "success");
+  }
+
+  function eliminarNotaInterna(pedidoId, notaId) {
+    const ped = pedidos.find(p => p.id === pedidoId);
+    const notas = getNotasInternas(ped || {}).filter(n => n.id !== notaId);
+    onUpdatePedido(pedidoId, { notasInternas: notas.length ? notas : null, notaInterna: null, notaInternaAt: null });
+    if (detalle?.id === pedidoId) setDetalle(prev => ({ ...prev, notasInternas: notas.length ? notas : null, notaInterna: null, notaInternaAt: null }));
+    setEditNotaInterna(null);
+    if (typeof notify === "function") notify("Nota eliminada", "success");
+  }
+
   function guardarNotaInterna() {
     if (!editNotaInterna) return;
     const texto = (editNotaInterna.texto || "").trim();
-    onUpdatePedido(editNotaInterna.pedidoId, { notaInterna: texto || null, notaInternaAt: texto ? new Date().toISOString() : null });
-    if (detalle?.id === editNotaInterna.pedidoId) {
-      setDetalle(prev => ({ ...prev, notaInterna: texto || null, notaInternaAt: texto ? new Date().toISOString() : null }));
+    if (!texto) return;
+    if (editNotaInterna.notaId) {
+      editarNotaInterna(editNotaInterna.pedidoId, editNotaInterna.notaId, texto);
+    } else {
+      agregarNotaInterna(editNotaInterna.pedidoId, texto);
     }
-    setEditNotaInterna(null);
-    if (typeof notify === "function") notify(texto ? "Nota interna guardada" : "Nota interna eliminada", "success");
   }
   const [historialFecha, setHistorialFecha] = useState(() => {
     const now = new Date();
@@ -880,7 +917,8 @@ export default function VistaPedidos({
     const est = ESTADOS.find((e) => e.id === ped.estado);
     const bloqueoTomarPedido = ped?.estado === "pendiente" && isTransferenciaPago(ped?.pago) && !transferenciaComprobanteValidado(ped?.pago);
     const comentarioPedido = String(ped.cliente?.comentario || "").trim();
-    const notaInternaPed = String(ped.notaInterna || "").trim();
+    const notasInternasPed = getNotasInternas(ped);
+    const notaInternaPed = notasInternasPed.length > 0 ? notasInternasPed[notasInternasPed.length - 1].texto : "";
     const pagoInfo = typeof getPagoEstadoInfo === "function"
       ? getPagoEstadoInfo(ped.pago?.estado, ped.pago?.metodo)
       : { label: "", color: "gray" };
@@ -1000,10 +1038,10 @@ export default function VistaPedidos({
                 </span>
               </Chip>
             )}
-            {notaInternaPed && (
+            {notasInternasPed.length > 0 && (
               <Chip c="blue" small>
                 <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
-                  <IconNote size={10} color="currentColor" /> Nota interna
+                  <IconNote size={10} color="currentColor" /> {notasInternasPed.length === 1 ? "1 nota" : `${notasInternasPed.length} notas`}
                 </span>
               </Chip>
             )}
@@ -1017,12 +1055,19 @@ export default function VistaPedidos({
             </div>
           )}
 
-          {/* ── Nota interna box ── */}
-          {notaInternaPed && (
-            <div style={{ display: "flex", gap: 7, alignItems: "flex-start", fontSize: 12.5, color: "#1E40AF", marginTop: comentarioPedido ? 6 : 10, background: "linear-gradient(135deg, #DBEAFE, #EFF6FF)", border: "1px solid #93C5FD", padding: "8px 12px", borderRadius: R, cursor: "pointer" }} onClick={() => setEditNotaInterna({ pedidoId: ped.id, texto: notaInternaPed })}>
-              <span style={{ marginTop: 1, flexShrink: 0 }}><IconNote size={13} color="#1E40AF" /></span>
-              <span style={{ lineHeight: 1.5, flex: 1 }}>{notaInternaPed}</span>
-              <span style={{ fontSize: 10, color: "#3B82F6", flexShrink: 0, alignSelf: "center" }}>editar</span>
+          {/* ── Notas internas preview ── */}
+          {notasInternasPed.length > 0 && (
+            <div style={{ marginTop: comentarioPedido ? 6 : 10, display: "grid", gap: 4 }}>
+              {notasInternasPed.slice(-2).map((nota, ni) => (
+                <div key={nota.id || ni} style={{ display: "flex", gap: 7, alignItems: "flex-start", fontSize: 12.5, color: "#1E40AF", background: "linear-gradient(135deg, #DBEAFE, #EFF6FF)", border: "1px solid #93C5FD", padding: "7px 11px", borderRadius: R, cursor: "pointer" }} onClick={e => { e.stopPropagation(); setEditNotaInterna({ pedidoId: ped.id, notaId: nota.id, texto: nota.texto }); }}>
+                  <span style={{ marginTop: 1, flexShrink: 0 }}><IconNote size={12} color="#1E40AF" /></span>
+                  <span style={{ lineHeight: 1.4, flex: 1, overflow: "hidden", textOverflow: "ellipsis", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>{nota.texto}</span>
+                  <span style={{ fontSize: 9.5, color: "#3B82F6", flexShrink: 0, alignSelf: "center", opacity: .7 }}>editar</span>
+                </div>
+              ))}
+              {notasInternasPed.length > 2 && (
+                <div style={{ fontSize: 11, color: "#3B82F6", fontWeight: 500, paddingLeft: 2 }}>+{notasInternasPed.length - 2} nota{notasInternasPed.length - 2 > 1 ? "s" : ""} más</div>
+              )}
             </div>
           )}
         </div>
@@ -1704,44 +1749,82 @@ export default function VistaPedidos({
         })()}
         <div style={{ display: "flex", justifyContent: "space-between", fontSize: 16, fontWeight: 500, paddingTop: 8 }}><span>Total</span><span>$ {detalle.total.toLocaleString("es-AR")}</span></div>
         <Divider m="8px 0 8px" />
-        <div style={{ display: "grid", gap: 6 }}>
+        <div style={{ display: "grid", gap: 8 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <div style={{ fontSize: 12, fontWeight: 500, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: .8 }}>Nota interna</div>
-            {!editNotaInterna && (
-              <button type="button" onClick={() => setEditNotaInterna({ pedidoId: detalle.id, texto: detalle.notaInterna || "" })} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 12, color: "#3B82F6", fontWeight: 600, fontFamily: "inherit", padding: 0 }}>
-                {String(detalle.notaInterna || "").trim() ? "Editar" : "+ Agregar nota"}
+            <div style={{ fontSize: 12, fontWeight: 500, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: .8 }}>
+              Notas internas {(() => { const c = getNotasInternas(detalle).length; return c > 0 ? `(${c})` : ""; })()}
+            </div>
+            {!(editNotaInterna?.pedidoId === detalle.id && !editNotaInterna?.notaId) && (
+              <button type="button" onClick={() => setEditNotaInterna({ pedidoId: detalle.id, texto: "" })} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 12, color: "#3B82F6", fontWeight: 600, fontFamily: "inherit", padding: 0 }}>
+                + Nueva nota
               </button>
             )}
           </div>
-          {editNotaInterna?.pedidoId === detalle.id ? (
-            <div style={{ display: "grid", gap: 6 }}>
+
+          {/* ── Formulario nueva nota ── */}
+          {editNotaInterna?.pedidoId === detalle.id && !editNotaInterna?.notaId && (
+            <div style={{ display: "grid", gap: 6, background: "#EFF6FF", border: "1.5px solid #93C5FD", borderRadius: R, padding: "10px 12px" }}>
               <textarea
                 autoFocus
-                rows={3}
+                rows={2}
                 value={editNotaInterna.texto}
                 onChange={e => setEditNotaInterna(prev => ({ ...prev, texto: e.target.value }))}
-                placeholder="Escribí una nota interna sobre este pedido... (solo visible para el comercio)"
-                style={{ width: "100%", fontSize: 13, padding: "8px 10px", borderRadius: R, border: "1.5px solid #93C5FD", background: "#EFF6FF", color: "var(--color-text-primary)", fontFamily: "inherit", resize: "vertical", boxSizing: "border-box", outline: "none" }}
-                onKeyDown={e => { if (e.key === "Escape") setEditNotaInterna(null); }}
+                placeholder="Escribí una nota interna... (solo visible para el comercio)"
+                style={{ width: "100%", fontSize: 13, padding: "8px 10px", borderRadius: R, border: "1px solid #BFDBFE", background: "#fff", color: "#1e293b", fontFamily: "inherit", resize: "vertical", boxSizing: "border-box", outline: "none" }}
+                onKeyDown={e => { if (e.key === "Escape") setEditNotaInterna(null); if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) guardarNotaInterna(); }}
               />
-              <div style={{ display: "flex", gap: 6 }}>
-                <Btn small primary onClick={guardarNotaInterna}>Guardar</Btn>
-                <Btn small onClick={() => setEditNotaInterna(null)}>Cancelar</Btn>
-                {String(detalle.notaInterna || "").trim() && (
-                  <Btn small danger onClick={() => {
-                    onUpdatePedido(detalle.id, { notaInterna: null, notaInternaAt: null });
-                    setDetalle(prev => ({ ...prev, notaInterna: null, notaInternaAt: null }));
-                    setEditNotaInterna(null);
-                    if (typeof notify === "function") notify("Nota interna eliminada", "success");
-                  }}>Eliminar nota</Btn>
-                )}
+              <div style={{ display: "flex", gap: 6, fontSize: 11, alignItems: "center" }}>
+                <Btn small primary onClick={guardarNotaInterna}>Agregar</Btn>
+                <button type="button" onClick={() => setEditNotaInterna(null)} style={{ background: "none", border: "1px solid #93C5FD", borderRadius: 6, cursor: "pointer", fontSize: 12, color: "#1E40AF", fontWeight: 600, fontFamily: "inherit", padding: "4px 12px" }}>Cancelar</button>
+                <span style={{ color: "#64748b", marginLeft: "auto" }}>Ctrl+Enter para guardar</span>
               </div>
             </div>
-          ) : (
-            String(detalle.notaInterna || "").trim()
-              ? <div style={{ fontSize: 13, color: "#1E40AF", background: "linear-gradient(135deg, #DBEAFE, #EFF6FF)", border: "1px solid #93C5FD", padding: "8px 12px", borderRadius: R, lineHeight: 1.5 }}>{detalle.notaInterna}</div>
-              : <div style={{ fontSize: 12.5, color: "var(--color-text-tertiary)", fontStyle: "italic" }}>Sin notas internas para este pedido.</div>
           )}
+
+          {/* ── Hilo de notas ── */}
+          {(() => {
+            const notas = getNotasInternas(detalle);
+            if (!notas.length) return <div style={{ fontSize: 12.5, color: "var(--color-text-tertiary)", fontStyle: "italic" }}>Sin notas internas para este pedido.</div>;
+            return <div style={{ display: "grid", gap: 6 }}>
+              {[...notas].reverse().map((nota, ni) => {
+                const isEditing = editNotaInterna?.pedidoId === detalle.id && editNotaInterna?.notaId === nota.id;
+                const fecha = nota.creadoAt ? new Date(nota.creadoAt) : null;
+                const editado = nota.editadoAt ? new Date(nota.editadoAt) : null;
+                const formatFecha = (d) => d ? d.toLocaleDateString("es-AR", { day: "2-digit", month: "short" }) + " " + d.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" }) : "";
+                return <div key={nota.id || ni} style={{ background: "linear-gradient(135deg, #DBEAFE, #EFF6FF)", border: "1px solid #93C5FD", borderRadius: R, padding: "9px 12px", position: "relative" }}>
+                  {isEditing ? (
+                    <div style={{ display: "grid", gap: 6 }}>
+                      <textarea
+                        autoFocus
+                        rows={2}
+                        value={editNotaInterna.texto}
+                        onChange={e => setEditNotaInterna(prev => ({ ...prev, texto: e.target.value }))}
+                        style={{ width: "100%", fontSize: 13, padding: "7px 9px", borderRadius: R, border: "1px solid #BFDBFE", background: "#fff", color: "#1e293b", fontFamily: "inherit", resize: "vertical", boxSizing: "border-box", outline: "none" }}
+                        onKeyDown={e => { if (e.key === "Escape") setEditNotaInterna(null); if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) guardarNotaInterna(); }}
+                      />
+                      <div style={{ display: "flex", gap: 6 }}>
+                        <Btn small primary onClick={guardarNotaInterna}>Guardar</Btn>
+                        <button type="button" onClick={() => setEditNotaInterna(null)} style={{ background: "none", border: "1px solid #93C5FD", borderRadius: 6, cursor: "pointer", fontSize: 12, color: "#1E40AF", fontWeight: 600, fontFamily: "inherit", padding: "4px 12px" }}>Cancelar</button>
+                        <Btn small danger onClick={() => eliminarNotaInterna(detalle.id, nota.id)}>Eliminar</Btn>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <div style={{ fontSize: 13, color: "#1E40AF", lineHeight: 1.5, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{nota.texto}</div>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 5 }}>
+                        <span style={{ fontSize: 10.5, color: "#60A5FA" }}>
+                          {formatFecha(fecha)}{editado ? ` · editado ${formatFecha(editado)}` : ""}
+                        </span>
+                        <button type="button" onClick={() => setEditNotaInterna({ pedidoId: detalle.id, notaId: nota.id, texto: nota.texto })} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 11, color: "#3B82F6", fontWeight: 600, fontFamily: "inherit", padding: "2px 4px" }}>
+                          Editar
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>;
+              })}
+            </div>;
+          })()}
         </div>
         <div style={{ display: "flex", gap: 8, paddingTop: 4 }}><Btn full onClick={() => imprimirTicket(detalle)}>Imprimir ticket</Btn><Btn full secondary onClick={() => {
           const link = `${window.location.origin}/seguimiento/${detalle.id}`;

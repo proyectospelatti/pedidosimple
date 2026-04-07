@@ -164,7 +164,10 @@ function mapPedidoRowToModel(row) {
     rechazado: Boolean(row.rechazado),
     urgente: Boolean(row.urgente),
     deliveryAt: row.delivery_at,
-    deliveryUserId: row.delivery_user_id
+    deliveryUserId: row.delivery_user_id,
+    notasInternas: row.notas_internas || null,
+    notaInterna: row.nota_interna || null,
+    notaInternaAt: row.nota_interna_at || null
   };
 }
 
@@ -187,6 +190,9 @@ function mapPedidoModelToRow(pedido) {
   };
   if (pedido.createdAt) row.created_at = pedido.createdAt;
   if (pedido.updatedAt) row.updated_at = pedido.updatedAt;
+  if (pedido.notasInternas) row.notas_internas = pedido.notasInternas;
+  if (pedido.notaInterna) row.nota_interna = pedido.notaInterna;
+  if (pedido.notaInternaAt) row.nota_interna_at = pedido.notaInternaAt;
   return row;
 }
 
@@ -569,6 +575,9 @@ export async function updatePedido(id, changes) {
   if (Object.hasOwn(changes, "rechazado")) row.rechazado = changes.rechazado;
   if (Object.hasOwn(changes, "urgente")) row.urgente = changes.urgente;
   if (Object.hasOwn(changes, "deliveryAt")) row.delivery_at = changes.deliveryAt;
+  if (Object.hasOwn(changes, "notasInternas")) row.notas_internas = changes.notasInternas;
+  if (Object.hasOwn(changes, "notaInterna")) row.nota_interna = changes.notaInterna;
+  if (Object.hasOwn(changes, "notaInternaAt")) row.nota_interna_at = changes.notaInternaAt;
 
   if (Object.keys(row).length === 0) return { error: null };
   const { error } = await client.from("pedidos").update(row).eq("id", id);
