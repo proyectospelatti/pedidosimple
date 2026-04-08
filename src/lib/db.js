@@ -1,3 +1,4 @@
+import { apiRequest, isHttpBackendConfigured } from "./httpBackendClient";
 import { createScopedSupabaseClient, isSupabaseConfigured, supabase } from "./supabaseClient";
 
 // panel_users is enabled by default and only disabled explicitly with
@@ -41,6 +42,20 @@ function getDbClient(extraHeaders = {}) {
   const headers = getScopedHeaders(extraHeaders);
   if (Object.keys(headers).length === 0) return supabase;
   return createScopedSupabaseClient(headers);
+}
+
+function getHttpHeaders(extraHeaders = {}) {
+  return getScopedHeaders(extraHeaders);
+}
+
+async function requestDbHttp(path, options = {}) {
+  return apiRequest(path, {
+    ...options,
+    headers: {
+      ...(options.headers || {}),
+      ...getHttpHeaders(options.headers || {}),
+    },
+  });
 }
 
 function isPanelUsersMissingError(error) {
@@ -328,7 +343,7 @@ function mapPushSubscriptionModelToRow(input) {
 }
 
 export function canUseDb() {
-  return isSupabaseConfigured;
+  return isHttpBackendConfigured || isSupabaseConfigured;
 }
 
 function noopSubscription() {
@@ -336,6 +351,7 @@ function noopSubscription() {
 }
 
 export function subscribePedidos(onChange) {
+  if (isHttpBackendConfigured) return noopSubscription();
   if (!canUseDb()) return noopSubscription();
   const client = getDbClient();
   if (!client) return noopSubscription();
@@ -371,6 +387,7 @@ export function subscribePedidos(onChange) {
 }
 
 export function subscribeComercios(onChange) {
+  if (isHttpBackendConfigured) return noopSubscription();
   if (!canUseDb()) return noopSubscription();
   const client = getDbClient();
   if (!client) return noopSubscription();
@@ -406,6 +423,9 @@ export function subscribeComercios(onChange) {
 }
 
 export async function fetchComercios() {
+  if (isHttpBackendConfigured) {
+    return requestDbHttp("/api/comercios");
+  }
   if (!canUseDb()) return { data: null, error: null };
   const client = getDbClient();
   if (!client) return { data: null, error: null };
@@ -415,6 +435,9 @@ export async function fetchComercios() {
 }
 
 export async function fetchPedidos() {
+  if (isHttpBackendConfigured) {
+    return requestDbHttp("/api/pedidos");
+  }
   if (!canUseDb()) return { data: null, error: null };
   const client = getDbClient();
   if (!client) return { data: null, error: null };
@@ -428,6 +451,12 @@ export async function fetchPedidos() {
 }
 
 export async function upsertComercio(comercio) {
+  if (isHttpBackendConfigured) {
+    return requestDbHttp(`/api/comercios/${comercio?.id}`, {
+      method: "PUT",
+      body: comercio,
+    });
+  }
   if (!canUseDb()) return { error: null };
   const client = getDbClient();
   if (!client) return { error: null };
@@ -439,6 +468,12 @@ export async function upsertComercio(comercio) {
 }
 
 export async function upsertPedido(pedido) {
+  if (isHttpBackendConfigured) {
+    return requestDbHttp(`/api/pedidos/${pedido?.id}/upsert`, {
+      method: "PUT",
+      body: pedido,
+    });
+  }
   if (!canUseDb()) return { error: null };
   const client = getDbClient();
   if (!client) return { error: null };
@@ -450,6 +485,12 @@ export async function upsertPedido(pedido) {
 }
 
 export async function createPedido(pedido) {
+  if (isHttpBackendConfigured) {
+    return requestDbHttp("/api/pedidos", {
+      method: "POST",
+      body: pedido,
+    });
+  }
   if (!canUseDb()) return { error: null, data: null };
   const client = getDbClient();
   if (!client) return { error: null, data: null };
@@ -463,6 +504,9 @@ export async function createPedido(pedido) {
 }
 
 export async function fetchPanelUsers() {
+  if (isHttpBackendConfigured) {
+    return requestDbHttp("/api/users");
+  }
   if (!canUseDb()) return { data: null, error: null };
   const client = getDbClient();
   if (!client) return { data: null, error: null };
@@ -503,6 +547,12 @@ export async function fetchPanelUsers() {
 // Ruteado por rol: delivery → delivery_users, el resto → panel_users
 // Para delivery devuelve { error, data: userConIdAsignado } en creación
 export async function upsertPanelUser(user) {
+  if (isHttpBackendConfigured) {
+    return requestDbHttp("/api/users", {
+      method: "PUT",
+      body: user,
+    });
+  }
   if (!canUseDb()) return { error: null, data: user };
   const client = getDbClient();
   if (!client) return { error: null, data: user };
@@ -537,6 +587,11 @@ export async function upsertPanelUser(user) {
 }
 
 export async function deletePanelUserByComercio(comercioId) {
+  if (isHttpBackendConfigured) {
+    return requestDbHttp(`/api/users/by-comercio/${comercioId}`, {
+      method: "DELETE",
+    });
+  }
   if (!canUseDb()) return { error: null };
   const client = getDbClient();
   if (!client) return { error: null };
@@ -559,6 +614,11 @@ export async function deletePanelUserByComercio(comercioId) {
 }
 
 export async function deletePanelUserById(userId) {
+  if (isHttpBackendConfigured) {
+    return requestDbHttp(`/api/users/${encodeURIComponent(userId)}`, {
+      method: "DELETE",
+    });
+  }
   if (!canUseDb()) return { error: null };
   const client = getDbClient();
   if (!client) return { error: null };
@@ -580,6 +640,12 @@ export async function deletePanelUserById(userId) {
 }
 
 export async function updatePedido(id, changes) {
+  if (isHttpBackendConfigured) {
+    return requestDbHttp(`/api/pedidos/${id}`, {
+      method: "PATCH",
+      body: changes,
+    });
+  }
   if (!canUseDb()) return { error: null };
   const client = getDbClient();
   if (!client) return { error: null };
@@ -607,6 +673,11 @@ export async function updatePedido(id, changes) {
 }
 
 export async function deletePedidosByComercio(comercioId) {
+  if (isHttpBackendConfigured) {
+    return requestDbHttp(`/api/comercios/${comercioId}/pedidos`, {
+      method: "DELETE",
+    });
+  }
   if (!canUseDb()) return { error: null };
   const client = getDbClient();
   if (!client) return { error: null };
@@ -618,6 +689,11 @@ export async function deletePedidosByComercio(comercioId) {
 }
 
 export async function deletePedidoById(pedidoId) {
+  if (isHttpBackendConfigured) {
+    return requestDbHttp(`/api/pedidos/${pedidoId}`, {
+      method: "DELETE",
+    });
+  }
   if (!canUseDb()) return { error: null };
   const client = getDbClient();
   if (!client) return { error: null };
@@ -630,6 +706,11 @@ export async function deletePedidoById(pedidoId) {
 }
 
 export async function deleteComercioById(comercioId) {
+  if (isHttpBackendConfigured) {
+    return requestDbHttp(`/api/comercios/${comercioId}`, {
+      method: "DELETE",
+    });
+  }
   if (!canUseDb()) return { error: null };
   const client = getDbClient();
   if (!client) return { error: null };
@@ -660,6 +741,12 @@ export async function deleteComercioById(comercioId) {
 }
 
 export async function seedIfEmpty({ comercios, pedidos, users }) {
+  if (isHttpBackendConfigured) {
+    return requestDbHttp("/api/seed", {
+      method: "POST",
+      body: { comercios, pedidos, users },
+    });
+  }
   if (!canUseDb()) return { error: null, seeded: false };
   const client = getDbClient();
   if (!client) return { error: null, seeded: false };
@@ -720,6 +807,12 @@ export async function seedIfEmpty({ comercios, pedidos, users }) {
 }
 
 export async function upsertPushSubscription(input) {
+  if (isHttpBackendConfigured) {
+    return requestDbHttp("/api/push-subscriptions", {
+      method: "PUT",
+      body: input,
+    });
+  }
   if (!canUseDb()) return { error: null, data: null };
   const row = mapPushSubscriptionModelToRow(input);
   if (!row) return { error: new Error("Suscripcion push invalida."), data: null };
@@ -732,6 +825,12 @@ export async function upsertPushSubscription(input) {
 }
 
 export async function setPushSubscriptionEnabledByEndpoint(endpoint, enabled) {
+  if (isHttpBackendConfigured) {
+    return requestDbHttp("/api/push-subscriptions/by-endpoint", {
+      method: "PATCH",
+      body: { endpoint, enabled },
+    });
+  }
   if (!canUseDb()) return { error: null };
   const endpointValue = String(endpoint || "").trim();
   if (!endpointValue) return { error: null };

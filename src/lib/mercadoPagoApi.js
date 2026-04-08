@@ -1,6 +1,5 @@
+﻿import { apiRequest, isHttpBackendConfigured } from "./httpBackendClient";
 import { isSupabaseConfigured, supabase } from "./supabaseClient";
-
-const MP_CHECKOUT_FUNCTION = "mercadopago-checkout";
 
 function toError(message, details) {
   const error = new Error(message);
@@ -9,11 +8,20 @@ function toError(message, details) {
 }
 
 async function invokeMercadoPagoCheckout(action, payload) {
+  if (isHttpBackendConfigured) {
+    const { data, error } = await apiRequest("/api/mercadopago", {
+      method: "POST",
+      body: { action, payload },
+    });
+    if (error) return { data: null, error };
+    return { data, error: null };
+  }
+
   if (!isSupabaseConfigured || !supabase) {
     return { data: null, error: toError("Supabase no configurado.") };
   }
 
-  const { data, error } = await supabase.functions.invoke(MP_CHECKOUT_FUNCTION, {
+  const { data, error } = await supabase.functions.invoke("mercadopago-checkout", {
     body: { action, payload },
   });
 

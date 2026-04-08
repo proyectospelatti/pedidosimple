@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useMemo } from "react";
+﻿import { useEffect, useRef, useState, useMemo } from "react";
 import { STATUS, SOCIAL, GRADIENTS, MENU_FONTS } from "../ui/colors";
 
 export default function VistaCliente({
@@ -36,10 +36,13 @@ export default function VistaCliente({
     return unidades
       .map((u, index) => {
         const precio = Number(u?.precio || 0);
+        const grupoCantidad = Math.floor(Number(u?.grupoCantidad || u?.cantidad || 0));
         return {
           id: Number(u?.id) || index + 1,
           nombre: String(u?.nombre || "").trim(),
           precio: Number.isFinite(precio) && precio > 0 ? Math.round(precio) : 0,
+          ...(Number.isFinite(grupoCantidad) && grupoCantidad > 0 ? { grupoCantidad } : {}),
+          esMitad: u?.esMitad === true,
           on: u?.on !== false,
         };
       })
@@ -77,6 +80,11 @@ export default function VistaCliente({
     const cantidadExpl = Number(item?.grupoCantidad || item?.unidad?.grupoCantidad || item?.unidad?.cantidad || 0);
     if (Number.isFinite(cantidadExpl) && cantidadExpl > 0) return Math.floor(cantidadExpl);
     return inferirCantidadGrupoDesdeNombre(item?.unidad?.nombre || item?.nombre || "");
+  };
+  const esVarianteMitad = (unidad) => {
+    if (unidad?.esMitad === true) return true;
+    const texto = normalizeText(unidad?.nombre || "");
+    return texto === "media" || texto.includes("mitad") || texto.includes("1/2");
   };
   const expandirComponentesGrupo = (items) => {
     const componentes = [];
@@ -137,7 +145,13 @@ export default function VistaCliente({
     }
     return `${getEscalaLabel(escala)} a $ ${formatMoney(escala?.precioPorUnidad || 0)} c/u`;
   };
-  const getEscalasResumenTexto = (escalas) => normalizeEscalasVolumen(escalas).map((escala) => getEscalaTexto(escala)).join(" · ");
+  const getEscalasCompactasTexto = (escalas) => normalizeEscalasVolumen(escalas).map((escala) => {
+    const desde = Number(escala?.desde || 0);
+    const precioTotal = Number(escala?.precioTotal || 0);
+    if (desde > 0 && precioTotal > 0) return `${desde} x $${formatMoney(precioTotal)}`;
+    if (desde > 0 && Number(escala?.precioPorUnidad || 0) > 0) return `${desde} x $${formatMoney(escala.precioPorUnidad)}`;
+    return getEscalaTexto(escala);
+  }).join(" · ");
   const calcularTotalGrupoConEscalaPorUnidad = (items, escalas) => {
     const totalUnidades = items.reduce((a, c) => a + (getCantidadGrupoPorItem(c) * Math.max(0, Number(c.qty || 0))), 0);
     const escalaAplicable = escalas.find((e) => totalUnidades >= e.desde && Number(e.precioPorUnidad) > 0);
@@ -357,7 +371,7 @@ export default function VistaCliente({
           setCarrito(carritoReconstruido);
         }
 
-        // Setear envío
+        // Setear envio
         if (pedidoFromUrl.envio) {
           setEnvioSel({
             ...pedidoFromUrl.envio,
@@ -386,7 +400,7 @@ export default function VistaCliente({
     const texto = normalizeText(`${item.nombre || ""} ${item.descripcion || ""} ${item.cat || ""} ${ingredientes}`);
     return texto.includes(busquedaNorm);
   });
-  // Favoritos primero dentro de cada categoría
+  // Favoritos primero dentro de cada categoria
   const menuFiltrado = [...menuFiltradoBase].sort((a, b) => {
     if (a.cat !== b.cat) return 0;
     const fa = favoritos[a.id] ? 1 : 0;
@@ -438,7 +452,7 @@ export default function VistaCliente({
     return total;
   })();
   const mitadItemRequerido = Boolean(comercio?.mitadItemRequerido);
-  const totalMedias = mitadItemRequerido ? carrito.reduce((acc, c) => String(c.unidad?.nombre || "").toLowerCase() === "media" ? acc + c.qty : acc, 0) : 0;
+  const totalMedias = mitadItemRequerido ? carrito.reduce((acc, c) => esVarianteMitad(c.unidad) ? acc + c.qty : acc, 0) : 0;
   const mitadSinCompletar = mitadItemRequerido && totalMedias % 2 !== 0;
   const horariosComercio = sanitizeHorarios(comercio.contacto?.horarios || []);
   const comercioTieneHorario = horariosComercio.length > 0;
@@ -516,7 +530,7 @@ export default function VistaCliente({
   const bannerUrl = String(comercio.contacto?.banner || "").trim();
   const [showBanner, setShowBanner] = useState(Boolean(bannerUrl));
 
-  // -- Personalización del menú --
+  // -- Personalizacion del menu --
   const tema = comercio.menuTema || "clasico";
   const fuente = MENU_FONTS.find(f => f.id === (comercio.menuFuente || "default")) || MENU_FONTS[0];
   const bannerEstilo = comercio.bannerEstilo || "completo";
@@ -700,9 +714,9 @@ export default function VistaCliente({
       const ex = p.find((c) => c.key === key);
       return ex
         ? p.map((c) => c.key === key ? { ...c, qty: c.qty + addQty } : c)
-        : [...p, { key, itemId: item.id, nombre: nombreCarrito, precio: precioUnitario, precioBase, precioExtras: extrasSeleccionados, qty: addQty, ingredientes: ingActivos, unidad: unidadSel ? { id: unidadSel.id, nombre: unidadSel.nombre, precio: unidadSel.precio } : null, grupoCantidad: unidadSel ? getCantidadGrupoPorItem({ unidad: unidadSel }) : 1, grupoVolumen: item.grupoVolumen || null, escalaVolumen: normalizeEscalasVolumen(item.escalaVolumen || []) }];
+        : [...p, { key, itemId: item.id, nombre: nombreCarrito, precio: precioUnitario, precioBase, precioExtras: extrasSeleccionados, qty: addQty, ingredientes: ingActivos, unidad: unidadSel ? { id: unidadSel.id, nombre: unidadSel.nombre, precio: unidadSel.precio, ...(unidadSel.grupoCantidad ? { grupoCantidad: unidadSel.grupoCantidad } : {}), ...(unidadSel.esMitad ? { esMitad: true } : {}) } : null, grupoCantidad: unidadSel ? getCantidadGrupoPorItem({ unidad: unidadSel }) : 1, grupoVolumen: item.grupoVolumen || null, escalaVolumen: normalizeEscalasVolumen(item.escalaVolumen || []) }];
     });
-    if (comercio?.mitadItemRequerido && unidadSel && String(unidadSel.nombre || "").toLowerCase() === "media") {
+    if (comercio?.mitadItemRequerido && unidadSel && esVarianteMitad(unidadSel)) {
       if (typeof notify === "function") notify("Recordá elegir la otra mitad para completar la pizza.", "info");
     }
     setUnidadTemp(null);
@@ -923,27 +937,43 @@ export default function VistaCliente({
       <Btn full onClick={() => onOpenTracking(trackingDisponible)}>Seguir ultimo pedido</Btn>
     </div>}
     {historialIds.length > 0 && <div style={{ marginBottom: 12 }}>
-      <button onClick={() => setShowHistorial(!showHistorial)} style={{ width: "100%", background: T.bgCard, border: T.cardBorder, borderRadius: T.cardRadius, padding: "10px 14px", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", color: T.text, fontSize: 14, fontWeight: 500 }}>
+      <button onClick={() => setShowHistorial(!showHistorial)} style={{ width: "100%", background: T.bgCard, border: T.cardBorder, borderRadius: T.cardRadius, padding: "12px 14px", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", color: T.text, fontSize: 14, fontWeight: 600 }}>
         <span>Mis pedidos anteriores ({historialIds.length})</span>
-        <span style={{ fontSize: 12, transform: showHistorial ? "rotate(180deg)" : "none", transition: "transform 0.2s" }}>▼</span>
+        <span style={{ width: 24, height: 24, display: "inline-flex", alignItems: "center", justifyContent: "center", borderRadius: 999, background: isDark ? "#111827" : "var(--color-background-secondary)", color: T.textSec, fontSize: 12, transform: showHistorial ? "rotate(180deg)" : "none", transition: "transform 0.2s" }}>▼</span>
       </button>
-      {showHistorial && <div style={{ marginTop: 8, display: "grid", gap: 6 }}>
+      {showHistorial && <div style={{ marginTop: 8, display: "grid", gap: 8 }}>
         {historialPedidos.length === 0 && <div style={{ fontSize: 13, color: T.textSec, padding: "8px 14px" }}>Los pedidos ya no estan disponibles.</div>}
         {historialPedidos.map(p => {
           const estadoColor = p.estado === "entregado" ? "#16A34A" : p.estado === "rechazado" ? "#E24B4A" : p.estado === "pendiente" ? "#D97706" : "#3B82F6";
+          const estadoBg = p.estado === "entregado"
+            ? (isDark ? "rgba(22,163,74,0.16)" : "#DCFCE7")
+            : p.estado === "rechazado"
+              ? (isDark ? "rgba(226,75,74,0.16)" : "#FEE2E2")
+              : p.estado === "pendiente"
+                ? (isDark ? "rgba(217,119,6,0.16)" : "#FEF3C7")
+                : (isDark ? "rgba(59,130,246,0.16)" : "#DBEAFE");
+          const estadoBorder = p.estado === "entregado"
+            ? (isDark ? "rgba(34,197,94,0.35)" : "#BBF7D0")
+            : p.estado === "rechazado"
+              ? (isDark ? "rgba(248,113,113,0.35)" : "#FECACA")
+              : p.estado === "pendiente"
+                ? (isDark ? "rgba(245,158,11,0.35)" : "#FDE68A")
+                : (isDark ? "rgba(96,165,250,0.35)" : "#BFDBFE");
           const fecha = p.hora ? new Date(p.hora) : null;
           const fechaStr = fecha ? `${fecha.getDate()}/${fecha.getMonth()+1} ${fecha.getHours()}:${String(fecha.getMinutes()).padStart(2,"0")}` : "";
           const itemsStr = (p.items || []).slice(0, 3).map(i => i.nombre).join(", ");
-          return <div key={p.id} style={{ ...S.card, padding: "10px 14px", background: T.bgCard, border: T.cardBorder, borderRadius: T.cardRadius, display: "flex", alignItems: "center", gap: 10 }}>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <span style={{ fontSize: 13, fontWeight: 500, color: T.text }}>{fechaStr}</span>
-                <span style={{ fontSize: 11, fontWeight: 600, color: estadoColor, textTransform: "capitalize" }}>{p.estado}</span>
+          return <div key={p.id} style={{ ...S.card, padding: "12px 14px", background: T.bgCard, border: T.cardBorder, borderRadius: T.cardRadius, display: "grid", gap: 12 }}>
+            <div style={{ minWidth: 0, display: "grid", gap: 8 }}>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+                <span style={{ fontSize: 13, fontWeight: 600, color: T.text }}>{fechaStr}</span>
+                <span style={{ display: "inline-flex", alignItems: "center", padding: "4px 10px", borderRadius: 999, background: estadoBg, border: `1px solid ${estadoBorder}`, color: estadoColor, fontSize: 11, fontWeight: 700, textTransform: "capitalize", lineHeight: 1 }}>{p.estado}</span>
               </div>
-              <div style={{ fontSize: 12, color: T.textSec, marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{itemsStr}{(p.items||[]).length > 3 ? "..." : ""}</div>
-              <div style={{ fontSize: 13, fontWeight: 500, color: T.text, marginTop: 2 }}>$ {formatMoney(p.total || 0)}</div>
+              <div style={{ fontSize: 12, color: T.textSec, lineHeight: 1.45, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{itemsStr}{(p.items||[]).length > 3 ? "..." : ""}</div>
             </div>
-            {typeof onOpenTracking === "function" && <button onClick={() => onOpenTracking(String(p.id))} style={{ background: T.btnBg, color: T.btnText, border: T.btnBorder, borderRadius: isModern ? 8 : 0, padding: "6px 10px", cursor: "pointer", fontSize: 12, fontWeight: 600, flexShrink: 0 }}>Ver</button>}
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+              <div style={{ fontSize: 18, fontWeight: 700, color: T.text }}>$ {formatMoney(p.total || 0)}</div>
+              {typeof onOpenTracking === "function" && <button onClick={() => onOpenTracking(String(p.id))} style={{ minHeight: 40, minWidth: 84, background: isDark ? "#111827" : "var(--color-background-secondary)", color: T.text, border: `1px solid ${T.border}`, borderRadius: isModern ? 10 : 0, padding: "8px 14px", cursor: "pointer", fontSize: 12, fontWeight: 700 }}>Ver detalle</button>}
+            </div>
           </div>;
         })}
       </div>}
@@ -988,11 +1018,11 @@ export default function VistaCliente({
               {(() => { const us = getItemUnidadesActivas(item); return us.length > 1 ? <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 6 }}>{us.map(u => <span key={u.id} style={{ fontSize: 11, padding: "2px 8px", borderRadius: 20, border: `1px solid ${T.border || "var(--color-border-secondary)"}`, color: T.textSec, whiteSpace: "nowrap" }}>{u.nombre} · $ {formatMoney(u.precio)}</span>)}</div> : null; })()}
               <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6 }}>
                 {item.precioOriginal > 0 && <span style={{ fontSize: 13, color: T.textSec, textDecoration: "line-through" }}>$ {formatMoney(item.precioOriginal)}</span>}
-                {(() => { const us = getItemUnidadesActivas(item); if (us.length > 1) { return <span style={{ fontSize: 13, color: T.textSec }}>desde $ {formatMoney(Math.min(...us.map(u => u.precio)))}</span>; } return <span style={{ fontSize: 15, fontWeight: 500, color: item.precioOriginal > 0 ? STATUS.error.urgent : T.text }}>{getItemPrecioResumen(item)}</span>; })()}
+                {(() => { const us = getItemUnidadesActivas(item); if (us.length > 1) return null; return <span style={{ fontSize: 15, fontWeight: 500, color: item.precioOriginal > 0 ? STATUS.error.urgent : T.text }}>{getItemPrecioResumen(item)}</span>; })()}
                 {enC > 0 && <Chip c="green">{enC} en pedido</Chip>}
               </div>
               {item.grupoVolumen && Array.isArray(item.escalaVolumen) && item.escalaVolumen.length > 0 && <div style={{ marginTop: 6, fontSize: 12, color: "#16A34A", lineHeight: 1.35 }}>
-                Podés combinar este item con otros del mismo combo: {getEscalasResumenTexto(item.escalaVolumen)}.
+                Combiná: {getEscalasCompactasTexto(item.escalaVolumen)}
               </div>}
             </div>
             <button aria-label={`Agregar ${item.nombre}`} onClick={() => abrirPersonalizar(item)} style={{ flexShrink: 0, width: 36, height: 36, borderRadius: isModern ? 10 : 0, background: cerrado ? (hasCustom ? `${T.bgCard}` : isDark ? "#334155" : "var(--color-background-secondary)") : T.btnBg, color: cerrado ? T.textSec : T.btnText, border: T.btnBorder, cursor: "pointer", fontSize: 20, display: "flex", alignItems: "center", justifyContent: "center" }}>+</button>
@@ -1321,7 +1351,7 @@ export default function VistaCliente({
     )}
     {pedidoConfirmadoId&&typeof onOpenTracking==="function"&&<Btn full primary onClick={() => onOpenTracking(pedidoConfirmadoId)}>Ver seguimiento en vivo</Btn>}
     <Btn full onClick={() => {
-      // Limpiar localStorage sincrónicamente ANTES de todo
+      // Limpiar localStorage sincronicamente ANTES de todo
       if (carritoStorageKey) try { localStorage.removeItem(carritoStorageKey); } catch {}
       if (clienteStorageKey) try { localStorage.removeItem(clienteStorageKey); } catch {}
       setCarrito([]);
@@ -1338,3 +1368,4 @@ export default function VistaCliente({
     }}>Hacer otro pedido</Btn>
   </div>;
 }
+

@@ -1,0 +1,127 @@
+﻿CREATE TABLE IF NOT EXISTS comercios (
+  id BIGINT PRIMARY KEY,
+  nombre VARCHAR(255) NOT NULL,
+  siglas VARCHAR(64) NOT NULL,
+  slug VARCHAR(255) NOT NULL UNIQUE,
+  color VARCHAR(64) NOT NULL,
+  text_color VARCHAR(64) NOT NULL,
+  activo TINYINT(1) NOT NULL DEFAULT 1,
+  descripcion TEXT NOT NULL,
+  contacto_json LONGTEXT NOT NULL,
+  menu_json LONGTEXT NOT NULL,
+  envios_json LONGTEXT NOT NULL,
+  pagos_json LONGTEXT NOT NULL,
+  soft_deleted TINYINT(1) NOT NULL DEFAULT 0,
+  soft_deleted_at DATETIME NULL,
+  mitad_item_requerido TINYINT(1) NOT NULL DEFAULT 0,
+  forzar_cierre TINYINT(1) NOT NULL DEFAULT 0,
+  tiempo_cancelacion INT NOT NULL DEFAULT 0,
+  menu_tema VARCHAR(64) NOT NULL DEFAULT 'clasico',
+  menu_fuente VARCHAR(64) NOT NULL DEFAULT 'default',
+  banner_estilo VARCHAR(64) NOT NULL DEFAULT 'completo',
+  logo_url TEXT NULL,
+  color_primario VARCHAR(64) NULL,
+  color_texto VARCHAR(64) NULL,
+  color_fondo VARCHAR(64) NULL,
+  color_card VARCHAR(64) NULL,
+  color_texto_general VARCHAR(64) NULL,
+  color_borde_btn VARCHAR(64) NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS pedidos (
+  id BIGINT PRIMARY KEY,
+  comercio_id BIGINT NOT NULL,
+  estado VARCHAR(64) NOT NULL,
+  hora DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  cliente_json LONGTEXT NOT NULL,
+  items_json LONGTEXT NOT NULL,
+  envio_json LONGTEXT NOT NULL,
+  pago_json LONGTEXT NOT NULL,
+  total DECIMAL(12,2) NOT NULL DEFAULT 0,
+  rechazado TINYINT(1) NOT NULL DEFAULT 0,
+  urgente TINYINT(1) NOT NULL DEFAULT 0,
+  delivery_at DATETIME NULL,
+  delivery_user_id VARCHAR(255) NULL,
+  notas_internas TEXT NULL,
+  nota_interna TEXT NULL,
+  nota_interna_at DATETIME NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_pedidos_comercio FOREIGN KEY (comercio_id) REFERENCES comercios(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS panel_users (
+  user_id VARCHAR(255) PRIMARY KEY,
+  role VARCHAR(32) NOT NULL,
+  comercio_id BIGINT NULL,
+  nombre VARCHAR(255) NOT NULL,
+  usuario VARCHAR(255) NOT NULL,
+  password_hash VARCHAR(255) NOT NULL,
+  password_salt VARCHAR(255) NOT NULL,
+  activo TINYINT(1) NOT NULL DEFAULT 1,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_panel_users_comercio FOREIGN KEY (comercio_id) REFERENCES comercios(id) ON DELETE SET NULL,
+  CONSTRAINT chk_panel_users_role CHECK (role IN ('superadmin', 'comercio', 'delivery')),
+  UNIQUE KEY uq_panel_users_usuario_role (usuario, role)
+);
+
+CREATE TABLE IF NOT EXISTS delivery_users (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  comercio_id BIGINT NOT NULL,
+  nombre VARCHAR(255) NOT NULL DEFAULT '',
+  usuario VARCHAR(255) NOT NULL,
+  password_hash VARCHAR(255) NOT NULL DEFAULT '',
+  password_salt VARCHAR(255) NOT NULL DEFAULT '',
+  activo TINYINT(1) NOT NULL DEFAULT 1,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_delivery_users_comercio FOREIGN KEY (comercio_id) REFERENCES comercios(id) ON DELETE CASCADE,
+  UNIQUE KEY uq_delivery_users_usuario (comercio_id, usuario)
+);
+
+CREATE TABLE IF NOT EXISTS comercio_payment_settings (
+  comercio_id BIGINT PRIMARY KEY,
+  mp_public_key TEXT NOT NULL,
+  mp_access_token TEXT NOT NULL,
+  mp_use_sandbox TINYINT(1) NOT NULL DEFAULT 0,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_comercio_payment_settings_comercio FOREIGN KEY (comercio_id) REFERENCES comercios(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  comercio_id BIGINT NULL,
+  user_id VARCHAR(255) NULL,
+  usuario VARCHAR(255) NULL,
+  endpoint TEXT NOT NULL,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL,
+  enabled TINYINT(1) NOT NULL DEFAULT 1,
+  user_agent VARCHAR(500) NOT NULL DEFAULT '',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  last_seen_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_push_subscriptions_comercio FOREIGN KEY (comercio_id) REFERENCES comercios(id) ON DELETE CASCADE,
+  UNIQUE KEY uq_push_subscriptions_endpoint (endpoint(255))
+);
+
+CREATE TABLE IF NOT EXISTS pedido_push_events (
+  pedido_id BIGINT PRIMARY KEY,
+  notified_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_pedido_push_events_pedido FOREIGN KEY (pedido_id) REFERENCES pedidos(id) ON DELETE CASCADE
+);
+
+CREATE INDEX idx_pedidos_comercio_id ON pedidos(comercio_id);
+CREATE INDEX idx_pedidos_estado ON pedidos(estado);
+CREATE INDEX idx_pedidos_hora ON pedidos(hora);
+CREATE INDEX idx_pedidos_comercio_estado ON pedidos(comercio_id, estado);
+CREATE INDEX idx_panel_users_comercio_id ON panel_users(comercio_id);
+CREATE INDEX idx_panel_users_usuario ON panel_users(usuario);
+CREATE INDEX idx_delivery_users_comercio_id ON delivery_users(comercio_id);
+CREATE INDEX idx_push_subscriptions_comercio_id ON push_subscriptions(comercio_id);
+CREATE INDEX idx_push_subscriptions_enabled ON push_subscriptions(enabled);
+CREATE INDEX idx_push_subscriptions_usuario ON push_subscriptions(usuario);

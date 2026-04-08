@@ -1,0 +1,28 @@
+﻿import "dotenv/config";
+
+export const config = {
+  port: Number(process.env.PORT || 3000),
+  host: process.env.HOST || "0.0.0.0",
+  appBaseUrl: String(process.env.APP_BASE_URL || "").replace(/\/+$/, ""),
+  mysql: {
+    host: process.env.DB_HOST || "127.0.0.1",
+    port: Number(process.env.DB_PORT || 3306),
+    user: process.env.DB_USER || "",
+    password: process.env.DB_PASSWORD || "",
+    database: process.env.DB_NAME || "",
+    connectionLimit: Number(process.env.DB_CONNECTION_LIMIT || 10),
+  },
+  mercadoPago: {
+    timeoutMs: Number(process.env.MP_TIMEOUT_MS || 20000),
+  },
+  webPush: {
+    publicKey: String(process.env.WEB_PUSH_VAPID_PUBLIC_KEY || "").trim(),
+    privateKey: String(process.env.WEB_PUSH_VAPID_PRIVATE_KEY || "").trim(),
+    subject: String(process.env.WEB_PUSH_VAPID_SUBJECT || "mailto:admin@pedidosimple.online").trim(),
+  },
+};
+
+export function hasMysqlConfig() {
+  const { host, user, database } = config.mysql;
+  return Boolean(host && user && database);
+}

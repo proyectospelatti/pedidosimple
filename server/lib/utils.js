@@ -1,0 +1,274 @@
+﻿import crypto from "node:crypto";
+
+export function toNumber(value, fallback = 0) {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+export function toLowerTrim(value) {
+  return String(value ?? "").trim().toLowerCase();
+}
+
+export function normalizeText(value) {
+  return String(value ?? "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function serializeJson(value, fallback) {
+  return JSON.stringify(value ?? fallback);
+}
+
+export function parseJson(value, fallback) {
+  if (value == null || value === "") return fallback;
+  if (typeof value === "object") return value;
+  try {
+    return JSON.parse(String(value));
+  } catch {
+    return fallback;
+  }
+}
+
+export function sha256Hex(text) {
+  return crypto.createHash("sha256").update(String(text || "")).digest("hex");
+}
+
+export function randomHex(bytes = 16) {
+  return crypto.randomBytes(bytes).toString("hex");
+}
+
+const EMPTY_TRANSFERENCIA_INFO = {
+  titular: "",
+  alias: "",
+  cbu: "",
+  cuit: "",
+  whatsappComprobante: "",
+};
+
+export function normalizeComercioContacto(contacto) {
+  const base = contacto || {};
+  const transferencia = base.transferencia || {};
+  return {
+    instagram: String(base.instagram || ""),
+    telefono: String(base.telefono || ""),
+    direccion: String(base.direccion || "").trim(),
+    banner: String(base.banner || ""),
+    horarios: Array.isArray(base.horarios) ? base.horarios : [],
+    transferencia: {
+      titular: String(transferencia.titular || EMPTY_TRANSFERENCIA_INFO.titular).trim(),
+      alias: String(transferencia.alias || EMPTY_TRANSFERENCIA_INFO.alias).trim(),
+      cbu: String(transferencia.cbu || EMPTY_TRANSFERENCIA_INFO.cbu).trim(),
+      cuit: String(transferencia.cuit || EMPTY_TRANSFERENCIA_INFO.cuit).trim(),
+      whatsappComprobante: String(transferencia.whatsappComprobante || EMPTY_TRANSFERENCIA_INFO.whatsappComprobante).trim(),
+    },
+    menuCategorias: Array.isArray(base.menuCategorias) ? base.menuCategorias : [],
+    tiempoCancelacion: typeof base.tiempoCancelacion === "number" ? base.tiempoCancelacion : 0,
+    ...(base._deleted ? { _deleted: true } : {}),
+    ...(base._deletedAt ? { _deletedAt: base._deletedAt } : {}),
+    ...(base.adminAuth ? { adminAuth: base.adminAuth } : {}),
+  };
+}
+
+export function mapComercioDbRowToModel(row) {
+  const contacto = parseJson(row.contacto_json, {});
+  const tiempoCancelacion = row.tiempo_cancelacion ?? contacto?.tiempoCancelacion ?? 0;
+  return {
+    id: toNumber(row.id),
+    nombre: row.nombre,
+    siglas: row.siglas,
+    slug: row.slug,
+    color: row.color,
+    textColor: row.text_color,
+    activo: Boolean(row.activo),
+    descripcion: row.descripcion || "",
+    contacto: normalizeComercioContacto({
+      ...contacto,
+      tiempoCancelacion: typeof tiempoCancelacion === "number" ? tiempoCancelacion : 0,
+    }),
+    menu: parseJson(row.menu_json, []),
+    envios: parseJson(row.envios_json, []),
+    pagos: parseJson(row.pagos_json, []),
+    mitadItemRequerido: Boolean(row.mitad_item_requerido ?? contacto?.mitadItemRequerido ?? contacto?.mitadPizzaRequerida),
+    forzarCierre: Boolean(row.forzar_cierre ?? contacto?.forzarCierre),
+    avisoDemora: Boolean(contacto?.avisoDemora),
+    deliverySuspendido: Boolean(contacto?.deliverySuspendido),
+    softDeleted: Boolean(row.soft_deleted ?? contacto?._deleted),
+    softDeletedAt: row.soft_deleted_at ?? contacto?._deletedAt ?? null,
+    menuTema: row.menu_tema || "clasico",
+    menuFuente: row.menu_fuente || "default",
+    bannerEstilo: row.banner_estilo || "completo",
+    logoUrl: row.logo_url || null,
+    colorPrimario: row.color_primario || null,
+    colorTexto: row.color_texto || null,
+    colorFondo: row.color_fondo || null,
+    colorCard: row.color_card || null,
+    colorTextoGeneral: row.color_texto_general || null,
+    colorBordeBtn: row.color_borde_btn || null,
+  };
+}
+
+export function mapComercioModelToDbRow(comercio) {
+  const contacto = normalizeComercioContacto(comercio.contacto);
+  return {
+    id: Number(comercio.id),
+    nombre: String(comercio.nombre || ""),
+    siglas: String(comercio.siglas || ""),
+    slug: String(comercio.slug || ""),
+    color: String(comercio.color || "#E6F1FB"),
+    text_color: String(comercio.textColor || "#0C447C"),
+    activo: comercio.activo !== false ? 1 : 0,
+    descripcion: String(comercio.descripcion || ""),
+    soft_deleted: Boolean(comercio.softDeleted ?? contacto?._deleted) ? 1 : 0,
+    soft_deleted_at: comercio.softDeletedAt ?? contacto?._deletedAt ?? null,
+    mitad_item_requerido: Boolean(comercio.mitadItemRequerido) ? 1 : 0,
+    forzar_cierre: Boolean(comercio.forzarCierre) ? 1 : 0,
+    tiempo_cancelacion: typeof comercio.contacto?.tiempoCancelacion === "number" ? comercio.contacto.tiempoCancelacion : 0,
+    contacto_json: serializeJson({
+      ...contacto,
+      ...(comercio.mitadItemRequerido ? { mitadItemRequerido: true } : {}),
+      ...(comercio.forzarCierre ? { forzarCierre: true } : {}),
+      ...(comercio.avisoDemora ? { avisoDemora: true } : {}),
+      ...(comercio.deliverySuspendido ? { deliverySuspendido: true } : {}),
+    }, {}),
+    menu_json: serializeJson(comercio.menu || [], []),
+    envios_json: serializeJson(comercio.envios || [], []),
+    pagos_json: serializeJson(comercio.pagos || [], []),
+    menu_tema: comercio.menuTema || "clasico",
+    menu_fuente: comercio.menuFuente || "default",
+    banner_estilo: comercio.bannerEstilo || "completo",
+    logo_url: comercio.logoUrl || null,
+    color_primario: comercio.colorPrimario || null,
+    color_texto: comercio.colorTexto || null,
+    color_fondo: comercio.colorFondo || null,
+    color_card: comercio.colorCard || null,
+    color_texto_general: comercio.colorTextoGeneral || null,
+    color_borde_btn: comercio.colorBordeBtn || null,
+  };
+}
+
+export function mapPedidoDbRowToModel(row) {
+  return {
+    id: toNumber(row.id),
+    comercioId: toNumber(row.comercio_id),
+    estado: row.estado,
+    hora: row.hora ? new Date(row.hora).toISOString() : null,
+    createdAt: row.created_at ? new Date(row.created_at).toISOString() : null,
+    updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : null,
+    cliente: parseJson(row.cliente_json, {}),
+    items: parseJson(row.items_json, []),
+    envio: parseJson(row.envio_json, {}),
+    pago: parseJson(row.pago_json, {}),
+    total: toNumber(row.total, 0),
+    rechazado: Boolean(row.rechazado),
+    urgente: Boolean(row.urgente),
+    deliveryAt: row.delivery_at ? new Date(row.delivery_at).toISOString() : null,
+    deliveryUserId: row.delivery_user_id || null,
+    notasInternas: row.notas_internas || null,
+    notaInterna: row.nota_interna || null,
+    notaInternaAt: row.nota_interna_at ? new Date(row.nota_interna_at).toISOString() : null,
+  };
+}
+
+export function mapPedidoModelToDbRow(pedido) {
+  return {
+    id: Number(pedido.id),
+    comercio_id: Number(pedido.comercioId),
+    estado: String(pedido.estado || "pendiente"),
+    hora: pedido.hora || pedido.createdAt || new Date().toISOString(),
+    cliente_json: serializeJson(pedido.cliente || {}, {}),
+    items_json: serializeJson(pedido.items || [], []),
+    envio_json: serializeJson(pedido.envio || {}, {}),
+    pago_json: serializeJson(pedido.pago || {}, {}),
+    total: toNumber(pedido.total, 0),
+    rechazado: pedido.rechazado ? 1 : 0,
+    urgente: pedido.urgente ? 1 : 0,
+    delivery_at: pedido.deliveryAt || null,
+    delivery_user_id: pedido.deliveryUserId || null,
+    created_at: pedido.createdAt || pedido.hora || new Date().toISOString(),
+    updated_at: pedido.updatedAt || null,
+    notas_internas: pedido.notasInternas || null,
+    nota_interna: pedido.notaInterna || null,
+    nota_interna_at: pedido.notaInternaAt || null,
+  };
+}
+
+export function mapPanelUserDbRowToModel(row) {
+  const role = row.role === "delivery" ? "delivery" : row.role === "comercio" ? "comercio" : "superadmin";
+  return {
+    id: row.user_id,
+    role,
+    comercioId: row.comercio_id != null ? toNumber(row.comercio_id, null) : null,
+    nombre: row.nombre,
+    usuario: row.usuario,
+    passwordHash: row.password_hash || "",
+    passwordSalt: row.password_salt || "",
+    activo: row.activo !== 0,
+  };
+}
+
+export function mapPanelUserModelToDbRow(user) {
+  const role = user.role === "delivery" ? "delivery" : user.role === "comercio" ? "comercio" : "superadmin";
+  const comercioId = (role === "comercio" || role === "delivery") ? toNumber(user.comercioId ?? user.id, null) : null;
+  return {
+    user_id: role === "comercio" ? `comercio:${comercioId}` : String(user.id ?? "sa"),
+    role,
+    comercio_id: comercioId,
+    nombre: String(user.nombre || ""),
+    usuario: String(user.usuario || "").trim().toLowerCase(),
+    password_hash: String(user.passwordHash || ""),
+    password_salt: String(user.passwordSalt || ""),
+    activo: user.activo !== false ? 1 : 0,
+  };
+}
+
+export function mapDeliveryUserDbRowToModel(row) {
+  return {
+    id: `du:${row.id}`,
+    role: "delivery",
+    comercioId: toNumber(row.comercio_id),
+    nombre: row.nombre,
+    usuario: row.usuario,
+    passwordHash: row.password_hash || "",
+    passwordSalt: row.password_salt || "",
+    activo: row.activo !== 0,
+  };
+}
+
+export function mapDeliveryUserModelToDbRow(user) {
+  const rawId = String(user.id || "");
+  const numericId = rawId.startsWith("du:") ? parseInt(rawId.slice(3), 10) : null;
+  return {
+    id: Number.isFinite(numericId) ? numericId : null,
+    comercio_id: toNumber(user.comercioId),
+    nombre: String(user.nombre || ""),
+    usuario: String(user.usuario || "").trim().toLowerCase(),
+    password_hash: String(user.passwordHash || ""),
+    password_salt: String(user.passwordSalt || ""),
+    activo: user.activo !== false ? 1 : 0,
+  };
+}
+
+export function normalizeBaseUrl(value) {
+  const raw = String(value || "").trim();
+  if (!raw) return "";
+  if (!/^https?:\/\//i.test(raw)) return "";
+  return raw.replace(/\/+$/, "");
+}
+
+export function isMercadoPagoMethod(value) {
+  return normalizeText(value) === "mercado pago";
+}
+
+export function normalizePaymentState(status) {
+  const value = String(status || "").toLowerCase().trim();
+  if (value === "approved") return "acreditado";
+  if (["rejected", "cancelled", "refunded", "charged_back"].includes(value)) return "rechazado";
+  return "pendiente_acreditacion";
+}
+
+export function formatMoney(value) {
+  return `$ ${toNumber(value, 0).toLocaleString("es-AR")}`;
+}

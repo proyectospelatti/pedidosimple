@@ -1,0 +1,751 @@
+import fs from "node:fs";
+import path from "node:path";
+import express from "express";
+import cors from "cors";
+import webpush from "web-push";
+import { fileURLToPath } from "node:url";
+import { config, hasMysqlConfig } from "./lib/config.js";
+import { query, queryOne } from "./lib/mysql.js";
+import {
+  formatMoney,
+  isMercadoPagoMethod,
+  mapComercioDbRowToModel,
+  mapComercioModelToDbRow,
+  mapDeliveryUserDbRowToModel,
+  mapDeliveryUserModelToDbRow,
+  mapPanelUserDbRowToModel,
+  mapPanelUserModelToDbRow,
+  mapPedidoDbRowToModel,
+  mapPedidoModelToDbRow,
+  normalizeBaseUrl,
+  normalizePaymentState,
+  randomHex,
+  sha256Hex,
+  toLowerTrim,
+  toNumber,
+} from "./lib/utils.js";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const distDir = path.resolve(__dirname, "..", "dist");
+const app = express();
+
+app.use(cors());
+app.use(express.json({ limit: "2mb" }));
+
+function ok(res, data) {
+  return res.json({ ok: true, data });
+}
+
+function fail(res, status, error, details = null) {
+  return res.status(status).json({ ok: false, error, details });
+}
+
+function dbReady() {
+  return hasMysqlConfig();
+}
+
+async function findPanelUserByUsername(usuario) {
+  const normalized = toLowerTrim(usuario);
+  if (!normalized) return null;
+  const row = await queryOne("SELECT * FROM panel_users WHERE usuario = ? LIMIT 1", [normalized]);
+  return row ? mapPanelUserDbRowToModel(row) : null;
+}
+
+async function findDeliveryUserByUsername(usuario) {
+  const normalized = toLowerTrim(usuario);
+  if (!normalized) return null;
+  const row = await queryOne(
+    "SELECT * FROM delivery_users WHERE usuario = ? AND activo = 1 ORDER BY id ASC LIMIT 1",
+    [normalized],
+  );
+  return row ? mapDeliveryUserDbRowToModel(row) : null;
+}
+
+async function resolveActor(auth) {
+  const usuario = toLowerTrim(auth?.usuario);
+  const password = String(auth?.password || "");
+  if (!usuario || !password) return { error: "Credenciales incompletas.", status: 401 };
+
+  const panelUser = await findPanelUserByUsername(usuario);
+  if (panelUser?.activo !== false) {
+    const check = sha256Hex(`${panelUser.passwordSalt}:${password}`);
+    if (check === panelUser.passwordHash) return { actor: panelUser };
+  }
+
+  const deliveryUser = await findDeliveryUserByUsername(usuario);
+  if (deliveryUser?.activo !== false) {
+    const check = sha256Hex(`${deliveryUser.passwordSalt}:${password}`);
+    if (check === deliveryUser.passwordHash) return { actor: deliveryUser };
+  }
+
+  return { error: "Credenciales invalidas.", status: 401 };
+}
+
+async function requireActor(req, res, authOverride = null) {
+  const auth = authOverride || {
+    usuario: req.headers["x-panel-user"],
+    password: req.headers["x-panel-password"],
+  };
+  const result = await resolveActor(auth);
+  if (result.error) {
+    fail(res, result.status || 401, result.error);
+    return null;
+  }
+  return result.actor;
+}
+
+function canManageComercio(actor, comercioId) {
+  return actor?.role === "superadmin" || (actor?.role === "comercio" && Number(actor?.comercioId) === Number(comercioId));
+}
+
+async function fetchMercadoPagoConfig(comercioId) {
+  const row = await queryOne(
+    "SELECT mp_public_key, mp_access_token, mp_use_sandbox FROM comercio_payment_settings WHERE comercio_id = ? LIMIT 1",
+    [comercioId],
+  );
+  const accessToken = String(row?.mp_access_token || "").trim();
+  const publicKey = String(row?.mp_public_key || "").trim();
+  return {
+    comercioId,
+    enabled: accessToken.length > 0,
+    hasAccessToken: accessToken.length > 0,
+    hasPublicKey: publicKey.length > 0,
+    useSandbox: row?.mp_use_sandbox === 1,
+    publicKey,
+    accessToken,
+    reason: accessToken.length > 0 ? "" : "Mercado Pago no configurado para este comercio. Carga Access Token en el panel.",
+  };
+}
+
+async function handleCreateCheckout(payload, req) {
+  const pedidoId = Number(payload?.pedidoId || 0);
+  const comercioId = Number(payload?.comercioId || 0);
+  if (!Number.isFinite(pedidoId) || pedidoId <= 0) return { error: "pedidoId invalido.", status: 400 };
+  if (!Number.isFinite(comercioId) || comercioId <= 0) return { error: "comercioId invalido.", status: 400 };
+
+  const pedidoRow = await queryOne("SELECT * FROM pedidos WHERE id = ? AND comercio_id = ? LIMIT 1", [pedidoId, comercioId]);
+  if (!pedidoRow) return { error: "Pedido no encontrado.", status: 404 };
+  const pedido = mapPedidoDbRowToModel(pedidoRow);
+  if (!isMercadoPagoMethod(pedido?.pago?.metodo)) {
+    return { error: "El pedido no esta configurado para Mercado Pago.", status: 400 };
+  }
+
+  const comercioRow = await queryOne("SELECT * FROM comercios WHERE id = ? LIMIT 1", [comercioId]);
+  if (!comercioRow) return { error: "Comercio no encontrado.", status: 404 };
+  const comercio = mapComercioDbRowToModel(comercioRow);
+
+  const cfg = await fetchMercadoPagoConfig(comercioId);
+  if (!cfg.accessToken) return { error: cfg.reason, status: 400 };
+
+  const total = Number(pedido.total || 0);
+  if (!Number.isFinite(total) || total <= 0) return { error: "Total de pedido invalido.", status: 400 };
+
+  const providedBaseUrl = normalizeBaseUrl(payload?.baseUrl);
+  const originHeader = normalizeBaseUrl(req.headers.origin);
+  const baseUrl = providedBaseUrl || originHeader || config.appBaseUrl;
+  if (!baseUrl) return { error: "No se pudo determinar la URL base para redireccion.", status: 400 };
+
+  const externalReference = String(pedido.id);
+  const encodedPedido = encodeURIComponent(externalReference);
+  const encodedSlug = encodeURIComponent(String(comercio.slug || ""));
+  const backSuccess = `${baseUrl}/menu/${encodedSlug}?seguimiento=${encodedPedido}&mp=success`;
+  const backFailure = `${baseUrl}/menu/${encodedSlug}?seguimiento=${encodedPedido}&mp=failure`;
+  const backPending = `${baseUrl}/menu/${encodedSlug}?seguimiento=${encodedPedido}&mp=pending`;
+  const webhookBase = config.appBaseUrl || baseUrl;
+  const notificationUrl = `${webhookBase}/api/mercadopago/webhook?comercio_id=${comercioId}`;
+
+  const preferencePayload = {
+    external_reference: externalReference,
+    notification_url: notificationUrl,
+    back_urls: { success: backSuccess, failure: backFailure, pending: backPending },
+    auto_return: "approved",
+    metadata: { pedido_id: pedidoId, comercio_id: comercioId },
+    items: [{
+      id: externalReference,
+      title: `Pedido #${externalReference} - ${String(comercio.nombre || "Comercio")}`,
+      quantity: 1,
+      currency_id: "ARS",
+      unit_price: Number(total.toFixed(2)),
+    }],
+  };
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), config.mercadoPago.timeoutMs);
+  const mpRes = await fetch("https://api.mercadopago.com/checkout/preferences", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${cfg.accessToken}`,
+    },
+    body: JSON.stringify(preferencePayload),
+    signal: controller.signal,
+  }).finally(() => clearTimeout(timeout));
+
+  const mpData = await mpRes.json().catch(() => ({}));
+  if (!mpRes.ok) {
+    const reason = String(mpData?.message || "Error Mercado Pago");
+    return { error: `No se pudo crear la preferencia de pago (${reason}).`, status: 400, details: mpData };
+  }
+
+  const preferenceId = String(mpData?.id || "");
+  const initPoint = String(mpData?.init_point || "");
+  const sandboxInitPoint = String(mpData?.sandbox_init_point || "");
+  const checkoutUrl = cfg.useSandbox ? (sandboxInitPoint || initPoint) : (initPoint || sandboxInitPoint);
+  const pagoActualizado = {
+    ...(pedido.pago || {}),
+    estado: "pendiente_acreditacion",
+    mpPreferenceId: preferenceId,
+    mpInitPoint: initPoint,
+    mpSandboxInitPoint: sandboxInitPoint,
+    mpPaymentStatus: "pending",
+    mpPublicKey: cfg.publicKey,
+    mpUpdatedAt: new Date().toISOString(),
+  };
+
+  await query("UPDATE pedidos SET pago_json = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND comercio_id = ?", [JSON.stringify(pagoActualizado), pedidoId, comercioId]);
+
+  return {
+    data: {
+      pedidoId,
+      comercioId,
+      preferenceId,
+      initPoint: checkoutUrl,
+      useSandbox: cfg.useSandbox,
+      publicKey: cfg.publicKey,
+    },
+  };
+}
+
+async function handlePushDispatch(comercioId, pedidoId) {
+  if (!config.webPush.publicKey || !config.webPush.privateKey) {
+    return { error: "Faltan claves VAPID de Web Push.", status: 500 };
+  }
+
+  const pedidoRow = await queryOne("SELECT * FROM pedidos WHERE id = ? AND comercio_id = ? LIMIT 1", [pedidoId, comercioId]);
+  if (!pedidoRow) return { error: "Pedido no encontrado.", status: 404 };
+  const pedido = mapPedidoDbRowToModel(pedidoRow);
+
+  try {
+    await query("INSERT INTO pedido_push_events (pedido_id) VALUES (?)", [pedidoId]);
+  } catch (error) {
+    if (String(error?.code || "") === "ER_DUP_ENTRY") {
+      return { data: { sent: 0, stale: 0, alreadyNotified: true } };
+    }
+    return { error: `No se pudo marcar evento push: ${error.message || error}`, status: 400 };
+  }
+
+  const comercioRow = await queryOne("SELECT nombre FROM comercios WHERE id = ? LIMIT 1", [comercioId]);
+  const subRows = await query(
+    "SELECT endpoint, p256dh, auth, comercio_id, user_id FROM push_subscriptions WHERE enabled = 1 AND (comercio_id = ? OR comercio_id IS NULL)",
+    [comercioId],
+  );
+
+  const scopedSubs = subRows.filter((sub) => Number(sub.comercio_id || 0) === comercioId);
+  const globalCandidates = subRows.filter((sub) => sub.comercio_id == null);
+  const globalUserIds = [...new Set(globalCandidates.map((sub) => String(sub.user_id || "").trim()).filter(Boolean))];
+  let superAdminIds = new Set();
+  if (globalUserIds.length > 0) {
+    const placeholders = globalUserIds.map(() => "?").join(",");
+    const rows = await query(`SELECT user_id FROM panel_users WHERE role = 'superadmin' AND activo = 1 AND user_id IN (${placeholders})`, globalUserIds);
+    superAdminIds = new Set(rows.map((row) => String(row.user_id || "").trim()));
+  }
+  const subscriptions = [...scopedSubs, ...globalCandidates.filter((sub) => superAdminIds.has(String(sub.user_id || "").trim()))];
+  if (subscriptions.length === 0) return { data: { sent: 0, stale: 0, alreadyNotified: false } };
+
+  webpush.setVapidDetails(config.webPush.subject, config.webPush.publicKey, config.webPush.privateKey);
+  const comercioNombre = String(comercioRow?.nombre || "Comercio");
+  const clienteNombre = String((pedido.cliente || {}).nombre || "Cliente");
+  const pushPayload = {
+    title: `Nuevo pedido - ${comercioNombre}`,
+    body: `${clienteNombre} • ${formatMoney(pedido.total || 0)}`,
+    tag: `pedido_${pedidoId}`,
+    data: { type: "new_order", pedidoId, comercioId, url: "/" },
+  };
+
+  let sent = 0;
+  const staleEndpoints = [];
+  const errors = [];
+  for (const sub of subscriptions) {
+    try {
+      await webpush.sendNotification({ endpoint: String(sub.endpoint), keys: { p256dh: String(sub.p256dh), auth: String(sub.auth) } }, JSON.stringify(pushPayload));
+      sent += 1;
+    } catch (error) {
+      const statusCode = Number(error?.statusCode || 0);
+      if (statusCode === 404 || statusCode === 410) staleEndpoints.push(String(sub.endpoint || ""));
+      else errors.push(String(error?.message || error));
+    }
+  }
+
+  if (staleEndpoints.length > 0) {
+    const placeholders = staleEndpoints.map(() => "?").join(",");
+    await query(`UPDATE push_subscriptions SET enabled = 0, updated_at = CURRENT_TIMESTAMP WHERE endpoint IN (${placeholders})`, staleEndpoints);
+  }
+
+  return { data: { sent, stale: staleEndpoints.length, alreadyNotified: false, errors: errors.slice(0, 5) } };
+}
+
+app.get("/api/health", async (_req, res) => {
+  if (!dbReady()) return fail(res, 500, "Falta configurar MySQL.");
+  try {
+    await queryOne("SELECT 1 AS ok");
+    return ok(res, { status: "ok" });
+  } catch (error) {
+    return fail(res, 500, "No se pudo conectar a MySQL.", error?.message || error);
+  }
+});
+
+app.get("/api/comercios", async (_req, res) => {
+  try {
+    const rows = await query("SELECT * FROM comercios ORDER BY id ASC");
+    return ok(res, rows.map(mapComercioDbRowToModel));
+  } catch (error) {
+    return fail(res, 500, "No se pudieron cargar los comercios.", error?.message || error);
+  }
+});
+
+app.get("/api/pedidos", async (req, res) => {
+  try {
+    const trackingPedidoId = String(req.headers["x-tracking-pedido-id"] || "").trim();
+    const authUser = String(req.headers["x-panel-user"] || "").trim();
+    if (!authUser && trackingPedidoId) {
+      const row = await queryOne("SELECT * FROM pedidos WHERE id = ? LIMIT 1", [trackingPedidoId]);
+      return ok(res, row ? [mapPedidoDbRowToModel(row)] : []);
+    }
+
+    const actor = await requireActor(req, res);
+    if (!actor) return;
+    let rows;
+    if (actor.role === "superadmin") {
+      rows = await query("SELECT * FROM pedidos ORDER BY created_at DESC LIMIT 5000");
+    } else {
+      rows = await query("SELECT * FROM pedidos WHERE comercio_id = ? ORDER BY created_at DESC LIMIT 5000", [actor.comercioId]);
+    }
+    return ok(res, rows.map(mapPedidoDbRowToModel));
+  } catch (error) {
+    return fail(res, 500, "No se pudieron cargar los pedidos.", error?.message || error);
+  }
+});
+
+app.get("/api/users", async (req, res) => {
+  try {
+    const actor = await requireActor(req, res);
+    if (!actor) return;
+
+    let panelRows = [];
+    let deliveryRows = [];
+    if (actor.role === "superadmin") {
+      panelRows = await query("SELECT * FROM panel_users ORDER BY usuario ASC");
+      deliveryRows = await query("SELECT * FROM delivery_users ORDER BY usuario ASC");
+    } else if (actor.role === "comercio") {
+      panelRows = await query("SELECT * FROM panel_users WHERE role = 'comercio' AND comercio_id = ? ORDER BY usuario ASC", [actor.comercioId]);
+      deliveryRows = await query("SELECT * FROM delivery_users WHERE comercio_id = ? ORDER BY usuario ASC", [actor.comercioId]);
+    } else {
+      return ok(res, []);
+    }
+    return ok(res, [...panelRows.map(mapPanelUserDbRowToModel), ...deliveryRows.map(mapDeliveryUserDbRowToModel)]);
+  } catch (error) {
+    return fail(res, 500, "No se pudieron cargar los usuarios.", error?.message || error);
+  }
+});
+
+app.put("/api/comercios/:id", async (req, res) => {
+  try {
+    const actor = await requireActor(req, res);
+    if (!actor) return;
+    const comercio = req.body || {};
+    const comercioId = Number(req.params.id || comercio.id || 0);
+    if (!canManageComercio(actor, comercioId) && actor.role !== "superadmin") return fail(res, 403, "No autorizado.");
+    const row = mapComercioModelToDbRow({ ...comercio, id: comercioId });
+    await query(
+      `INSERT INTO comercios (id,nombre,siglas,slug,color,text_color,activo,descripcion,soft_deleted,soft_deleted_at,mitad_item_requerido,forzar_cierre,tiempo_cancelacion,contacto_json,menu_json,envios_json,pagos_json,menu_tema,menu_fuente,banner_estilo,logo_url,color_primario,color_texto,color_fondo,color_card,color_texto_general,color_borde_btn)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+       ON DUPLICATE KEY UPDATE nombre=VALUES(nombre),siglas=VALUES(siglas),slug=VALUES(slug),color=VALUES(color),text_color=VALUES(text_color),activo=VALUES(activo),descripcion=VALUES(descripcion),soft_deleted=VALUES(soft_deleted),soft_deleted_at=VALUES(soft_deleted_at),mitad_item_requerido=VALUES(mitad_item_requerido),forzar_cierre=VALUES(forzar_cierre),tiempo_cancelacion=VALUES(tiempo_cancelacion),contacto_json=VALUES(contacto_json),menu_json=VALUES(menu_json),envios_json=VALUES(envios_json),pagos_json=VALUES(pagos_json),menu_tema=VALUES(menu_tema),menu_fuente=VALUES(menu_fuente),banner_estilo=VALUES(banner_estilo),logo_url=VALUES(logo_url),color_primario=VALUES(color_primario),color_texto=VALUES(color_texto),color_fondo=VALUES(color_fondo),color_card=VALUES(color_card),color_texto_general=VALUES(color_texto_general),color_borde_btn=VALUES(color_borde_btn),updated_at=CURRENT_TIMESTAMP`,
+      Object.values(row),
+    );
+    return ok(res, { id: comercioId });
+  } catch (error) {
+    return fail(res, 500, "No se pudo guardar el comercio.", error?.message || error);
+  }
+});
+
+app.post("/api/pedidos", async (req, res) => {
+  try {
+    const pedido = req.body || {};
+    const row = mapPedidoModelToDbRow(pedido);
+    await query(
+      `INSERT INTO pedidos (id,comercio_id,estado,hora,cliente_json,items_json,envio_json,pago_json,total,rechazado,urgente,delivery_at,delivery_user_id,created_at,updated_at,notas_internas,nota_interna,nota_interna_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      [row.id,row.comercio_id,row.estado,row.hora,row.cliente_json,row.items_json,row.envio_json,row.pago_json,row.total,row.rechazado,row.urgente,row.delivery_at,row.delivery_user_id,row.created_at,row.updated_at || row.created_at,row.notas_internas,row.nota_interna,row.nota_interna_at],
+    );
+    return ok(res, { id: row.id, hora: row.hora, created_at: row.created_at, updated_at: row.updated_at || row.created_at });
+  } catch (error) {
+    return fail(res, 500, "No se pudo crear el pedido.", error?.message || error);
+  }
+});
+
+app.put("/api/pedidos/:id/upsert", async (req, res) => {
+  try {
+    const pedido = { ...(req.body || {}), id: Number(req.params.id || req.body?.id || 0) };
+    const row = mapPedidoModelToDbRow(pedido);
+    await query(
+      `INSERT INTO pedidos (id,comercio_id,estado,hora,cliente_json,items_json,envio_json,pago_json,total,rechazado,urgente,delivery_at,delivery_user_id,created_at,updated_at,notas_internas,nota_interna,nota_interna_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+       ON DUPLICATE KEY UPDATE comercio_id=VALUES(comercio_id),estado=VALUES(estado),hora=VALUES(hora),cliente_json=VALUES(cliente_json),items_json=VALUES(items_json),envio_json=VALUES(envio_json),pago_json=VALUES(pago_json),total=VALUES(total),rechazado=VALUES(rechazado),urgente=VALUES(urgente),delivery_at=VALUES(delivery_at),delivery_user_id=VALUES(delivery_user_id),created_at=VALUES(created_at),updated_at=CURRENT_TIMESTAMP,notas_internas=VALUES(notas_internas),nota_interna=VALUES(nota_interna),nota_interna_at=VALUES(nota_interna_at)`,
+      [row.id,row.comercio_id,row.estado,row.hora,row.cliente_json,row.items_json,row.envio_json,row.pago_json,row.total,row.rechazado,row.urgente,row.delivery_at,row.delivery_user_id,row.created_at,row.updated_at || row.created_at,row.notas_internas,row.nota_interna,row.nota_interna_at],
+    );
+    return ok(res, { id: row.id });
+  } catch (error) {
+    return fail(res, 500, "No se pudo guardar el pedido.", error?.message || error);
+  }
+});
+
+app.patch("/api/pedidos/:id", async (req, res) => {
+  try {
+    const actor = await requireActor(req, res);
+    if (!actor) return;
+    const pedidoId = Number(req.params.id || 0);
+    const currentRow = await queryOne("SELECT * FROM pedidos WHERE id = ? LIMIT 1", [pedidoId]);
+    if (!currentRow) return fail(res, 404, "Pedido no encontrado.");
+    const current = mapPedidoDbRowToModel(currentRow);
+    if (actor.role !== "superadmin" && Number(actor.comercioId) !== Number(current.comercioId)) return fail(res, 403, "No autorizado.");
+    const next = { ...current, ...(req.body || {}), id: pedidoId };
+    const row = mapPedidoModelToDbRow(next);
+    await query(
+      `UPDATE pedidos SET comercio_id=?,estado=?,hora=?,cliente_json=?,items_json=?,envio_json=?,pago_json=?,total=?,rechazado=?,urgente=?,delivery_at=?,delivery_user_id=?,notas_internas=?,nota_interna=?,nota_interna_at=?,updated_at=CURRENT_TIMESTAMP WHERE id=?`,
+      [row.comercio_id,row.estado,row.hora,row.cliente_json,row.items_json,row.envio_json,row.pago_json,row.total,row.rechazado,row.urgente,row.delivery_at,row.delivery_user_id,row.notas_internas,row.nota_interna,row.nota_interna_at,pedidoId],
+    );
+    return ok(res, { id: pedidoId });
+  } catch (error) {
+    return fail(res, 500, "No se pudo actualizar el pedido.", error?.message || error);
+  }
+});
+
+app.delete("/api/comercios/:id/pedidos", async (req, res) => {
+  try {
+    const actor = await requireActor(req, res);
+    if (!actor) return;
+    const comercioId = Number(req.params.id || 0);
+    if (!canManageComercio(actor, comercioId) && actor.role !== "superadmin") return fail(res, 403, "No autorizado.");
+    await query("DELETE FROM pedidos WHERE comercio_id = ?", [comercioId]);
+    return ok(res, { deleted: true });
+  } catch (error) {
+    return fail(res, 500, "No se pudieron eliminar los pedidos.", error?.message || error);
+  }
+});
+
+app.delete("/api/pedidos/:id", async (req, res) => {
+  try {
+    const actor = await requireActor(req, res);
+    if (!actor) return;
+    const pedidoRow = await queryOne("SELECT comercio_id FROM pedidos WHERE id = ? LIMIT 1", [req.params.id]);
+    if (!pedidoRow) return ok(res, { deleted: true });
+    if (actor.role !== "superadmin" && Number(actor.comercioId) !== Number(pedidoRow.comercio_id)) return fail(res, 403, "No autorizado.");
+    await query("DELETE FROM pedidos WHERE id = ?", [req.params.id]);
+    return ok(res, { deleted: true });
+  } catch (error) {
+    return fail(res, 500, "No se pudo eliminar el pedido.", error?.message || error);
+  }
+});
+
+app.delete("/api/comercios/:id", async (req, res) => {
+  try {
+    const actor = await requireActor(req, res);
+    if (!actor) return;
+    const comercioId = Number(req.params.id || 0);
+    if (!canManageComercio(actor, comercioId) && actor.role !== "superadmin") return fail(res, 403, "No autorizado.");
+    await query("DELETE FROM comercios WHERE id = ?", [comercioId]);
+    return ok(res, { deleted: true, comercioId });
+  } catch (error) {
+    return fail(res, 500, "No se pudo eliminar el comercio.", error?.message || error);
+  }
+});
+
+app.put("/api/users", async (req, res) => {
+  try {
+    const actor = await requireActor(req, res);
+    if (!actor) return;
+    const user = req.body || {};
+    if (user.role === "comercio" && actor.role !== "superadmin") return fail(res, 403, "Solo superadmin puede guardar usuarios de comercio.");
+    if (user.role === "delivery" && actor.role !== "superadmin" && Number(actor.comercioId) !== Number(user.comercioId)) return fail(res, 403, "No autorizado.");
+    if (user.role === "delivery") {
+      const row = mapDeliveryUserModelToDbRow(user);
+      if (row.id) {
+        await query("UPDATE delivery_users SET comercio_id=?,nombre=?,usuario=?,password_hash=?,password_salt=?,activo=?,updated_at=CURRENT_TIMESTAMP WHERE id=?", [row.comercio_id,row.nombre,row.usuario,row.password_hash,row.password_salt,row.activo,row.id]);
+        return ok(res, user);
+      }
+      const result = await query("INSERT INTO delivery_users (comercio_id,nombre,usuario,password_hash,password_salt,activo) VALUES (?,?,?,?,?,?)", [row.comercio_id,row.nombre,row.usuario,row.password_hash,row.password_salt,row.activo]);
+      return ok(res, { ...user, id: `du:${result.insertId}` });
+    }
+    const row = mapPanelUserModelToDbRow(user);
+    await query(
+      `INSERT INTO panel_users (user_id,role,comercio_id,nombre,usuario,password_hash,password_salt,activo)
+       VALUES (?,?,?,?,?,?,?,?)
+       ON DUPLICATE KEY UPDATE role=VALUES(role),comercio_id=VALUES(comercio_id),nombre=VALUES(nombre),usuario=VALUES(usuario),password_hash=VALUES(password_hash),password_salt=VALUES(password_salt),activo=VALUES(activo),updated_at=CURRENT_TIMESTAMP`,
+      [row.user_id,row.role,row.comercio_id,row.nombre,row.usuario,row.password_hash,row.password_salt,row.activo],
+    );
+    return ok(res, user);
+  } catch (error) {
+    return fail(res, 500, "No se pudo guardar el usuario.", error?.message || error);
+  }
+});
+
+app.delete("/api/users/by-comercio/:id", async (req, res) => {
+  try {
+    const actor = await requireActor(req, res);
+    if (!actor) return;
+    const comercioId = Number(req.params.id || 0);
+    if (!canManageComercio(actor, comercioId) && actor.role !== "superadmin") return fail(res, 403, "No autorizado.");
+    await query("DELETE FROM panel_users WHERE role = 'comercio' AND comercio_id = ?", [comercioId]);
+    await query("DELETE FROM delivery_users WHERE comercio_id = ?", [comercioId]);
+    return ok(res, { deleted: true });
+  } catch (error) {
+    return fail(res, 500, "No se pudieron eliminar los usuarios del comercio.", error?.message || error);
+  }
+});
+
+app.delete("/api/users/:id", async (req, res) => {
+  try {
+    const actor = await requireActor(req, res);
+    if (!actor) return;
+    const userId = String(req.params.id || "");
+    if (userId.startsWith("du:")) {
+      const numericId = Number(userId.slice(3));
+      const row = await queryOne("SELECT comercio_id FROM delivery_users WHERE id = ? LIMIT 1", [numericId]);
+      if (!row) return ok(res, { deleted: true });
+      if (actor.role !== "superadmin" && Number(actor.comercioId) !== Number(row.comercio_id)) return fail(res, 403, "No autorizado.");
+      await query("DELETE FROM delivery_users WHERE id = ?", [numericId]);
+      return ok(res, { deleted: true });
+    }
+    await query("DELETE FROM panel_users WHERE user_id = ?", [userId]);
+    return ok(res, { deleted: true });
+  } catch (error) {
+    return fail(res, 500, "No se pudo eliminar el usuario.", error?.message || error);
+  }
+});
+
+app.post("/api/seed", async (req, res) => {
+  try {
+    const comerciosCount = await queryOne("SELECT COUNT(*) AS count FROM comercios");
+    let seeded = false;
+    if (Number(comerciosCount?.count || 0) === 0) {
+      const comercios = Array.isArray(req.body?.comercios) ? req.body.comercios : [];
+      const pedidos = Array.isArray(req.body?.pedidos) ? req.body.pedidos : [];
+      for (const comercio of comercios) {
+        const row = mapComercioModelToDbRow(comercio);
+        await query(`INSERT INTO comercios (id,nombre,siglas,slug,color,text_color,activo,descripcion,soft_deleted,soft_deleted_at,mitad_item_requerido,forzar_cierre,tiempo_cancelacion,contacto_json,menu_json,envios_json,pagos_json,menu_tema,menu_fuente,banner_estilo,logo_url,color_primario,color_texto,color_fondo,color_card,color_texto_general,color_borde_btn) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, Object.values(row));
+      }
+      for (const pedido of pedidos) {
+        const row = mapPedidoModelToDbRow(pedido);
+        await query(`INSERT INTO pedidos (id,comercio_id,estado,hora,cliente_json,items_json,envio_json,pago_json,total,rechazado,urgente,delivery_at,delivery_user_id,created_at,updated_at,notas_internas,nota_interna,nota_interna_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [row.id,row.comercio_id,row.estado,row.hora,row.cliente_json,row.items_json,row.envio_json,row.pago_json,row.total,row.rechazado,row.urgente,row.delivery_at,row.delivery_user_id,row.created_at,row.updated_at || row.created_at,row.notas_internas,row.nota_interna,row.nota_interna_at]);
+      }
+      seeded = true;
+    }
+    return ok(res, { seeded });
+  } catch (error) {
+    return fail(res, 500, "No se pudo ejecutar el seed.", error?.message || error);
+  }
+});
+
+app.put("/api/push-subscriptions", async (req, res) => {
+  try {
+    const input = req.body || {};
+    const subscription = input.subscription || {};
+    const endpoint = String(subscription?.endpoint || "").trim();
+    const p256dh = String(subscription?.keys?.p256dh || "").trim();
+    const auth = String(subscription?.keys?.auth || "").trim();
+    if (!endpoint || !p256dh || !auth) return fail(res, 400, "Suscripcion push invalida.");
+    await query(
+      `INSERT INTO push_subscriptions (comercio_id,user_id,usuario,endpoint,p256dh,auth,enabled,user_agent,last_seen_at)
+       VALUES (?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP)
+       ON DUPLICATE KEY UPDATE comercio_id=VALUES(comercio_id),user_id=VALUES(user_id),usuario=VALUES(usuario),p256dh=VALUES(p256dh),auth=VALUES(auth),enabled=VALUES(enabled),user_agent=VALUES(user_agent),last_seen_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP`,
+      [input.comercioId || null, input.userId || null, input.usuario || null, endpoint, p256dh, auth, input.enabled !== false ? 1 : 0, String(input.userAgent || req.headers["user-agent"] || "").slice(0, 500)],
+    );
+    return ok(res, { endpoint });
+  } catch (error) {
+    return fail(res, 500, "No se pudo guardar la suscripcion push.", error?.message || error);
+  }
+});
+
+app.patch("/api/push-subscriptions/by-endpoint", async (req, res) => {
+  try {
+    const endpoint = String(req.body?.endpoint || "").trim();
+    if (!endpoint) return ok(res, { updated: false });
+    await query("UPDATE push_subscriptions SET enabled = ?, last_seen_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE endpoint = ?", [req.body?.enabled !== false ? 1 : 0, endpoint]);
+    return ok(res, { updated: true });
+  } catch (error) {
+    return fail(res, 500, "No se pudo actualizar la suscripcion push.", error?.message || error);
+  }
+});
+
+app.post("/api/panel-admin", async (req, res) => {
+  try {
+    const action = String(req.body?.action || "");
+    const payload = req.body?.payload || {};
+    const auth = req.body?.auth || {};
+    const actor = await requireActor(req, res, auth);
+    if (!actor) return;
+
+    if (action === "create_comercio") {
+      if (actor.role !== "superadmin") return fail(res, 403, "Solo superadmin puede crear comercios.");
+      const comercio = payload.comercio || {};
+      const adminUser = payload.adminUser || {};
+      const comercioId = Number(comercio.id || 0);
+      const usuario = toLowerTrim(adminUser.usuario);
+      const nombre = String(adminUser.nombre || comercio.nombre || "");
+      const password = String(adminUser.password || "");
+      if (!Number.isFinite(comercioId) || comercioId <= 0) return fail(res, 400, "comercioId invalido.");
+      if (!usuario || password.length < 6) return fail(res, 400, "Usuario/contrasena invalida para comercio.");
+      const passwordSalt = randomHex(16);
+      const passwordHash = sha256Hex(`${passwordSalt}:${password}`);
+      const row = mapComercioModelToDbRow({ ...comercio, contacto: { ...(comercio.contacto || {}), adminAuth: { usuario, passwordHash, passwordSalt, activo: true } } });
+      await query(`INSERT INTO comercios (id,nombre,siglas,slug,color,text_color,activo,descripcion,soft_deleted,soft_deleted_at,mitad_item_requerido,forzar_cierre,tiempo_cancelacion,contacto_json,menu_json,envios_json,pagos_json,menu_tema,menu_fuente,banner_estilo,logo_url,color_primario,color_texto,color_fondo,color_card,color_texto_general,color_borde_btn) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE nombre=VALUES(nombre),siglas=VALUES(siglas),slug=VALUES(slug),color=VALUES(color),text_color=VALUES(text_color),activo=VALUES(activo),descripcion=VALUES(descripcion),soft_deleted=VALUES(soft_deleted),soft_deleted_at=VALUES(soft_deleted_at),mitad_item_requerido=VALUES(mitad_item_requerido),forzar_cierre=VALUES(forzar_cierre),tiempo_cancelacion=VALUES(tiempo_cancelacion),contacto_json=VALUES(contacto_json),menu_json=VALUES(menu_json),envios_json=VALUES(envios_json),pagos_json=VALUES(pagos_json),menu_tema=VALUES(menu_tema),menu_fuente=VALUES(menu_fuente),banner_estilo=VALUES(banner_estilo),logo_url=VALUES(logo_url),color_primario=VALUES(color_primario),color_texto=VALUES(color_texto),color_fondo=VALUES(color_fondo),color_card=VALUES(color_card),color_texto_general=VALUES(color_texto_general),color_borde_btn=VALUES(color_borde_btn),updated_at=CURRENT_TIMESTAMP`, Object.values({ ...row, id: comercioId }));
+      await query(`INSERT INTO panel_users (user_id,role,comercio_id,nombre,usuario,password_hash,password_salt,activo) VALUES (?,?,?,?,?,?,?,1) ON DUPLICATE KEY UPDATE nombre=VALUES(nombre),usuario=VALUES(usuario),password_hash=VALUES(password_hash),password_salt=VALUES(password_salt),activo=1,updated_at=CURRENT_TIMESTAMP`, [`comercio:${comercioId}`, "comercio", comercioId, nombre, usuario, passwordHash, passwordSalt]);
+      return ok(res, { comercioId, usuario, passwordHash, passwordSalt });
+    }
+
+    if (action === "delete_comercio") {
+      const comercioId = Number(payload.comercioId || 0);
+      if (!Number.isFinite(comercioId) || comercioId <= 0) return fail(res, 400, "comercioId invalido.");
+      if (!canManageComercio(actor, comercioId) && actor.role !== "superadmin") return fail(res, 403, "No autorizado.");
+      await query("DELETE FROM panel_users WHERE role = 'comercio' AND comercio_id = ?", [comercioId]);
+      await query("DELETE FROM delivery_users WHERE comercio_id = ?", [comercioId]);
+      await query("DELETE FROM pedidos WHERE comercio_id = ?", [comercioId]);
+      await query("DELETE FROM comercios WHERE id = ?", [comercioId]);
+      return ok(res, { deleted: true, comercioId });
+    }
+
+    if (action === "update_comercio_password") {
+      const comercioId = Number(payload.comercioId || 0);
+      const newPassword = String(payload.newPassword || "");
+      const usuario = toLowerTrim(payload.usuario);
+      if (!canManageComercio(actor, comercioId) && actor.role !== "superadmin") return fail(res, 403, "No autorizado.");
+      if (newPassword.length < 6) return fail(res, 400, "La contrasena debe tener al menos 6 caracteres.");
+      const currentComercioRow = await queryOne("SELECT * FROM comercios WHERE id = ? LIMIT 1", [comercioId]);
+      if (!currentComercioRow) return fail(res, 404, "Comercio no encontrado.");
+      const comercio = mapComercioDbRowToModel(currentComercioRow);
+      const passwordSalt = randomHex(16);
+      const passwordHash = sha256Hex(`${passwordSalt}:${newPassword}`);
+      const nextUsuario = usuario || String(comercio?.contacto?.adminAuth?.usuario || "").trim().toLowerCase();
+      const contactoActualizado = { ...(comercio.contacto || {}), adminAuth: { usuario: nextUsuario, passwordHash, passwordSalt, activo: true } };
+      await query("UPDATE comercios SET contacto_json = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?", [JSON.stringify(contactoActualizado), comercioId]);
+      await query(`INSERT INTO panel_users (user_id,role,comercio_id,nombre,usuario,password_hash,password_salt,activo) VALUES (?,?,?,?,?,?,?,1) ON DUPLICATE KEY UPDATE nombre=VALUES(nombre),usuario=VALUES(usuario),password_hash=VALUES(password_hash),password_salt=VALUES(password_salt),activo=1,updated_at=CURRENT_TIMESTAMP`, [`comercio:${comercioId}`, "comercio", comercioId, comercio.nombre, nextUsuario, passwordHash, passwordSalt]);
+      return ok(res, { comercioId, usuario: nextUsuario, passwordHash, passwordSalt });
+    }
+
+    if (action === "get_mercadopago_config") {
+      const comercioId = Number(payload.comercioId || 0);
+      if (!canManageComercio(actor, comercioId) && actor.role !== "superadmin") return fail(res, 403, "No autorizado.");
+      const cfg = await fetchMercadoPagoConfig(comercioId);
+      return ok(res, cfg);
+    }
+
+    if (action === "upsert_mercadopago_config") {
+      const comercioId = Number(payload.comercioId || 0);
+      if (!canManageComercio(actor, comercioId) && actor.role !== "superadmin") return fail(res, 403, "No autorizado.");
+      await query(`INSERT INTO comercio_payment_settings (comercio_id,mp_public_key,mp_access_token,mp_use_sandbox) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE mp_public_key=VALUES(mp_public_key),mp_access_token=VALUES(mp_access_token),mp_use_sandbox=VALUES(mp_use_sandbox),updated_at=CURRENT_TIMESTAMP`, [comercioId, String(payload.publicKey || ""), String(payload.accessToken || ""), payload.useSandbox === true ? 1 : 0]);
+      const cfg = await fetchMercadoPagoConfig(comercioId);
+      return ok(res, cfg);
+    }
+
+    if (action === "reject_pedido") {
+      const pedidoId = Number(payload.pedidoId || 0);
+      const pedidoRow = await queryOne("SELECT * FROM pedidos WHERE id = ? LIMIT 1", [pedidoId]);
+      if (!pedidoRow) return fail(res, 404, "Pedido no encontrado.");
+      const pedido = mapPedidoDbRowToModel(pedidoRow);
+      if (!canManageComercio(actor, pedido.comercioId) && actor.role !== "superadmin") return fail(res, 403, "No autorizado.");
+      await query("UPDATE pedidos SET estado = 'rechazado', rechazado = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?", [pedidoId]);
+      return ok(res, { pedidoId, estado: "rechazado" });
+    }
+
+    return fail(res, 400, "Accion no soportada.");
+  } catch (error) {
+    return fail(res, 500, "No se pudo ejecutar la accion segura.", error?.message || error);
+  }
+});
+
+app.post("/api/mercadopago", async (req, res) => {
+  try {
+    const action = String(req.body?.action || "create_checkout");
+    const payload = req.body?.payload || {};
+    if (action === "check_config") {
+      const comercioId = Number(payload.comercioId || 0);
+      if (comercioId <= 0) return fail(res, 400, "comercioId invalido.");
+      const cfg = await fetchMercadoPagoConfig(comercioId);
+      return ok(res, cfg);
+    }
+    if (action === "create_checkout") {
+      const result = await handleCreateCheckout(payload, req);
+      if (result.error) return fail(res, result.status || 400, result.error, result.details || null);
+      return ok(res, result.data);
+    }
+    return fail(res, 400, "Accion no soportada.");
+  } catch (error) {
+    return fail(res, 500, "Error en Mercado Pago.", error?.message || error);
+  }
+});
+
+app.all("/api/mercadopago/webhook", async (req, res) => {
+  try {
+    const comercioId = toNumber(req.query.comercio_id, 0);
+    const body = req.method === "POST" ? (req.body || {}) : {};
+    const bodyType = String(body?.type || body?.topic || "").toLowerCase().trim();
+    const urlType = String(req.query.type || req.query.topic || "").toLowerCase().trim();
+    const topic = bodyType || urlType;
+    if (!String(topic).includes("payment")) return ok(res, { ignored: true, reason: "topic_not_payment" });
+    if (comercioId <= 0) return ok(res, { ignored: true, reason: "missing_comercio_id" });
+    const paymentId = toNumber(body?.data?.id || body?.id || req.query.id || req.query["data.id"], 0);
+    if (paymentId <= 0) return ok(res, { ignored: true, reason: "missing_payment_id" });
+
+    const cfg = await fetchMercadoPagoConfig(comercioId);
+    if (!cfg.accessToken) return ok(res, { ignored: true, reason: "missing_access_token" });
+
+    const paymentRes = await fetch(`https://api.mercadopago.com/v1/payments/${paymentId}`, { headers: { Authorization: `Bearer ${cfg.accessToken}` } });
+    const paymentData = await paymentRes.json().catch(() => ({}));
+    if (!paymentRes.ok) return fail(res, 500, "No se pudo obtener payment en Mercado Pago.", paymentData);
+
+    const payment = paymentData || {};
+    const pedidoId = toNumber(payment.external_reference || payment?.metadata?.pedido_id, 0);
+    if (pedidoId <= 0) return ok(res, { ignored: true, reason: "missing_pedido_id" });
+    const pedidoRow = await queryOne("SELECT * FROM pedidos WHERE id = ? AND comercio_id = ? LIMIT 1", [pedidoId, comercioId]);
+    if (!pedidoRow) return ok(res, { ignored: true, reason: "pedido_not_found" });
+    const pedido = mapPedidoDbRowToModel(pedidoRow);
+    const pagoActualizado = {
+      ...(pedido.pago || {}),
+      estado: normalizePaymentState(payment.status),
+      mpPaymentId: paymentId,
+      mpPaymentStatus: String(payment.status || ""),
+      mpStatusDetail: String(payment.status_detail || ""),
+      mpApprovedAt: payment.date_approved || null,
+      mpUpdatedAt: new Date().toISOString(),
+    };
+    await query("UPDATE pedidos SET pago_json = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND comercio_id = ?", [JSON.stringify(pagoActualizado), pedidoId, comercioId]);
+    return ok(res, { pedidoId, comercioId, paymentId, estadoPago: pagoActualizado.estado });
+  } catch (error) {
+    return fail(res, 500, "Error en webhook de Mercado Pago.", error?.message || error);
+  }
+});
+
+app.post("/api/push-dispatch", async (req, res) => {
+  try {
+    const comercioId = Number(req.body?.comercioId || 0);
+    const pedidoId = Number(req.body?.pedidoId || 0);
+    if (comercioId <= 0 || pedidoId <= 0) return fail(res, 400, "comercioId/pedidoId invalidos.");
+    const result = await handlePushDispatch(comercioId, pedidoId);
+    if (result.error) return fail(res, result.status || 400, result.error, result.details || null);
+    return ok(res, result.data);
+  } catch (error) {
+    return fail(res, 500, "No se pudo enviar push.", error?.message || error);
+  }
+});
+
+if (fs.existsSync(distDir)) {
+  app.use(express.static(distDir));
+  app.get(/^(?!\/api).*/, (_req, res) => {
+    res.sendFile(path.join(distDir, "index.html"));
+  });
+}
+
+app.listen(config.port, config.host, () => {
+  console.log(`Hostinger API lista en http://${config.host}:${config.port}`);
+});

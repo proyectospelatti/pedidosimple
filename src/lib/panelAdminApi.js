@@ -1,6 +1,5 @@
+﻿import { apiRequest, isHttpBackendConfigured } from "./httpBackendClient";
 import { isSupabaseConfigured, supabase } from "./supabaseClient";
-
-const PANEL_ADMIN_FUNCTION = "panel-admin";
 
 function toError(message, details) {
   const error = new Error(message);
@@ -9,6 +8,22 @@ function toError(message, details) {
 }
 
 async function invokePanelAdmin(action, payload, auth) {
+  if (isHttpBackendConfigured) {
+    const { data, error } = await apiRequest("/api/panel-admin", {
+      method: "POST",
+      body: {
+        action,
+        payload,
+        auth: {
+          usuario: String(auth?.usuario || "").trim().toLowerCase(),
+          password: String(auth?.password || ""),
+        },
+      },
+    });
+    if (error) return { data: null, error };
+    return { data, error: null };
+  }
+
   if (!isSupabaseConfigured || !supabase) {
     return { data: null, error: toError("Supabase no configurado.") };
   }
@@ -16,7 +31,7 @@ async function invokePanelAdmin(action, payload, auth) {
     return { data: null, error: toError("Sesion admin incompleta para accion segura.") };
   }
 
-  const { data, error } = await supabase.functions.invoke(PANEL_ADMIN_FUNCTION, {
+  const { data, error } = await supabase.functions.invoke("panel-admin", {
     body: {
       action,
       payload,
@@ -74,11 +89,7 @@ export async function getMercadoPagoConfigSecure({ auth, comercioId }) {
 }
 
 export async function upsertMercadoPagoConfigSecure({ auth, comercioId, publicKey, accessToken, useSandbox }) {
-  return invokePanelAdmin(
-    "upsert_mercadopago_config",
-    { comercioId, publicKey, accessToken, useSandbox },
-    auth,
-  );
+  return invokePanelAdmin("upsert_mercadopago_config", { comercioId, publicKey, accessToken, useSandbox }, auth);
 }
 
 export async function rejectPedidoSecure({ auth, pedidoId }) {

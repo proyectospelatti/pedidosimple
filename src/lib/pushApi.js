@@ -1,6 +1,5 @@
-﻿import { isSupabaseConfigured, supabase } from "./supabaseClient";
-
-const PUSH_DISPATCH_FUNCTION = "push-dispatch";
+﻿import { apiRequest, isHttpBackendConfigured } from "./httpBackendClient";
+import { isSupabaseConfigured, supabase } from "./supabaseClient";
 
 function toError(message, details) {
   const error = new Error(String(message || "Error de push."));
@@ -9,6 +8,18 @@ function toError(message, details) {
 }
 
 export async function dispatchPushForPedido({ comercioId, pedidoId }) {
+  if (isHttpBackendConfigured) {
+    const { data, error } = await apiRequest("/api/push-dispatch", {
+      method: "POST",
+      body: {
+        comercioId: Number(comercioId || 0),
+        pedidoId: Number(pedidoId || 0),
+      },
+    });
+    if (error) return { data: null, error };
+    return { data, error: null };
+  }
+
   if (!isSupabaseConfigured || !supabase) {
     return { data: null, error: toError("Supabase no configurado.") };
   }
@@ -18,7 +29,7 @@ export async function dispatchPushForPedido({ comercioId, pedidoId }) {
     pedidoId: Number(pedidoId || 0),
   };
 
-  const { data, error } = await supabase.functions.invoke(PUSH_DISPATCH_FUNCTION, { body });
+  const { data, error } = await supabase.functions.invoke("push-dispatch", { body });
 
   if (error) {
     let message = String(error?.message || "No se pudo enviar push.");
