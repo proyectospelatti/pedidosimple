@@ -2878,6 +2878,27 @@ export default function App() {
       return;
     }
     if (isMesas && session) {
+      // Mesas requiere un comercio en contexto. Para comercio, lo inferimos del login;
+      // para superadmin, si no hay comercio seleccionado volvemos al panel de comercios.
+      if (session.role === "comercio") {
+        const sessionComercioId = Number(session.comercioId ?? session.id ?? 0);
+        if (Number.isFinite(sessionComercioId) && sessionComercioId > 0 && Number(cid) !== sessionComercioId) {
+          setCid(sessionComercioId);
+        }
+      }
+      if (session.role === "superadmin") {
+        const hasSelectedComercio = Number.isFinite(Number(cid)) && Number(cid) > 0;
+        if (!hasSelectedComercio) {
+          setAppView("admin-sa");
+          setIsMesasRoute(false);
+          if (path !== "/") {
+            window.history.pushState({}, "", "/");
+            setIsLoginRoute(false);
+            setIsDeliveryRoute(false);
+          }
+          return;
+        }
+      }
       setAppView("mesas");
       setIsMesasRoute(true);
       return;
@@ -2887,7 +2908,7 @@ export default function App() {
       setIsLoginRoute(false);
       setIsDeliveryRoute(false);
     }
-  }, [session, usersReady, sessionRestoreDone, isDeliveryRoute]);
+  }, [session, usersReady, sessionRestoreDone, isDeliveryRoute, cid]);
 
   useEffect(() => {
     if (!trackingPedidoId) return;
@@ -3885,7 +3906,15 @@ export default function App() {
           <Chip c={dbEnabled ? "green" : "gray"} small>{dbEnabled ? "Supabase" : "Local"}</Chip>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          {(session.role === "comercio" || session.role === "superadmin") && <Btn small full={isMobile} onClick={() => { setAppView("mesas"); window.history.pushState({}, "", "/mesas"); setIsMesasRoute(true); }}>Mesas</Btn>}
+          {(session.role === "comercio" || session.role === "superadmin") && <Btn small full={isMobile} onClick={() => {
+            if (session.role === "superadmin" && (!Number.isFinite(Number(cid)) || Number(cid) <= 0)) {
+              notify("Seleccioná un comercio antes de abrir Mesas.", "warning");
+              return;
+            }
+            setAppView("mesas");
+            window.history.pushState({}, "", "/mesas");
+            setIsMesasRoute(true);
+          }}>Mesas</Btn>}
           <Btn small full={isMobile} onClick={logout}>Cerrar sesion</Btn>
         </div>
       </div>
@@ -4580,6 +4609,26 @@ export default function App() {
       <LazyVistaMesas comercio={comercio} onBack={() => { setAppView("admin-c"); window.history.pushState({}, "", "/"); setIsMesasRoute(false); }} ui={lazySharedUi} utils={lazySharedUtils} />
     </Suspense>);
   }
+  if (appView === "mesas" && !comercio) {
+    return withToasts(<div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "28px 16px" }}>
+      <div style={{ ...S.card, padding: "20px 22px", maxWidth: 460, width: "100%", display: "grid", gap: 12, textAlign: "center" }}>
+        <div style={{ fontSize: 18, fontWeight: 600 }}>No hay comercio seleccionado</div>
+        <div style={{ fontSize: 14, color: "var(--color-text-secondary)" }}>
+          Para abrir Mesas, primero seleccioná un comercio desde administración.
+        </div>
+        <Btn onClick={() => {
+          const backTo = session?.role === "superadmin" ? "admin-sa" : "admin-c";
+          setAppView(backTo);
+          if (typeof window !== "undefined" && window.location.pathname !== "/") {
+            window.history.pushState({}, "", "/");
+          }
+          setIsMesasRoute(false);
+        }}>
+          Volver al panel
+        </Btn>
+      </div>
+    </div>);
+  }
   if (appView === "delivery" && session?.role === "delivery") {
     const comercioDelivery = data.find(c => Number(c.id) === Number(cid));
     const deliveryUserIdSesion = resolveSessionDeliveryUserId(session, users);
@@ -4673,6 +4722,26 @@ export default function App() {
   }
 
   //  ADMIN COMERCIO
+  if (appView === "admin-c" && !comercio) {
+    return withToasts(<div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "28px 16px" }}>
+      <div style={{ ...S.card, padding: "20px 22px", maxWidth: 460, width: "100%", display: "grid", gap: 12, textAlign: "center" }}>
+        <div style={{ fontSize: 18, fontWeight: 600 }}>Comercio no disponible</div>
+        <div style={{ fontSize: 14, color: "var(--color-text-secondary)" }}>
+          No encontramos el comercio seleccionado. Elegí otro para continuar.
+        </div>
+        <Btn onClick={() => {
+          const targetView = session?.role === "superadmin" ? "admin-sa" : "home";
+          setAppView(targetView);
+          if (typeof window !== "undefined" && window.location.pathname !== "/") {
+            window.history.pushState({}, "", "/");
+          }
+        }}>
+          Volver
+        </Btn>
+      </div>
+    </div>);
+  }
+
   const TABS = [
     { id: "pedidos", label: "Pedidos", badge: misPedidosActivos },
     { id: "edicion", label: "Edicion" },
