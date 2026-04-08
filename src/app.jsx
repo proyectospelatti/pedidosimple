@@ -3908,8 +3908,12 @@ export default function App() {
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {(session.role === "comercio" || session.role === "superadmin") && <Btn small full={isMobile} onClick={() => {
             if (session.role === "superadmin" && (!Number.isFinite(Number(cid)) || Number(cid) <= 0)) {
-              notify("Seleccioná un comercio antes de abrir Mesas.", "warning");
-              return;
+              const fallbackComercio = (comerciosVisibles || []).find(c => c?.activo) || (comerciosVisibles || [])[0] || null;
+              if (!fallbackComercio?.id) {
+                notify("No hay comercios disponibles para abrir Mesas.", "warning");
+                return;
+              }
+              setCid(Number(fallbackComercio.id));
             }
             setAppView("mesas");
             window.history.pushState({}, "", "/mesas");
