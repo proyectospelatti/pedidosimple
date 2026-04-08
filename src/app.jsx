@@ -2356,9 +2356,10 @@ export default function App() {
   const [toasts, setToasts] = useState([]);
   const hasPanelAuth = Boolean(session?.usuario && session?.authPassword);
   const shouldLoadPedidos = hasPanelAuth || Boolean(trackingPedidoId);
-  const dbInitDoneRef = useRef(false);
   const syncPedidosNowRef = useRef(() => { });
   const syncComerciosNowRef = useRef(() => { });
+  const syncUsersNowRef = useRef(() => { });
+  const dataRef = useRef(data);
   const pedidoUpdateInFlightRef = useRef(0);
   const pedidosSeenRef = useRef(new Set());
   const pedidosSeenReadyRef = useRef(false);
@@ -2449,6 +2450,10 @@ export default function App() {
     if (typeof window === "undefined" || !usersReady) return;
     window.localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
   }, [users, usersReady]);
+
+  useEffect(() => {
+    dataRef.current = data;
+  }, [data]);
 
   useEffect(() => {
     if (typeof window === "undefined" || Object.keys(lastTrackingByComercio).length === 0) return;
@@ -2706,8 +2711,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!usersReady || users.length === 0 || !sessionRestoreDone || dbInitDoneRef.current) return;
-    dbInitDoneRef.current = true;
+    if (!usersReady || users.length === 0 || !sessionRestoreDone) return;
     let cancelled = false;
 
     async function initDb() {
@@ -2725,20 +2729,18 @@ export default function App() {
         }
 
         const canLoadPedidos = hasPanelAuth || Boolean(trackingPedidoId);
+        const canLoadUsers = hasPanelAuth;
         const pedidosPromise = canLoadPedidos ? fetchPedidos() : Promise.resolve({ data: [], error: null });
-        const [comerciosRes, pedidosRes] = await Promise.all([fetchComercios(), pedidosPromise]);
+        const usersPromise = canLoadUsers ? fetchPanelUsers() : Promise.resolve({ data: null, error: null });
+        const [comerciosRes, pedidosRes, usersRes] = await Promise.all([fetchComercios(), pedidosPromise, usersPromise]);
         if (cancelled) return;
 
         if (comerciosRes.error) { console.error("Error cargando comercios:", comerciosRes.error.message); notify("Error al cargar los comercios. Verifica la conexión.", "error"); }
         if (pedidosRes.error) { console.error("Error cargando pedidos:", pedidosRes.error.message); notify("Error al cargar los pedidos. Verifica la conexión.", "error"); }
+        if (usersRes.error) { console.error("Error cargando usuarios:", usersRes.error.message); notify("Error al cargar los usuarios.", "error"); }
 
         const comerciosDesdeDb = Array.isArray(comerciosRes.data) ? comerciosRes.data : [];
         const comerciosNoEliminados = comerciosDesdeDb.filter(c => !isComercioSoftDeleted(c));
-        const comercioUsersDesdeComercios = comerciosNoEliminados.map(getComercioAdminUser).filter(Boolean);
-        const usersRes = await fetchPanelUsers();
-        if (cancelled) return;
-        if (usersRes.error) { console.error("Error cargando usuarios:", usersRes.error.message); notify("Error al cargar los usuarios.", "error"); }
-
         if (Array.isArray(comerciosRes.data)) setData(comerciosRes.data.map(normalizeComercioModel));
         if (Array.isArray(pedidosRes.data)) setPedidos(pedidosRes.data.map(normalizePedidoModel));
         if (Array.isArray(usersRes.data)) {
@@ -2775,7 +2777,7 @@ export default function App() {
 
     initDb();
     return () => { cancelled = true; };
-  }, [usersReady, sessionRestoreDone]);
+  }, [usersReady, users.length, sessionRestoreDone, hasPanelAuth, trackingPedidoId]);
 
 
 
@@ -2855,9 +2857,12 @@ export default function App() {
     let cancelled = false;
     let pedidosSyncTimer = null;
     let comerciosSyncTimer = null;
+    let usersSyncTimer = null;
     let syncingPedidos = false;
     let syncingComercios = false;
+    let syncingUsers = false;
     const allowPedidosSync = hasPanelAuth || Boolean(trackingPedidoId);
+    const allowUsersSync = hasPanelAuth;
 
     const syncPedidos = async () => {
       if (!allowPedidosSync) return;
@@ -2888,6 +2893,40 @@ export default function App() {
       }
     };
 
+    const syncUsers = async () => {
+      if (!allowUsersSync) return;
+      if (syncingUsers) return;
+      syncingUsers = true;
+      const usersRes = await fetchPanelUsers();
+      syncingUsers = false;
+      if (cancelled) return;
+      if (usersRes.error) {
+        console.error("Error sincronizando usuarios:", usersRes.error.message);
+        return;
+      }
+      if (!Array.isArray(usersRes.data)) return;
+
+      const usersDesdeDb = usersRes.data;
+      const comerciosNoEliminados = (dataRef.current || []).filter(c => !isComercioSoftDeleted(c));
+      const comercioUsersDesdeComercios = comerciosNoEliminados.map(getComercioAdminUser).filter(Boolean);
+      const superAdmins = usersDesdeDb.filter(u => u.role !== "comercio" && u.role !== "delivery");
+      const deliveries = usersDesdeDb.filter(u => u.role === "delivery");
+      const comercioUsersMap = new Map();
+      for (const user of usersDesdeDb) {
+        if (user.role !== "comercio") continue;
+        const key = Number(user.comercioId ?? user.id);
+        if (Number.isFinite(key) && key > 0) comercioUsersMap.set(key, user);
+      }
+      for (const user of comercioUsersDesdeComercios) {
+        const key = Number(user.comercioId ?? user.id);
+        if (Number.isFinite(key) && key > 0 && !comercioUsersMap.has(key)) {
+          comercioUsersMap.set(key, user);
+        }
+      }
+      const comercioUsers = [...comercioUsersMap.values()];
+      setUsers([...superAdmins, ...deliveries, ...comercioUsers]);
+    };
+
     const queuePedidosSync = () => {
       if (pedidosSyncTimer) return;
       pedidosSyncTimer = setTimeout(() => {
@@ -2902,18 +2941,28 @@ export default function App() {
         syncComercios();
       }, 180);
     };
+    const queueUsersSync = () => {
+      if (usersSyncTimer) return;
+      usersSyncTimer = setTimeout(() => {
+        usersSyncTimer = null;
+        syncUsers();
+      }, 180);
+    };
 
     const pedidosSub = allowPedidosSync ? subscribePedidos(() => queuePedidosSync()) : null;
     const comerciosSub = subscribeComercios(() => queueComerciosSync());
     const pedidosPoll = allowPedidosSync ? setInterval(() => queuePedidosSync(), 2000) : null;
     const comerciosPoll = setInterval(() => queueComerciosSync(), 7000);
+    const usersPoll = allowUsersSync ? setInterval(() => queueUsersSync(), 7000) : null;
 
     syncPedidosNowRef.current = queuePedidosSync;
     syncComerciosNowRef.current = queueComerciosSync;
+    syncUsersNowRef.current = queueUsersSync;
 
     const onWake = () => {
       if (allowPedidosSync) queuePedidosSync();
       queueComerciosSync();
+      if (allowUsersSync) queueUsersSync();
     };
     const onVisibility = () => {
       if (document.visibilityState === "visible") onWake();
@@ -2930,8 +2979,10 @@ export default function App() {
       cancelled = true;
       if (pedidosSyncTimer) clearTimeout(pedidosSyncTimer);
       if (comerciosSyncTimer) clearTimeout(comerciosSyncTimer);
+      if (usersSyncTimer) clearTimeout(usersSyncTimer);
       if (pedidosPoll) clearInterval(pedidosPoll);
       clearInterval(comerciosPoll);
+      if (usersPoll) clearInterval(usersPoll);
       if (typeof window !== "undefined") {
         window.removeEventListener("focus", onWake);
       }
@@ -2940,6 +2991,7 @@ export default function App() {
       }
       syncPedidosNowRef.current = () => { };
       syncComerciosNowRef.current = () => { };
+      syncUsersNowRef.current = () => { };
       pedidosSub?.unsubscribe?.();
       comerciosSub?.unsubscribe?.();
     };
