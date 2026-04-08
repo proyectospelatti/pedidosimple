@@ -97,6 +97,118 @@ async function resolveDeliveryUserDbCredentialsForWrite(row, userInput) {
   return null;
 }
 
+function parseJsonSafe(value, fallback) {
+  if (value == null || value === "") return fallback;
+  if (typeof value === "object") return value;
+  try {
+    return JSON.parse(String(value));
+  } catch {
+    return fallback;
+  }
+}
+
+const ALLOWED_MESA_ESTADOS = new Set(["libre", "ocupada", "reservada", "sucia"]);
+const ALLOWED_MESA_FORMAS = new Set(["cuadrada", "redonda", "rectangular"]);
+
+function normalizeMesasStatePayload(input = {}) {
+  const mesasInput = Array.isArray(input?.mesas) ? input.mesas : [];
+  const mesas = mesasInput
+    .map((mesa, idx) => {
+      const id = toNumber(mesa?.id, idx + 1);
+      if (!Number.isFinite(id) || id <= 0) return null;
+      const numero = String(mesa?.numero || id).trim() || String(id);
+      const x = Math.max(0, Math.floor(toNumber(mesa?.x, 0)));
+      const y = Math.max(0, Math.floor(toNumber(mesa?.y, 0)));
+      const sillas = Math.max(1, Math.floor(toNumber(mesa?.sillas, 4)));
+      const forma = ALLOWED_MESA_FORMAS.has(String(mesa?.forma || ""))
+        ? String(mesa.forma)
+        : "cuadrada";
+      const estado = ALLOWED_MESA_ESTADOS.has(String(mesa?.estado || ""))
+        ? String(mesa.estado)
+        : "libre";
+      return { id, numero, x, y, sillas, forma, estado };
+    })
+    .filter(Boolean)
+    .slice(0, 500);
+
+  const mesasIdSet = new Set(mesas.map((mesa) => String(mesa.id)));
+
+  const cuentasInput = input?.cuentas && typeof input.cuentas === "object" ? input.cuentas : {};
+  const cuentas = {};
+  for (const [mesaIdRaw, cuentaRaw] of Object.entries(cuentasInput)) {
+    const mesaId = toNumber(mesaIdRaw, 0);
+    if (!Number.isFinite(mesaId) || mesaId <= 0) continue;
+    if (!mesasIdSet.has(String(mesaId))) continue;
+    const cuenta = cuentaRaw && typeof cuentaRaw === "object" ? cuentaRaw : {};
+    const itemsInput = Array.isArray(cuenta.items) ? cuenta.items : [];
+    const items = itemsInput
+      .map((item, idx) => {
+        const nombre = String(item?.nombre || "").trim();
+        if (!nombre) return null;
+        const precio = Number(toNumber(item?.precio, 0).toFixed(2));
+        const qty = Math.max(1, Math.floor(toNumber(item?.qty, 1)));
+        const itemId = toNumber(item?.id, idx + 1);
+        return {
+          id: Number.isFinite(itemId) && itemId > 0 ? itemId : idx + 1,
+          nombre,
+          precio,
+          qty,
+          esTemporario: item?.esTemporario === true,
+        };
+      })
+      .filter(Boolean)
+      .slice(0, 200);
+    cuentas[String(mesaId)] = {
+      abiertaEn: String(cuenta?.abiertaEn || new Date().toISOString()),
+      cliente: String(cuenta?.cliente || ""),
+      notas: String(cuenta?.notas || ""),
+      pideCuenta: cuenta?.pideCuenta === true,
+      items,
+    };
+  }
+
+  const historialInput = Array.isArray(input?.historial) ? input.historial : [];
+  const historial = historialInput
+    .map((entry, idx) => {
+      const mesaId = toNumber(entry?.mesaId, 0);
+      if (!Number.isFinite(mesaId) || mesaId <= 0) return null;
+      const itemsInput = Array.isArray(entry?.items) ? entry.items : [];
+      const items = itemsInput
+        .map((item, itemIdx) => {
+          const nombre = String(item?.nombre || "").trim();
+          if (!nombre) return null;
+          const precio = Number(toNumber(item?.precio, 0).toFixed(2));
+          const qty = Math.max(1, Math.floor(toNumber(item?.qty, 1)));
+          const itemId = toNumber(item?.id, itemIdx + 1);
+          return {
+            id: Number.isFinite(itemId) && itemId > 0 ? itemId : itemIdx + 1,
+            nombre,
+            precio,
+            qty,
+            esTemporario: item?.esTemporario === true,
+          };
+        })
+        .filter(Boolean)
+        .slice(0, 200);
+      return {
+        mesaId,
+        numero: String(entry?.numero || mesaId),
+        cerradaEn: String(entry?.cerradaEn || new Date().toISOString()),
+        abiertaEn: String(entry?.abiertaEn || ""),
+        cliente: String(entry?.cliente || ""),
+        total: Number(toNumber(entry?.total, 0).toFixed(2)),
+        items,
+        order: idx,
+      };
+    })
+    .filter(Boolean)
+    .slice(0, 500)
+    .sort((a, b) => new Date(b.cerradaEn).getTime() - new Date(a.cerradaEn).getTime())
+    .map(({ order, ...entry }) => entry);
+
+  return { mesas, cuentas, historial };
+}
+
 async function findPanelUserByUsername(usuario) {
   const normalized = toLowerTrim(usuario);
   if (!normalized) return null;
@@ -414,6 +526,56 @@ app.get("/api/users", async (req, res) => {
     return ok(res, [...panelRows.map(mapPanelUserDbRowToModel), ...deliveryRows.map(mapDeliveryUserDbRowToModel)].map(sanitizeUserForResponse));
   } catch (error) {
     return fail(res, 500, "No se pudieron cargar los usuarios.", error?.message || error);
+  }
+});
+
+app.get("/api/mesas/:comercioId", async (req, res) => {
+  try {
+    const actor = await requireActor(req, res);
+    if (!actor) return;
+    const comercioId = Number(req.params.comercioId || 0);
+    if (!Number.isFinite(comercioId) || comercioId <= 0) return fail(res, 400, "comercioId invalido.");
+    if (!canManageComercio(actor, comercioId) && actor.role !== "superadmin") return fail(res, 403, "No autorizado.");
+    if (actor.role === "delivery") return fail(res, 403, "No autorizado.");
+
+    const row = await queryOne(
+      "SELECT layout_json, cuentas_json, historial_json, updated_at FROM comercio_mesas_state WHERE comercio_id = ? LIMIT 1",
+      [comercioId],
+    );
+    const state = normalizeMesasStatePayload({
+      mesas: parseJsonSafe(row?.layout_json, []),
+      cuentas: parseJsonSafe(row?.cuentas_json, {}),
+      historial: parseJsonSafe(row?.historial_json, []),
+    });
+    return ok(res, {
+      comercioId,
+      ...state,
+      updatedAt: row?.updated_at ? new Date(row.updated_at).toISOString() : null,
+    });
+  } catch (error) {
+    return fail(res, 500, "No se pudo cargar el estado de mesas.", error?.message || error);
+  }
+});
+
+app.put("/api/mesas/:comercioId", async (req, res) => {
+  try {
+    const actor = await requireActor(req, res);
+    if (!actor) return;
+    const comercioId = Number(req.params.comercioId || 0);
+    if (!Number.isFinite(comercioId) || comercioId <= 0) return fail(res, 400, "comercioId invalido.");
+    if (!canManageComercio(actor, comercioId) && actor.role !== "superadmin") return fail(res, 403, "No autorizado.");
+    if (actor.role === "delivery") return fail(res, 403, "No autorizado.");
+
+    const state = normalizeMesasStatePayload(req.body || {});
+    await query(
+      `INSERT INTO comercio_mesas_state (comercio_id, layout_json, cuentas_json, historial_json)
+       VALUES (?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE layout_json = VALUES(layout_json), cuentas_json = VALUES(cuentas_json), historial_json = VALUES(historial_json), updated_at = CURRENT_TIMESTAMP`,
+      [comercioId, JSON.stringify(state.mesas), JSON.stringify(state.cuentas), JSON.stringify(state.historial)],
+    );
+    return ok(res, { comercioId, ...state });
+  } catch (error) {
+    return fail(res, 500, "No se pudo guardar el estado de mesas.", error?.message || error);
   }
 });
 

@@ -115,6 +115,16 @@ CREATE TABLE IF NOT EXISTS pedido_push_events (
   CONSTRAINT fk_pedido_push_events_pedido FOREIGN KEY (pedido_id) REFERENCES pedidos(id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS comercio_mesas_state (
+  comercio_id BIGINT PRIMARY KEY,
+  layout_json LONGTEXT NOT NULL,
+  cuentas_json LONGTEXT NOT NULL,
+  historial_json LONGTEXT NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_comercio_mesas_state_comercio FOREIGN KEY (comercio_id) REFERENCES comercios(id) ON DELETE CASCADE
+);
+
 CREATE INDEX idx_pedidos_comercio_id ON pedidos(comercio_id);
 CREATE INDEX idx_pedidos_estado ON pedidos(estado);
 CREATE INDEX idx_pedidos_hora ON pedidos(hora);
@@ -125,3 +135,4 @@ CREATE INDEX idx_delivery_users_comercio_id ON delivery_users(comercio_id);
 CREATE INDEX idx_push_subscriptions_comercio_id ON push_subscriptions(comercio_id);
 CREATE INDEX idx_push_subscriptions_enabled ON push_subscriptions(enabled);
 CREATE INDEX idx_push_subscriptions_usuario ON push_subscriptions(usuario);
+CREATE INDEX idx_comercio_mesas_state_updated_at ON comercio_mesas_state(updated_at);

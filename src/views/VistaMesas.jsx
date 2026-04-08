@@ -1,4 +1,5 @@
-import { useState, useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
+import { fetchMesasState, upsertMesasState } from "../lib/db";
 
 const ESTADOS_MESA = {
   libre: { label: "Libre", color: "#16A34A", bg: "#E8F5E9" },
@@ -21,32 +22,127 @@ function tiempoDesde(iso) {
   return `${Math.floor(diff / 60)}h ${diff % 60}m`;
 }
 
+function getMesasLocalKeys(comercioId) {
+  if (!comercioId) return { layoutKey: null, cuentasKey: null, historialKey: null };
+  return {
+    layoutKey: `mesas_layout_${comercioId}`,
+    cuentasKey: `mesas_cuentas_${comercioId}`,
+    historialKey: `mesas_historial_${comercioId}`,
+  };
+}
+
+function normalizeMesasStatePayload(input = {}) {
+  const mesas = Array.isArray(input?.mesas) ? input.mesas : [];
+  const cuentas = input?.cuentas && typeof input.cuentas === "object" ? input.cuentas : {};
+  const historial = Array.isArray(input?.historial) ? input.historial : [];
+  return { mesas, cuentas, historial };
+}
+
+function readMesasLocalState(comercioId) {
+  if (typeof window === "undefined" || !comercioId) return { mesas: [], cuentas: {}, historial: [] };
+  const { layoutKey, cuentasKey, historialKey } = getMesasLocalKeys(comercioId);
+  try {
+    const mesas = layoutKey ? JSON.parse(window.localStorage.getItem(layoutKey) || "[]") : [];
+    const cuentas = cuentasKey ? JSON.parse(window.localStorage.getItem(cuentasKey) || "{}") : {};
+    const historial = historialKey ? JSON.parse(window.localStorage.getItem(historialKey) || "[]") : [];
+    return normalizeMesasStatePayload({ mesas, cuentas, historial });
+  } catch {
+    return { mesas: [], cuentas: {}, historial: [] };
+  }
+}
+
+function writeMesasLocalState(comercioId, state) {
+  if (typeof window === "undefined" || !comercioId) return;
+  const { layoutKey, cuentasKey, historialKey } = getMesasLocalKeys(comercioId);
+  const normalized = normalizeMesasStatePayload(state);
+  try {
+    if (layoutKey) window.localStorage.setItem(layoutKey, JSON.stringify(normalized.mesas));
+    if (cuentasKey) window.localStorage.setItem(cuentasKey, JSON.stringify(normalized.cuentas));
+    if (historialKey) window.localStorage.setItem(historialKey, JSON.stringify(normalized.historial));
+  } catch {
+    // ignore
+  }
+}
+
 export default function VistaMesas({ comercio, onBack, ui, utils }) {
   const { Btn, Chip, Divider, Field, Modal, notify, S, R } = ui;
   const { normalizeText } = utils;
   const cId = comercio?.id;
 
-  // ── Persistencia ──
-  const layoutKey = cId ? `mesas_layout_${cId}` : null;
-  const cuentasKey = cId ? `mesas_cuentas_${cId}` : null;
-  const historialKey = cId ? `mesas_historial_${cId}` : null;
+  // Persistencia (DB + cache local)
+  const [mesas, setMesas] = useState(() => readMesasLocalState(cId).mesas);
+  const [cuentas, setCuentas] = useState(() => readMesasLocalState(cId).cuentas);
+  const [historial, setHistorial] = useState(() => readMesasLocalState(cId).historial);
+  const [mesasHydrated, setMesasHydrated] = useState(false);
+  const loadWarnedRef = useRef(false);
+  const saveWarnedRef = useRef(false);
 
-  const [mesas, setMesas] = useState(() => {
-    if (!layoutKey) return [];
-    try { const s = localStorage.getItem(layoutKey); return s ? JSON.parse(s) : []; } catch { return []; }
-  });
-  const [cuentas, setCuentas] = useState(() => {
-    if (!cuentasKey) return {};
-    try { const s = localStorage.getItem(cuentasKey); return s ? JSON.parse(s) : {}; } catch { return {}; }
-  });
-  const [historial, setHistorial] = useState(() => {
-    if (!historialKey) return [];
-    try { const s = localStorage.getItem(historialKey); return s ? JSON.parse(s) : []; } catch { return []; }
-  });
+  useEffect(() => {
+    if (!cId) {
+      setMesas([]);
+      setCuentas({});
+      setHistorial([]);
+      setMesasHydrated(false);
+      return;
+    }
 
-  useEffect(() => { if (layoutKey) try { localStorage.setItem(layoutKey, JSON.stringify(mesas)); } catch {} }, [mesas, layoutKey]);
-  useEffect(() => { if (cuentasKey) try { localStorage.setItem(cuentasKey, JSON.stringify(cuentas)); } catch {} }, [cuentas, cuentasKey]);
-  useEffect(() => { if (historialKey) try { localStorage.setItem(historialKey, JSON.stringify(historial)); } catch {} }, [historial, historialKey]);
+    const localState = readMesasLocalState(cId);
+    setMesas(localState.mesas);
+    setCuentas(localState.cuentas);
+    setHistorial(localState.historial);
+    setMesasHydrated(false);
+
+    let cancelled = false;
+    (async () => {
+      const { data, error } = await fetchMesasState(cId);
+      if (cancelled) return;
+      if (error) {
+        if (!loadWarnedRef.current && typeof notify === "function") {
+          notify("No se pudo sincronizar mesas con la base. Se usa cache local.", "warning");
+          loadWarnedRef.current = true;
+        }
+        setMesasHydrated(true);
+        return;
+      }
+      if (data == null) {
+        setMesasHydrated(true);
+        return;
+      }
+
+      const nextState = normalizeMesasStatePayload(data || {});
+      setMesas(nextState.mesas);
+      setCuentas(nextState.cuentas);
+      setHistorial(nextState.historial);
+      writeMesasLocalState(cId, nextState);
+      loadWarnedRef.current = false;
+      setMesasHydrated(true);
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [cId, notify]);
+
+  useEffect(() => {
+    if (!cId) return;
+    const nextState = normalizeMesasStatePayload({ mesas, cuentas, historial });
+    writeMesasLocalState(cId, nextState);
+    if (!mesasHydrated) return;
+
+    const timer = setTimeout(async () => {
+      const { error } = await upsertMesasState(cId, nextState);
+      if (error) {
+        if (!saveWarnedRef.current && typeof notify === "function") {
+          notify("No se pudo guardar mesas en la base. Reintentando en segundo plano.", "error");
+          saveWarnedRef.current = true;
+        }
+        return;
+      }
+      saveWarnedRef.current = false;
+    }, 300);
+
+    return () => clearTimeout(timer);
+  }, [mesas, cuentas, historial, cId, mesasHydrated, notify]);
 
   // ── UI State ──
   const [vista, setVista] = useState("mapa");

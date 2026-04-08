@@ -460,6 +460,31 @@ export async function fetchPedidos() {
   return { data: (data || []).map(mapPedidoRowToModel), error: null };
 }
 
+export async function fetchMesasState(comercioId) {
+  const id = toNumber(comercioId, 0);
+  if (!Number.isFinite(id) || id <= 0) {
+    return { data: null, error: new Error("comercioId invalido.") };
+  }
+  if (isHttpBackendConfigured) {
+    return requestDbHttp(`/api/mesas/${id}`);
+  }
+  return { data: null, error: null };
+}
+
+export async function upsertMesasState(comercioId, state) {
+  const id = toNumber(comercioId, 0);
+  if (!Number.isFinite(id) || id <= 0) {
+    return { data: null, error: new Error("comercioId invalido.") };
+  }
+  if (isHttpBackendConfigured) {
+    return requestDbHttp(`/api/mesas/${id}`, {
+      method: "PUT",
+      body: state || {},
+    });
+  }
+  return { data: state || null, error: null };
+}
+
 export async function upsertComercio(comercio) {
   if (isHttpBackendConfigured) {
     return requestDbHttp(`/api/comercios/${comercio?.id}`, {
