@@ -17,9 +17,24 @@ const FORMAS = [
 const PLANO_WIDTH = 1080;
 const PLANO_HEIGHT = 640;
 const PLANO_PADDING = 28;
+const SNAP_SIZE = 20;
+const LARGO_MIN = 1;
+const LARGO_MAX = 2.4;
+
+function snapToGrid(value) {
+  return Math.round(value / SNAP_SIZE) * SNAP_SIZE;
+}
 
 function clamp(value, min, max) {
   return Math.min(Math.max(value, min), max);
+}
+
+function getMesaRotacion(mesa) {
+  return Number(mesa?.rotacion) === 90 ? 90 : 0;
+}
+
+function getMesaLargoFactor(mesa) {
+  return clamp(Number(mesa?.largoFactor) || 1, LARGO_MIN, LARGO_MAX);
 }
 
 function getMesaVisualSize(mesa) {
@@ -29,8 +44,14 @@ function getMesaVisualSize(mesa) {
     return { width: size, height: size, borderRadius: "50%" };
   }
   if (mesa?.forma === "rectangular") {
-    const width = sillas >= 8 ? 150 : sillas >= 6 ? 136 : 120;
-    return { width, height: 82, borderRadius: 18 };
+    const baseWidth = sillas >= 10 ? 176 : sillas >= 8 ? 160 : sillas >= 6 ? 142 : 124;
+    const largoFactor = getMesaLargoFactor(mesa);
+    const width = Math.round(baseWidth * largoFactor);
+    const height = 82;
+    if (getMesaRotacion(mesa) === 90) {
+      return { width: height, height: width, borderRadius: 18 };
+    }
+    return { width, height, borderRadius: 18 };
   }
   const size = sillas >= 8 ? 108 : sillas >= 6 ? 96 : 88;
   return { width: size, height: size, borderRadius: 22 };
@@ -194,7 +215,7 @@ export default function VistaMesas({ comercio, onBack, ui, utils }) {
     return () => clearTimeout(timer);
   }, [mesas, cuentas, historial, cId, mesasHydrated]);
 
-  // ── UI State ──
+  // UI State
   const [vista, setVista] = useState("mapa");
   const [mesaActiva, setMesaActiva] = useState(null);
   const [showMenu, setShowMenu] = useState(false);
@@ -223,7 +244,7 @@ export default function VistaMesas({ comercio, onBack, ui, utils }) {
     return () => window.removeEventListener("resize", onResize);
   }, []);
 
-  // ── Menú del comercio ──
+  // Menu del comercio
   const menuActivos = (comercio?.menu || []).filter(i => i.on);
   const cats = [...new Set(menuActivos.map(i => i.cat))];
   const menuFiltrado = menuActivos.filter(item => {
@@ -232,7 +253,7 @@ export default function VistaMesas({ comercio, onBack, ui, utils }) {
     return normalizeText(`${item.nombre} ${item.descripcion || ""}`).includes(normalizeText(busquedaMenu));
   });
 
-  // ── Helpers ──
+  // Helpers
   const getMesaEstado = (mesa) => mesa.estado || "libre";
 
   const getCuentaTotal = (mesaId) => {
@@ -252,8 +273,8 @@ export default function VistaMesas({ comercio, onBack, ui, utils }) {
     setMesas(prev => prev.map(m => {
       if (m.id !== mesaId) return m;
       const size = getMesaVisualSize(m);
-      const x = clamp(Math.round(nextX), PLANO_PADDING, PLANO_WIDTH - size.width - PLANO_PADDING);
-      const y = clamp(Math.round(nextY), PLANO_PADDING, PLANO_HEIGHT - size.height - PLANO_PADDING);
+      const x = clamp(snapToGrid(nextX), PLANO_PADDING, PLANO_WIDTH - size.width - PLANO_PADDING);
+      const y = clamp(snapToGrid(nextY), PLANO_PADDING, PLANO_HEIGHT - size.height - PLANO_PADDING);
       if (Number(m.x) === x && Number(m.y) === y) return m;
       return { ...m, x, y };
     }));
@@ -283,7 +304,7 @@ export default function VistaMesas({ comercio, onBack, ui, utils }) {
     };
   }, []);
 
-  // ── Acciones mesas ──
+  // Acciones mesas
   const agregarMesa = () => {
     const id = nextId();
     let x = 0;
@@ -303,8 +324,8 @@ export default function VistaMesas({ comercio, onBack, ui, utils }) {
         for (let col = 0; col < cols; col++) {
           const key = `${col},${row}`;
           if (usedPositions.has(key)) continue;
-          x = clamp(PLANO_PADDING + (col * stepX), PLANO_PADDING, PLANO_WIDTH - size.width - PLANO_PADDING);
-          y = clamp(PLANO_PADDING + (row * stepY), PLANO_PADDING, PLANO_HEIGHT - size.height - PLANO_PADDING);
+          x = clamp(snapToGrid(PLANO_PADDING + (col * stepX)), PLANO_PADDING, PLANO_WIDTH - size.width - PLANO_PADDING);
+          y = clamp(snapToGrid(PLANO_PADDING + (row * stepY)), PLANO_PADDING, PLANO_HEIGHT - size.height - PLANO_PADDING);
           row = 20;
           break;
         }
@@ -318,7 +339,7 @@ export default function VistaMesas({ comercio, onBack, ui, utils }) {
         }
       }
     }
-    setMesas(prev => [...prev, { id, numero: String(id), x, y, sillas: 4, forma: "cuadrada", estado: "libre" }]);
+    setMesas(prev => [...prev, { id, numero: String(id), x, y, sillas: 4, forma: "cuadrada", estado: "libre", rotacion: 0, largoFactor: 1 }]);
     setMesaEditando(id);
   };
 
@@ -351,7 +372,7 @@ export default function VistaMesas({ comercio, onBack, ui, utils }) {
     updateMesa(mesaId, { estado });
   };
 
-  // ── Acciones cuenta ──
+  // Acciones cuenta
   const abrirMesa = (mesaId, cliente = "") => {
     setCuentas(prev => ({
       ...prev,
@@ -458,7 +479,7 @@ export default function VistaMesas({ comercio, onBack, ui, utils }) {
     });
   };
 
-  // ── Imprimir comanda ──
+  // Imprimir comanda
   const imprimirComanda = (mesaId) => {
     const mesa = mesas.find(m => m.id === mesaId);
     if (!mesa) return;
@@ -484,7 +505,7 @@ ${items.map(i => `<div class="item"><span><span class="qty">${i.qty}x</span>${i.
     w.close();
   };
 
-  // ── Stats ──
+  // Stats
   const mesasOcupadas = mesas.filter(m => getMesaEstado(m) === "ocupada").length;
   const mesasLibres = mesas.filter(m => getMesaEstado(m) === "libre").length;
   const mesasSucias = mesas.filter(m => getMesaEstado(m) === "sucia").length;
@@ -495,7 +516,7 @@ ${items.map(i => `<div class="item"><span><span class="qty">${i.qty}x</span>${i.
   });
   const totalHoy = historialHoy.reduce((acc, h) => acc + (h.total || 0), 0);
 
-  // ── Render ──
+  // Render
   const mesaActivaObj = mesas.find(m => m.id === mesaActiva);
   const mesaEditandoObj = mesas.find(m => m.id === mesaEditando) || mesas[0] || null;
   const cuentaActiva = mesaActiva ? cuentas[mesaActiva] : null;
@@ -517,7 +538,7 @@ ${items.map(i => `<div class="item"><span><span class="qty">${i.qty}x</span>${i.
       <Btn small onClick={() => setVista("mapa")}>Volver</Btn>
       <div style={{ flex: 1, minWidth: 220 }}>
         <div style={{ fontWeight: 600, fontSize: 18 }}>Editar layout</div>
-        <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Arrastra las mesas para acomodarlas como estan en el local.</div>
+        <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Arrastra las mesas para acomodarlas como estan en el local. El plano ahora ajusta a grilla.</div>
       </div>
       <Btn small primary onClick={agregarMesa}>+ Mesa</Btn>
     </div>
@@ -532,7 +553,7 @@ ${items.map(i => `<div class="item"><span><span class="qty">${i.qty}x</span>${i.
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 12, flexWrap: "wrap" }}>
               <div>
                 <div style={{ fontWeight: 600, fontSize: 15 }}>Plano del salon</div>
-                <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Selecciona y arrastra mesas para ubicarlas fisicamente.</div>
+                <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Selecciona y arrastra mesas para ubicarlas fisicamente. Snap: {SNAP_SIZE}px.</div>
               </div>
               <Chip c="gray">{mesas.length} mesas</Chip>
             </div>
@@ -611,6 +632,35 @@ ${items.map(i => `<div class="item"><span><span class="qty">${i.qty}x</span>${i.
                     {FORMAS.map(f => <option key={f.id} value={f.id}>{f.label}</option>)}
                   </select>
                 </Field>
+                <Field label="Orientacion">
+                  <select
+                    value={String(getMesaRotacion(mesaEditandoObj))}
+                    onChange={e => updateMesa(mesaEditandoObj.id, { rotacion: Number(e.target.value) })}
+                    disabled={mesaEditandoObj.forma !== "rectangular"}
+                    style={{ width: "100%", boxSizing: "border-box", fontSize: 13, opacity: mesaEditandoObj.forma === "rectangular" ? 1 : 0.6 }}
+                  >
+                    <option value="0">Horizontal</option>
+                    <option value="90">Vertical</option>
+                  </select>
+                </Field>
+                <Field label="Largo">
+                  <div style={{ display: "grid", gap: 6, opacity: mesaEditandoObj.forma === "rectangular" ? 1 : 0.6 }}>
+                    <input
+                      type="range"
+                      min={LARGO_MIN}
+                      max={LARGO_MAX}
+                      step="0.1"
+                      value={getMesaLargoFactor(mesaEditandoObj)}
+                      disabled={mesaEditandoObj.forma !== "rectangular"}
+                      onChange={e => updateMesa(mesaEditandoObj.id, { largoFactor: Number(e.target.value) })}
+                    />
+                    <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>
+                      {mesaEditandoObj.forma === "rectangular"
+                        ? `${Math.round(getMesaLargoFactor(mesaEditandoObj) * 100)}% del largo base`
+                        : "Disponible solo para mesas rectangulares"}
+                    </div>
+                  </div>
+                </Field>
                 <Field label="Posicion">
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
                     <input type="number" value={Math.round(getMesaPlanoPosition(mesaEditandoObj).x)} onChange={e => moveMesa(mesaEditandoObj.id, Number(e.target.value || 0), getMesaPlanoPosition(mesaEditandoObj).y)} />
@@ -625,6 +675,7 @@ ${items.map(i => `<div class="item"><span><span class="qty">${i.qty}x</span>${i.
               <div style={{ display: "grid", gap: 6, maxHeight: 360, overflowY: "auto" }}>
                 {mesas.map((m) => {
                   const active = mesaEditando === m.id;
+                  const descripcionMesa = `${m.forma} - ${m.sillas} sillas${m.forma === "rectangular" ? ` - ${getMesaRotacion(m) === 90 ? "vertical" : "horizontal"} - ${Math.round(getMesaLargoFactor(m) * 100)}%` : ""}`;
                   return <button
                     key={m.id}
                     onClick={() => setMesaEditando(m.id)}
@@ -640,7 +691,7 @@ ${items.map(i => `<div class="item"><span><span class="qty">${i.qty}x</span>${i.
                     }}
                   >
                     <div style={{ fontWeight: 700 }}>Mesa {m.numero}</div>
-                    <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>{m.forma} · {m.sillas} sillas</div>
+                    <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>{descripcionMesa}</div>
                   </button>;
                 })}
               </div>
@@ -649,15 +700,15 @@ ${items.map(i => `<div class="item"><span><span class="qty">${i.qty}x</span>${i.
         </div>}
   </div>;
 
-  // ── VISTA EDITAR LAYOUT ──
+  // VISTA EDITAR LAYOUT
   if (vista === "editar") return <div style={{ maxWidth: 600, margin: "0 auto", padding: "16px" }}>
     <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}>
-      <Btn small onClick={() => setVista("mapa")}>← Volver</Btn>
+      <Btn small onClick={() => setVista("mapa")}>Volver</Btn>
       <div style={{ flex: 1, fontWeight: 600, fontSize: 18 }}>Editar layout</div>
       <Btn small primary onClick={agregarMesa}>+ Mesa</Btn>
     </div>
     {mesas.length === 0 && <div style={{ ...S.card, padding: "40px 20px", textAlign: "center", color: "var(--color-text-secondary)" }}>
-      <div style={{ fontSize: 32, marginBottom: 8 }}>🪑</div>
+      <div style={{ fontSize: 32, marginBottom: 8 }}>Mesa</div>
       <div style={{ fontSize: 14, fontWeight: 500 }}>Sin mesas</div>
       <div style={{ fontSize: 12, marginTop: 4 }}>Agrega tu primera mesa para empezar.</div>
     </div>}
@@ -682,10 +733,10 @@ ${items.map(i => `<div class="item"><span><span class="qty">${i.qty}x</span>${i.
     </div>
   </div>;
 
-  // ── VISTA HISTORIAL ──
+  // VISTA HISTORIAL
   if (vista === "historial") return <div style={{ maxWidth: 600, margin: "0 auto", padding: "16px" }}>
     <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}>
-      <Btn small onClick={() => setVista("mapa")}>← Volver</Btn>
+      <Btn small onClick={() => setVista("mapa")}>Volver</Btn>
       <div style={{ flex: 1, fontWeight: 600, fontSize: 18 }}>Historial de hoy</div>
       <Chip c="green">${formatMoney(totalHoy)}</Chip>
     </div>
@@ -709,7 +760,7 @@ ${items.map(i => `<div class="item"><span><span class="qty">${i.qty}x</span>${i.
     </div>
   </div>;
 
-  // ── VISTA MAPA (principal) ──
+  // VISTA MAPA (principal)
   if (isDesktop) return <div style={{ maxWidth: pageWidth, margin: "0 auto", padding: "16px" }}>
     <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 16 }}>
       <Btn small onClick={onBack}>Panel</Btn>
@@ -818,7 +869,7 @@ ${items.map(i => `<div class="item"><span><span class="qty">${i.qty}x</span>${i.
   return <div style={{ maxWidth: 600, margin: "0 auto", padding: "16px" }}>
     {/* Header */}
     <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 16 }}>
-      <Btn small onClick={onBack}>← Panel</Btn>
+      <Btn small onClick={onBack}>Panel</Btn>
       <div style={{ flex: 1 }}>
         <div style={{ fontWeight: 600, fontSize: 18 }}>Mesas</div>
         <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>{comercio?.nombre}</div>
@@ -850,7 +901,7 @@ ${items.map(i => `<div class="item"><span><span class="qty">${i.qty}x</span>${i.
     {/* Grilla de mesas */}
     {mesas.length === 0
       ? <div style={{ ...S.card, padding: "40px 20px", textAlign: "center", color: "var(--color-text-secondary)" }}>
-          <div style={{ fontSize: 32, marginBottom: 8 }}>🪑</div>
+          <div style={{ fontSize: 32, marginBottom: 8 }}>Mesa</div>
           <div style={{ fontSize: 14, fontWeight: 500 }}>No hay mesas configuradas</div>
           <div style={{ fontSize: 12, marginTop: 4, marginBottom: 12 }}>Configura el layout de tu local para empezar.</div>
           <Btn small primary onClick={() => setVista("editar")}>Configurar mesas</Btn>
@@ -943,7 +994,7 @@ ${items.map(i => `<div class="item"><span><span class="qty">${i.qty}x</span>${i.
               <div style={{ textAlign: "center", padding: "18px 0 10px", borderBottom: "2px solid var(--color-text-primary)" }}>
                 <div style={{ fontSize: 18, fontWeight: 800, letterSpacing: 1 }}>{comercio?.nombre || "Restaurante"}</div>
                 {comercio?.direccion && <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 2 }}>{comercio.direccion}</div>}
-                <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 2 }}>Mesa {mesaActivaObj.numero}{cuentaActiva.cliente ? ` — ${cuentaActiva.cliente}` : ""}</div>
+                <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 2 }}>Mesa {mesaActivaObj.numero}{cuentaActiva.cliente ? ` - ${cuentaActiva.cliente}` : ""}</div>
                 <div style={{ fontSize: 11, color: "var(--color-text-tertiary)", marginTop: 4 }}>{new Date().toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit", year: "numeric" })} {new Date().toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" })}</div>
               </div>
               <div style={{ borderBottom: "1px dashed var(--color-border-secondary)", padding: "10px 0" }}>
