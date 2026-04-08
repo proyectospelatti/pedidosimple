@@ -3111,7 +3111,7 @@ export default function App() {
     const pedidosScope = (session.role === "comercio"
       ? pedidos.filter(p => Number(p.comercioId) === Number(session.comercioId ?? session.id))
       : pedidos
-    ).filter(p => !p?.rechazado);
+    ).filter(p => !isPedidoFinalizado(p));
 
     const idsActuales = new Set(pedidosScope.map(p => String(p.id)));
     if (!pedidosSeenReadyRef.current) {
@@ -3163,6 +3163,22 @@ export default function App() {
       });
     }
   }, [pedidos, session, appView, notificationsEnabled, notificationPermission, data]);
+
+  useEffect(() => {
+    if (!newPedidoAlert || !session) return;
+    const panelVisible = appView === "admin-c" || appView === "admin-sa";
+    if (!panelVisible) {
+      setNewPedidoAlert(false);
+      return;
+    }
+    const pedidosActivos = (session.role === "comercio"
+      ? pedidos.filter(p => Number(p.comercioId) === Number(session.comercioId ?? session.id))
+      : pedidos
+    ).filter(p => !isPedidoFinalizado(p));
+    if (pedidosActivos.length === 0) {
+      setNewPedidoAlert(false);
+    }
+  }, [newPedidoAlert, pedidos, session, appView]);
 
   function persistComercio(comercio) {
     if (!dbEnabled || !dbReady) return;
