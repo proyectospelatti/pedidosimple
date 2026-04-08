@@ -68,13 +68,13 @@ async function resolveActor(auth) {
   if (!usuario || !password) return { error: "Credenciales incompletas.", status: 401 };
 
   const panelUser = await findPanelUserByUsername(usuario);
-  if (panelUser?.activo !== false) {
+  if (panelUser && panelUser.activo !== false) {
     const check = sha256Hex(`${panelUser.passwordSalt}:${password}`);
     if (check === panelUser.passwordHash) return { actor: panelUser };
   }
 
   const deliveryUser = await findDeliveryUserByUsername(usuario);
-  if (deliveryUser?.activo !== false) {
+  if (deliveryUser && deliveryUser.activo !== false) {
     const check = sha256Hex(`${deliveryUser.passwordSalt}:${password}`);
     if (check === deliveryUser.passwordHash) return { actor: deliveryUser };
   }
