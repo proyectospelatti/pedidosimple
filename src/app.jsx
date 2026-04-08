@@ -678,14 +678,28 @@ function completarEsMitadVariantes(variantes) {
 function getUserComercioId(user) {
   return Number(user?.comercioId ?? user?.id ?? 0);
 }
+function parseComercioScopedId(value) {
+  const raw = String(value ?? "").trim();
+  if (!raw) return null;
+  if (raw.startsWith("comercio:")) {
+    const scoped = Number(raw.slice("comercio:".length));
+    return Number.isFinite(scoped) && scoped > 0 ? scoped : null;
+  }
+  const num = Number(raw);
+  return Number.isFinite(num) && num > 0 ? num : null;
+}
 function userSame(a, b) {
   const roleA = a?.role === "delivery" ? "delivery" : a?.role === "comercio" ? "comercio" : "superadmin";
   const roleB = b?.role === "delivery" ? "delivery" : b?.role === "comercio" ? "comercio" : "superadmin";
   if (roleA !== roleB) return false;
   const comercioIdA = roleA === "comercio" ? getUserComercioId(a) : null;
   const comercioIdB = roleB === "comercio" ? getUserComercioId(b) : null;
-  const idA = roleA === "comercio" ? Number(a?.id ?? comercioIdA ?? 0) : String(a?.id ?? "");
-  const idB = roleB === "comercio" ? Number(b?.id ?? comercioIdB ?? 0) : String(b?.id ?? "");
+  const idA = roleA === "comercio"
+    ? (comercioIdA || parseComercioScopedId(a?.id) || 0)
+    : String(a?.id ?? "");
+  const idB = roleB === "comercio"
+    ? (comercioIdB || parseComercioScopedId(b?.id) || 0)
+    : String(b?.id ?? "");
   return (
     idA === idB &&
     roleA === roleB &&

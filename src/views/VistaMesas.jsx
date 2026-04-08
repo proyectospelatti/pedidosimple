@@ -68,6 +68,8 @@ export default function VistaMesas({ comercio, onBack, ui, utils }) {
   const { Btn, Chip, Divider, Field, Modal, notify, S, R } = ui;
   const { normalizeText } = utils;
   const cId = comercio?.id;
+  const notifyRef = useRef(notify);
+  notifyRef.current = notify;
 
   // Persistencia (DB + cache local)
   const [mesas, setMesas] = useState(() => readMesasLocalState(cId).mesas);
@@ -97,8 +99,8 @@ export default function VistaMesas({ comercio, onBack, ui, utils }) {
       const { data, error } = await fetchMesasState(cId);
       if (cancelled) return;
       if (error) {
-        if (!loadWarnedRef.current && typeof notify === "function") {
-          notify("No se pudo sincronizar mesas con la base. Se usa cache local.", "warning");
+        if (!loadWarnedRef.current && typeof notifyRef.current === "function") {
+          notifyRef.current("No se pudo sincronizar mesas con la base. Se usa cache local.", "warning");
           loadWarnedRef.current = true;
         }
         setMesasHydrated(true);
@@ -121,7 +123,7 @@ export default function VistaMesas({ comercio, onBack, ui, utils }) {
     return () => {
       cancelled = true;
     };
-  }, [cId, notify]);
+  }, [cId]);
 
   useEffect(() => {
     if (!cId) return;
@@ -132,8 +134,8 @@ export default function VistaMesas({ comercio, onBack, ui, utils }) {
     const timer = setTimeout(async () => {
       const { error } = await upsertMesasState(cId, nextState);
       if (error) {
-        if (!saveWarnedRef.current && typeof notify === "function") {
-          notify("No se pudo guardar mesas en la base. Reintentando en segundo plano.", "error");
+        if (!saveWarnedRef.current && typeof notifyRef.current === "function") {
+          notifyRef.current("No se pudo guardar mesas en la base. Reintentando en segundo plano.", "error");
           saveWarnedRef.current = true;
         }
         return;
@@ -142,7 +144,7 @@ export default function VistaMesas({ comercio, onBack, ui, utils }) {
     }, 300);
 
     return () => clearTimeout(timer);
-  }, [mesas, cuentas, historial, cId, mesasHydrated, notify]);
+  }, [mesas, cuentas, historial, cId, mesasHydrated]);
 
   // ── UI State ──
   const [vista, setVista] = useState("mapa");
