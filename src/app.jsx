@@ -1,6 +1,7 @@
 ﻿import { Suspense, lazy, useState, useEffect, useRef } from "react";
 import {
   canUseDb,
+  authenticatePanelUser,
   deleteComercioById,
   deletePedidoById,
   deletePanelUserByComercio,
@@ -1903,19 +1904,36 @@ function LoginScreen({ onLogin, users }) {
   const [u, setU] = useState(""); const [p, setP] = useState(""); const [err, setErr] = useState(""); const [show, setShow] = useState(false); const [loading, setLoading] = useState(false);
   async function go() {
     if (loading) return;
-    const user = adminUsers.find(x => x.usuario === u.trim() && x.activo !== false);
-    if (!user) {
+    const inputUser = u.trim().toLowerCase();
+    if (!inputUser || !p) {
       setErr("Usuario o contrasena incorrectos.");
       return;
     }
     setLoading(true);
-    const ok = await verifyUserPassword(user, p);
-    setLoading(false);
-    if (ok) {
-      setErr("");
-      onLogin(toSessionUser(user, p));
-    } else {
-      setErr("Usuario o contrasena incorrectos.");
+    try {
+      const { data, error } = await authenticatePanelUser({ usuario: inputUser, password: p });
+      if (data?.role && data.role !== "delivery") {
+        setErr("");
+        onLogin(toSessionUser(data, p));
+        return;
+      }
+      if (error) {
+        console.error("Error iniciando sesion admin:", error.message || error);
+      }
+      const user = adminUsers.find(x => x.usuario === inputUser && x.activo !== false);
+      if (!user) {
+        setErr("Usuario o contrasena incorrectos.");
+        return;
+      }
+      const ok = await verifyUserPassword(user, p);
+      if (ok) {
+        setErr("");
+        onLogin(toSessionUser(user, p));
+      } else {
+        setErr("Usuario o contrasena incorrectos.");
+      }
+    } finally {
+      setLoading(false);
     }
   }
   return <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "32px 16px", background: "var(--color-background-secondary)" }}>
@@ -1945,19 +1963,35 @@ function DeliveryLoginScreen({ onLogin, users }) {
   async function go() {
     if (loading) return;
     const inputUser = `d.${u.trim().toLowerCase().replace(/^d\./, "")}`;
-    const user = deliveryUsers.find(x => x.usuario === inputUser && x.activo !== false);
-    if (!user) {
+    if (!u.trim() || !p) {
       setErr("Usuario o contrasena incorrectos.");
       return;
     }
     setLoading(true);
-    const ok = await verifyUserPassword(user, p);
-    setLoading(false);
-    if (ok) {
-      setErr("");
-      onLogin(toSessionUser(user, p));
-    } else {
-      setErr("Usuario o contrasena incorrectos.");
+    try {
+      const { data, error } = await authenticatePanelUser({ usuario: inputUser, password: p });
+      if (data?.role === "delivery") {
+        setErr("");
+        onLogin(toSessionUser(data, p));
+        return;
+      }
+      if (error) {
+        console.error("Error iniciando sesion delivery:", error.message || error);
+      }
+      const user = deliveryUsers.find(x => x.usuario === inputUser && x.activo !== false);
+      if (!user) {
+        setErr("Usuario o contrasena incorrectos.");
+        return;
+      }
+      const ok = await verifyUserPassword(user, p);
+      if (ok) {
+        setErr("");
+        onLogin(toSessionUser(user, p));
+      } else {
+        setErr("Usuario o contrasena incorrectos.");
+      }
+    } finally {
+      setLoading(false);
     }
   }
   return <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "32px 16px", background: "linear-gradient(145deg, #0f172a 0%, #1e293b 100%)" }}>

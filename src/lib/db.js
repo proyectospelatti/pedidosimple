@@ -422,6 +422,16 @@ export function subscribeComercios(onChange) {
   };
 }
 
+export async function authenticatePanelUser(auth) {
+  if (isHttpBackendConfigured) {
+    return requestDbHttp("/api/auth/login", {
+      method: "POST",
+      body: auth,
+    });
+  }
+  return { data: null, error: null };
+}
+
 export async function fetchComercios() {
   if (isHttpBackendConfigured) {
     return requestDbHttp("/api/comercios");

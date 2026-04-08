@@ -304,6 +304,22 @@ app.get("/api/comercios", async (_req, res) => {
   }
 });
 
+app.post("/api/auth/login", async (req, res) => {
+  try {
+    const auth = {
+      usuario: req.body?.usuario,
+      password: req.body?.password,
+    };
+    const result = await resolveActor(auth);
+    if (result.error) {
+      return fail(res, result.status || 401, result.error);
+    }
+    return ok(res, result.actor);
+  } catch (error) {
+    return fail(res, 500, "No se pudo iniciar sesion.", error?.message || error);
+  }
+});
+
 app.get("/api/pedidos", async (req, res) => {
   try {
     const trackingPedidoId = String(req.headers["x-tracking-pedido-id"] || "").trim();
