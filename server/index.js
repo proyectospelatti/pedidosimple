@@ -45,6 +45,58 @@ function dbReady() {
   return hasMysqlConfig();
 }
 
+function hasProvidedPasswordCredentials(user) {
+  const hash = String(user?.passwordHash || "").trim();
+  const salt = String(user?.passwordSalt || "").trim();
+  return Boolean(hash && salt);
+}
+
+function sanitizeUserForResponse(user) {
+  if (!user || typeof user !== "object") return user;
+  const { passwordHash, passwordSalt, ...safeUser } = user;
+  return safeUser;
+}
+
+function sanitizeComercioForResponse(comercio) {
+  if (!comercio || typeof comercio !== "object") return comercio;
+  const contacto = { ...(comercio.contacto || {}) };
+  if (contacto.adminAuth) delete contacto.adminAuth;
+  return { ...comercio, contacto };
+}
+
+async function resolvePanelUserDbCredentialsForWrite(row, userInput) {
+  if (hasProvidedPasswordCredentials(userInput)) return row;
+  const existing = await queryOne(
+    "SELECT password_hash, password_salt FROM panel_users WHERE user_id = ? LIMIT 1",
+    [row.user_id],
+  );
+  if (existing?.password_hash && existing?.password_salt) {
+    return {
+      ...row,
+      password_hash: String(existing.password_hash),
+      password_salt: String(existing.password_salt),
+    };
+  }
+  return null;
+}
+
+async function resolveDeliveryUserDbCredentialsForWrite(row, userInput) {
+  if (hasProvidedPasswordCredentials(userInput)) return row;
+  if (!row.id) return null;
+  const existing = await queryOne(
+    "SELECT password_hash, password_salt FROM delivery_users WHERE id = ? LIMIT 1",
+    [row.id],
+  );
+  if (existing?.password_hash && existing?.password_salt) {
+    return {
+      ...row,
+      password_hash: String(existing.password_hash),
+      password_salt: String(existing.password_salt),
+    };
+  }
+  return null;
+}
+
 async function findPanelUserByUsername(usuario) {
   const normalized = toLowerTrim(usuario);
   if (!normalized) return null;
@@ -298,7 +350,7 @@ app.get("/api/health", async (_req, res) => {
 app.get("/api/comercios", async (_req, res) => {
   try {
     const rows = await query("SELECT * FROM comercios ORDER BY id ASC");
-    return ok(res, rows.map(mapComercioDbRowToModel));
+    return ok(res, rows.map(mapComercioDbRowToModel).map(sanitizeComercioForResponse));
   } catch (error) {
     return fail(res, 500, "No se pudieron cargar los comercios.", error?.message || error);
   }
@@ -314,7 +366,7 @@ app.post("/api/auth/login", async (req, res) => {
     if (result.error) {
       return fail(res, result.status || 401, result.error);
     }
-    return ok(res, result.actor);
+    return ok(res, sanitizeUserForResponse(result.actor));
   } catch (error) {
     return fail(res, 500, "No se pudo iniciar sesion.", error?.message || error);
   }
@@ -357,9 +409,9 @@ app.get("/api/users", async (req, res) => {
       panelRows = await query("SELECT * FROM panel_users WHERE role = 'comercio' AND comercio_id = ? ORDER BY usuario ASC", [actor.comercioId]);
       deliveryRows = await query("SELECT * FROM delivery_users WHERE comercio_id = ? ORDER BY usuario ASC", [actor.comercioId]);
     } else {
-      return ok(res, [actor]);
+      return ok(res, [sanitizeUserForResponse(actor)]);
     }
-    return ok(res, [...panelRows.map(mapPanelUserDbRowToModel), ...deliveryRows.map(mapDeliveryUserDbRowToModel)]);
+    return ok(res, [...panelRows.map(mapPanelUserDbRowToModel), ...deliveryRows.map(mapDeliveryUserDbRowToModel)].map(sanitizeUserForResponse));
   } catch (error) {
     return fail(res, 500, "No se pudieron cargar los usuarios.", error?.message || error);
   }
@@ -485,22 +537,26 @@ app.put("/api/users", async (req, res) => {
     if (user.role === "comercio" && actor.role !== "superadmin") return fail(res, 403, "Solo superadmin puede guardar usuarios de comercio.");
     if (user.role === "delivery" && actor.role !== "superadmin" && Number(actor.comercioId) !== Number(user.comercioId)) return fail(res, 403, "No autorizado.");
     if (user.role === "delivery") {
-      const row = mapDeliveryUserModelToDbRow(user);
+      const rawRow = mapDeliveryUserModelToDbRow(user);
+      const row = await resolveDeliveryUserDbCredentialsForWrite(rawRow, user);
+      if (!row) return fail(res, 400, "Faltan credenciales para guardar el usuario delivery.");
       if (row.id) {
         await query("UPDATE delivery_users SET comercio_id=?,nombre=?,usuario=?,password_hash=?,password_salt=?,activo=?,updated_at=CURRENT_TIMESTAMP WHERE id=?", [row.comercio_id,row.nombre,row.usuario,row.password_hash,row.password_salt,row.activo,row.id]);
-        return ok(res, user);
+        return ok(res, sanitizeUserForResponse({ ...user, id: `du:${row.id}` }));
       }
       const result = await query("INSERT INTO delivery_users (comercio_id,nombre,usuario,password_hash,password_salt,activo) VALUES (?,?,?,?,?,?)", [row.comercio_id,row.nombre,row.usuario,row.password_hash,row.password_salt,row.activo]);
-      return ok(res, { ...user, id: `du:${result.insertId}` });
+      return ok(res, sanitizeUserForResponse({ ...user, id: `du:${result.insertId}` }));
     }
-    const row = mapPanelUserModelToDbRow(user);
+    const rawRow = mapPanelUserModelToDbRow(user);
+    const row = await resolvePanelUserDbCredentialsForWrite(rawRow, user);
+    if (!row) return fail(res, 400, "Faltan credenciales para guardar el usuario.");
     await query(
       `INSERT INTO panel_users (user_id,role,comercio_id,nombre,usuario,password_hash,password_salt,activo)
        VALUES (?,?,?,?,?,?,?,?)
        ON DUPLICATE KEY UPDATE role=VALUES(role),comercio_id=VALUES(comercio_id),nombre=VALUES(nombre),usuario=VALUES(usuario),password_hash=VALUES(password_hash),password_salt=VALUES(password_salt),activo=VALUES(activo),updated_at=CURRENT_TIMESTAMP`,
       [row.user_id,row.role,row.comercio_id,row.nombre,row.usuario,row.password_hash,row.password_salt,row.activo],
     );
-    return ok(res, user);
+    return ok(res, sanitizeUserForResponse(user));
   } catch (error) {
     return fail(res, 500, "No se pudo guardar el usuario.", error?.message || error);
   }
@@ -617,7 +673,7 @@ app.post("/api/panel-admin", async (req, res) => {
       const row = mapComercioModelToDbRow({ ...comercio, contacto: { ...(comercio.contacto || {}), adminAuth: { usuario, passwordHash, passwordSalt, activo: true } } });
       await query(`INSERT INTO comercios (id,nombre,siglas,slug,color,text_color,activo,descripcion,soft_deleted,soft_deleted_at,mitad_item_requerido,forzar_cierre,tiempo_cancelacion,contacto_json,menu_json,envios_json,pagos_json,menu_tema,menu_fuente,banner_estilo,logo_url,color_primario,color_texto,color_fondo,color_card,color_texto_general,color_borde_btn) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE nombre=VALUES(nombre),siglas=VALUES(siglas),slug=VALUES(slug),color=VALUES(color),text_color=VALUES(text_color),activo=VALUES(activo),descripcion=VALUES(descripcion),soft_deleted=VALUES(soft_deleted),soft_deleted_at=VALUES(soft_deleted_at),mitad_item_requerido=VALUES(mitad_item_requerido),forzar_cierre=VALUES(forzar_cierre),tiempo_cancelacion=VALUES(tiempo_cancelacion),contacto_json=VALUES(contacto_json),menu_json=VALUES(menu_json),envios_json=VALUES(envios_json),pagos_json=VALUES(pagos_json),menu_tema=VALUES(menu_tema),menu_fuente=VALUES(menu_fuente),banner_estilo=VALUES(banner_estilo),logo_url=VALUES(logo_url),color_primario=VALUES(color_primario),color_texto=VALUES(color_texto),color_fondo=VALUES(color_fondo),color_card=VALUES(color_card),color_texto_general=VALUES(color_texto_general),color_borde_btn=VALUES(color_borde_btn),updated_at=CURRENT_TIMESTAMP`, Object.values({ ...row, id: comercioId }));
       await query(`INSERT INTO panel_users (user_id,role,comercio_id,nombre,usuario,password_hash,password_salt,activo) VALUES (?,?,?,?,?,?,?,1) ON DUPLICATE KEY UPDATE nombre=VALUES(nombre),usuario=VALUES(usuario),password_hash=VALUES(password_hash),password_salt=VALUES(password_salt),activo=1,updated_at=CURRENT_TIMESTAMP`, [`comercio:${comercioId}`, "comercio", comercioId, nombre, usuario, passwordHash, passwordSalt]);
-      return ok(res, { comercioId, usuario, passwordHash, passwordSalt });
+      return ok(res, { comercioId, usuario });
     }
 
     if (action === "delete_comercio") {
@@ -646,7 +702,7 @@ app.post("/api/panel-admin", async (req, res) => {
       const contactoActualizado = { ...(comercio.contacto || {}), adminAuth: { usuario: nextUsuario, passwordHash, passwordSalt, activo: true } };
       await query("UPDATE comercios SET contacto_json = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?", [JSON.stringify(contactoActualizado), comercioId]);
       await query(`INSERT INTO panel_users (user_id,role,comercio_id,nombre,usuario,password_hash,password_salt,activo) VALUES (?,?,?,?,?,?,?,1) ON DUPLICATE KEY UPDATE nombre=VALUES(nombre),usuario=VALUES(usuario),password_hash=VALUES(password_hash),password_salt=VALUES(password_salt),activo=1,updated_at=CURRENT_TIMESTAMP`, [`comercio:${comercioId}`, "comercio", comercioId, comercio.nombre, nextUsuario, passwordHash, passwordSalt]);
-      return ok(res, { comercioId, usuario: nextUsuario, passwordHash, passwordSalt });
+      return ok(res, { comercioId, usuario: nextUsuario });
     }
 
     if (action === "get_mercadopago_config") {

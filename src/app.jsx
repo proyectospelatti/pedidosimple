@@ -2401,6 +2401,7 @@ export default function App() {
   const pedidosPanelOpenedAtRef = useRef(0);
   const pushSyncingRef = useRef(false);
   const webPushKeyWarnedRef = useRef(false);
+  const isHttpBackendConfigured = Boolean(String(import.meta.env.VITE_API_BASE_URL || "").trim());
   function notify(message, tone = "info") {
     const text = String(message || "").trim();
     if (!text) return;
@@ -2519,39 +2520,50 @@ export default function App() {
         if (!cancelled) setSessionRestoreDone(true);
         return;
       }
-      // Verificar con el hash guardado sin depender del array users (evita deadlock con DB init)
-      let ok = false;
-      if (storedHash && storedSalt) {
-        const check = await sha256Hex(`${storedSalt}:${authPassword}`);
-        ok = check === storedHash;
+      let restored = null;
+      if (isHttpBackendConfigured) {
+        const { data, error } = await authenticatePanelUser({ usuario, password: authPassword });
+        if (error || !data?.role || data?.activo === false) {
+          clearPersistedSession();
+          if (!cancelled) setSessionRestoreDone(true);
+          return;
+        }
+        restored = toSessionUser(data, authPassword);
       } else {
-        // Fallback: buscar en users locales (sesiones guardadas sin hash)
+        // Verificar con el hash guardado sin depender del array users (evita deadlock con DB init)
+        let ok = false;
+        if (storedHash && storedSalt) {
+          const check = await sha256Hex(`${storedSalt}:${authPassword}`);
+          ok = check === storedHash;
+        } else {
+          // Fallback: buscar en users locales (sesiones guardadas sin hash)
+          const user = users.find(x => String(x?.usuario || "").trim() === usuario && x?.activo !== false);
+          if (user) ok = await verifyUserPassword(user, authPassword);
+        }
+        if (!ok) {
+          clearPersistedSession();
+          if (!cancelled) setSessionRestoreDone(true);
+          return;
+        }
+        // Construir sesión: usar datos de users si está disponible, si no usar los guardados
         const user = users.find(x => String(x?.usuario || "").trim() === usuario && x?.activo !== false);
-        if (user) ok = await verifyUserPassword(user, authPassword);
+        restored = user
+          ? toSessionUser(user, authPassword)
+          : {
+              id: stored.id,
+              role: stored.role,
+              nombre: stored.nombre,
+              usuario: stored.usuario,
+              comercioId: stored.comercioId ?? null,
+              deliveryUserId: stored.role === "delivery"
+                ? (stored.deliveryUserId || (String(stored.id || "").startsWith("du:") ? String(stored.id) : null))
+                : undefined,
+              authPassword,
+              passwordHash: storedHash,
+              passwordSalt: storedSalt,
+              activo: true,
+            };
       }
-      if (!ok) {
-        clearPersistedSession();
-        if (!cancelled) setSessionRestoreDone(true);
-        return;
-      }
-      // Construir sesión: usar datos de users si está disponible, si no usar los guardados
-      const user = users.find(x => String(x?.usuario || "").trim() === usuario && x?.activo !== false);
-      const restored = user
-        ? toSessionUser(user, authPassword)
-        : {
-            id: stored.id,
-            role: stored.role,
-            nombre: stored.nombre,
-            usuario: stored.usuario,
-            comercioId: stored.comercioId ?? null,
-            deliveryUserId: stored.role === "delivery"
-              ? (stored.deliveryUserId || (String(stored.id || "").startsWith("du:") ? String(stored.id) : null))
-              : undefined,
-            authPassword,
-            passwordHash: storedHash,
-            passwordSalt: storedSalt,
-            activo: true,
-          };
       if (cancelled) return;
       if (restored.role === "superadmin") {
         setCid(null);
@@ -2580,7 +2592,7 @@ export default function App() {
       setSessionRestoreDone(true);
     })();
     return () => { cancelled = true; };
-  }, [usersReady, users, session]);
+  }, [usersReady, users, session, isHttpBackendConfigured]);
 
   useEffect(() => {
     if (typeof window === "undefined" || !sessionRestoreDone) return;
