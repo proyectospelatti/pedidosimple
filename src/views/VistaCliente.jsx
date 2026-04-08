@@ -57,6 +57,138 @@ export default function VistaCliente({
     return unidades.map((u) => `${u.nombre}: $ ${formatMoney(u.precio)}`).join("  ·  ");
   };
 
+  const inferirCantidadGrupoDesdeNombre = (nombre) => {
+    const texto = normalizeText(nombre || "");
+    if (!texto) return 1;
+    if (texto.includes("media docena") || texto.includes("1/2 docena") || texto.includes("half dozen")) return 6;
+    if (texto.includes("docena")) return 12;
+    const patrones = [
+      /(?:^|\s)x\s*(\d+)(?:\s|$)/,
+      /(?:^|\s)(\d+)\s*(?:u|ud|uds|unidad|unidades|pieza|piezas|items?)(?:\s|$)/,
+    ];
+    for (const patron of patrones) {
+      const match = texto.match(patron);
+      const cantidad = Number(match?.[1] || 0);
+      if (Number.isFinite(cantidad) && cantidad > 0) return Math.floor(cantidad);
+    }
+    return 1;
+  };
+  const getCantidadGrupoPorItem = (item) => {
+    const cantidadExpl = Number(item?.grupoCantidad || item?.unidad?.grupoCantidad || item?.unidad?.cantidad || 0);
+    if (Number.isFinite(cantidadExpl) && cantidadExpl > 0) return Math.floor(cantidadExpl);
+    return inferirCantidadGrupoDesdeNombre(item?.unidad?.nombre || item?.nombre || "");
+  };
+  const expandirComponentesGrupo = (items) => {
+    const componentes = [];
+    items.forEach((item) => {
+      const costo = Number(item?.precio || 0);
+      const cantidadLineas = Math.max(0, Math.floor(Number(item?.qty || 0)));
+      const unidadesGrupo = getCantidadGrupoPorItem(item);
+      if (!Number.isFinite(costo) || costo <= 0 || cantidadLineas <= 0 || unidadesGrupo <= 0) return;
+      for (let i = 0; i < cantidadLineas; i += 1) {
+        componentes.push({ unidades: unidadesGrupo, costo });
+      }
+    });
+    return componentes;
+  };
+  const normalizeEscalasVolumen = (escalas) => {
+    if (!Array.isArray(escalas)) return [];
+    const unique = new Map();
+    escalas.forEach((escala) => {
+      const desde = Math.floor(Number(escala?.desde || 0));
+      const precioPorUnidad = Number(escala?.precioPorUnidad || 0);
+      const precioTotal = Number(escala?.precioTotal || 0);
+      const precioPorUnidadValido = Number.isFinite(precioPorUnidad) && precioPorUnidad > 0 ? Math.round(precioPorUnidad * 100) / 100 : 0;
+      const precioTotalValido = Number.isFinite(precioTotal) && precioTotal > 0 ? Math.round(precioTotal * 100) / 100 : 0;
+      if (!Number.isFinite(desde) || desde <= 0) return;
+      if (precioPorUnidadValido <= 0 && precioTotalValido <= 0) return;
+      const normalizada = {
+        desde,
+        ...(precioPorUnidadValido > 0 ? { precioPorUnidad: precioPorUnidadValido } : {}),
+        ...(precioTotalValido > 0 ? { precioTotal: precioTotalValido } : {}),
+      };
+      const key = `${normalizada.desde}|${normalizada.precioPorUnidad || ""}|${normalizada.precioTotal || ""}`;
+      if (!unique.has(key)) unique.set(key, normalizada);
+    });
+    return Array.from(unique.values()).sort((a, b) => b.desde - a.desde);
+  };
+  const getEscalaCostoCombo = (escala) => {
+    if (!escala) return 0;
+    const precioTotal = Number(escala.precioTotal || 0);
+    if (Number.isFinite(precioTotal) && precioTotal > 0) return precioTotal;
+    const precioPorUnidad = Number(escala.precioPorUnidad || 0);
+    if (!Number.isFinite(precioPorUnidad) || precioPorUnidad <= 0) return 0;
+    const desde = Number(escala.desde || 0);
+    if (!Number.isFinite(desde) || desde <= 0) return 0;
+    return precioPorUnidad * desde;
+  };
+  const getEscalaLabel = (escala) => {
+    const cantidad = Number(escala?.desde || 0);
+    if (!Number.isFinite(cantidad) || cantidad <= 0) return "combo";
+    if (cantidad === 6) return "media docena";
+    if (cantidad === 12) return "docena";
+    return `${cantidad} unidades`;
+  };
+  const getEscalaTexto = (escala) => {
+    if (!escala) return "";
+    const precioTotal = Number(escala?.precioTotal || 0);
+    if (Number.isFinite(precioTotal) && precioTotal > 0) {
+      return `${getEscalaLabel(escala)} por $ ${formatMoney(precioTotal)}`;
+    }
+    return `${getEscalaLabel(escala)} a $ ${formatMoney(escala?.precioPorUnidad || 0)} c/u`;
+  };
+  const getEscalasResumenTexto = (escalas) => normalizeEscalasVolumen(escalas).map((escala) => getEscalaTexto(escala)).join(" · ");
+  const calcularTotalGrupoConEscalaPorUnidad = (items, escalas) => {
+    const totalUnidades = items.reduce((a, c) => a + (getCantidadGrupoPorItem(c) * Math.max(0, Number(c.qty || 0))), 0);
+    const escalaAplicable = escalas.find((e) => totalUnidades >= e.desde && Number(e.precioPorUnidad) > 0);
+    if (!escalaAplicable) return items.reduce((a, c) => a + c.precio * c.qty, 0);
+    return totalUnidades * escalaAplicable.precioPorUnidad;
+  };
+  const calcularTotalGrupoConCombos = (items, escalas) => {
+    const componentes = expandirComponentesGrupo(items);
+    if (componentes.length === 0) return 0;
+    const packs = escalas
+      .map((escala) => ({ size: Number(escala.desde || 0), cost: getEscalaCostoCombo(escala) }))
+      .filter((pack) => Number.isFinite(pack.size) && pack.size > 0 && Number.isFinite(pack.cost) && pack.cost > 0);
+    const totalUnidades = componentes.reduce((acc, componente) => acc + componente.unidades, 0);
+    const baseTotal = componentes.reduce((acc, componente) => acc + componente.costo, 0);
+    if (packs.length === 0 || totalUnidades <= 0) return baseTotal;
+    const INF = Number.POSITIVE_INFINITY;
+    const maxCostoBase = Array(totalUnidades + 1).fill(-INF);
+    maxCostoBase[0] = 0;
+    componentes.forEach((componente) => {
+      for (let cubiertas = totalUnidades; cubiertas >= componente.unidades; cubiertas -= 1) {
+        if (!Number.isFinite(maxCostoBase[cubiertas - componente.unidades])) continue;
+        maxCostoBase[cubiertas] = Math.max(
+          maxCostoBase[cubiertas],
+          maxCostoBase[cubiertas - componente.unidades] + componente.costo,
+        );
+      }
+    });
+    const minCostoCombo = Array(totalUnidades + 1).fill(INF);
+    minCostoCombo[0] = 0;
+    for (let cubiertas = 1; cubiertas <= totalUnidades; cubiertas += 1) {
+      packs.forEach((pack) => {
+        if (cubiertas < pack.size || !Number.isFinite(minCostoCombo[cubiertas - pack.size])) return;
+        minCostoCombo[cubiertas] = Math.min(minCostoCombo[cubiertas], minCostoCombo[cubiertas - pack.size] + pack.cost);
+      });
+    }
+    let best = baseTotal;
+    for (let covered = 1; covered <= totalUnidades; covered += 1) {
+      if (!Number.isFinite(maxCostoBase[covered]) || !Number.isFinite(minCostoCombo[covered])) continue;
+      const candidate = baseTotal - maxCostoBase[covered] + minCostoCombo[covered];
+      if (candidate < best) best = candidate;
+    }
+    return best;
+  };
+  const calcularTotalGrupo = (items) => {
+    const escalas = normalizeEscalasVolumen(items.flatMap((c) => c.escalaVolumen || []));
+    if (escalas.length === 0) return items.reduce((a, c) => a + Number(c.precio || 0) * Number(c.qty || 0), 0);
+    const usaCombos = escalas.some((escala) => Number(escala.precioTotal) > 0);
+    return usaCombos
+      ? calcularTotalGrupoConCombos(items, escalas)
+      : calcularTotalGrupoConEscalaPorUnidad(items, escalas);
+  };
   const pedidoConfirmadoFromUrl = typeof window !== "undefined" ? (new URLSearchParams(window.location.search).get("pedidoConfirmado") || "").trim() : "";
 
   const carritoStorageKey = comercio?.id ? `carrito_${comercio.id}` : null;
@@ -92,7 +224,7 @@ export default function VistaCliente({
   const [busqueda, setBusqueda] = useState("");
   const [showHistorial, setShowHistorial] = useState(false);
 
-  // ── Favoritos (localStorage por comercio) ──
+  // -- Favoritos (localStorage por comercio) --
   const favStorageKey = comercio?.id ? `favs_${comercio.id}` : null;
   const [favoritos, setFavoritos] = useState(() => {
     if (!favStorageKey) return {};
@@ -110,7 +242,7 @@ export default function VistaCliente({
   });
   const hasFavs = Object.keys(favoritos).length > 0;
 
-  // ── Historial de pedidos (localStorage por comercio) ──
+  // -- Historial de pedidos (localStorage por comercio) --
   const historialStorageKey = comercio?.id ? `historial_${comercio.id}` : null;
   const [historialIds, setHistorialIds] = useState(() => {
     if (!historialStorageKey) return [];
@@ -176,7 +308,7 @@ export default function VistaCliente({
   const trackingFromUrl = typeof window !== "undefined" ? (new URLSearchParams(window.location.search).get("seguimiento") || "").trim() : "";
   const trackingDisponible = (lastTrackingPedidoId || trackingFromUrl || "").trim();
 
-  // ── Persistir carrito en localStorage ──
+  // -- Persistir carrito en localStorage --
   const carritoGuardadoRef = useRef(false);
   useEffect(() => {
     if (!carritoStorageKey) return;
@@ -187,7 +319,7 @@ export default function VistaCliente({
     try { localStorage.setItem(carritoStorageKey, JSON.stringify({ items: carrito, ts: Date.now() })); } catch {}
   }, [carrito, carritoStorageKey, step]);
 
-  // ── Persistir datos del cliente ──
+  // -- Persistir datos del cliente --
   useEffect(() => {
     if (!clienteStorageKey) return;
     const { nombre, telefono, direccion } = clienteForm;
@@ -276,7 +408,35 @@ export default function VistaCliente({
     return menuFiltrado.some((i) => i.cat === cat);
   });
   const totalItems = carrito.reduce((a, i) => a + i.qty, 0);
-  const subtotal = carrito.reduce((a, i) => a + i.precio * i.qty, 0);
+
+  // Subtotal con descuento por volumen agrupado
+  const subtotal = (() => {
+    // Agrupar items por grupoVolumen
+    const grupos = {};
+    const sinGrupo = [];
+    carrito.forEach(c => {
+      if (c.grupoVolumen) {
+        if (!grupos[c.grupoVolumen]) grupos[c.grupoVolumen] = [];
+        grupos[c.grupoVolumen].push(c);
+      } else {
+        sinGrupo.push(c);
+      }
+    });
+    let total = sinGrupo.reduce((a, c) => a + c.precio * c.qty, 0);
+    // Para cada grupo, calcular total con escala por unidad o combos por bloque
+    for (const items of Object.values(grupos)) {
+      const escalas = normalizeEscalasVolumen(items.flatMap((c) => c.escalaVolumen || []));
+      if (escalas.length === 0) {
+        total += items.reduce((a, c) => a + c.precio * c.qty, 0);
+        continue;
+      }
+      const usaCombos = escalas.some((escala) => Number(escala.precioTotal) > 0);
+      total += usaCombos
+        ? calcularTotalGrupoConCombos(items, escalas)
+        : calcularTotalGrupoConEscalaPorUnidad(items, escalas);
+    }
+    return total;
+  })();
   const mitadItemRequerido = Boolean(comercio?.mitadItemRequerido);
   const totalMedias = mitadItemRequerido ? carrito.reduce((acc, c) => String(c.unidad?.nombre || "").toLowerCase() === "media" ? acc + c.qty : acc, 0) : 0;
   const mitadSinCompletar = mitadItemRequerido && totalMedias % 2 !== 0;
@@ -356,7 +516,7 @@ export default function VistaCliente({
   const bannerUrl = String(comercio.contacto?.banner || "").trim();
   const [showBanner, setShowBanner] = useState(Boolean(bannerUrl));
 
-  // ── Personalización del menú ──
+  // -- Personalización del menú --
   const tema = comercio.menuTema || "clasico";
   const fuente = MENU_FONTS.find(f => f.id === (comercio.menuFuente || "default")) || MENU_FONTS[0];
   const bannerEstilo = comercio.bannerEstilo || "completo";
@@ -540,7 +700,7 @@ export default function VistaCliente({
       const ex = p.find((c) => c.key === key);
       return ex
         ? p.map((c) => c.key === key ? { ...c, qty: c.qty + addQty } : c)
-        : [...p, { key, itemId: item.id, nombre: nombreCarrito, precio: precioUnitario, precioBase, precioExtras: extrasSeleccionados, qty: addQty, ingredientes: ingActivos, unidad: unidadSel ? { id: unidadSel.id, nombre: unidadSel.nombre, precio: unidadSel.precio } : null }];
+        : [...p, { key, itemId: item.id, nombre: nombreCarrito, precio: precioUnitario, precioBase, precioExtras: extrasSeleccionados, qty: addQty, ingredientes: ingActivos, unidad: unidadSel ? { id: unidadSel.id, nombre: unidadSel.nombre, precio: unidadSel.precio } : null, grupoCantidad: unidadSel ? getCantidadGrupoPorItem({ unidad: unidadSel }) : 1, grupoVolumen: item.grupoVolumen || null, escalaVolumen: normalizeEscalasVolumen(item.escalaVolumen || []) }];
     });
     if (comercio?.mitadItemRequerido && unidadSel && String(unidadSel.nombre || "").toLowerCase() === "media") {
       if (typeof notify === "function") notify("Recordá elegir la otra mitad para completar la pizza.", "info");
@@ -562,6 +722,55 @@ export default function VistaCliente({
     : null;
   const precioBasePersonalizacion = personalizando ? getItemPrecioBase(personalizando, unidadSeleccionadaPersonalizacion) : 0;
   const precioPersonalizacion = personalizando ? Math.max(0, Number(precioBasePersonalizacion || 0) + extrasPersonalizacion) : 0;
+  const qtyAgregarPersonalizacion = qtyTemp > 0 ? qtyTemp : 1;
+  const cantidadGrupoAgregarPersonalizacion = personalizando
+    ? getCantidadGrupoPorItem({ unidad: unidadSeleccionadaPersonalizacion }) * qtyAgregarPersonalizacion
+    : 0;
+  const totalAgregarPersonalizacion = (() => {
+    if (!personalizando) return 0;
+    const itemPreview = {
+      precio: precioPersonalizacion,
+      qty: qtyAgregarPersonalizacion,
+      unidad: unidadSeleccionadaPersonalizacion ? { ...unidadSeleccionadaPersonalizacion } : null,
+      grupoCantidad: unidadSeleccionadaPersonalizacion ? getCantidadGrupoPorItem({ unidad: unidadSeleccionadaPersonalizacion }) : 1,
+      grupoVolumen: personalizando.grupoVolumen || null,
+      escalaVolumen: normalizeEscalasVolumen(personalizando.escalaVolumen || []),
+    };
+    if (!itemPreview.grupoVolumen || itemPreview.escalaVolumen.length === 0) {
+      return precioPersonalizacion * qtyAgregarPersonalizacion;
+    }
+    const grupoActual = carrito.filter((c) => c.grupoVolumen === itemPreview.grupoVolumen);
+    const totalActual = calcularTotalGrupo(grupoActual);
+    const totalConNuevo = calcularTotalGrupo([...grupoActual, itemPreview]);
+    return Math.max(0, totalConNuevo - totalActual);
+  })();
+  const textoBotonAgregarPersonalizacion = (() => {
+    if (!personalizando) return "Agregar";
+    const cantidadTexto = `${cantidadGrupoAgregarPersonalizacion} ${cantidadGrupoAgregarPersonalizacion === 1 ? "ud" : "uds"}`;
+    const totalTexto = `$ ${formatMoney(totalAgregarPersonalizacion)}`;
+    const totalSinCombo = precioPersonalizacion * qtyAgregarPersonalizacion;
+    const itemPreview = {
+      precio: precioPersonalizacion,
+      qty: qtyAgregarPersonalizacion,
+      unidad: unidadSeleccionadaPersonalizacion ? { ...unidadSeleccionadaPersonalizacion } : null,
+      grupoCantidad: unidadSeleccionadaPersonalizacion ? getCantidadGrupoPorItem({ unidad: unidadSeleccionadaPersonalizacion }) : 1,
+      grupoVolumen: personalizando.grupoVolumen || null,
+      escalaVolumen: normalizeEscalasVolumen(personalizando.escalaVolumen || []),
+    };
+    if (!itemPreview.grupoVolumen || itemPreview.escalaVolumen.length === 0 || totalAgregarPersonalizacion >= totalSinCombo) {
+      return `Agregar ${cantidadTexto} por ${totalTexto}`;
+    }
+    const grupoConNuevo = [...carrito.filter((c) => c.grupoVolumen === itemPreview.grupoVolumen), itemPreview];
+    const totalGrupoConNuevo = grupoConNuevo.reduce((acc, item) => acc + (getCantidadGrupoPorItem(item) * Math.max(0, Number(item.qty || 0))), 0);
+    const escalaActiva = normalizeEscalasVolumen(grupoConNuevo.flatMap((item) => item.escalaVolumen || [])).find((escala) => totalGrupoConNuevo >= escala.desde);
+    if (!escalaActiva) {
+      return `Agregar ${cantidadTexto} por ${totalTexto}`;
+    }
+    if (cantidadGrupoAgregarPersonalizacion < Number(escalaActiva.desde || 0)) {
+      return `Agregar ${cantidadTexto} por ${totalTexto} (completa ${getEscalaLabel(escalaActiva)})`;
+    }
+    return `Agregar ${cantidadTexto} por ${totalTexto} (combo ${getEscalaLabel(escalaActiva)})`;
+  })();
 
   const STEPS = ["menu", "carrito", "datos", "envio", "pago", "confirmado"];
   const si = STEPS.indexOf(step);
@@ -667,7 +876,7 @@ export default function VistaCliente({
               <span style={{ minWidth: 32, textAlign: "center", fontWeight: 700, fontSize: 15 }}>{qtyTemp}</span>
               <button onClick={() => setQtyTemp((q) => q + 1)} style={{ width: 36, height: 36, background: "var(--color-background-secondary)", border: "none", cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--color-text-primary)" }}>+</button>
             </div>
-            <Btn primary full disabled={Boolean(minimoPersonalizacion && seleccionadosPersonalizacion < minimoPersonalizacion)} onClick={() => agregarAlCarrito(personalizando, personalizando.ingredientes.length > 0 ? ingrTemp : personalizando.ingredientes.reduce((a, g) => ({ ...a, [g.id]: true }), {}))}>Agregar {qtyTemp > 1 ? `${qtyTemp} x ` : ""}$ {formatMoney(precioPersonalizacion * qtyTemp)}</Btn>
+            <Btn primary full disabled={Boolean(minimoPersonalizacion && seleccionadosPersonalizacion < minimoPersonalizacion)} onClick={() => agregarAlCarrito(personalizando, personalizando.ingredientes.length > 0 ? ingrTemp : personalizando.ingredientes.reduce((a, g) => ({ ...a, [g.id]: true }), {}))}>{textoBotonAgregarPersonalizacion}</Btn>
           </div>
         </div>
       </div>
@@ -782,6 +991,9 @@ export default function VistaCliente({
                 {(() => { const us = getItemUnidadesActivas(item); if (us.length > 1) { return <span style={{ fontSize: 13, color: T.textSec }}>desde $ {formatMoney(Math.min(...us.map(u => u.precio)))}</span>; } return <span style={{ fontSize: 15, fontWeight: 500, color: item.precioOriginal > 0 ? STATUS.error.urgent : T.text }}>{getItemPrecioResumen(item)}</span>; })()}
                 {enC > 0 && <Chip c="green">{enC} en pedido</Chip>}
               </div>
+              {item.grupoVolumen && Array.isArray(item.escalaVolumen) && item.escalaVolumen.length > 0 && <div style={{ marginTop: 6, fontSize: 12, color: "#16A34A", lineHeight: 1.35 }}>
+                Podés combinar este item con otros del mismo combo: {getEscalasResumenTexto(item.escalaVolumen)}.
+              </div>}
             </div>
             <button aria-label={`Agregar ${item.nombre}`} onClick={() => abrirPersonalizar(item)} style={{ flexShrink: 0, width: 36, height: 36, borderRadius: isModern ? 10 : 0, background: cerrado ? (hasCustom ? `${T.bgCard}` : isDark ? "#334155" : "var(--color-background-secondary)") : T.btnBg, color: cerrado ? T.textSec : T.btnText, border: T.btnBorder, cursor: "pointer", fontSize: 20, display: "flex", alignItems: "center", justifyContent: "center" }}>+</button>
           </div>;
@@ -810,11 +1022,34 @@ export default function VistaCliente({
           </div>
           <span style={{ fontSize: 14, fontWeight: 500, minWidth: 80, textAlign: "right" }}>$ {formatMoney(c.precio * c.qty)}</span>
         </div>
+        {(() => {
+          if (!c.grupoVolumen || !(c.escalaVolumen || []).length) return null;
+          const primerIndexGrupo = carrito.findIndex((x) => x.grupoVolumen === c.grupoVolumen);
+          if (primerIndexGrupo !== idx) return null;
+          const grupoItems = carrito.filter((x) => x.grupoVolumen === c.grupoVolumen);
+          const totalGrupo = grupoItems.reduce((a, x) => a + (getCantidadGrupoPorItem(x) * Math.max(0, Number(x.qty || 0))), 0);
+          const escalas = normalizeEscalasVolumen(grupoItems.flatMap((x) => x.escalaVolumen || []));
+          const activa = escalas.find((e) => totalGrupo >= e.desde);
+          const siguiente = escalas.filter((e) => totalGrupo < e.desde).sort((a, b) => a.desde - b.desde)[0];
+          if (!activa && !siguiente) return null;
+          return <div style={{ padding: "0 16px 10px", fontSize: 11, display: "grid", gap: 3 }}>
+            {activa && <span style={{ color: "#16A34A", fontWeight: 700 }}>Combo aplicado: {getEscalaTexto(activa)}</span>}
+            {!activa && siguiente && <span style={{ color: "var(--color-text-secondary)" }}>Llevás {totalGrupo} {totalGrupo === 1 ? "unidad" : "unidades"} en este combo.</span>}
+            {activa && siguiente && <span style={{ color: "var(--color-text-tertiary)" }}>Te faltan {siguiente.desde - totalGrupo} para {getEscalaTexto(siguiente)}.</span>}
+            {!activa && siguiente && <span style={{ color: "var(--color-text-tertiary)" }}>Te faltan {siguiente.desde - totalGrupo} para {getEscalaTexto(siguiente)}.</span>}
+            {activa && !siguiente && <span style={{ color: "var(--color-text-tertiary)" }}>Tenés {totalGrupo} {totalGrupo === 1 ? "unidad" : "unidades"} combinadas en este grupo.</span>}
+          </div>;
+        })()}
         {idx < arr.length - 1 && <Divider />}
       </div>)}
     </div>
     {carrito.length === 0 && <div style={{ ...S.card, padding: "14px 16px", marginBottom: 16, fontSize: 14, color: "var(--color-text-secondary)" }}>Tu carrito esta vacio. Agrega productos para continuar.</div>}
     {mitadSinCompletar && <div style={{ ...S.card, padding: "12px 16px", marginBottom: 12, fontSize: 13, color: "#7A4F00", background: "#FFF8E1", borderColor: "#F5C842", display: "flex", alignItems: "center", gap: 8 }}>⚠ Te falta 1 mitad para completar la pizza. Agregá otra mitad antes de continuar.</div>}
+    {(() => {
+      const sinDescuento = carrito.reduce((a, c) => a + c.precio * c.qty, 0);
+      const ahorro = sinDescuento - subtotal;
+      return ahorro > 0 ? <div style={{ display: "flex", justifyContent: "space-between", padding: "4px 4px 6px", fontSize: 13, color: "#16A34A" }}><span>Descuento por volumen</span><span style={{ fontWeight: 600 }}>- $ {formatMoney(ahorro)}</span></div> : null;
+    })()}
     <div style={{ display: "flex", justifyContent: "space-between", padding: "4px 4px 16px", fontSize: 15 }}><span style={{ color: "var(--color-text-secondary)" }}>Subtotal</span><span style={{ fontWeight: 500 }}>$ {subtotal.toLocaleString("es-AR")}</span></div>
     <Btn primary full disabled={carrito.length === 0 || mitadSinCompletar} onClick={() => setStep("datos")}>Continuar </Btn>
   </div>;

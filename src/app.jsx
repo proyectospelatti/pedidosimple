@@ -291,6 +291,34 @@ function normalizeMenuIngredientModel(ingrediente) {
   };
 }
 
+function normalizeEscalaVolumenModel(escala) {
+  const base = escala || {};
+  const desde = Math.floor(Number(base.desde || 0));
+  const precioPorUnidad = Number(base.precioPorUnidad || 0);
+  const precioTotal = Number(base.precioTotal || 0);
+  const precioPorUnidadValido = Number.isFinite(precioPorUnidad) && precioPorUnidad > 0 ? Math.round(precioPorUnidad * 100) / 100 : 0;
+  const precioTotalValido = Number.isFinite(precioTotal) && precioTotal > 0 ? Math.round(precioTotal * 100) / 100 : 0;
+  if (!Number.isFinite(desde) || desde <= 0) return null;
+  if (precioPorUnidadValido <= 0 && precioTotalValido <= 0) return null;
+  return {
+    desde,
+    ...(precioPorUnidadValido > 0 ? { precioPorUnidad: precioPorUnidadValido } : {}),
+    ...(precioTotalValido > 0 ? { precioTotal: precioTotalValido } : {}),
+  };
+}
+
+function normalizeEscalaVolumenList(escalas) {
+  if (!Array.isArray(escalas)) return [];
+  const map = new Map();
+  escalas.forEach((escala) => {
+    const normalizada = normalizeEscalaVolumenModel(escala);
+    if (!normalizada) return;
+    const key = `${normalizada.desde}|${normalizada.precioPorUnidad || ""}|${normalizada.precioTotal || ""}`;
+    if (!map.has(key)) map.set(key, normalizada);
+  });
+  return Array.from(map.values()).sort((a, b) => b.desde - a.desde);
+}
+
 function normalizeMenuItemModel(item) {
   const base = item || {};
   const ingredientes = Array.isArray(base.ingredientes) ? base.ingredientes : [];
@@ -303,6 +331,8 @@ function normalizeMenuItemModel(item) {
     ingredientes: ingredientes.map(normalizeMenuIngredientModel),
     etiqueta: String(base.etiqueta || "").trim(),
     precioOriginal: normalizeMoney(base.precioOriginal),
+    grupoVolumen: String(base.grupoVolumen || "").trim().toLowerCase() || null,
+    escalaVolumen: normalizeEscalaVolumenList(base.escalaVolumen),
   };
 }
 
@@ -3734,7 +3764,7 @@ export default function App() {
         </>}
         <Field label="Color"><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>{PALETA.map(p => <div key={p.color} onClick={() => setForm(f => ({ ...f, color: p.color, textColor: p.text }))} style={{ width: 32, height: 32, borderRadius: 9, background: p.color, cursor: "pointer", border: form.color === p.color ? "2px solid var(--color-text-primary)" : "2px solid transparent" }} />)}</div></Field>
 
-        {/* ── Personalización del menú ── */}
+        {/* -- Personalización del menú -- */}
         {isEdit && <>
           <div style={{ borderTop: "1px solid var(--color-border-tertiary)", margin: "4px 0" }} />
           <div style={{ fontSize: 13, fontWeight: 600, color: "var(--color-text-primary)", letterSpacing: 0.3 }}>Personalizar menú</div>
@@ -3934,6 +3964,35 @@ export default function App() {
             <Btn small onClick={() => setForm(f => ({ ...f, variantes: [...(f.variantes || []), { nombre: "", precio: "" }] }))}>+ Variante</Btn>
           </div>
         </Field>
+        <Field label="Grupo por volumen" hint="Productos con el mismo grupo suman unidades para descuento. Ej: si 'Empanadas de carne' y 'Empanadas de verdura' tienen grupo 'empanadas', 6 de cada una = 12 empanadas y se aplica precio de docena.">
+          <input value={form.grupoVolumen || ""} onChange={e => setForm(f => ({ ...f, grupoVolumen: e.target.value }))} placeholder="Ej: empanadas (dejar vacio si no aplica)" style={{ width: "100%", boxSizing: "border-box" }} />
+          {form.grupoVolumen && <>
+            <div style={{ fontSize: 12, fontWeight: 600, marginTop: 10, marginBottom: 8, color: "var(--color-text-secondary)" }}>Escalas de precio</div>
+            <div style={{ fontSize: 12, color: "var(--color-text-tertiary)", marginBottom: 10, lineHeight: 1.45 }}>Defini desde cuantas unidades se activa el combo y cual es su precio total.</div>
+            <div style={{ display: "grid", gap: 10 }}>
+              {(form.escalaVolumen || []).map((e, i) => (
+                <div key={i} style={{ border: "0.5px solid var(--color-border-secondary)", background: "var(--color-background-secondary)", padding: isMobile ? "12px" : "12px 14px", display: "grid", gap: 10 }}>
+                  <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "96px minmax(0, 1fr) auto", gap: 10, alignItems: "end" }}>
+                    <div>
+                      <div style={{ fontSize: 11, fontWeight: 600, color: "var(--color-text-tertiary)", textTransform: "uppercase", letterSpacing: 0.4, marginBottom: 5 }}>Desde</div>
+                      <input type="number" value={e.desde} onChange={ev => setForm(f => ({ ...f, escalaVolumen: f.escalaVolumen.map((x, j) => j === i ? { ...x, desde: ev.target.value } : x) }))} placeholder="12" style={{ width: "100%", boxSizing: "border-box", fontSize: 14 }} />
+                    </div>
+                    <div>
+                      <div style={{ fontSize: 11, fontWeight: 600, color: "var(--color-text-tertiary)", textTransform: "uppercase", letterSpacing: 0.4, marginBottom: 5 }}>Precio total combo</div>
+                      <input type="number" value={e.precioTotal} onChange={ev => setForm(f => ({ ...f, escalaVolumen: f.escalaVolumen.map((x, j) => j === i ? { ...x, precioTotal: ev.target.value } : x) }))} placeholder="25000" style={{ width: "100%", boxSizing: "border-box", fontSize: 14 }} />
+                    </div>
+                    <button onClick={() => setForm(f => ({ ...f, escalaVolumen: f.escalaVolumen.filter((_, j) => j !== i) }))} style={{ height: 36, minWidth: 36, padding: "0 10px", border: "0.5px solid #E5A4A4", background: "#FFF4F4", color: "#B63A3A", cursor: "pointer", fontSize: 18, lineHeight: 1 }}>x</button>
+                  </div>
+                  <div style={{ fontSize: 12, color: "var(--color-text-tertiary)", display: "flex", gap: 10, flexWrap: "wrap" }}>
+                    <span>Se activa cuando el grupo llega a {e.desde || "0"} unidades.</span>
+                    {Number(e.desde) > 0 && Number(e.precioTotal) > 0 && <span>Equivale a $ {(Number(e.precioTotal) / Number(e.desde)).toLocaleString("es-AR", { maximumFractionDigits: 2 })} c/u.</span>}
+                  </div>
+                </div>
+              ))}
+              <button onClick={() => setForm(f => ({ ...f, escalaVolumen: [...(f.escalaVolumen || []), { desde: "", precioPorUnidad: "", precioTotal: "" }] }))} style={{ width: "100%", minHeight: 42, border: "0.5px dashed var(--color-border-secondary)", background: "var(--color-background-secondary)", color: "var(--color-text-primary)", fontSize: 14, fontWeight: 600, cursor: "pointer" }}>+ Agregar escala</button>
+            </div>
+          </>}
+        </Field>
         <Field label="Etiqueta de promo" hint="Opcional. Ej: 2x1, 20% OFF, Promo"><input value={form.etiqueta || ""} onChange={e => setForm(f => ({ ...f, etiqueta: e.target.value.slice(0, 20) }))} placeholder="Dejar vacio si no hay promo" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
         <Field label="Precio original ($)" hint="Opcional. Se muestra tachado si hay promo.">{(() => { const po = normalizeMoney(form.precioOriginal); const pb = normalizeMoney(form.precio) || (buildUnidadesFromForm(form)[0]?.precio || 0); const invalido = po > 0 && pb > 0 && po <= pb; return <><input type="number" value={form.precioOriginal || ""} onChange={e => setForm(f => ({ ...f, precioOriginal: e.target.value }))} placeholder="0" style={{ width: "100%", boxSizing: "border-box", borderColor: invalido ? "var(--color-text-danger)" : undefined }} />{invalido && <div style={{ fontSize: 12, color: "var(--color-text-danger)", marginTop: 4 }}>El precio original debe ser mayor al precio actual.</div>}</> })()}</Field>
         <Field label="Minimo ingredientes" hint="Vacio o 0 = sin minimo"><input type="number" min="0" step="1" value={form.minIngredientes || ""} onChange={e => setForm(f => ({ ...f, minIngredientes: e.target.value }))} placeholder="Sin minimo" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
@@ -3946,6 +4005,7 @@ export default function App() {
           const precioOriginalFinal = normalizeMoney(form.precioOriginal);
           if (precioOriginalFinal > 0 && precioOriginalFinal <= precioFinal) { notify("El precio original debe ser mayor al precio actual.", "error"); return; }
           const { minIngredientes, maxIngredientes } = normalizeIngredientLimits(form.minIngredientes, form.maxIngredientes);
+          const escalasVolumen = normalizeEscalaVolumenList(form.escalaVolumen);
           const categoriaSeleccionada = normalizeCategoriaNombre(form.cat);
           if (!categoriaSeleccionada) {
             notify("Debes indicar una categoria para el producto.", "error");
@@ -3967,6 +4027,8 @@ export default function App() {
                   maxIngredientes,
                   etiqueta: String(form.etiqueta || "").trim(),
                   precioOriginal: normalizeMoney(form.precioOriginal),
+                  grupoVolumen: String(form.grupoVolumen || "").trim().toLowerCase() || null,
+                  escalaVolumen: escalasVolumen,
                 } : i),
               };
             });
@@ -3976,7 +4038,7 @@ export default function App() {
               const updated = withMenuCategoria(c, categoriaSeleccionada);
               return {
                 ...updated,
-                menu: [...updated.menu, { id, cat: categoriaSeleccionada, nombre: form.nombre, descripcion: form.descripcion || "", precio: precioFinal, unidades, minIngredientes, maxIngredientes, on: true, ingredientes: [], etiqueta: String(form.etiqueta || "").trim(), precioOriginal: normalizeMoney(form.precioOriginal) }],
+                menu: [...updated.menu, { id, cat: categoriaSeleccionada, nombre: form.nombre, descripcion: form.descripcion || "", precio: precioFinal, unidades, minIngredientes, maxIngredientes, on: true, ingredientes: [], etiqueta: String(form.etiqueta || "").trim(), precioOriginal: normalizeMoney(form.precioOriginal), grupoVolumen: String(form.grupoVolumen || "").trim().toLowerCase() || null, escalaVolumen: escalasVolumen }],
               };
             });
           }
@@ -4454,7 +4516,7 @@ export default function App() {
     {/* Tabs */}
     <ResponsiveTabs tabs={TABS} value={tab} onChange={setTab} sx={{ mb: 2.75 }} />
 
-    {/* PEDIDOS — alertas de opciones activas */}
+    {/* PEDIDOS - alertas de opciones activas */}
     {tab === "pedidos" && (() => {
       const alertas = [
         comercio?.forzarCierre && { color: STATUS.error.urgent, bg: ALERTS.closed.bg, border: ALERTS.closed.border, icon: "🔴", texto: "Comercio cerrado temporalmente", sub: "Los clientes no pueden hacer pedidos." },
@@ -4545,7 +4607,7 @@ export default function App() {
             })}
           </div>
         </div>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: isMobile ? "wrap" : "nowrap", gap: isMobile ? 8 : 0, marginBottom: 16 }}><span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>{comercio.menu.length} productos  {comercio.menu.filter(i => i.on).length} disponibles</span><Btn small disabled={!menuEditMode} onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } setForm({ nombre: "", cat: cats[0] || "", catCustom: cats.length === 0, descripcion: "", precio: "", variantes: [], minIngredientes: "", maxIngredientes: "" }); setModal("addItem"); }}>+ Producto</Btn></div>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: isMobile ? "wrap" : "nowrap", gap: isMobile ? 8 : 0, marginBottom: 16 }}><span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>{comercio.menu.length} productos  {comercio.menu.filter(i => i.on).length} disponibles</span><Btn small disabled={!menuEditMode} onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } setForm({ nombre: "", cat: cats[0] || "", catCustom: cats.length === 0, descripcion: "", precio: "", variantes: [], minIngredientes: "", maxIngredientes: "", grupoVolumen: "", escalaVolumen: [] }); setModal("addItem"); }}>+ Producto</Btn></div>
         {cats.length === 0 && <div style={{ textAlign: "center", padding: "40px 0", color: "var(--color-text-secondary)" }}><div style={{ fontSize: 28, marginBottom: 8, opacity: .3 }}></div><div style={{ fontSize: 13 }}>Sin productos.</div></div>}
         {cats.map(cat => <div key={cat} style={{ marginBottom: 22 }}>
           {(() => {
@@ -4569,7 +4631,7 @@ export default function App() {
                         <Toggle val={item.on} onChange={v => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } updItem(item.id, i => ({ ...i, on: v })); }} size={20} />
                         {idx > 0 && <IconBtn title="Subir producto" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } moveMenuItem(item.id, cat, -1); }}>{"\u2191"}</IconBtn>}
                         {idx < arr.length - 1 && <IconBtn title="Bajar producto" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } moveMenuItem(item.id, cat, 1); }}>{"\u2193"}</IconBtn>}
-                        <IconBtn title="Editar producto" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } setForm({ nombre: item.nombre, cat: item.cat, descripcion: item.descripcion || "", precio: item.precio, variantes: getItemUnidadesActivas(item).map(u => ({ nombre: u.nombre, precio: String(u.precio) })), minIngredientes: item.minIngredientes || "", maxIngredientes: item.maxIngredientes || "", etiqueta: item.etiqueta || "", precioOriginal: item.precioOriginal || "" }); setEditId(item.id); setModal("editItem"); }}><svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></IconBtn>
+                        <IconBtn title="Editar producto" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } setForm({ nombre: item.nombre, cat: item.cat, descripcion: item.descripcion || "", precio: item.precio, variantes: getItemUnidadesActivas(item).map(u => ({ nombre: u.nombre, precio: String(u.precio) })), minIngredientes: item.minIngredientes || "", maxIngredientes: item.maxIngredientes || "", etiqueta: item.etiqueta || "", precioOriginal: item.precioOriginal || "", grupoVolumen: item.grupoVolumen || "", escalaVolumen: (item.escalaVolumen || []).map(e => ({ desde: String(e.desde), precioPorUnidad: e.precioPorUnidad ? String(e.precioPorUnidad) : "", precioTotal: e.precioTotal ? String(e.precioTotal) : "" })) }); setEditId(item.id); setModal("editItem"); }}><svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></IconBtn>
                         <IconBtn danger title="Eliminar producto" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } askConfirm({ title: "Eliminar producto", message: `Se eliminara \"${item.nombre}\" del menu. Esta accion no se puede deshacer.`, confirmLabel: "Eliminar producto", onConfirm: () => upd(cid, c => ({ ...c, menu: c.menu.filter(i => i.id !== item.id) })), danger: true }); }}>x</IconBtn>
                       </div>
                     </div>
@@ -4701,5 +4763,3 @@ export default function App() {
     </div>}
   </div>);
 }
-
-
