@@ -117,6 +117,7 @@ function savePersistedSession(session) {
       nombre: String(session?.nombre || ""),
       usuario: String(session?.usuario || ""),
       comercioId: session?.comercioId ?? null,
+      deliveryUserId: session?.role === "delivery" ? (session?.deliveryUserId ?? null) : null,
       authPassword: String(session?.authPassword || ""),
       passwordHash: String(session?.passwordHash || ""),
       passwordSalt: String(session?.passwordSalt || ""),
@@ -383,7 +384,7 @@ function normalizeComercioModel(comercio) {
     menu: normalizeMenuModel(comercio.menu),
     envios: normalizeEnviosModel(comercio.envios),
     contacto: normalizeComercioContacto(comercio.contacto),
-    // PersonalizaciÃ³n del menÃº
+    // Personalización del menú
     menuTema: comercio?.menuTema || "clasico",
     menuFuente: comercio?.menuFuente || "default",
     bannerEstilo: comercio?.bannerEstilo || "completo",
@@ -579,6 +580,21 @@ function toSessionUser(user, password = "") {
     activo: user?.activo !== false,
   };
 }
+function resolveSessionDeliveryUserId(session, users = []) {
+  if (session?.role !== "delivery") return null;
+  const explicit = String(session?.deliveryUserId || "").trim();
+  if (explicit) return explicit;
+  const rawId = String(session?.id || "").trim();
+  if (rawId.startsWith("du:")) return rawId;
+  const usuario = String(session?.usuario || "").trim().toLowerCase();
+  if (!usuario) return null;
+  const matched = (users || []).find(u =>
+    u?.role === "delivery" &&
+    u?.activo !== false &&
+    String(u?.usuario || "").trim().toLowerCase() === usuario
+  );
+  return matched?.id ? String(matched.id) : null;
+}
 function isComercioSoftDeleted(comercio) {
   const contacto = comercio?.contacto || {};
   return contacto?._deleted === true || Boolean(contacto?._deletedAt);
@@ -668,7 +684,7 @@ function userSame(a, b) {
   const comercioIdA = roleA === "comercio" ? getUserComercioId(a) : null;
   const comercioIdB = roleB === "comercio" ? getUserComercioId(b) : null;
   const idA = roleA === "comercio" ? Number(a?.id ?? comercioIdA ?? 0) : String(a?.id ?? "");
-  const idB = roleA === "comercio" ? Number(b?.id ?? comercioIdB ?? 0) : String(b?.id ?? "");
+  const idB = roleB === "comercio" ? Number(b?.id ?? comercioIdB ?? 0) : String(b?.id ?? "");
   return (
     idA === idB &&
     roleA === roleB &&
@@ -1610,11 +1626,11 @@ function DeliveryUserCard({ comercioId, users, setUsers, notify }) {
   async function guardar() {
     const rawInput = usuario.trim().toLowerCase();
     if (!rawInput || (mode === "create" && !pass) || pass !== pass2) {
-      notify("RevisÃ¡ los campos", "error");
+      notify("Revisá los campos", "error");
       return;
     }
     if (pass && pass.length < 6) {
-      notify("La contraseÃ±a debe tener al menos 6 caracteres", "error");
+      notify("La contraseña debe tener al menos 6 caracteres", "error");
       return;
     }
 
@@ -1674,7 +1690,7 @@ function DeliveryUserCard({ comercioId, users, setUsers, notify }) {
   }
 
   async function eliminar(targetId) {
-    if (!confirm("Â¿Seguro que querÃ©s eliminar este repartidor?")) return;
+    if (!confirm("¿Seguro que querés eliminar este repartidor?")) return;
 
     setLoading(true);
     try {
@@ -1702,7 +1718,7 @@ function DeliveryUserCard({ comercioId, users, setUsers, notify }) {
     </div>
 
     <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 12 }}>
-      AdministrÃ¡ el personal de delivery. Cada uno tiene su propio acceso en <strong>/delivery</strong>.
+      Administrá el personal de delivery. Cada uno tiene su propio acceso en <strong>/delivery</strong>.
     </div>
 
     {mode === null && (
@@ -1727,17 +1743,17 @@ function DeliveryUserCard({ comercioId, users, setUsers, notify }) {
     {(mode === "create" || mode === "edit") && (
       <div style={{ display: "grid", gap: 10, marginTop: 4, padding: 12, background: "var(--color-background-secondary)", borderRadius: 12 }}>
         <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>{mode === "create" ? "Nuevo repartidor" : "Editar repartidor"}</div>
-        <Field label="Nombre y Apellido"><input value={nombre} onChange={e => setNombre(e.target.value)} placeholder="Ej: Juan PÃ©rez" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
-        <Field label="Usuario" hint="Se agregarÃ¡ d. automÃ¡ticamente">
+        <Field label="Nombre y Apellido"><input value={nombre} onChange={e => setNombre(e.target.value)} placeholder="Ej: Juan Pérez" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
+        <Field label="Usuario" hint="Se agregará d. automáticamente">
           <div style={{ position: "relative" }}>
             <span style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", fontSize: 13, color: "var(--color-text-secondary)", fontWeight: 500, pointerEvents: "none" }}>d.</span>
             <input value={usuario} onChange={e => setUsuario(e.target.value.toLowerCase().replace(/^d\./, ""))} placeholder="juan.delivery" style={{ width: "100%", boxSizing: "border-box", paddingLeft: 28 }} />
           </div>
         </Field>
-        <Field label={mode === "edit" ? "Nueva contraseÃ±a (opcional)" : "ContraseÃ±a"}>
-          <input type="password" value={pass} onChange={e => setPass(e.target.value)} placeholder={mode === "edit" ? "DejÃ¡ vacÃ­o para no cambiar" : "mÃ­nimo 6 caracteres"} style={{ width: "100%", boxSizing: "border-box" }} />
+        <Field label={mode === "edit" ? "Nueva contraseña (opcional)" : "Contraseña"}>
+          <input type="password" value={pass} onChange={e => setPass(e.target.value)} placeholder={mode === "edit" ? "Dejá vacío para no cambiar" : "mínimo 6 caracteres"} style={{ width: "100%", boxSizing: "border-box" }} />
         </Field>
-        {pass.length > 0 && <Field label="Repetir contraseÃ±a"><input type="password" value={pass2} onChange={e => setPass2(e.target.value)} placeholder="repetir" style={{ width: "100%", boxSizing: "border-box" }} /></Field>}
+        {pass.length > 0 && <Field label="Repetir contraseña"><input type="password" value={pass2} onChange={e => setPass2(e.target.value)} placeholder="repetir" style={{ width: "100%", boxSizing: "border-box" }} /></Field>}
 
         <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
           <Btn small onClick={() => { setMode(null); setEditId(null); setUsuario(""); setNombre(""); setPass(""); setPass2(""); }}>Cancelar</Btn>
@@ -1771,21 +1787,21 @@ function VistaDelivery({ comercio, pedidos, repartidorNombre, onMarcarEntregado,
       <Avatar siglas={comercio?.siglas || "?"} color={comercio?.color || "#e67e22"} textColor={comercio?.textColor || "#fff"} size={32} />
       <div style={{ flex: 1 }}>
         <div style={{ fontSize: 14, fontWeight: 600 }}>{comercio?.nombre || "Comercio"}</div>
-        <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>{repartidorNombre ? `Vista repartidor â€¢ ${repartidorNombre}` : "Vista repartidor"}</div>
+        <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>{repartidorNombre ? `Vista repartidor • ${repartidorNombre}` : "Vista repartidor"}</div>
       </div>
       {pedidos.length > 1 && <button
         onClick={() => setOrden(o => o === "nuevo" ? "viejo" : "nuevo")}
         style={{ fontSize: 12, fontWeight: 600, background: "var(--color-background-tertiary)", border: "1px solid var(--color-border-secondary)", borderRadius: 8, padding: "5px 10px", cursor: "pointer", color: "var(--color-text-secondary)", fontFamily: "inherit", whiteSpace: "nowrap" }}
       >
-        {orden === "nuevo" ? "â†‘ MÃ¡s nuevo" : "â†“ MÃ¡s viejo"}
+        {orden === "nuevo" ? "↑ Más nuevo" : "↓ Más viejo"}
       </button>}
       <Btn small onClick={onLogout}>Salir</Btn>
     </div>
     {pedidosOrdenados.length === 0
       ? <div style={{ ...S.card, padding: "40px 16px", textAlign: "center", color: "var(--color-text-secondary)" }}>
-        <div style={{ fontSize: 32, marginBottom: 8 }}>ðŸ›µ</div>
+        <div style={{ fontSize: 32, marginBottom: 8 }}>🛵</div>
         <div style={{ fontSize: 14, fontWeight: 500 }}>Sin pedidos para entregar</div>
-        <div style={{ fontSize: 12, marginTop: 4 }}>Cuando el comercio despache un pedido, aparece acÃ¡.</div>
+        <div style={{ fontSize: 12, marginTop: 4 }}>Cuando el comercio despache un pedido, aparece acá.</div>
       </div>
       : <div style={{ display: "grid", gap: 10 }}>
         {pedidosOrdenados.map(p => {
@@ -1793,19 +1809,19 @@ function VistaDelivery({ comercio, pedidos, repartidorNombre, onMarcarEntregado,
           const isUrgente = p.urgente;
           const cardBorderColor = isUrgente ? "#E8390E" : p.estado === "en_camino" ? "#0ea5e9" : "#22c55e";
           return <div key={p.id} style={{ background: "var(--color-background-primary)", borderRadius: 16, padding: "18px", border: isUrgente ? "2px solid rgba(232,57,14,0.15)" : "1px solid var(--color-border-secondary)", borderLeft: `5px solid ${cardBorderColor}`, boxShadow: isUrgente ? "0 8px 24px rgba(232,57,14,0.12)" : "0 8px 24px rgba(0,0,0,0.06)", position: "relative", overflow: "hidden", marginBottom: "16px" }}>
-            {isUrgente && <div style={{ background: "linear-gradient(90deg, #E8390E, #FF5B37)", color: "#fff", fontSize: 11, fontWeight: 800, padding: "5px 14px", margin: "-18px -18px 14px", letterSpacing: 1, textAlign: "center", textTransform: "uppercase", boxShadow: "0 2px 8px rgba(232,57,14,0.3)" }}>âš¡ Pedido Urgente</div>}
+            {isUrgente && <div style={{ background: "linear-gradient(90deg, #E8390E, #FF5B37)", color: "#fff", fontSize: 11, fontWeight: 800, padding: "5px 14px", margin: "-18px -18px 14px", letterSpacing: 1, textAlign: "center", textTransform: "uppercase", boxShadow: "0 2px 8px rgba(232,57,14,0.3)" }}>⚡ Pedido Urgente</div>}
             
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 12 }}>
               <div>
                 <div style={{ fontSize: 17, fontWeight: 700, color: "var(--color-text-primary)", marginBottom: 4 }}>{p.cliente?.nombre || "Cliente"}</div>
-                <div style={{ fontSize: 13, color: "var(--color-text-tertiary)", fontWeight: 500 }}>{tiempoTranscurrido(p.hora)} â€¢ #{String(p.id).padStart(4, "0")}</div>
+                <div style={{ fontSize: 13, color: "var(--color-text-tertiary)", fontWeight: 500 }}>{tiempoTranscurrido(p.hora)} • #{String(p.id).padStart(4, "0")}</div>
               </div>
               <Chip c={p.estado === "en_camino" ? "teal" : "green"} small>{p.estado === "en_camino" ? "En camino" : "Listo"}</Chip>
             </div>
 
             {p.cliente?.direccion && <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 12, background: isUrgente ? "rgba(232,57,14,0.05)" : "var(--color-background-secondary)", padding: "10px 14px", borderRadius: 12 }}>
               <div style={{ fontSize: 13, color: "var(--color-text-primary)", fontWeight: 500, lineHeight: 1.4, display: "flex", alignItems: "flex-start", gap: 8 }}>
-                <span style={{ fontSize: 16 }}>ðŸ“</span> 
+                <span style={{ fontSize: 16 }}>📍</span> 
                 {p.cliente.direccion}
               </div>
               <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.cliente.direccion)}`} target="_blank" rel="noreferrer" style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 12, fontWeight: 600, color: "#fff", textDecoration: "none", background: NEUTRAL.maps, padding: "6px 12px", borderRadius: 8, flexShrink: 0, boxShadow: `0 2px 4px rgba(71,85,105,0.2)` }}>
@@ -1815,9 +1831,9 @@ function VistaDelivery({ comercio, pedidos, repartidorNombre, onMarcarEntregado,
             </div>}
 
             {p.cliente?.telefono && <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 14, flexWrap: "wrap", padding: "0 4px" }}>
-              <span style={{ fontSize: 13, color: "var(--color-text-secondary)", fontWeight: 500, marginRight: 4 }}>ðŸ“ž {p.cliente.telefono}</span>
+              <span style={{ fontSize: 13, color: "var(--color-text-secondary)", fontWeight: 500, marginRight: 4 }}>📞 {p.cliente.telefono}</span>
               <a
-                href={`https://wa.me/${String(p.cliente.telefono).replace(/\D/g, "")}?text=${encodeURIComponent(`Tu pedido #${String(p.id).padStart(4, "0")} estÃ¡ afuera ðŸ›µ`)}`}
+                href={`https://wa.me/${String(p.cliente.telefono).replace(/\D/g, "")}?text=${encodeURIComponent(`Tu pedido #${String(p.id).padStart(4, "0")} está afuera 🛵`)}`}
                 target="_blank"
                 rel="noreferrer"
                 style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13, fontWeight: 600, color: "#fff", background: SOCIAL.whatsapp, borderRadius: 8, padding: "6px 14px", textDecoration: "none", boxShadow: `0 2px 6px rgba(37,211,102,0.3)` }}
@@ -1835,11 +1851,11 @@ function VistaDelivery({ comercio, pedidos, repartidorNombre, onMarcarEntregado,
             </div>}
 
             {p.cliente?.comentario && String(p.cliente.comentario).trim() && <div style={{ fontSize: 13, color: "#856404", fontStyle: "italic", background: "#FFF3CD", border: "1px solid #FFE69C", padding: "10px 14px", borderRadius: 10, marginBottom: 14 }}>
-              <span style={{fontWeight: 600, marginRight: 6}}>ðŸ’¬ Nota:</span>{String(p.cliente.comentario).trim()}
+              <span style={{fontWeight: 600, marginRight: 6}}>💬 Nota:</span>{String(p.cliente.comentario).trim()}
             </div>}
 
             <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 16, background: "var(--color-background-secondary)", padding: "12px 14px", borderRadius: 10, lineHeight: 1.5 }}>
-              <div style={{fontWeight: 600, color: "var(--color-text-primary)", marginBottom: 4}}>ArtÃ­culos:</div>
+              <div style={{fontWeight: 600, color: "var(--color-text-primary)", marginBottom: 4}}>Artículos:</div>
               {(p.items || []).map(i => `${i.nombre} x${i.qty}`).join(" · ")}
             </div>
 
@@ -1856,7 +1872,7 @@ function VistaDelivery({ comercio, pedidos, repartidorNombre, onMarcarEntregado,
                     <span style={{ fontSize: 18, fontWeight: 800, color: "var(--color-text-primary)" }}>${Number(p.total || 0).toLocaleString("es-AR")}</span>
                   </div>
                   {Number(p.pago?.montoCon) > Number(p.total) && <div style={{ fontSize: 13, color: "#9A3412", fontWeight: 600, background: "#FFEDD5", padding: "3px 8px", borderRadius: 6, marginTop: 6, display: "inline-block" }}>
-                    ðŸ’³ Paga con ${Number(p.pago.montoCon).toLocaleString("es-AR")} <span style={{ margin: "0 4px", opacity: 0.5 }}>|</span> Vuelto: ${Number(p.pago.cambio || (p.pago.montoCon - p.total)).toLocaleString("es-AR")}
+                    💳 Paga con ${Number(p.pago.montoCon).toLocaleString("es-AR")} <span style={{ margin: "0 4px", opacity: 0.5 }}>|</span> Vuelto: ${Number(p.pago.cambio || (p.pago.montoCon - p.total)).toLocaleString("es-AR")}
                   </div>}
                 </div>
               )}
@@ -1866,11 +1882,11 @@ function VistaDelivery({ comercio, pedidos, repartidorNombre, onMarcarEntregado,
             {isConfirming
               ? <div>
                 <div style={{ fontSize: 13, fontWeight: 600, color: "#7A520D", background: "#FFF6E9", border: "1px solid #E8C87A", borderRadius: 8, padding: "8px 12px", marginBottom: 8, textAlign: "center" }}>
-                  Â¿Confirmar entrega del pedido de <strong>{p.cliente?.nombre || "este cliente"}</strong>?
+                  ¿Confirmar entrega del pedido de <strong>{p.cliente?.nombre || "este cliente"}</strong>?
                 </div>
                 <div style={{ display: "flex", gap: 8 }}>
                   <Btn small danger ghost onClick={() => setConfirming(null)} style={{ flex: 1 }}>Cancelar</Btn>
-                  <Btn small primary onClick={() => { onMarcarEntregado(p.id); setConfirming(null); }} style={{ flex: 1 }}>SÃ­, entregado</Btn>
+                  <Btn small primary onClick={() => { onMarcarEntregado(p.id); setConfirming(null); }} style={{ flex: 1 }}>Sí, entregado</Btn>
                 </div>
               </div>
               : <Btn primary full disabled={confirming !== null && confirming !== p.id} onClick={() => setConfirming(p.id)} style={{ padding: "12px", fontSize: 15, borderRadius: 10 }}>Marcar como entregado</Btn>
@@ -1916,7 +1932,7 @@ function LoginScreen({ onLogin, users }) {
         <Btn primary full onClick={go} disabled={loading}>{loading ? "Ingresando..." : "Ingresar"}</Btn>
       </div>
       <div style={{ textAlign: "center", marginTop: 16 }}>
-        <button onClick={() => { if (typeof window !== "undefined") window.location.href = "/delivery"; }} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 12, color: "var(--color-text-secondary)", textDecoration: "underline" }}>Â¿Sos repartidor? IngresÃ¡ desde acÃ¡</button>
+        <button onClick={() => { if (typeof window !== "undefined") window.location.href = "/delivery"; }} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 12, color: "var(--color-text-secondary)", textDecoration: "underline" }}>¿Sos repartidor? Ingresá desde acá</button>
       </div>
     </div>
   </div>;
@@ -1947,9 +1963,9 @@ function DeliveryLoginScreen({ onLogin, users }) {
   return <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "32px 16px", background: "linear-gradient(145deg, #0f172a 0%, #1e293b 100%)" }}>
     <div style={{ width: "100%", maxWidth: 380 }}>
       <div style={{ textAlign: "center", marginBottom: 28 }}>
-        <div style={{ width: 56, height: 56, borderRadius: 16, background: "linear-gradient(135deg, #0ea5e9, #06b6d4)", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 16px", fontSize: 28, boxShadow: "0 4px 20px rgba(14,165,233,0.35)" }}>ðŸ›µ</div>
+        <div style={{ width: 56, height: 56, borderRadius: 16, background: "linear-gradient(135deg, #0ea5e9, #06b6d4)", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 16px", fontSize: 28, boxShadow: "0 4px 20px rgba(14,165,233,0.35)" }}>🛵</div>
         <div style={{ fontSize: 22, fontWeight: 600, marginBottom: 4, color: "#f1f5f9" }}>Panel Repartidor</div>
-        <div style={{ fontSize: 13, color: "#94a3b8" }}>IngresÃ¡ con tu usuario de delivery</div>
+        <div style={{ fontSize: 13, color: "#94a3b8" }}>Ingresá con tu usuario de delivery</div>
       </div>
       <div style={{ background: "rgba(30,41,59,0.8)", backdropFilter: "blur(16px)", borderRadius: R.xl, padding: "28px 24px", border: "1px solid rgba(148,163,184,0.15)", boxShadow: "0 8px 32px rgba(0,0,0,0.3), 0 2px 8px rgba(0,0,0,0.2)", display: "grid", gap: 14 }}>
         <Field label="Usuario"><div style={{ position: "relative" }}><span style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", fontSize: 13, color: "#64748b", fontWeight: 500, pointerEvents: "none" }}>d.</span><input value={u} onChange={e => setU(e.target.value.toLowerCase().replace(/^d\./, ""))} onKeyDown={e => e.key === "Enter" && go()} placeholder="tu usuario" style={{ width: "100%", boxSizing: "border-box", paddingLeft: 28, background: "rgba(15,23,42,0.6)", border: "1px solid rgba(148,163,184,0.2)", color: "#f1f5f9", borderRadius: R.md }} autoFocus /></div></Field>
@@ -1958,7 +1974,7 @@ function DeliveryLoginScreen({ onLogin, users }) {
         <button onClick={go} disabled={loading} style={{ width: "100%", padding: "12px 0", borderRadius: R.md, border: "none", cursor: loading ? "not-allowed" : "pointer", fontSize: 15, fontWeight: 600, background: "linear-gradient(135deg,#0ea5e9,#06b6d4)", color: "#fff", boxShadow: "0 4px 14px rgba(14,165,233,0.3)", opacity: loading ? 0.6 : 1, transition: "opacity .15s" }}>{loading ? "Ingresando..." : "Ingresar"}</button>
       </div>
       <div style={{ textAlign: "center", marginTop: 16 }}>
-        <button onClick={() => { if (typeof window !== "undefined") window.location.href = "/login"; }} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 12, color: "#64748b", textDecoration: "underline" }}>Â¿Sos comerciante? IngresÃ¡ desde acÃ¡</button>
+        <button onClick={() => { if (typeof window !== "undefined") window.location.href = "/login"; }} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 12, color: "#64748b", textDecoration: "underline" }}>¿Sos comerciante? Ingresá desde acá</button>
       </div>
     </div>
   </div>;
@@ -2076,7 +2092,7 @@ function VistaCliente({ comercio, onBack, onNuevoPedido, hideBack = false, backL
   const si = STEPS.indexOf(step);
   function StepBar() {
     if (step === "menu" || step === "confirmado") return null;
-    const labels = ["Pedido", "Tus datos", "Envio", "Pago"];
+    const labels = ["Pedido", "Tus datos", "Envío", "Pago"];
     return <div style={{ display: "flex", alignItems: "center", gap: 4, marginBottom: 20 }}>
       {labels.map((l, i) => <div key={l} style={{ display: "flex", alignItems: "center", gap: 4 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
@@ -2134,10 +2150,10 @@ function VistaCliente({ comercio, onBack, onNuevoPedido, hideBack = false, backL
       <img src={bannerUrl} alt={`Banner ${comercio.nombre}`} onError={() => setShowBanner(false)} style={{ display: "block", width: "100%", height: 150, objectFit: "cover" }} />
     </div>}
     {comercio.avisoDemora && <div style={{ marginBottom: 14, borderRadius: 12, border: "1px solid #E8C87A", background: "#FFFBEA", padding: "14px 18px", display: "flex", alignItems: "flex-start", gap: 12 }}>
-      <span style={{ fontSize: 20, flexShrink: 0, lineHeight: 1 }}>âš ï¸</span>
+      <span style={{ fontSize: 20, flexShrink: 0, lineHeight: 1 }}>⚠️</span>
       <div>
         <div style={{ fontSize: 14, fontWeight: 600, color: "#7A520D" }}>Aviso importante</div>
-        <div style={{ fontSize: 13, color: "#8A6010", marginTop: 3, lineHeight: 1.5 }}>Los pedidos pueden presentar demoras debido a las condiciones climÃ¡ticas. Agradecemos su comprensiÃ³n y paciencia.</div>
+        <div style={{ fontSize: 13, color: "#8A6010", marginTop: 3, lineHeight: 1.5 }}>Los pedidos pueden presentar demoras debido a las condiciones climáticas. Agradecemos su comprensión y paciencia.</div>
       </div>
     </div>}
     <div style={{ padding: "22px 0 16px", display: "flex", alignItems: "center", gap: 14 }}>
@@ -2248,7 +2264,7 @@ function VistaCliente({ comercio, onBack, onNuevoPedido, hideBack = false, backL
 
   if (step === "pago") return <div style={{ maxWidth: 480, margin: "0 auto", padding: "24px 0" }}>
     <StepBar />
-    <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}><Btn ghost small onClick={() => setStep("envio")}>Atras</Btn><div style={{ fontWeight: 500, fontSize: 18 }}>Metodo de pago</div></div>
+    <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}><Btn ghost small onClick={() => setStep("envio")}>Atras</Btn><div style={{ fontWeight: 500, fontSize: 18 }}>Método de pago</div></div>
     <div style={{ display: "grid", gap: 8, marginBottom: 16 }}>{comercio.pagos.filter(p => p.on).map(p => <div key={p.id} onClick={() => { setPagoSel(p); if (normalizeText(p.metodo) !== "efectivo") setEfectivoCon(""); }} style={{ ...S.card, padding: "14px 16px", cursor: "pointer", display: "flex", alignItems: "center", gap: 14, border: pagoSel?.id === p.id ? "2px solid var(--color-text-primary)" : "0.5px solid var(--color-border-tertiary)" }}><div style={{ width: 20, height: 20, borderRadius: 99, border: `2px solid ${pagoSel?.id === p.id ? "var(--color-text-primary)" : "var(--color-border-secondary)"}`, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{pagoSel?.id === p.id && <div style={{ width: 8, height: 8, borderRadius: 99, background: "var(--color-text-primary)" }} />}</div><span style={{ flex: 1, fontSize: 15 }}>{p.metodo}</span>{pagoSel?.id === p.id && <Chip c="green">Seleccionado</Chip>}</div>)}</div>
     {!envioSeleccionado && <div style={{ ...S.card, padding: "14px 16px", marginBottom: 16, fontSize: 14, color: "var(--color-text-secondary)" }}>Selecciona un tipo de envio disponible para continuar.</div>}
     {!orderBackendReady && <div style={{ ...S.card, padding: "14px 16px", marginBottom: 16, fontSize: 14, color: "var(--color-text-danger)", background: "var(--color-background-danger)", border: "1px solid var(--color-border-danger)" }}>Conexion con base de datos no disponible. No se pueden enviar pedidos ahora.</div>}
@@ -2479,7 +2495,7 @@ export default function App() {
         if (!cancelled) setSessionRestoreDone(true);
         return;
       }
-      // Construir sesiÃ³n: usar datos de users si estÃ¡ disponible, si no usar los guardados
+      // Construir sesión: usar datos de users si está disponible, si no usar los guardados
       const user = users.find(x => String(x?.usuario || "").trim() === usuario && x?.activo !== false);
       const restored = user
         ? toSessionUser(user, authPassword)
@@ -2489,6 +2505,9 @@ export default function App() {
             nombre: stored.nombre,
             usuario: stored.usuario,
             comercioId: stored.comercioId ?? null,
+            deliveryUserId: stored.role === "delivery"
+              ? (stored.deliveryUserId || (String(stored.id || "").startsWith("du:") ? String(stored.id) : null))
+              : undefined,
             authPassword,
             passwordHash: storedHash,
             passwordSalt: storedSalt,
@@ -2532,6 +2551,17 @@ export default function App() {
     }
     clearPersistedSession();
   }, [session, sessionRestoreDone]);
+
+  useEffect(() => {
+    if (!session || session.role !== "delivery") return;
+    if (session.deliveryUserId) return;
+    const resolvedDeliveryUserId = resolveSessionDeliveryUserId(session, users);
+    if (!resolvedDeliveryUserId) return;
+    setSession(prev => {
+      if (!prev || prev.role !== "delivery" || prev.deliveryUserId) return prev;
+      return { ...prev, deliveryUserId: resolvedDeliveryUserId };
+    });
+  }, [session, users]);
 
   useEffect(() => {
     saveNotificationsEnabled(notificationsEnabled);
@@ -2699,8 +2729,8 @@ export default function App() {
         const [comerciosRes, pedidosRes] = await Promise.all([fetchComercios(), pedidosPromise]);
         if (cancelled) return;
 
-        if (comerciosRes.error) { console.error("Error cargando comercios:", comerciosRes.error.message); notify("Error al cargar los comercios. Verifica la conexiÃ³n.", "error"); }
-        if (pedidosRes.error) { console.error("Error cargando pedidos:", pedidosRes.error.message); notify("Error al cargar los pedidos. Verifica la conexiÃ³n.", "error"); }
+        if (comerciosRes.error) { console.error("Error cargando comercios:", comerciosRes.error.message); notify("Error al cargar los comercios. Verifica la conexión.", "error"); }
+        if (pedidosRes.error) { console.error("Error cargando pedidos:", pedidosRes.error.message); notify("Error al cargar los pedidos. Verifica la conexión.", "error"); }
 
         const comerciosDesdeDb = Array.isArray(comerciosRes.data) ? comerciosRes.data : [];
         const comerciosNoEliminados = comerciosDesdeDb.filter(c => !isComercioSoftDeleted(c));
@@ -2714,8 +2744,8 @@ export default function App() {
         if (Array.isArray(usersRes.data)) {
           const usersDesdeDb = usersRes.data;
 
-          // La DB es la verdad absoluta. Si algo no estÃ¡ en la DB pero estÃ¡ en localStorage, es un "fantasma" y debe morir.
-          // Solo conservamos lo local si la DB fallÃ³, pero fetchPanelUsers fue exitoso asÃ­ que usamos su data.
+          // La DB es la verdad absoluta. Si algo no está en la DB pero está en localStorage, es un "fantasma" y debe morir.
+          // Solo conservamos lo local si la DB falló, pero fetchPanelUsers fue exitoso así que usamos su data.
           const superAdmins = usersDesdeDb.filter(u => u.role !== "comercio" && u.role !== "delivery");
           const deliveries = usersDesdeDb.filter(u => u.role === "delivery");
 
@@ -3071,7 +3101,7 @@ export default function App() {
     const clearNotifications = () => {
       navigator.serviceWorker.controller?.postMessage({ type: "NOTIFICATION_CLEARED" });
     };
-    // Enviar mensaje mÃºltiples veces para asegurar que se cierren
+    // Enviar mensaje múltiples veces para asegurar que se cierren
     clearNotifications();
     const t1 = setTimeout(clearNotifications, 100);
     const t2 = setTimeout(clearNotifications, 300);
@@ -3099,7 +3129,7 @@ export default function App() {
   const pedidosVisibles = pedidos.filter(p => comerciosVisiblesIds.has(Number(p?.comercioId)));
   function updItem(iid, fn) { upd(cid, c => ({ ...c, menu: c.menu.map(i => i.id === iid ? fn(i) : i) })); }
   function saveEditIngr() {
-    if (!menuEditMode) { notify("ActivÃ¡ el modo ediciÃ³n para realizar cambios", "warning"); return; }
+    if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
     if (!editIngr?.nombre?.trim()) return;
     const esRemovible = editIngr.removable !== false;
     const porDefecto = esRemovible ? (editIngr.on !== false) : true;
@@ -3108,7 +3138,7 @@ export default function App() {
     setEditIngr(null);
   }
   function addIngrediente(item) {
-    if (!menuEditMode) { notify("ActivÃ¡ el modo ediciÃ³n para realizar cambios", "warning"); return; }
+    if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
     const nombre = (newIngr[item.id]?.nombre || "").trim();
     if (!nombre) return;
     const nid = Math.max(0, ...item.ingredientes.map(g => g.id)) + 1;
@@ -3117,7 +3147,7 @@ export default function App() {
     setNewIngr(p => ({ ...p, [item.id]: { nombre: "", removable: true, on: true, extra: "" } }));
   }
   function addMenuCategoria(rawName) {
-    if (!menuEditMode) { notify("ActivÃ¡ el modo ediciÃ³n para realizar cambios", "warning"); return; }
+    if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
     const categoria = normalizeCategoriaNombre(rawName);
     if (!categoria) return;
     upd(cid, c => {
@@ -3129,7 +3159,7 @@ export default function App() {
     setNewCatName("");
   }
   function requestDeleteMenuCategoria(rawCategoria) {
-    if (!menuEditMode) { notify("ActivÃ¡ el modo ediciÃ³n para realizar cambios", "warning"); return; }
+    if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
     const categoria = normalizeCategoriaNombre(rawCategoria);
     if (!categoria) return;
     const key = normalizeText(categoria);
@@ -3141,7 +3171,7 @@ export default function App() {
     }
     const mensaje = productosEnCategoria > 0
       ? `La categoria \"${categoria}\" tiene ${productosEnCategoria} producto${productosEnCategoria === 1 ? "" : "s"}. Se moveran a \"${reemplazo}\" para no perderlos.`
-      : `Se eliminara la categoria \"${categoria}\".`;
+      : `Se eliminará la categoria \"${categoria}\".`;
 
     askConfirm({
       title: "Eliminar categoria",
@@ -3160,7 +3190,7 @@ export default function App() {
     });
   }
   function moveIngrediente(itemId, fromIndex, delta) {
-    if (!menuEditMode) { notify("ActivÃ¡ el modo ediciÃ³n para realizar cambios", "warning"); return; }
+    if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
     updItem(itemId, i => {
       if (fromIndex < 0 || fromIndex >= i.ingredientes.length) return i;
       const target = fromIndex + delta;
@@ -3171,7 +3201,7 @@ export default function App() {
     });
   }
   function moveMenuItem(itemId, categoria, delta) {
-    if (!menuEditMode) { notify("ActivÃ¡ el modo ediciÃ³n para realizar cambios", "warning"); return; }
+    if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
     upd(cid, c => {
       const menu = [...(c.menu || [])];
       const idxs = [];
@@ -3817,10 +3847,10 @@ export default function App() {
         </>}
         <Field label="Color"><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>{PALETA.map(p => <div key={p.color} onClick={() => setForm(f => ({ ...f, color: p.color, textColor: p.text }))} style={{ width: 32, height: 32, borderRadius: 9, background: p.color, cursor: "pointer", border: form.color === p.color ? "2px solid var(--color-text-primary)" : "2px solid transparent" }} />)}</div></Field>
 
-        {/* -- PersonalizaciÃ³n del menÃº -- */}
+        {/* -- Personalización del menú -- */}
         {isEdit && <>
           <div style={{ borderTop: "1px solid var(--color-border-tertiary)", margin: "4px 0" }} />
-          <div style={{ fontSize: 13, fontWeight: 600, color: "var(--color-text-primary)", letterSpacing: 0.3 }}>Personalizar menÃº</div>
+          <div style={{ fontSize: 13, fontWeight: 600, color: "var(--color-text-primary)", letterSpacing: 0.3 }}>Personalizar menú</div>
 
           <Field label="Tema visual">
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
@@ -3839,7 +3869,7 @@ export default function App() {
             </div>
           </Field>
 
-          <Field label="TipografÃ­a del tÃ­tulo">
+          <Field label="Tipografía del título">
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               {MENU_FONTS.map(f => (
                 <div key={f.id} onClick={() => setForm(prev => ({ ...prev, menuFuente: f.id }))}
@@ -3874,12 +3904,12 @@ export default function App() {
             <input value={form.logoUrl || ""} onChange={e => setForm(f => ({ ...f, logoUrl: e.target.value }))} placeholder="https://ejemplo.com/logo.png" style={{ width: "100%", boxSizing: "border-box" }} />
           </Field>
 
-          <Field label="Colores del menÃº" hint="Personaliza cada elemento">
+          <Field label="Colores del menú" hint="Personaliza cada elemento">
             <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-start" }}>
               {[
-                { key: "colorPrimario", label: "Botones", hint: "Fondo del botÃ³n" },
-                { key: "colorTexto", label: "Texto btn", hint: "Texto del botÃ³n" },
-                { key: "colorFondo", label: "Fondo", hint: "Fondo del menÃº" },
+                { key: "colorPrimario", label: "Botones", hint: "Fondo del botón" },
+                { key: "colorTexto", label: "Texto btn", hint: "Texto del botón" },
+                { key: "colorFondo", label: "Fondo", hint: "Fondo del menú" },
                 { key: "colorCard", label: "Cards", hint: "Fondo de items" },
                 { key: "colorTextoGeneral", label: "Texto", hint: "Texto principal" },
                 { key: "colorBordeBtn", label: "Borde btn", hint: "Borde de botones" },
@@ -4256,7 +4286,7 @@ export default function App() {
       const disp = PAGOS_OPT.filter(m => !comercio.pagos.find(p => p.metodo === m));
       return <Modal title="Nuevo metodo de pago" onClose={() => setModal(null)}>
         {editLocked && <div style={{ fontSize: 12, color: "var(--color-text-danger)" }}>Activa el modo edicion para guardar cambios en pagos.</div>}
-        <Field label="Metodo"><select value={form.metodo || disp[0]} onChange={e => setForm(f => ({ ...f, metodo: e.target.value }))} style={{ width: "100%", boxSizing: "border-box" }}>{disp.map(m => <option key={m}>{m}</option>)}</select></Field>
+        <Field label="Método"><select value={form.metodo || disp[0]} onChange={e => setForm(f => ({ ...f, metodo: e.target.value }))} style={{ width: "100%", boxSizing: "border-box" }}>{disp.map(m => <option key={m}>{m}</option>)}</select></Field>
         <Btn primary full disabled={editLocked} onClick={() => {
           if (editLocked) {
             notify("Activa el modo edicion para modificar pagos.", "error");
@@ -4454,7 +4484,7 @@ export default function App() {
   }
   if (appView === "delivery" && session?.role === "delivery") {
     const comercioDelivery = data.find(c => Number(c.id) === Number(cid));
-    const deliveryUserIdSesion = session.deliveryUserId ?? session.id;
+    const deliveryUserIdSesion = resolveSessionDeliveryUserId(session, users);
     const pedidosDelivery = !deliveryUserIdSesion ? [] : pedidos.filter(p =>
       Number(p.comercioId) === Number(cid) &&
       p.estado === "en_camino" &&
@@ -4521,7 +4551,7 @@ export default function App() {
     if (!lazySharedUi || !data || data.length === 0) {
       return withToasts(<>
         <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "32px 16px", background: "#ffcccc", color: "#cc0000", flexDirection: "column", gap: 20 }}>
-          <div style={{ fontSize: 24, fontWeight: "bold" }}>âŒ ERROR</div>
+          <div style={{ fontSize: 24, fontWeight: "bold" }}>❌ ERROR</div>
           <div style={{ fontSize: 16, fontWeight: "bold" }}>Error cargando datos</div>
         </div>
       </>);
@@ -4550,7 +4580,7 @@ export default function App() {
     { id: "edicion", label: "Edicion" },
     { id: "clientes", label: "Clientes" },
   ];
-  const EDIT_TABS = [{ id: "menu", label: "Menu" }, { id: "envios", label: "Envios" }, { id: "pagos", label: "Pagos" }, { id: "opciones", label: "Opciones" }];
+  const EDIT_TABS = [{ id: "menu", label: "Menu" }, { id: "envios", label: "Envíos" }, { id: "pagos", label: "Pagos" }, { id: "opciones", label: "Opciones" }];
 
   return withToasts(<div style={{ padding: isMobile ? "16px 0" : "24px", width: "100%", maxWidth: "100%", boxSizing: "border-box" }}>
     {renderModal()}
@@ -4612,9 +4642,9 @@ export default function App() {
     {/* PEDIDOS - alertas de opciones activas */}
     {tab === "pedidos" && (() => {
       const alertas = [
-        comercio?.forzarCierre && { color: STATUS.error.urgent, bg: ALERTS.closed.bg, border: ALERTS.closed.border, icon: "ðŸ”´", texto: "Comercio cerrado temporalmente", sub: "Los clientes no pueden hacer pedidos." },
-        comercio?.deliverySuspendido && { color: STATUS.info.lighter, bg: ALERTS.deliverySuspended.bg, border: ALERTS.deliverySuspended.border, icon: "ðŸ›µ", texto: "Delivery suspendido", sub: "Solo estÃ¡ disponible el retiro en local." },
-        comercio?.avisoDemora && { color: STATUS.warning.main, bg: ALERTS.delay.bg, border: ALERTS.delay.border, icon: "âš ï¸", texto: "Aviso de demora activo", sub: "Los clientes ven un aviso por condiciones climÃ¡ticas." },
+        comercio?.forzarCierre && { color: STATUS.error.urgent, bg: ALERTS.closed.bg, border: ALERTS.closed.border, icon: "🔴", texto: "Comercio cerrado temporalmente", sub: "Los clientes no pueden hacer pedidos." },
+        comercio?.deliverySuspendido && { color: STATUS.info.lighter, bg: ALERTS.deliverySuspended.bg, border: ALERTS.deliverySuspended.border, icon: "🛵", texto: "Delivery suspendido", sub: "Solo está disponible el retiro en local." },
+        comercio?.avisoDemora && { color: STATUS.warning.main, bg: ALERTS.delay.bg, border: ALERTS.delay.border, icon: "⚠️", texto: "Aviso de demora activo", sub: "Los clientes ven un aviso por condiciones climáticas." },
       ].filter(Boolean);
       if (!alertas.length) return null;
       return <div style={{ display: "grid", gap: 8, marginBottom: 16 }}>
@@ -4660,7 +4690,7 @@ export default function App() {
       </AppCard>
       <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(3,1fr)", gap: 10 }}>
         <div style={{ background: "var(--color-background-secondary)", borderRadius: R.lg, padding: "16px" }}><div style={{ fontSize: 24, fontWeight: 500 }}>{comercio.menu.filter(i => i.on).length}</div><div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Productos activos</div></div>
-        <div style={{ background: "var(--color-background-secondary)", borderRadius: R.lg, padding: "16px" }}><div style={{ fontSize: 24, fontWeight: 500 }}>{comercio.envios.filter(i => i.on).length}</div><div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Envios activos</div></div>
+        <div style={{ background: "var(--color-background-secondary)", borderRadius: R.lg, padding: "16px" }}><div style={{ fontSize: 24, fontWeight: 500 }}>{comercio.envios.filter(i => i.on).length}</div><div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Envíos activos</div></div>
         <div style={{ background: "var(--color-background-secondary)", borderRadius: R.lg, padding: "16px" }}><div style={{ fontSize: 24, fontWeight: 500 }}>{comercio.pagos.filter(i => i.on).length}</div><div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Pagos activos</div></div>
       </div>
     </div>}
@@ -4693,14 +4723,14 @@ export default function App() {
               const count = (comercio.menu || []).filter(item => normalizeText(item?.cat) === normalizeText(cat)).length;
               return <div key={cat} style={{ display: "inline-flex", alignItems: "center", gap: 2 }}>
                 <Chip c="gray" small>{count > 0 ? `${cat} (${count})` : cat}</Chip>
-                {menuEditMode && idx > 0 && <IconBtn title={`Subir ${cat}`} onClick={() => { if (!menuEditMode) { notify("ActivÃ¡ el modo ediciÃ³n para realizar cambios", "warning"); return; } upd(cid, c => { const arr = getMenuCategorias(c); const i = arr.indexOf(cat); if (i <= 0) return c; const next = [...arr];[next[i - 1], next[i]] = [next[i], next[i - 1]]; return { ...c, contacto: { ...(c.contacto || {}), menuCategorias: next } }; }); }}>â†‘</IconBtn>}
-                {menuEditMode && idx < cats.length - 1 && <IconBtn title={`Bajar ${cat}`} onClick={() => { if (!menuEditMode) { notify("ActivÃ¡ el modo ediciÃ³n para realizar cambios", "warning"); return; } upd(cid, c => { const arr = getMenuCategorias(c); const i = arr.indexOf(cat); if (i >= arr.length - 1) return c; const next = [...arr];[next[i], next[i + 1]] = [next[i + 1], next[i]]; return { ...c, contacto: { ...(c.contacto || {}), menuCategorias: next } }; }); }}>â†“</IconBtn>}
+                {menuEditMode && idx > 0 && <IconBtn title={`Subir ${cat}`} onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } upd(cid, c => { const arr = getMenuCategorias(c); const i = arr.indexOf(cat); if (i <= 0) return c; const next = [...arr];[next[i - 1], next[i]] = [next[i], next[i - 1]]; return { ...c, contacto: { ...(c.contacto || {}), menuCategorias: next } }; }); }}>↑</IconBtn>}
+                {menuEditMode && idx < cats.length - 1 && <IconBtn title={`Bajar ${cat}`} onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } upd(cid, c => { const arr = getMenuCategorias(c); const i = arr.indexOf(cat); if (i >= arr.length - 1) return c; const next = [...arr];[next[i], next[i + 1]] = [next[i + 1], next[i]]; return { ...c, contacto: { ...(c.contacto || {}), menuCategorias: next } }; }); }}>↓</IconBtn>}
                 {menuEditMode && <IconBtn danger title={`Eliminar categoria ${cat}`} onClick={() => requestDeleteMenuCategoria(cat)}>x</IconBtn>}
               </div>;
             })}
           </div>
         </div>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: isMobile ? "wrap" : "nowrap", gap: isMobile ? 8 : 0, marginBottom: 16 }}><span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>{comercio.menu.length} productos  {comercio.menu.filter(i => i.on).length} disponibles</span><Btn small disabled={!menuEditMode} onClick={() => { if (!menuEditMode) { notify("ActivÃ¡ el modo ediciÃ³n para realizar cambios", "warning"); return; } setForm({ nombre: "", cat: cats[0] || "", catCustom: cats.length === 0, descripcion: "", precio: "", variantes: [], minIngredientes: "", maxIngredientes: "", grupoVolumen: "", escalaVolumen: [] }); setModal("addItem"); }}>+ Producto</Btn></div>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: isMobile ? "wrap" : "nowrap", gap: isMobile ? 8 : 0, marginBottom: 16 }}><span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>{comercio.menu.length} productos  {comercio.menu.filter(i => i.on).length} disponibles</span><Btn small disabled={!menuEditMode} onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } setForm({ nombre: "", cat: cats[0] || "", catCustom: cats.length === 0, descripcion: "", precio: "", variantes: [], minIngredientes: "", maxIngredientes: "", grupoVolumen: "", escalaVolumen: [] }); setModal("addItem"); }}>+ Producto</Btn></div>
         {cats.length === 0 && <div style={{ textAlign: "center", padding: "40px 0", color: "var(--color-text-secondary)" }}><div style={{ fontSize: 28, marginBottom: 8, opacity: .3 }}></div><div style={{ fontSize: 13 }}>Sin productos.</div></div>}
         {cats.map(cat => <div key={cat} style={{ marginBottom: 22 }}>
           {(() => {
@@ -4721,21 +4751,21 @@ export default function App() {
                       <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0, alignSelf: isMobile ? "flex-end" : "center", flexWrap: "wrap", justifyContent: "flex-end" }}>
                         {!item.on && <Chip c="red" small>Off</Chip>}
                         <IconBtn onClick={() => setExpandedItem(expanded ? null : item.id)}><svg width="14" height="14" viewBox="0 0 12 12" fill="none" style={{ transition: "transform .2s", transform: expanded ? "rotate(180deg)" : "rotate(0)" }}><path d="M2 4l4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg></IconBtn>
-                        <Toggle val={item.on} onChange={v => { if (!menuEditMode) { notify("ActivÃ¡ el modo ediciÃ³n para realizar cambios", "warning"); return; } updItem(item.id, i => ({ ...i, on: v })); }} size={20} />
-                        {idx > 0 && <IconBtn title="Subir producto" onClick={() => { if (!menuEditMode) { notify("ActivÃ¡ el modo ediciÃ³n para realizar cambios", "warning"); return; } moveMenuItem(item.id, cat, -1); }}>{"\u2191"}</IconBtn>}
-                        {idx < arr.length - 1 && <IconBtn title="Bajar producto" onClick={() => { if (!menuEditMode) { notify("ActivÃ¡ el modo ediciÃ³n para realizar cambios", "warning"); return; } moveMenuItem(item.id, cat, 1); }}>{"\u2193"}</IconBtn>}
-                        <IconBtn title="Editar producto" onClick={() => { if (!menuEditMode) { notify("ActivÃ¡ el modo ediciÃ³n para realizar cambios", "warning"); return; } const variantesDraft = getItemUnidadesActivas(item).map(u => ({ nombre: u.nombre, precio: String(u.precio), grupoCantidad: u.grupoCantidad ? String(u.grupoCantidad) : "", ...(Object.prototype.hasOwnProperty.call(u, "esMitad") ? { esMitad: u.esMitad === true } : {}) })); const variantesConSugerencias = item.grupoVolumen ? completarGrupoCantidadVariantes(variantesDraft) : variantesDraft; setForm({ nombre: item.nombre, cat: item.cat, descripcion: item.descripcion || "", precio: item.precio, variantes: comercio?.mitadItemRequerido ? completarEsMitadVariantes(variantesConSugerencias) : variantesConSugerencias, minIngredientes: item.minIngredientes || "", maxIngredientes: item.maxIngredientes || "", etiqueta: item.etiqueta || "", precioOriginal: item.precioOriginal || "", grupoVolumen: item.grupoVolumen || "", escalaVolumen: (item.escalaVolumen || []).map(e => ({ desde: String(e.desde), precioPorUnidad: e.precioPorUnidad ? String(e.precioPorUnidad) : "", precioTotal: e.precioTotal ? String(e.precioTotal) : "" })) }); setEditId(item.id); setModal("editItem"); }}><svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></IconBtn>
-                        <IconBtn danger title="Eliminar producto" onClick={() => { if (!menuEditMode) { notify("ActivÃ¡ el modo ediciÃ³n para realizar cambios", "warning"); return; } askConfirm({ title: "Eliminar producto", message: `Se eliminara \"${item.nombre}\" del menu. Esta accion no se puede deshacer.`, confirmLabel: "Eliminar producto", onConfirm: () => upd(cid, c => ({ ...c, menu: c.menu.filter(i => i.id !== item.id) })), danger: true }); }}>x</IconBtn>
+                        <Toggle val={item.on} onChange={v => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } updItem(item.id, i => ({ ...i, on: v })); }} size={20} />
+                        {idx > 0 && <IconBtn title="Subir producto" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } moveMenuItem(item.id, cat, -1); }}>{"\u2191"}</IconBtn>}
+                        {idx < arr.length - 1 && <IconBtn title="Bajar producto" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } moveMenuItem(item.id, cat, 1); }}>{"\u2193"}</IconBtn>}
+                        <IconBtn title="Editar producto" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } const variantesDraft = getItemUnidadesActivas(item).map(u => ({ nombre: u.nombre, precio: String(u.precio), grupoCantidad: u.grupoCantidad ? String(u.grupoCantidad) : "", ...(Object.prototype.hasOwnProperty.call(u, "esMitad") ? { esMitad: u.esMitad === true } : {}) })); const variantesConSugerencias = item.grupoVolumen ? completarGrupoCantidadVariantes(variantesDraft) : variantesDraft; setForm({ nombre: item.nombre, cat: item.cat, descripcion: item.descripcion || "", precio: item.precio, variantes: comercio?.mitadItemRequerido ? completarEsMitadVariantes(variantesConSugerencias) : variantesConSugerencias, minIngredientes: item.minIngredientes || "", maxIngredientes: item.maxIngredientes || "", etiqueta: item.etiqueta || "", precioOriginal: item.precioOriginal || "", grupoVolumen: item.grupoVolumen || "", escalaVolumen: (item.escalaVolumen || []).map(e => ({ desde: String(e.desde), precioPorUnidad: e.precioPorUnidad ? String(e.precioPorUnidad) : "", precioTotal: e.precioTotal ? String(e.precioTotal) : "" })) }); setEditId(item.id); setModal("editItem"); }}><svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></IconBtn>
+                        <IconBtn danger title="Eliminar producto" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } askConfirm({ title: "Eliminar producto", message: `Se eliminará \"${item.nombre}\" del menu. Esta accion no se puede deshacer.`, confirmLabel: "Eliminar producto", onConfirm: () => upd(cid, c => ({ ...c, menu: c.menu.filter(i => i.id !== item.id) })), danger: true }); }}>x</IconBtn>
                       </div>
                     </div>
                     {expanded && <div style={{ borderTop: "0.5px solid var(--color-border-tertiary)", background: "var(--color-background-secondary)", padding: "14px 16px" }}>
                       <div style={{ fontSize: 11, fontWeight: 500, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: .9, marginBottom: 8 }}>Ingredientes</div>
                       {item.ingredientes.length === 0 && <p style={{ fontSize: 13, color: "var(--color-text-tertiary)", margin: "0 0 10px" }}>Sin ingredientes.</p>}
-                      <div style={{ display: "grid", gap: 0 }}>{item.ingredientes.map((g, gi, ga) => <div key={g.id}>{editIngr?.itemId === item.id && editIngr?.ingrId === g.id ? (<div style={{ display: "grid", gap: 8, padding: "8px 0" }}><input value={editIngr.nombre} onChange={e => setEditIngr(p => ({ ...p, nombre: e.target.value }))} onKeyDown={e => { if (e.key === "Enter") saveEditIngr(); if (e.key === "Escape") setEditIngr(null); }} style={{ fontSize: 13 }} autoFocus /><input type="number" min="0" step="1" value={editIngr.extra ?? 0} onChange={e => setEditIngr(p => ({ ...p, extra: e.target.value }))} placeholder="Precio extra ($)" style={{ fontSize: 13 }} /><div style={{ display: "grid", gap: 6 }}><label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", userSelect: "none" }}><div onClick={() => setEditIngr(p => { const nextRemovable = p?.removable === false ? true : false; return { ...p, removable: nextRemovable, on: nextRemovable ? (p?.on !== false) : true }; })} style={{ width: 18, height: 18, borderRadius: 5, border: `1.5px solid ${editIngr.removable === false ? "#1D9E75" : "var(--color-border-secondary)"}`, background: editIngr.removable === false ? "#1D9E75" : "transparent", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, transition: "all .15s" }}>{editIngr.removable === false && <svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>}</div><span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Ingrediente obligatorio</span></label><label style={{ display: "flex", alignItems: "center", gap: 8, cursor: editIngr.removable === false ? "default" : "pointer", userSelect: "none", opacity: editIngr.removable === false ? 0.6 : 1 }}><div onClick={editIngr.removable === false ? undefined : () => setEditIngr(p => ({ ...p, on: p?.on === false ? true : false }))} style={{ width: 18, height: 18, borderRadius: 5, border: `1.5px solid ${editIngr.on !== false ? "#1D9E75" : "var(--color-border-secondary)"}`, background: editIngr.on !== false ? "#1D9E75" : "transparent", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, transition: "all .15s" }}>{editIngr.on !== false && <svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>}</div><span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Seleccionado por defecto</span></label></div><div style={{ display: "flex", gap: 8, alignItems: "center" }}><Btn small primary onClick={saveEditIngr}>Guardar</Btn><Btn ghost small onClick={() => setEditIngr(null)}>Cancelar</Btn></div></div>) : (<div style={{ display: "flex", alignItems: isMobile ? "flex-start" : "center", flexDirection: isMobile ? "column" : "row", justifyContent: "space-between", padding: "6px 0", gap: 8 }}><div style={{ display: "flex", alignItems: "center", gap: 6, flex: 1, width: "100%", minWidth: 0, flexWrap: "wrap" }}><Checkbox checked={g.on !== false} onChange={() => { if (!menuEditMode) { notify("ActivÃ¡ el modo ediciÃ³n para realizar cambios", "warning"); return; } updItem(item.id, i => ({ ...i, ingredientes: i.ingredientes.map(x => x.id === g.id ? { ...x, on: x.on === false } : x) })); }} label={g.nombre} muted={g.on === false} />{g.removable === false && <Chip c="amber" small>oblig.</Chip>}<Chip c={g.on === false ? "gray" : "green"} small>{g.on === false ? "por defecto: no" : "por defecto: si"}</Chip>{Number(g.extra || 0) > 0 && <Chip c="blue" small>+ $ {Number(g.extra || 0).toLocaleString("es-AR")}</Chip>}</div><div style={{ display: "flex", alignItems: "center", flexShrink: 0, alignSelf: isMobile ? "flex-end" : "center", flexWrap: "wrap", justifyContent: "flex-end" }}><IconBtn title="Editar ingrediente" onClick={() => { if (!menuEditMode) { notify("ActivÃ¡ el modo ediciÃ³n para realizar cambios", "warning"); return; } setEditIngr({ itemId: item.id, ingrId: g.id, nombre: g.nombre, on: g.on !== false, removable: g.removable !== false, extra: g.extra ?? 0 }); }}><svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></IconBtn>{gi > 0 && <IconBtn title="Subir ingrediente" onClick={() => { if (!menuEditMode) { notify("ActivÃ¡ el modo ediciÃ³n para realizar cambios", "warning"); return; } moveIngrediente(item.id, gi, -1); }}>{"\u2191"}</IconBtn>}{gi < ga.length - 1 && <IconBtn title="Bajar ingrediente" onClick={() => { if (!menuEditMode) { notify("ActivÃ¡ el modo ediciÃ³n para realizar cambios", "warning"); return; } moveIngrediente(item.id, gi, 1); }}>{"\u2193"}</IconBtn>}<IconBtn title={g.removable === false ? "Marcar como opcional" : "Marcar como obligatorio"} onClick={() => { if (!menuEditMode) { notify("ActivÃ¡ el modo ediciÃ³n para realizar cambios", "warning"); return; } updItem(item.id, i => ({ ...i, ingredientes: i.ingredientes.map(x => x.id === g.id ? { ...x, removable: x.removable === false ? true : false } : x) })); }}>{g.removable === false ? "Opc." : "Oblig."}</IconBtn><IconBtn danger title="Eliminar ingrediente" onClick={() => { if (!menuEditMode) { notify("ActivÃ¡ el modo ediciÃ³n para realizar cambios", "warning"); return; } askConfirm({ title: "Eliminar ingrediente", message: `Se eliminara el ingrediente \"${g.nombre}\" de ${item.nombre}.`, confirmLabel: "Eliminar ingrediente", onConfirm: () => updItem(item.id, i => ({ ...i, ingredientes: i.ingredientes.filter(x => x.id !== g.id) })), danger: true }); }}>x</IconBtn></div></div>)}{gi < ga.length - 1 && <Divider />}</div>)}</div>
+                      <div style={{ display: "grid", gap: 0 }}>{item.ingredientes.map((g, gi, ga) => <div key={g.id}>{editIngr?.itemId === item.id && editIngr?.ingrId === g.id ? (<div style={{ display: "grid", gap: 8, padding: "8px 0" }}><input value={editIngr.nombre} onChange={e => setEditIngr(p => ({ ...p, nombre: e.target.value }))} onKeyDown={e => { if (e.key === "Enter") saveEditIngr(); if (e.key === "Escape") setEditIngr(null); }} style={{ fontSize: 13 }} autoFocus /><input type="number" min="0" step="1" value={editIngr.extra ?? 0} onChange={e => setEditIngr(p => ({ ...p, extra: e.target.value }))} placeholder="Precio extra ($)" style={{ fontSize: 13 }} /><div style={{ display: "grid", gap: 6 }}><label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", userSelect: "none" }}><div onClick={() => setEditIngr(p => { const nextRemovable = p?.removable === false ? true : false; return { ...p, removable: nextRemovable, on: nextRemovable ? (p?.on !== false) : true }; })} style={{ width: 18, height: 18, borderRadius: 5, border: `1.5px solid ${editIngr.removable === false ? "#1D9E75" : "var(--color-border-secondary)"}`, background: editIngr.removable === false ? "#1D9E75" : "transparent", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, transition: "all .15s" }}>{editIngr.removable === false && <svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>}</div><span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Ingrediente obligatorio</span></label><label style={{ display: "flex", alignItems: "center", gap: 8, cursor: editIngr.removable === false ? "default" : "pointer", userSelect: "none", opacity: editIngr.removable === false ? 0.6 : 1 }}><div onClick={editIngr.removable === false ? undefined : () => setEditIngr(p => ({ ...p, on: p?.on === false ? true : false }))} style={{ width: 18, height: 18, borderRadius: 5, border: `1.5px solid ${editIngr.on !== false ? "#1D9E75" : "var(--color-border-secondary)"}`, background: editIngr.on !== false ? "#1D9E75" : "transparent", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, transition: "all .15s" }}>{editIngr.on !== false && <svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>}</div><span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Seleccionado por defecto</span></label></div><div style={{ display: "flex", gap: 8, alignItems: "center" }}><Btn small primary onClick={saveEditIngr}>Guardar</Btn><Btn ghost small onClick={() => setEditIngr(null)}>Cancelar</Btn></div></div>) : (<div style={{ display: "flex", alignItems: isMobile ? "flex-start" : "center", flexDirection: isMobile ? "column" : "row", justifyContent: "space-between", padding: "6px 0", gap: 8 }}><div style={{ display: "flex", alignItems: "center", gap: 6, flex: 1, width: "100%", minWidth: 0, flexWrap: "wrap" }}><Checkbox checked={g.on !== false} onChange={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } updItem(item.id, i => ({ ...i, ingredientes: i.ingredientes.map(x => x.id === g.id ? { ...x, on: x.on === false } : x) })); }} label={g.nombre} muted={g.on === false} />{g.removable === false && <Chip c="amber" small>oblig.</Chip>}<Chip c={g.on === false ? "gray" : "green"} small>{g.on === false ? "por defecto: no" : "por defecto: si"}</Chip>{Number(g.extra || 0) > 0 && <Chip c="blue" small>+ $ {Number(g.extra || 0).toLocaleString("es-AR")}</Chip>}</div><div style={{ display: "flex", alignItems: "center", flexShrink: 0, alignSelf: isMobile ? "flex-end" : "center", flexWrap: "wrap", justifyContent: "flex-end" }}><IconBtn title="Editar ingrediente" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } setEditIngr({ itemId: item.id, ingrId: g.id, nombre: g.nombre, on: g.on !== false, removable: g.removable !== false, extra: g.extra ?? 0 }); }}><svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></IconBtn>{gi > 0 && <IconBtn title="Subir ingrediente" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } moveIngrediente(item.id, gi, -1); }}>{"\u2191"}</IconBtn>}{gi < ga.length - 1 && <IconBtn title="Bajar ingrediente" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } moveIngrediente(item.id, gi, 1); }}>{"\u2193"}</IconBtn>}<IconBtn title={g.removable === false ? "Marcar como opcional" : "Marcar como obligatorio"} onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } updItem(item.id, i => ({ ...i, ingredientes: i.ingredientes.map(x => x.id === g.id ? { ...x, removable: x.removable === false ? true : false } : x) })); }}>{g.removable === false ? "Opc." : "Oblig."}</IconBtn><IconBtn danger title="Eliminar ingrediente" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } askConfirm({ title: "Eliminar ingrediente", message: `Se eliminará el ingrediente \"${g.nombre}\" de ${item.nombre}.`, confirmLabel: "Eliminar ingrediente", onConfirm: () => updItem(item.id, i => ({ ...i, ingredientes: i.ingredientes.filter(x => x.id !== g.id) })), danger: true }); }}>x</IconBtn></div></div>)}{gi < ga.length - 1 && <Divider />}</div>)}</div>
                       <div style={{ marginTop: 12, borderTop: "0.5px solid var(--color-border-tertiary)", paddingTop: 12, display: "grid", gap: 8 }}>
                         <div style={{ display: "flex", gap: 8, flexWrap: isMobile ? "wrap" : "nowrap" }}><input value={newIngr[item.id]?.nombre || ""} onChange={e => setNewIngr(p => ({ ...p, [item.id]: { ...p[item.id], nombre: e.target.value } }))} onKeyDown={e => { if (e.key === "Enter") addIngrediente(item); }} placeholder="Nuevo ingrediente..." style={{ flex: "1 1 220px", fontSize: 13 }} /><input type="number" min="0" step="1" value={newIngr[item.id]?.extra ?? ""} onChange={e => setNewIngr(p => ({ ...p, [item.id]: { ...p[item.id], extra: e.target.value } }))} placeholder="Extra $" style={{ width: isMobile ? "100%" : 110, fontSize: 13 }} /><Btn small onClick={() => addIngrediente(item)}>Agregar</Btn></div>
-                        <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", userSelect: "none" }}><div onClick={() => { if (!menuEditMode) { notify("ActivÃ¡ el modo ediciÃ³n para realizar cambios", "warning"); return; } setNewIngr(p => ({ ...p, [item.id]: { ...p[item.id], removable: p[item.id]?.removable === false } })); }} style={{ width: 18, height: 18, borderRadius: 5, border: `1.5px solid ${newIngr[item.id]?.removable === false ? "#1D9E75" : "var(--color-border-secondary)"}`, background: newIngr[item.id]?.removable === false ? "#1D9E75" : "transparent", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, transition: "all .15s" }}>{newIngr[item.id]?.removable === false && <svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>}</div><span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Ingrediente obligatorio</span></label>
-                        <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", userSelect: "none" }}><div onClick={() => { if (!menuEditMode) { notify("ActivÃ¡ el modo ediciÃ³n para realizar cambios", "warning"); return; } setNewIngr(p => ({ ...p, [item.id]: { ...p[item.id], on: p[item.id]?.on === false } })); }} style={{ width: 18, height: 18, borderRadius: 5, border: `1.5px solid ${newIngr[item.id]?.on !== false ? "#1D9E75" : "var(--color-border-secondary)"}`, background: newIngr[item.id]?.on !== false ? "#1D9E75" : "transparent", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, transition: "all .15s" }}>{newIngr[item.id]?.on !== false && <svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>}</div><span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Seleccionado por defecto</span></label>
+                        <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", userSelect: "none" }}><div onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } setNewIngr(p => ({ ...p, [item.id]: { ...p[item.id], removable: p[item.id]?.removable === false } })); }} style={{ width: 18, height: 18, borderRadius: 5, border: `1.5px solid ${newIngr[item.id]?.removable === false ? "#1D9E75" : "var(--color-border-secondary)"}`, background: newIngr[item.id]?.removable === false ? "#1D9E75" : "transparent", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, transition: "all .15s" }}>{newIngr[item.id]?.removable === false && <svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>}</div><span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Ingrediente obligatorio</span></label>
+                        <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", userSelect: "none" }}><div onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } setNewIngr(p => ({ ...p, [item.id]: { ...p[item.id], on: p[item.id]?.on === false } })); }} style={{ width: 18, height: 18, borderRadius: 5, border: `1.5px solid ${newIngr[item.id]?.on !== false ? "#1D9E75" : "var(--color-border-secondary)"}`, background: newIngr[item.id]?.on !== false ? "#1D9E75" : "transparent", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, transition: "all .15s" }}>{newIngr[item.id]?.on !== false && <svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>}</div><span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Seleccionado por defecto</span></label>
                       </div>
                     </div>}
                   </AppCard>;
@@ -4750,7 +4780,7 @@ export default function App() {
     {tab === "edicion" && editTab === "envios" && <div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: isMobile ? "wrap" : "nowrap", gap: isMobile ? 8 : 0, marginBottom: 16 }}>
         <span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>{comercio.envios.length} tipos</span>
-        <Btn small disabled={!menuEditMode} onClick={() => { if (!menuEditMode) { notify("ActivÃ¡ el modo ediciÃ³n para realizar cambios", "warning"); return; } setForm({ tipo: ENVIOS_OPT[0], costo: "", horarios: [] }); setModal("addEnvio"); }}>+ Envio</Btn>
+        <Btn small disabled={!menuEditMode} onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } setForm({ tipo: ENVIOS_OPT[0], costo: "", horarios: [] }); setModal("addEnvio"); }}>+ Envío</Btn>
       </div>
       <AppCard sx={{ overflow: "hidden" }}>
         {comercio.envios.map((e, idx, arr) => {
@@ -4761,9 +4791,9 @@ export default function App() {
                 <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 2 }}>{e.costo === 0 ? "Gratis" : `$ ${e.costo.toLocaleString("es-AR")}`}</div>
                 {horariosEnvio.length > 0 && <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 3 }}>Horario propio: {horariosEnvio.length} franja{horariosEnvio.length === 1 ? "" : "s"}</div>}
               </div>
-              <Btn small disabled={!menuEditMode} onClick={() => { if (!menuEditMode) { notify("ActivÃ¡ el modo ediciÃ³n para realizar cambios", "warning"); return; } setEditId(e.id); setForm({ costo: e.costo, horarios: normalizeHorarioRowsForEditor(horariosEnvio) }); setModal("editEnvio"); }}>Editar</Btn>
-              <Toggle val={e.on} onChange={v => { if (!menuEditMode) { notify("ActivÃ¡ el modo ediciÃ³n para realizar cambios", "warning"); return; } upd(cid, c => ({ ...c, envios: c.envios.map(x => x.id === e.id ? { ...x, on: v } : x) })); }} />
-              <IconBtn danger title="Eliminar envio" onClick={() => { if (!menuEditMode) { notify("ActivÃ¡ el modo ediciÃ³n para realizar cambios", "warning"); return; } askConfirm({ title: "Eliminar envio", message: `Se eliminara el tipo de envio \"${e.tipo}\".`, confirmLabel: "Eliminar envio", onConfirm: () => upd(cid, c => ({ ...c, envios: c.envios.filter(x => x.id !== e.id) })), danger: true }); }}>x</IconBtn>
+              <Btn small disabled={!menuEditMode} onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } setEditId(e.id); setForm({ costo: e.costo, horarios: normalizeHorarioRowsForEditor(horariosEnvio) }); setModal("editEnvio"); }}>Editar</Btn>
+              <Toggle val={e.on} onChange={v => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } upd(cid, c => ({ ...c, envios: c.envios.map(x => x.id === e.id ? { ...x, on: v } : x) })); }} />
+              <IconBtn danger title="Eliminar envio" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } askConfirm({ title: "Eliminar envio", message: `Se eliminará el tipo de envio \"${e.tipo}\".`, confirmLabel: "Eliminar envio", onConfirm: () => upd(cid, c => ({ ...c, envios: c.envios.filter(x => x.id !== e.id) })), danger: true }); }}>x</IconBtn>
             </div>
             {idx < arr.length - 1 && <Divider />}
           </div>;
@@ -4778,8 +4808,8 @@ export default function App() {
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: isMobile ? "wrap" : "nowrap", gap: isMobile ? 8 : 0, marginBottom: 16 }}>
           <span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>{comercio.pagos.length} metodos</span>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: isMobile ? "flex-end" : "flex-start" }}>
-            {tieneMercadoPago && <Btn small disabled={!menuEditMode} onClick={() => { if (!menuEditMode) { notify("ActivÃ¡ el modo ediciÃ³n para realizar cambios", "warning"); return; } openMercadoPagoConfigModal(cid); }}>Configurar Mercado Pago</Btn>}
-            {disp.length > 0 && <Btn small disabled={!menuEditMode} onClick={() => { if (!menuEditMode) { notify("ActivÃ¡ el modo ediciÃ³n para realizar cambios", "warning"); return; } setForm({ metodo: disp[0] }); setModal("addPago"); }}>+ Metodo</Btn>}
+            {tieneMercadoPago && <Btn small disabled={!menuEditMode} onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } openMercadoPagoConfigModal(cid); }}>Configurar Mercado Pago</Btn>}
+            {disp.length > 0 && <Btn small disabled={!menuEditMode} onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } setForm({ metodo: disp[0] }); setModal("addPago"); }}>+ Método</Btn>}
           </div>
         </div>
         <TransferenciaPagosPanel
@@ -4797,8 +4827,8 @@ export default function App() {
           {comercio.pagos.map((p, idx, arr) => <div key={p.id}>
             <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px 16px", flexWrap: isMobile ? "wrap" : "nowrap" }}>
               <div style={{ flex: 1, minWidth: isMobile ? "100%" : "0", fontSize: 14 }}>{p.metodo}</div>
-              <Toggle val={p.on} onChange={v => { if (!menuEditMode) { notify("ActivÃ¡ el modo ediciÃ³n para realizar cambios", "warning"); return; } upd(cid, c => ({ ...c, pagos: c.pagos.map(x => x.id === p.id ? { ...x, on: v } : x) })); }} />
-              <IconBtn danger title="Eliminar metodo" onClick={() => { if (!menuEditMode) { notify("ActivÃ¡ el modo ediciÃ³n para realizar cambios", "warning"); return; } askConfirm({ title: "Eliminar metodo de pago", message: `Se eliminara \"${p.metodo}\" de las opciones disponibles.`, confirmLabel: "Eliminar metodo", onConfirm: () => upd(cid, c => ({ ...c, pagos: c.pagos.filter(x => x.id !== p.id) })), danger: true }); }}>x</IconBtn>
+              <Toggle val={p.on} onChange={v => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } upd(cid, c => ({ ...c, pagos: c.pagos.map(x => x.id === p.id ? { ...x, on: v } : x) })); }} />
+              <IconBtn danger title="Eliminar metodo" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } askConfirm({ title: "Eliminar metodo de pago", message: `Se eliminará \"${p.metodo}\" de las opciones disponibles.`, confirmLabel: "Eliminar metodo", onConfirm: () => upd(cid, c => ({ ...c, pagos: c.pagos.filter(x => x.id !== p.id) })), danger: true }); }}>x</IconBtn>
             </div>
             {idx < arr.length - 1 && <Divider />}
           </div>)}
@@ -4814,9 +4844,9 @@ export default function App() {
               {comercio?.forzarCierre && <span style={{ background: "#E8390E", color: "#fff", fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 99 }}>CERRADO</span>}
               Cerrar comercio temporalmente
             </div>
-            <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3 }}>Cuando estÃ¡ activado, los clientes no pueden hacer pedidos. Ãštil para cuando no podÃ©s atender.</div>
+            <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3 }}>Cuando está activado, los clientes no pueden hacer pedidos. Útil para cuando no podés atender.</div>
           </div>
-          <Toggle val={Boolean(comercio?.forzarCierre)} onChange={v => { if (!menuEditMode) { notify("ActivÃ¡ el modo ediciÃ³n para realizar cambios", "warning"); return; } upd(cid, c => ({ ...c, forzarCierre: v })); }} />
+          <Toggle val={Boolean(comercio?.forzarCierre)} onChange={v => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } upd(cid, c => ({ ...c, forzarCierre: v })); }} />
         </div>
       </AppCard>
       <AppCard sx={{ p: "16px 18px", border: comercio?.avisoDemora ? "2px solid #C97B00" : undefined }}>
@@ -4826,9 +4856,9 @@ export default function App() {
               {comercio?.avisoDemora && <span style={{ background: "#C97B00", color: "#fff", fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 99 }}>ACTIVO</span>}
               Puede haber demora por lluvias
             </div>
-            <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3 }}>Cuando estÃ¡ activado, los clientes ven un aviso formal sobre posibles demoras en sus pedidos.</div>
+            <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3 }}>Cuando está activado, los clientes ven un aviso formal sobre posibles demoras en sus pedidos.</div>
           </div>
-          <Toggle val={Boolean(comercio?.avisoDemora)} onChange={v => { if (!menuEditMode) { notify("ActivÃ¡ el modo ediciÃ³n para realizar cambios", "warning"); return; } upd(cid, c => ({ ...c, avisoDemora: v })); }} />
+          <Toggle val={Boolean(comercio?.avisoDemora)} onChange={v => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } upd(cid, c => ({ ...c, avisoDemora: v })); }} />
         </div>
       </AppCard>
       <AppCard sx={{ p: "16px 18px", border: comercio?.deliverySuspendido ? "2px solid #3B82F6" : undefined }}>
@@ -4838,9 +4868,9 @@ export default function App() {
               {comercio?.deliverySuspendido && <span style={{ background: "#3B82F6", color: "#fff", fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 99 }}>ACTIVO</span>}
               Suspender delivery (mantener retiro)
             </div>
-            <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3 }}>Desactiva todos los envÃ­os de delivery. El retiro en local sigue disponible para los clientes.</div>
+            <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3 }}>Desactiva todos los envíos de delivery. El retiro en local sigue disponible para los clientes.</div>
           </div>
-          <Toggle val={Boolean(comercio?.deliverySuspendido)} onChange={v => { if (!menuEditMode) { notify("ActivÃ¡ el modo ediciÃ³n para realizar cambios", "warning"); return; } upd(cid, c => ({ ...c, deliverySuspendido: v })); }} />
+          <Toggle val={Boolean(comercio?.deliverySuspendido)} onChange={v => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } upd(cid, c => ({ ...c, deliverySuspendido: v })); }} />
         </div>
       </AppCard>
       <AppCard sx={{ p: "16px 18px" }}>
@@ -4849,7 +4879,7 @@ export default function App() {
             <div style={{ fontSize: 14, fontWeight: 500 }}>Exigir completar mitades</div>
             <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3 }}>Si el cliente pide una mitad, debe agregar otra mitad para completar la pizza antes de confirmar el pedido.</div>
           </div>
-          <Toggle val={Boolean(comercio?.mitadItemRequerido)} onChange={v => { if (!menuEditMode) { notify("ActivÃ¡ el modo ediciÃ³n para realizar cambios", "warning"); return; } upd(cid, c => ({ ...c, mitadItemRequerido: v })); }} />
+          <Toggle val={Boolean(comercio?.mitadItemRequerido)} onChange={v => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } upd(cid, c => ({ ...c, mitadItemRequerido: v })); }} />
         </div>
       </AppCard>
       <DeliveryUserCard comercioId={cid} users={users} setUsers={setUsers} notify={notify} />

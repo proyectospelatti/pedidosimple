@@ -341,7 +341,7 @@ app.get("/api/users", async (req, res) => {
       panelRows = await query("SELECT * FROM panel_users WHERE role = 'comercio' AND comercio_id = ? ORDER BY usuario ASC", [actor.comercioId]);
       deliveryRows = await query("SELECT * FROM delivery_users WHERE comercio_id = ? ORDER BY usuario ASC", [actor.comercioId]);
     } else {
-      return ok(res, []);
+      return ok(res, [actor]);
     }
     return ok(res, [...panelRows.map(mapPanelUserDbRowToModel), ...deliveryRows.map(mapDeliveryUserDbRowToModel)]);
   } catch (error) {
