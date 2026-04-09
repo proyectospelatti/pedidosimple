@@ -407,7 +407,7 @@ function writeMesasLocalState(comercioId, state) {
 
 function createMobileMesaSections(esMozo) {
   return {
-    info: !esMozo,
+    info: false,
     items: true,
     menu: false,
     temp: false,
@@ -556,6 +556,8 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   const [catActiva, setCatActiva] = useState(null);
   const [showResumen, setShowResumen] = useState(false);
   const [showDividir, setShowDividir] = useState(false);
+  const [mobilePanelTab, setMobilePanelTab] = useState("pedido");
+  const [mobileActionsOpen, setMobileActionsOpen] = useState(false);
   const [mobileSections, setMobileSections] = useState(() => createMobileMesaSections(actor?.role === "mozo"));
   const [nPersonas, setNPersonas] = useState(2);
   const [isDesktop, setIsDesktop] = useState(() => typeof window !== "undefined" ? window.innerWidth >= 980 : false);
@@ -2001,6 +2003,8 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     setMoverMesaId(null);
     setBusquedaMenu("");
     setCatActiva(null);
+    setMobilePanelTab("pedido");
+    setMobileActionsOpen(false);
     resetMobileSections();
     if (mesaActual) {
       await unlockMesa(mesaActual);
@@ -2047,6 +2051,8 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     setMoverMesaId(null);
     setBusquedaMenu("");
     setCatActiva(null);
+    setMobilePanelTab("pedido");
+    setMobileActionsOpen(false);
     resetMobileSections();
     if (!isDesktop) setShowMenu(false);
   };
@@ -3142,8 +3148,43 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
             </div>
 
             : <>
+              <div style={{ padding: "12px 16px 0" }}>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 8 }}>
+                  {[
+                    { id: "pedido", label: "Pedido" },
+                    { id: "menu", label: "Menu" },
+                    { id: "datos", label: "Datos" },
+                    { id: "acciones", label: "Acciones" },
+                  ].map((tab) => {
+                    const active = mobilePanelTab === tab.id;
+                    return <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => {
+                        setMobilePanelTab(tab.id);
+                        if (tab.id === "pedido") resetMobileSections({ items: true, info: false, menu: false, temp: false, dividir: false });
+                        if (tab.id === "menu") resetMobileSections({ items: false, info: false, menu: true, temp: false, dividir: false });
+                        if (tab.id === "datos") resetMobileSections({ items: false, info: true, menu: false, temp: false, dividir: false });
+                        if (tab.id === "acciones") resetMobileSections({ items: false, info: false, menu: false, temp: false, dividir: false });
+                      }}
+                      style={{
+                        minHeight: 40,
+                        borderRadius: 12,
+                        border: `1px solid ${active ? "rgba(249,115,22,0.38)" : "var(--color-border-tertiary)"}`,
+                        background: active ? "rgba(249,115,22,0.14)" : "var(--color-background-primary)",
+                        color: active ? "#F59E0B" : "var(--color-text-secondary)",
+                        fontSize: 12,
+                        fontWeight: 700,
+                        cursor: "pointer",
+                        padding: "6px 8px",
+                      }}
+                    >{tab.label}</button>;
+                  })}
+                </div>
+              </div>
+
               {/* Cliente y notas */}
-              {cuentaActiva && <div style={{ padding: "12px 16px 0" }}>
+              {mobilePanelTab === "datos" && cuentaActiva && <div style={{ padding: "12px 16px 0" }}>
                 {renderMobilePanelSection(
                   "info",
                   "Datos de la mesa",
@@ -3170,7 +3211,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
               {/* Items */}
               <div style={{ flex: 1, overflowY: "auto", padding: "0 16px 4px" }}>
                 <div style={{ display: "grid", gap: 12 }}>
-                  {renderMobilePanelSection(
+                  {mobilePanelTab === "pedido" && renderMobilePanelSection(
                     "items",
                     "Items actuales",
                     itemsSectionSubtitle,
@@ -3212,13 +3253,13 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
                   )}
 
                   {/* Selector menu */}
-                  {showMenu && renderMobilePanelSection(
+                  {mobilePanelTab === "menu" && renderMobilePanelSection(
                     "menu",
                     "Agregar del menu",
                     "Busca rapido o filtra por categoria.",
                     <div style={{ display: "grid", gap: 10 }}>
                       <div style={{ display: "flex", justifyContent: "flex-end" }}>
-                        <button onClick={() => { setShowMenu(false); setBusquedaMenu(""); setCatActiva(null); resetMobileSections({ items: true }); }} style={{ background: "var(--color-background-secondary)", border: "1px solid var(--color-border-tertiary)", cursor: "pointer", color: "var(--color-text-secondary)", fontSize: 13, padding: "8px 12px", borderRadius: 10 }}>Cerrar selector</button>
+                        <button onClick={() => { setMobilePanelTab("pedido"); setBusquedaMenu(""); setCatActiva(null); }} style={{ background: "var(--color-background-secondary)", border: "1px solid var(--color-border-tertiary)", cursor: "pointer", color: "var(--color-text-secondary)", fontSize: 13, padding: "8px 12px", borderRadius: 10 }}>Ver pedido</button>
                       </div>
                       <input value={busquedaMenu} onChange={e => setBusquedaMenu(e.target.value)} placeholder="Buscar..." style={{ width: "100%", boxSizing: "border-box", fontSize: 14 }} />
                       <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
@@ -3241,8 +3282,30 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
                     { count: menuFiltrado.length > 0 ? menuFiltrado.length : null, tone: "#2563EB" },
                   )}
 
+                  {mobilePanelTab === "acciones" && <div style={{ ...mobileSectionCardStyle, display: "grid", gap: 8 }}>
+                    <div style={{ fontSize: 14, fontWeight: 700 }}>Acciones de la mesa</div>
+                    <div style={mobileActionGridStyle}>
+                      <Btn small full onClick={() => {
+                        const nextOpen = !mobileActionsOpen;
+                        setMobileActionsOpen(nextOpen);
+                        resetMobileSections({ items: false, info: false, menu: false, temp: nextOpen, dividir: false });
+                      }}>{mobileActionsOpen ? "Ocultar extras" : "Extras"}</Btn>
+                      {itemsCount > 0 ? <Btn small full onClick={() => pedirCuenta(mesaActiva)}>Pedir cuenta</Btn> : <div />}
+                      {itemsCount > 0 ? <Btn small full onClick={() => imprimirPreCuenta(mesaActiva)}>Pre-cuenta</Btn> : <div />}
+                      {estadoActual === "ocupada" ? <Btn small full onClick={() => { setMoverMesaId(mesaActiva); setMesaDestinoMover(""); }}>Mover</Btn> : <div />}
+                      {estadoActual === "ocupada" && itemsCount > 0 ? <Btn small full onClick={() => {
+                        const nextShow = !showDividir;
+                        setShowDividir(nextShow);
+                        resetMobileSections({ items: false, info: false, menu: false, temp: false, dividir: nextShow });
+                      }}>{showDividir ? "Cerrar dividir" : "Dividir"}</Btn> : <div />}
+                      {estadoActual === "ocupada" && itemsCount > 0 ? <Btn small full onClick={() => imprimirComanda(mesaActiva)}>Comanda</Btn> : <div />}
+                      {itemsCount > 0 ? <Btn small full onClick={() => setShowResumen(true)}>Ver resumen</Btn> : <div />}
+                      {itemsCount > 0 ? <Btn small full danger onClick={() => cancelarMesa(mesaActiva)}>Cancelar mesa</Btn> : <div />}
+                    </div>
+                  </div>}
+
                   {/* Form item temporario */}
-                  {showTempForm && renderMobilePanelSection(
+                  {mobilePanelTab === "acciones" && mobileActionsOpen && renderMobilePanelSection(
                     "temp",
                     "Item temporario",
                     "Crea un item rapido sin tocar el menu principal.",
@@ -3258,18 +3321,17 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
                       <div style={mobileActionGridStyle}>
                         <Btn small full primary disabled={!tempNombre.trim() || !tempPrecio} onClick={() => {
                           agregarItemCuenta(mesaActiva, { nombre: tempNombre.trim(), precio: Number(tempPrecio) }, true);
-                          setTempNombre(""); setTempPrecio(""); setShowTempForm(false);
-                          resetMobileSections({ items: true });
+                          setTempNombre(""); setTempPrecio(""); setMobileActionsOpen(false); setMobilePanelTab("pedido");
                           if (typeof notify === "function") notify("Item temporario agregado", "success");
                         }}>Agregar</Btn>
-                        <Btn small full onClick={() => { setShowTempForm(false); setTempNombre(""); setTempPrecio(""); resetMobileSections({ items: true }); }}>Cancelar</Btn>
+                        <Btn small full onClick={() => { setTempNombre(""); setTempPrecio(""); setMobileActionsOpen(false); }}>Cancelar</Btn>
                       </div>
                     </div>,
                     { tone: "#7C3AED" },
                   )}
 
                   {/* Panel dividir cuenta */}
-                  {showDividir && renderMobilePanelSection(
+                  {mobilePanelTab === "acciones" && showDividir && renderMobilePanelSection(
                     "dividir",
                     "Dividir cuenta",
                     "Calcula un estimado por persona sin salir de la mesa.",
@@ -3291,7 +3353,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
                         </div>
                       </div>
                       <div style={{ textAlign: "center" }}>
-                        <button onClick={() => { setShowDividir(false); resetMobileSections({ items: true }); }} style={{ fontSize: 12, background: "none", border: "none", cursor: "pointer", color: "var(--color-text-secondary)", textDecoration: "underline" }}>Cerrar</button>
+                        <button onClick={() => setShowDividir(false)} style={{ fontSize: 12, background: "none", border: "none", cursor: "pointer", color: "var(--color-text-secondary)", textDecoration: "underline" }}>Cerrar</button>
                       </div>
                     </div>,
                     { tone: "#B45309" },
@@ -3304,73 +3366,32 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
             <div style={{ padding: "14px 16px 16px", borderTop: "1px solid var(--color-border-tertiary)", background: "var(--color-background-primary)" }}>
               {showResumen ? <>
                 <div style={mobileActionGridStyle}>
-                  <Btn small full onClick={() => { setShowResumen(false); resetMobileSections({ items: true }); }}>Volver a editar</Btn>
+                  <Btn small full onClick={() => { setShowResumen(false); setMobileActionsOpen(false); setMobilePanelTab("pedido"); }}>Volver a editar</Btn>
                   <Btn small full danger onClick={() => (itemsCount > 0 ? abrirCobroMesa(mesaActiva) : cancelarMesa(mesaActiva))}>{itemsCount > 0 ? "Cobrar y cerrar" : "Cancelar mesa"}</Btn>
                 </div>
               </> : <>
-                <div style={{ ...mobileSectionCardStyle, marginBottom: 10, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <div style={{ ...mobileSectionCardStyle, marginBottom: 10, display: "flex", justifyContent: "space-between", alignItems: "center", padding: "12px 14px" }}>
                   <span style={{ fontSize: 14, fontWeight: 700 }}>Total actual</span>
                   <span style={{ fontSize: 22, fontWeight: 800 }}>$ {formatMoney(totalMesaActual)}</span>
                 </div>
                 <div style={{ ...mobileActionGridStyle, marginBottom: 8 }}>
                   <Btn small full onClick={() => {
-                    const nextShowMenu = !showMenu;
-                    setShowMenu(nextShowMenu);
-                    setShowTempForm(false);
-                    setShowDividir(false);
-                    if (!nextShowMenu) {
-                      setBusquedaMenu("");
-                      setCatActiva(null);
-                    }
-                    resetMobileSections({
-                      items: !nextShowMenu,
-                      menu: nextShowMenu,
-                      temp: false,
-                      dividir: false,
-                    });
-                  }}>{showMenu ? "Cerrar menu" : "Agregar del menu"}</Btn>
+                    const nextTab = mobilePanelTab === "menu" ? "pedido" : "menu";
+                    setMobilePanelTab(nextTab);
+                    resetMobileSections(nextTab === "menu"
+                      ? { items: false, info: false, menu: true, temp: false, dividir: false }
+                      : { items: true, info: false, menu: false, temp: false, dividir: false });
+                  }}>
+                    {mobilePanelTab === "menu" ? "Ver pedido" : "Ver menu"}
+                  </Btn>
                   <Btn small full onClick={() => {
-                    const nextShowTemp = !showTempForm;
-                    setShowTempForm(nextShowTemp);
-                    setShowMenu(false);
-                    setShowDividir(false);
-                    if (!nextShowTemp) {
-                      setTempNombre("");
-                      setTempPrecio("");
-                    }
-                    setBusquedaMenu("");
-                    setCatActiva(null);
-                    resetMobileSections({
-                      items: !nextShowTemp,
-                      menu: false,
-                      temp: nextShowTemp,
-                      dividir: false,
-                    });
-                  }}>{showTempForm ? "Cancelar" : "Item temp"}</Btn>
-                </div>
-                <div style={{ ...mobileActionGridStyle, marginBottom: 8 }}>
-                  {itemsCount > 0 && <Btn small full onClick={() => pedirCuenta(mesaActiva)}>Pedir cuenta</Btn>}
-                  {itemsCount > 0 && <Btn small full onClick={() => imprimirPreCuenta(mesaActiva)}>Pre-cuenta</Btn>}
+                    setMobilePanelTab("acciones");
+                    resetMobileSections({ items: false, info: false, menu: false, temp: false, dividir: false });
+                  }}>Acciones</Btn>
                 </div>
                 <div style={mobileActionGridStyle}>
-                  {estadoActual === "ocupada" && itemsCount > 0 && <Btn small full onClick={() => {
-                    const nextShowDividir = !showDividir;
-                    setShowDividir(nextShowDividir);
-                    setShowMenu(false);
-                    setShowTempForm(false);
-                    setBusquedaMenu("");
-                    setCatActiva(null);
-                    resetMobileSections({
-                      items: !nextShowDividir,
-                      menu: false,
-                      temp: false,
-                      dividir: nextShowDividir,
-                    });
-                  }}>{showDividir ? "Dividir x" : "Dividir"}</Btn>}
-                  {estadoActual === "ocupada" && <Btn small full onClick={() => { setMoverMesaId(mesaActiva); setMesaDestinoMover(""); }}>Mover</Btn>}
-                  {estadoActual === "ocupada" && itemsCount > 0 && <Btn small full onClick={() => imprimirComanda(mesaActiva)}>Comanda</Btn>}
-                  {itemsCount > 0 && <Btn small full danger onClick={() => cancelarMesa(mesaActiva)}>Cancelar mesa</Btn>}
                   <Btn small full danger onClick={() => (itemsCount > 0 ? abrirCobroMesa(mesaActiva) : cancelarMesa(mesaActiva))}>{itemsCount > 0 ? "Cobrar" : "Cancelar"}</Btn>
+                  <Btn small full onClick={() => { setShowResumen(true); setMobileActionsOpen(false); }} disabled={itemsCount === 0}>Resumen</Btn>
                 </div>
               </>}
             </div>
