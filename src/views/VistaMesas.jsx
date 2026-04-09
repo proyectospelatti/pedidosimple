@@ -405,6 +405,16 @@ function writeMesasLocalState(comercioId, state) {
   }
 }
 
+function createMobileMesaSections(esMozo) {
+  return {
+    info: !esMozo,
+    items: true,
+    menu: false,
+    temp: false,
+    dividir: false,
+  };
+}
+
 export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, utils }) {
   const { Btn, Chip, Divider, Field, Modal, notify, S, R } = ui;
   const { normalizeText } = utils;
@@ -546,6 +556,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   const [catActiva, setCatActiva] = useState(null);
   const [showResumen, setShowResumen] = useState(false);
   const [showDividir, setShowDividir] = useState(false);
+  const [mobileSections, setMobileSections] = useState(() => createMobileMesaSections(actor?.role === "mozo"));
   const [nPersonas, setNPersonas] = useState(2);
   const [isDesktop, setIsDesktop] = useState(() => typeof window !== "undefined" ? window.innerWidth >= 980 : false);
   const [mesaEditando, setMesaEditando] = useState(null);
@@ -1885,6 +1896,62 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     border: "1px solid var(--color-border-tertiary)",
     background: "var(--color-background-primary)",
   };
+  const resetMobileSections = useCallback((overrides = {}) => {
+    const base = createMobileMesaSections(esMozo);
+    setMobileSections({ ...base, ...overrides });
+  }, [esMozo]);
+  const toggleMobileSection = useCallback((key) => {
+    setMobileSections((prev) => ({ ...prev, [key]: !prev[key] }));
+  }, []);
+  const renderMobilePanelSection = useCallback((key, title, subtitle, children, options = {}) => {
+    const isOpen = mobileSections[key];
+    const { count, tone = "var(--color-text-primary)", hidden = false } = options;
+    if (hidden) return null;
+
+    return (
+      <div
+        style={{
+          ...mobileSectionCardStyle,
+          padding: 0,
+          overflow: "hidden",
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => toggleMobileSection(key)}
+          style={{
+            width: "100%",
+            border: "none",
+            background: "transparent",
+            color: "inherit",
+            cursor: "pointer",
+            padding: "14px 14px 12px",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 12,
+            textAlign: "left",
+          }}
+        >
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <span style={{ fontSize: 14, fontWeight: 800, color: tone }}>{title}</span>
+              {count ? (
+                <span style={{ fontSize: 11, fontWeight: 700, color: "var(--color-text-secondary)", background: "var(--color-background-secondary)", border: "1px solid var(--color-border-tertiary)", borderRadius: 999, padding: "2px 8px" }}>
+                  {count}
+                </span>
+              ) : null}
+            </div>
+            {subtitle ? <div style={{ fontSize: 11, color: "var(--color-text-secondary)", marginTop: 4 }}>{subtitle}</div> : null}
+          </div>
+          <div style={{ fontSize: 11, fontWeight: 700, color: "var(--color-text-secondary)", flexShrink: 0 }}>
+            {isOpen ? "Ocultar" : "Ver"}
+          </div>
+        </button>
+        {isOpen ? <div style={{ borderTop: "1px solid var(--color-border-tertiary)", padding: "12px 14px 14px" }}>{children}</div> : null}
+      </div>
+    );
+  }, [mobileSectionCardStyle, mobileSections, toggleMobileSection]);
   const mozosActivosCard = (
     <div style={{ ...S.card, padding: "12px 14px", marginBottom: 16 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: mozosActivos.length ? 10 : 0 }}>
@@ -1934,6 +2001,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     setMoverMesaId(null);
     setBusquedaMenu("");
     setCatActiva(null);
+    resetMobileSections();
     if (mesaActual) {
       await unlockMesa(mesaActual);
     }
@@ -1971,6 +2039,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     const locked = await refreshMesaLock(mesaId);
     if (!locked) return;
     setMesaActiva(mesaId);
+    setShowMenu(false);
     setShowResumen(false);
     setShowDividir(false);
     setShowTempForm(false);
@@ -1978,6 +2047,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     setMoverMesaId(null);
     setBusquedaMenu("");
     setCatActiva(null);
+    resetMobileSections();
     if (!isDesktop) setShowMenu(false);
   };
 
@@ -2974,6 +3044,11 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       const estadoActual = getMesaEstado(mesaActivaObj);
       const estActual = ESTADOS_MESA[estadoActual] || ESTADOS_MESA.libre;
       const itemsCount = getCuentaItems(mesaActiva).length;
+      const itemsMesaActiva = getCuentaItems(mesaActiva);
+      const totalMesaActual = getCuentaTotal(mesaActiva);
+      const itemsSectionSubtitle = itemsCount > 0
+        ? `${itemsCount} item${itemsCount === 1 ? "" : "s"} cargado${itemsCount === 1 ? "" : "s"} · $ ${formatMoney(totalMesaActual)}`
+        : "Sin items cargados todavia";
       return <div style={{ position: "fixed", inset: 0, zIndex: 100, display: "flex", alignItems: "flex-end", justifyContent: "center", background: "rgba(0,0,0,.46)", backdropFilter: "blur(4px)" }}>
         <div style={{ background: "var(--color-background-primary)", width: "100%", maxWidth: 560, maxHeight: "92vh", display: "flex", flexDirection: "column", borderTopLeftRadius: 24, borderTopRightRadius: 24, boxShadow: "0 -12px 40px rgba(0,0,0,0.28)", overflow: "hidden" }}>
           <div style={{ display: "flex", justifyContent: "center", paddingTop: 10 }}>
@@ -3068,135 +3143,160 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
 
             : <>
               {/* Cliente y notas */}
-              {cuentaActiva && <div style={{ padding: "12px 16px", display: "grid", gridTemplateColumns: "1fr", gap: 10 }}>
-                <div style={mobileSectionCardStyle}>
-                  <div style={{ fontSize: 11, color: "var(--color-text-secondary)", fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 6 }}>Cliente</div>
-                  <input value={cuentaActiva.cliente || ""} onChange={e => updateClienteCuenta(mesaActiva, e.target.value)} placeholder="Cliente (opcional)" style={{ width: "100%", boxSizing: "border-box", fontSize: 14 }} />
-                </div>
-                <div style={{ ...mobileActionGridStyle, alignItems: "start" }}>
-                  <div style={mobileSectionCardStyle}>
-                    <div style={{ fontSize: 11, color: "var(--color-text-secondary)", fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 6 }}>Mozo</div>
-                    <input value={cuentaActiva.mozo || ""} onChange={e => updateMozoCuenta(mesaActiva, e.target.value)} placeholder="Mozo" readOnly={esMozo} disabled={esMozo} style={{ width: "100%", boxSizing: "border-box", fontSize: 14, opacity: esMozo ? 0.8 : 1 }} />
-                  </div>
-                  <div style={mobileSectionCardStyle}>
-                    <div style={{ fontSize: 11, color: "var(--color-text-secondary)", fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 6 }}>Notas</div>
-                    <input value={cuentaActiva.notas || ""} onChange={e => updateNotasCuenta(mesaActiva, e.target.value)} placeholder="Notas" style={{ width: "100%", boxSizing: "border-box", fontSize: 14 }} />
-                  </div>
-                </div>
+              {cuentaActiva && <div style={{ padding: "12px 16px 0" }}>
+                {renderMobilePanelSection(
+                  "info",
+                  "Datos de la mesa",
+                  esMozo ? "Edita cliente y notas solo cuando haga falta." : "Completa cliente, responsable y notas si las necesitas.",
+                  <div style={{ display: "grid", gap: 10 }}>
+                    <div>
+                      <div style={{ fontSize: 11, color: "var(--color-text-secondary)", fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 6 }}>Cliente</div>
+                      <input value={cuentaActiva.cliente || ""} onChange={e => updateClienteCuenta(mesaActiva, e.target.value)} placeholder="Cliente (opcional)" style={{ width: "100%", boxSizing: "border-box", fontSize: 14 }} />
+                    </div>
+                    <div style={{ ...mobileActionGridStyle, alignItems: "start" }}>
+                      <div>
+                        <div style={{ fontSize: 11, color: "var(--color-text-secondary)", fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 6 }}>Mozo</div>
+                        <input value={cuentaActiva.mozo || ""} onChange={e => updateMozoCuenta(mesaActiva, e.target.value)} placeholder="Mozo" readOnly={esMozo} disabled={esMozo} style={{ width: "100%", boxSizing: "border-box", fontSize: 14, opacity: esMozo ? 0.8 : 1 }} />
+                      </div>
+                      <div>
+                        <div style={{ fontSize: 11, color: "var(--color-text-secondary)", fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 6 }}>Notas</div>
+                        <input value={cuentaActiva.notas || ""} onChange={e => updateNotasCuenta(mesaActiva, e.target.value)} placeholder="Notas" style={{ width: "100%", boxSizing: "border-box", fontSize: 14 }} />
+                      </div>
+                    </div>
+                  </div>,
+                )}
               </div>}
 
               {/* Items */}
               <div style={{ flex: 1, overflowY: "auto", padding: "0 16px 4px" }}>
-                {getCuentaItems(mesaActiva).length === 0
-                  ? <div style={{ ...mobileSectionCardStyle, padding: "24px 18px", textAlign: "center", color: "var(--color-text-secondary)", fontSize: 13 }}>Sin items. Agrega del menu o crea un item temporario.</div>
-                  : <div style={{ display: "grid", gap: 10 }}>
-                      {getCuentaItems(mesaActiva).map(item => (
-                        <div key={item.id} style={{ ...mobileSectionCardStyle, display: "grid", gap: 10 }}>
-                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10 }}>
-                            <div style={{ flex: 1, minWidth: 0 }}>
-                              <div style={{ fontSize: 15, fontWeight: 700, display: "flex", alignItems: "center", gap: 6, lineHeight: 1.2 }}>
-                              {item.nombre}
-                              {item.esTemporario && <span style={{ fontSize: 10, background: "#DBEAFE", color: "#1D4ED8", padding: "1px 6px", borderRadius: 4, fontWeight: 600 }}>temp</span>}
+                <div style={{ display: "grid", gap: 12 }}>
+                  {renderMobilePanelSection(
+                    "items",
+                    "Items actuales",
+                    itemsSectionSubtitle,
+                    itemsMesaActiva.length === 0
+                      ? <div style={{ textAlign: "center", color: "var(--color-text-secondary)", fontSize: 13, padding: "8px 2px" }}>Sin items. Agrega del menu o crea un item temporario.</div>
+                      : <div style={{ display: "grid", gap: 10 }}>
+                          {itemsMesaActiva.map(item => (
+                            <div key={item.id} style={{ ...mobileSectionCardStyle, display: "grid", gap: 10 }}>
+                              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10 }}>
+                                <div style={{ flex: 1, minWidth: 0 }}>
+                                  <div style={{ fontSize: 15, fontWeight: 700, display: "flex", alignItems: "center", gap: 6, lineHeight: 1.2 }}>
+                                    {item.nombre}
+                                    {item.esTemporario && <span style={{ fontSize: 10, background: "#DBEAFE", color: "#1D4ED8", padding: "1px 6px", borderRadius: 4, fontWeight: 600 }}>temp</span>}
+                                  </div>
+                                  <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 4 }}>$ {formatMoney(item.precio)} c/u</div>
+                                </div>
+                                <button onClick={() => eliminarItemCuenta(mesaActiva, item.id)} style={{ background: "var(--color-background-secondary)", border: "1px solid var(--color-border-tertiary)", width: 34, height: 34, borderRadius: 10, cursor: "pointer", color: "var(--color-text-secondary)", fontSize: 16, flexShrink: 0 }}>x</button>
                               </div>
-                              <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 4 }}>$ {formatMoney(item.precio)} c/u</div>
+                              <div>
+                                {item.ingredientes?.length > 0 && <div style={{ fontSize: 11, color: "var(--color-text-secondary)", lineHeight: 1.45 }}>{getIngredientesResumen(item.ingredientes)}</div>}
+                                {getItemCargadoPor(item, cuentaActiva) && <div style={{ fontSize: 11, color: "var(--color-text-secondary)", marginTop: 4 }}>Agrego: {getItemCargadoPor(item, cuentaActiva)}</div>}
+                              </div>
+                              <input value={item.observacion || ""} onChange={(e) => updateObservacionItem(mesaActiva, item.id, e.target.value)} placeholder="Observacion" style={{ width: "100%", boxSizing: "border-box", fontSize: 13 }} />
+                              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+                                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                                  <button onClick={() => cambiarQtyItem(mesaActiva, item.id, -1)} style={{ width: 36, height: 36, borderRadius: 10, border: "1px solid var(--color-border-secondary)", background: "var(--color-background-secondary)", cursor: "pointer", fontSize: 16, display: "flex", alignItems: "center", justifyContent: "center" }}>-</button>
+                                  <span style={{ fontWeight: 700, fontSize: 15, minWidth: 24, textAlign: "center" }}>{item.qty}</span>
+                                  <button onClick={() => cambiarQtyItem(mesaActiva, item.id, 1)} style={{ width: 36, height: 36, borderRadius: 10, border: "1px solid var(--color-border-secondary)", background: "var(--color-background-secondary)", cursor: "pointer", fontSize: 16, display: "flex", alignItems: "center", justifyContent: "center" }}>+</button>
+                                </div>
+                                <div style={{ textAlign: "right" }}>
+                                  <div style={{ fontSize: 11, color: "var(--color-text-secondary)" }}>Subtotal</div>
+                                  <div style={{ fontWeight: 800, fontSize: 16 }}>$ {formatMoney(item.precio * item.qty)}</div>
+                                </div>
+                              </div>
                             </div>
-                            <button onClick={() => eliminarItemCuenta(mesaActiva, item.id)} style={{ background: "var(--color-background-secondary)", border: "1px solid var(--color-border-tertiary)", width: 34, height: 34, borderRadius: 10, cursor: "pointer", color: "var(--color-text-secondary)", fontSize: 16, flexShrink: 0 }}>x</button>
-                          </div>
-                          <div>
-                            {item.ingredientes?.length > 0 && <div style={{ fontSize: 11, color: "var(--color-text-secondary)", lineHeight: 1.45 }}>{getIngredientesResumen(item.ingredientes)}</div>}
-                            {getItemCargadoPor(item, cuentaActiva) && <div style={{ fontSize: 11, color: "var(--color-text-secondary)", marginTop: 4 }}>Agrego: {getItemCargadoPor(item, cuentaActiva)}</div>}
-                          </div>
-                          <input value={item.observacion || ""} onChange={(e) => updateObservacionItem(mesaActiva, item.id, e.target.value)} placeholder="Observacion" style={{ width: "100%", boxSizing: "border-box", fontSize: 13 }} />
-                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
-                            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                              <button onClick={() => cambiarQtyItem(mesaActiva, item.id, -1)} style={{ width: 36, height: 36, borderRadius: 10, border: "1px solid var(--color-border-secondary)", background: "var(--color-background-secondary)", cursor: "pointer", fontSize: 16, display: "flex", alignItems: "center", justifyContent: "center" }}>-</button>
-                              <span style={{ fontWeight: 700, fontSize: 15, minWidth: 24, textAlign: "center" }}>{item.qty}</span>
-                              <button onClick={() => cambiarQtyItem(mesaActiva, item.id, 1)} style={{ width: 36, height: 36, borderRadius: 10, border: "1px solid var(--color-border-secondary)", background: "var(--color-background-secondary)", cursor: "pointer", fontSize: 16, display: "flex", alignItems: "center", justifyContent: "center" }}>+</button>
-                            </div>
-                            <div style={{ textAlign: "right" }}>
-                              <div style={{ fontSize: 11, color: "var(--color-text-secondary)" }}>Subtotal</div>
-                              <div style={{ fontWeight: 800, fontSize: 16 }}>$ {formatMoney(item.precio * item.qty)}</div>
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                }
+                          ))}
+                        </div>,
+                    { count: itemsCount > 0 ? itemsCount : null, tone: "#D97706" },
+                  )}
 
-                {/* Selector menu */}
-                {showMenu && <div style={{ ...mobileSectionCardStyle, marginTop: 12 }}>
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 10 }}>
-                    <div>
-                      <div style={{ fontSize: 14, fontWeight: 700 }}>Agregar productos</div>
-                      <div style={{ fontSize: 11, color: "var(--color-text-secondary)", marginTop: 2 }}>Busca rapido o filtra por categoria.</div>
-                    </div>
-                    <button onClick={() => { setShowMenu(false); setBusquedaMenu(""); setCatActiva(null); }} style={{ background: "var(--color-background-secondary)", border: "1px solid var(--color-border-tertiary)", cursor: "pointer", color: "var(--color-text-secondary)", fontSize: 16, width: 34, height: 34, borderRadius: 10 }}>x</button>
-                  </div>
-                  <input value={busquedaMenu} onChange={e => setBusquedaMenu(e.target.value)} placeholder="Buscar..." style={{ width: "100%", boxSizing: "border-box", fontSize: 14, marginBottom: 10 }} />
-                  <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginBottom: 10 }}>
-                    <button onClick={() => setCatActiva(null)} style={{ fontSize: 11, padding: "4px 10px", borderRadius: 12, border: "0.5px solid var(--color-border-secondary)", background: !catActiva ? "var(--color-text-primary)" : "var(--color-background-primary)", color: !catActiva ? "var(--color-background-primary)" : "var(--color-text-primary)", cursor: "pointer" }}>Todo</button>
-                    {cats.map(c => <button key={c} onClick={() => setCatActiva(catActiva === c ? null : c)} style={{ fontSize: 11, padding: "4px 10px", borderRadius: 12, border: "0.5px solid var(--color-border-secondary)", background: catActiva === c ? "var(--color-text-primary)" : "var(--color-background-primary)", color: catActiva === c ? "var(--color-background-primary)" : "var(--color-text-primary)", cursor: "pointer" }}>{c}</button>)}
-                  </div>
-                  <div style={{ maxHeight: 260, overflowY: "auto", display: "grid", gap: 8 }}>
-                    {menuFiltrado.map(item => (
-                      <div key={item.id} onClick={() => abrirPersonalizacionMesa(mesaActiva, item)} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "10px 12px", cursor: "pointer", borderRadius: 14, fontSize: 13, background: "var(--color-background-secondary)", border: "1px solid var(--color-border-tertiary)" }}>
-                        <div style={{ minWidth: 0 }}>
-                          <div style={{ fontWeight: 700, fontSize: 14 }}>{item.nombre}</div>
-                          <div style={{ fontSize: 11, color: "var(--color-text-secondary)", marginTop: 2 }}>{item.cat}</div>
-                        </div>
-                        <span style={{ fontWeight: 700, color: "var(--color-text-primary)", whiteSpace: "nowrap" }}>$ {formatMoney(item.precio)}</span>
+                  {/* Selector menu */}
+                  {showMenu && renderMobilePanelSection(
+                    "menu",
+                    "Agregar del menu",
+                    "Busca rapido o filtra por categoria.",
+                    <div style={{ display: "grid", gap: 10 }}>
+                      <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                        <button onClick={() => { setShowMenu(false); setBusquedaMenu(""); setCatActiva(null); resetMobileSections({ items: true }); }} style={{ background: "var(--color-background-secondary)", border: "1px solid var(--color-border-tertiary)", cursor: "pointer", color: "var(--color-text-secondary)", fontSize: 13, padding: "8px 12px", borderRadius: 10 }}>Cerrar selector</button>
                       </div>
-                    ))}
-                    {menuFiltrado.length === 0 && <div style={{ padding: 10, fontSize: 12, color: "var(--color-text-secondary)", textAlign: "center" }}>Sin resultados</div>}
-                  </div>
-                </div>}
+                      <input value={busquedaMenu} onChange={e => setBusquedaMenu(e.target.value)} placeholder="Buscar..." style={{ width: "100%", boxSizing: "border-box", fontSize: 14 }} />
+                      <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+                        <button onClick={() => setCatActiva(null)} style={{ fontSize: 11, padding: "4px 10px", borderRadius: 12, border: "0.5px solid var(--color-border-secondary)", background: !catActiva ? "var(--color-text-primary)" : "var(--color-background-primary)", color: !catActiva ? "var(--color-background-primary)" : "var(--color-text-primary)", cursor: "pointer" }}>Todo</button>
+                        {cats.map(c => <button key={c} onClick={() => setCatActiva(catActiva === c ? null : c)} style={{ fontSize: 11, padding: "4px 10px", borderRadius: 12, border: "0.5px solid var(--color-border-secondary)", background: catActiva === c ? "var(--color-text-primary)" : "var(--color-background-primary)", color: catActiva === c ? "var(--color-background-primary)" : "var(--color-text-primary)", cursor: "pointer" }}>{c}</button>)}
+                      </div>
+                      <div style={{ maxHeight: 260, overflowY: "auto", display: "grid", gap: 8 }}>
+                        {menuFiltrado.map(item => (
+                          <div key={item.id} onClick={() => abrirPersonalizacionMesa(mesaActiva, item)} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "10px 12px", cursor: "pointer", borderRadius: 14, fontSize: 13, background: "var(--color-background-secondary)", border: "1px solid var(--color-border-tertiary)" }}>
+                            <div style={{ minWidth: 0 }}>
+                              <div style={{ fontWeight: 700, fontSize: 14 }}>{item.nombre}</div>
+                              <div style={{ fontSize: 11, color: "var(--color-text-secondary)", marginTop: 2 }}>{item.cat}</div>
+                            </div>
+                            <span style={{ fontWeight: 700, color: "var(--color-text-primary)", whiteSpace: "nowrap" }}>$ {formatMoney(item.precio)}</span>
+                          </div>
+                        ))}
+                        {menuFiltrado.length === 0 && <div style={{ padding: 10, fontSize: 12, color: "var(--color-text-secondary)", textAlign: "center" }}>Sin resultados</div>}
+                      </div>
+                    </div>,
+                    { count: menuFiltrado.length > 0 ? menuFiltrado.length : null, tone: "#2563EB" },
+                  )}
 
-                {/* Form item temporario */}
-                {showTempForm && <div style={{ ...mobileSectionCardStyle, marginTop: 12 }}>
-                  <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>Item temporario</div>
-                  <div style={{ display: "grid", gap: 10 }}>
-                    <div>
-                      <div style={{ fontSize: 11, color: "var(--color-text-secondary)", marginBottom: 2 }}>Nombre</div>
-                      <input value={tempNombre} onChange={e => setTempNombre(e.target.value)} placeholder="Ej: Menu infantil" style={{ width: "100%", boxSizing: "border-box", fontSize: 14 }} />
-                    </div>
-                    <div>
-                      <div style={{ fontSize: 11, color: "var(--color-text-secondary)", marginBottom: 2 }}>Precio</div>
-                      <input type="number" value={tempPrecio} onChange={e => setTempPrecio(e.target.value)} placeholder="0" style={{ width: "100%", boxSizing: "border-box", fontSize: 14 }} />
-                    </div>
-                    <div style={mobileActionGridStyle}>
-                      <Btn small full primary disabled={!tempNombre.trim() || !tempPrecio} onClick={() => {
-                        agregarItemCuenta(mesaActiva, { nombre: tempNombre.trim(), precio: Number(tempPrecio) }, true);
-                        setTempNombre(""); setTempPrecio(""); setShowTempForm(false);
-                        if (typeof notify === "function") notify("Item temporario agregado", "success");
-                      }}>Agregar</Btn>
-                      <Btn small full onClick={() => { setShowTempForm(false); setTempNombre(""); setTempPrecio(""); }}>Cancelar</Btn>
-                    </div>
-                  </div>
-                </div>}
+                  {/* Form item temporario */}
+                  {showTempForm && renderMobilePanelSection(
+                    "temp",
+                    "Item temporario",
+                    "Crea un item rapido sin tocar el menu principal.",
+                    <div style={{ display: "grid", gap: 10 }}>
+                      <div>
+                        <div style={{ fontSize: 11, color: "var(--color-text-secondary)", marginBottom: 2 }}>Nombre</div>
+                        <input value={tempNombre} onChange={e => setTempNombre(e.target.value)} placeholder="Ej: Menu infantil" style={{ width: "100%", boxSizing: "border-box", fontSize: 14 }} />
+                      </div>
+                      <div>
+                        <div style={{ fontSize: 11, color: "var(--color-text-secondary)", marginBottom: 2 }}>Precio</div>
+                        <input type="number" value={tempPrecio} onChange={e => setTempPrecio(e.target.value)} placeholder="0" style={{ width: "100%", boxSizing: "border-box", fontSize: 14 }} />
+                      </div>
+                      <div style={mobileActionGridStyle}>
+                        <Btn small full primary disabled={!tempNombre.trim() || !tempPrecio} onClick={() => {
+                          agregarItemCuenta(mesaActiva, { nombre: tempNombre.trim(), precio: Number(tempPrecio) }, true);
+                          setTempNombre(""); setTempPrecio(""); setShowTempForm(false);
+                          resetMobileSections({ items: true });
+                          if (typeof notify === "function") notify("Item temporario agregado", "success");
+                        }}>Agregar</Btn>
+                        <Btn small full onClick={() => { setShowTempForm(false); setTempNombre(""); setTempPrecio(""); resetMobileSections({ items: true }); }}>Cancelar</Btn>
+                      </div>
+                    </div>,
+                    { tone: "#7C3AED" },
+                  )}
 
-                {/* Panel dividir cuenta */}
-                {showDividir && <div style={{ marginTop: 12, borderTop: "1px solid var(--color-border-tertiary)", padding: "12px 0" }}>
-                  <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 10, textAlign: "center", color: "var(--color-text-secondary)" }}>Dividir cuenta</div>
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 12, marginBottom: 12 }}>
-                    <span style={{ fontSize: 13 }}>Personas:</span>
-                    <button onClick={() => setNPersonas(p => Math.max(2, p - 1))} style={{ width: 28, height: 28, borderRadius: 6, border: "1px solid var(--color-border-secondary)", background: "var(--color-background-secondary)", cursor: "pointer", fontSize: 16, display: "flex", alignItems: "center", justifyContent: "center" }}>-</button>
-                    <span style={{ fontWeight: 700, fontSize: 16, minWidth: 24, textAlign: "center" }}>{nPersonas}</span>
-                    <button onClick={() => setNPersonas(p => p + 1)} style={{ width: 28, height: 28, borderRadius: 6, border: "1px solid var(--color-border-secondary)", background: "var(--color-background-secondary)", cursor: "pointer", fontSize: 16, display: "flex", alignItems: "center", justifyContent: "center" }}>+</button>
-                  </div>
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 10 }}>
-                    <div style={{ ...S.card, padding: "10px 14px", textAlign: "center" }}>
-                      <div style={{ fontSize: 11, color: "var(--color-text-secondary)", marginBottom: 4 }}>Total</div>
-                      <div style={{ fontSize: 16, fontWeight: 700 }}>$ {formatMoney(getCuentaTotal(mesaActiva))}</div>
-                    </div>
-                    <div style={{ ...S.card, padding: "10px 14px", textAlign: "center" }}>
-                      <div style={{ fontSize: 11, color: "var(--color-text-secondary)", marginBottom: 4 }}>Por persona</div>
-                      <div style={{ fontSize: 16, fontWeight: 700 }}>$ {formatMoney(Math.ceil(getCuentaTotal(mesaActiva) / nPersonas))}</div>
-                    </div>
-                  </div>
-                  <div style={{ textAlign: "center" }}>
-                    <button onClick={() => setShowDividir(false)} style={{ fontSize: 12, background: "none", border: "none", cursor: "pointer", color: "var(--color-text-secondary)", textDecoration: "underline" }}>x cerrar</button>
-                  </div>
-                </div>}
+                  {/* Panel dividir cuenta */}
+                  {showDividir && renderMobilePanelSection(
+                    "dividir",
+                    "Dividir cuenta",
+                    "Calcula un estimado por persona sin salir de la mesa.",
+                    <div style={{ display: "grid", gap: 12 }}>
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 12 }}>
+                        <span style={{ fontSize: 13 }}>Personas:</span>
+                        <button onClick={() => setNPersonas(p => Math.max(2, p - 1))} style={{ width: 28, height: 28, borderRadius: 6, border: "1px solid var(--color-border-secondary)", background: "var(--color-background-secondary)", cursor: "pointer", fontSize: 16, display: "flex", alignItems: "center", justifyContent: "center" }}>-</button>
+                        <span style={{ fontWeight: 700, fontSize: 16, minWidth: 24, textAlign: "center" }}>{nPersonas}</span>
+                        <button onClick={() => setNPersonas(p => p + 1)} style={{ width: 28, height: 28, borderRadius: 6, border: "1px solid var(--color-border-secondary)", background: "var(--color-background-secondary)", cursor: "pointer", fontSize: 16, display: "flex", alignItems: "center", justifyContent: "center" }}>+</button>
+                      </div>
+                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                        <div style={{ ...S.card, padding: "10px 14px", textAlign: "center" }}>
+                          <div style={{ fontSize: 11, color: "var(--color-text-secondary)", marginBottom: 4 }}>Total</div>
+                          <div style={{ fontSize: 16, fontWeight: 700 }}>$ {formatMoney(totalMesaActual)}</div>
+                        </div>
+                        <div style={{ ...S.card, padding: "10px 14px", textAlign: "center" }}>
+                          <div style={{ fontSize: 11, color: "var(--color-text-secondary)", marginBottom: 4 }}>Por persona</div>
+                          <div style={{ fontSize: 16, fontWeight: 700 }}>$ {formatMoney(Math.ceil(totalMesaActual / nPersonas))}</div>
+                        </div>
+                      </div>
+                      <div style={{ textAlign: "center" }}>
+                        <button onClick={() => { setShowDividir(false); resetMobileSections({ items: true }); }} style={{ fontSize: 12, background: "none", border: "none", cursor: "pointer", color: "var(--color-text-secondary)", textDecoration: "underline" }}>Cerrar</button>
+                      </div>
+                    </div>,
+                    { tone: "#B45309" },
+                  )}
+                </div>
               </div>
             </>}
 
@@ -3204,24 +3304,69 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
             <div style={{ padding: "14px 16px 16px", borderTop: "1px solid var(--color-border-tertiary)", background: "var(--color-background-primary)" }}>
               {showResumen ? <>
                 <div style={mobileActionGridStyle}>
-                  <Btn small full onClick={() => setShowResumen(false)}>Volver a editar</Btn>
+                  <Btn small full onClick={() => { setShowResumen(false); resetMobileSections({ items: true }); }}>Volver a editar</Btn>
                   <Btn small full danger onClick={() => (itemsCount > 0 ? abrirCobroMesa(mesaActiva) : cancelarMesa(mesaActiva))}>{itemsCount > 0 ? "Cobrar y cerrar" : "Cancelar mesa"}</Btn>
                 </div>
               </> : <>
                 <div style={{ ...mobileSectionCardStyle, marginBottom: 10, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                   <span style={{ fontSize: 14, fontWeight: 700 }}>Total actual</span>
-                  <span style={{ fontSize: 22, fontWeight: 800 }}>$ {formatMoney(getCuentaTotal(mesaActiva))}</span>
+                  <span style={{ fontSize: 22, fontWeight: 800 }}>$ {formatMoney(totalMesaActual)}</span>
                 </div>
                 <div style={{ ...mobileActionGridStyle, marginBottom: 8 }}>
-                  <Btn small full onClick={() => { setShowMenu(!showMenu); setShowTempForm(false); }}>{showMenu ? "Cerrar menu" : "Agregar del menu"}</Btn>
-                  <Btn small full onClick={() => { setShowTempForm(!showTempForm); setShowMenu(false); }}>{showTempForm ? "Cancelar" : "Item temp"}</Btn>
+                  <Btn small full onClick={() => {
+                    const nextShowMenu = !showMenu;
+                    setShowMenu(nextShowMenu);
+                    setShowTempForm(false);
+                    setShowDividir(false);
+                    if (!nextShowMenu) {
+                      setBusquedaMenu("");
+                      setCatActiva(null);
+                    }
+                    resetMobileSections({
+                      items: !nextShowMenu,
+                      menu: nextShowMenu,
+                      temp: false,
+                      dividir: false,
+                    });
+                  }}>{showMenu ? "Cerrar menu" : "Agregar del menu"}</Btn>
+                  <Btn small full onClick={() => {
+                    const nextShowTemp = !showTempForm;
+                    setShowTempForm(nextShowTemp);
+                    setShowMenu(false);
+                    setShowDividir(false);
+                    if (!nextShowTemp) {
+                      setTempNombre("");
+                      setTempPrecio("");
+                    }
+                    setBusquedaMenu("");
+                    setCatActiva(null);
+                    resetMobileSections({
+                      items: !nextShowTemp,
+                      menu: false,
+                      temp: nextShowTemp,
+                      dividir: false,
+                    });
+                  }}>{showTempForm ? "Cancelar" : "Item temp"}</Btn>
                 </div>
                 <div style={{ ...mobileActionGridStyle, marginBottom: 8 }}>
                   {itemsCount > 0 && <Btn small full onClick={() => pedirCuenta(mesaActiva)}>Pedir cuenta</Btn>}
                   {itemsCount > 0 && <Btn small full onClick={() => imprimirPreCuenta(mesaActiva)}>Pre-cuenta</Btn>}
                 </div>
                 <div style={mobileActionGridStyle}>
-                  {estadoActual === "ocupada" && itemsCount > 0 && <Btn small full onClick={() => { setShowDividir(!showDividir); setShowMenu(false); setShowTempForm(false); }}>{showDividir ? "Dividir x" : "Dividir"}</Btn>}
+                  {estadoActual === "ocupada" && itemsCount > 0 && <Btn small full onClick={() => {
+                    const nextShowDividir = !showDividir;
+                    setShowDividir(nextShowDividir);
+                    setShowMenu(false);
+                    setShowTempForm(false);
+                    setBusquedaMenu("");
+                    setCatActiva(null);
+                    resetMobileSections({
+                      items: !nextShowDividir,
+                      menu: false,
+                      temp: false,
+                      dividir: nextShowDividir,
+                    });
+                  }}>{showDividir ? "Dividir x" : "Dividir"}</Btn>}
                   {estadoActual === "ocupada" && <Btn small full onClick={() => { setMoverMesaId(mesaActiva); setMesaDestinoMover(""); }}>Mover</Btn>}
                   {estadoActual === "ocupada" && itemsCount > 0 && <Btn small full onClick={() => imprimirComanda(mesaActiva)}>Comanda</Btn>}
                   {itemsCount > 0 && <Btn small full danger onClick={() => cancelarMesa(mesaActiva)}>Cancelar mesa</Btn>}
