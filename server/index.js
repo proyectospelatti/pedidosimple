@@ -13,6 +13,8 @@ import {
   mapComercioModelToDbRow,
   mapDeliveryUserDbRowToModel,
   mapDeliveryUserModelToDbRow,
+  mapMozoUserDbRowToModel,
+  mapMozoUserModelToDbRow,
   mapPanelUserDbRowToModel,
   mapPanelUserModelToDbRow,
   mapPedidoDbRowToModel,
@@ -30,7 +32,10 @@ const __dirname = path.dirname(__filename);
 const distDir = path.resolve(__dirname, "..", "dist");
 const app = express();
 
-app.use(cors());
+app.use(cors({
+  origin: true,
+  credentials: true,
+}));
 app.use(express.json({ limit: "2mb" }));
 
 function ok(res, data) {
@@ -97,6 +102,23 @@ async function resolveDeliveryUserDbCredentialsForWrite(row, userInput) {
   return null;
 }
 
+async function resolveMozoUserDbCredentialsForWrite(row, userInput) {
+  if (hasProvidedPasswordCredentials(userInput)) return row;
+  if (!row.id) return null;
+  const existing = await queryOne(
+    "SELECT password_hash, password_salt FROM mozo_users WHERE id = ? LIMIT 1",
+    [row.id],
+  );
+  if (existing?.password_hash && existing?.password_salt) {
+    return {
+      ...row,
+      password_hash: String(existing.password_hash),
+      password_salt: String(existing.password_salt),
+    };
+  }
+  return null;
+}
+
 function parseJsonSafe(value, fallback) {
   if (value == null || value === "") return fallback;
   if (typeof value === "object") return value;
@@ -109,6 +131,101 @@ function parseJsonSafe(value, fallback) {
 
 const ALLOWED_MESA_ESTADOS = new Set(["libre", "ocupada", "reservada", "sucia"]);
 const ALLOWED_MESA_FORMAS = new Set(["cuadrada", "redonda", "rectangular"]);
+const ALLOWED_MESA_ROTACIONES = new Set([0, 90]);
+const MESA_LARGO_MIN = 1;
+const MESA_LARGO_MAX = 2.4;
+const MESA_LOCK_TTL_MIN_MS = 10_000;
+const MESA_LOCK_TTL_MAX_MS = 120_000;
+const MESA_PRESENCE_TTL_MS = 35_000;
+const MESA_PRESENCE_TTL_MIN_MS = 5_000;
+const MESA_PRESENCE_TTL_MAX_MS = 120_000;
+const MESA_PRESENCE_VIEWS = new Set(["mapa", "editar", "historial"]);
+const mesasPresenceStore = new Map();
+
+function normalizeMesaLock(input = {}) {
+  const lock = input && typeof input === "object" ? input : {};
+  const ownerKey = String(lock?.ownerKey || "").trim();
+  const ownerTab = String(lock?.ownerTab || "").trim();
+  const ownerLabel = String(lock?.ownerLabel || "").trim();
+  const takenAt = String(lock?.takenAt || "").trim();
+  const expiresAt = String(lock?.expiresAt || "").trim();
+  if (!ownerKey || !ownerTab || !ownerLabel || !takenAt || !expiresAt) return null;
+  return { ownerKey, ownerTab, ownerLabel, takenAt, expiresAt };
+}
+
+function isMesaLockActive(lock, nowMs = Date.now()) {
+  const normalized = normalizeMesaLock(lock);
+  if (!normalized) return false;
+  const expiresMs = new Date(normalized.expiresAt).getTime();
+  return Number.isFinite(expiresMs) && expiresMs > nowMs;
+}
+
+function isSameMesaLockOwner(a, b) {
+  const lockA = normalizeMesaLock(a);
+  const lockB = normalizeMesaLock(b);
+  if (!lockA || !lockB) return false;
+  return lockA.ownerTab === lockB.ownerTab && lockA.ownerKey === lockB.ownerKey;
+}
+
+function normalizeMesaReserva(input = {}) {
+  const reserva = input && typeof input === "object" ? input : {};
+  const nombre = String(reserva?.nombre || "").trim();
+  const telefono = String(reserva?.telefono || "").trim();
+  const hora = String(reserva?.hora || "").trim();
+  const notas = String(reserva?.notas || "").trim();
+  const personas = Math.max(0, Math.floor(toNumber(reserva?.personas, 0)));
+  if (!nombre && !telefono && !hora && !notas && personas <= 0) return null;
+  return { nombre, telefono, hora, notas, personas };
+}
+
+function normalizeMesaItem(item, idx = 0) {
+  const nombre = String(item?.nombre || "").trim();
+  if (!nombre) return null;
+  const precio = Number(toNumber(item?.precio, 0).toFixed(2));
+  const qty = Math.max(1, Math.floor(toNumber(item?.qty, 1)));
+  const itemId = toNumber(item?.id, idx + 1);
+  const ingredientesInput = Array.isArray(item?.ingredientes) ? item.ingredientes : [];
+  const ingredientes = ingredientesInput
+    .map((ingrediente, ingrIdx) => {
+      const ingrNombre = String(ingrediente?.nombre || "").trim();
+      if (!ingrNombre) return null;
+      const ingrId = toNumber(ingrediente?.id, ingrIdx + 1);
+      return {
+        id: Number.isFinite(ingrId) && ingrId > 0 ? ingrId : ingrIdx + 1,
+        nombre: ingrNombre,
+        extra: Number(toNumber(ingrediente?.extra, 0).toFixed(2)),
+      };
+    })
+    .filter(Boolean)
+    .slice(0, 80);
+  const sourceItemId = toNumber(item?.sourceItemId, 0);
+  const cargadoPor = String(item?.cargadoPor || item?.mozo || "").trim();
+  const cargadoPorUsuario = String(item?.cargadoPorUsuario || item?.mozoUsuario || "").trim().toLowerCase();
+  return {
+    id: Number.isFinite(itemId) && itemId > 0 ? itemId : idx + 1,
+    sourceItemId: Number.isFinite(sourceItemId) && sourceItemId > 0 ? sourceItemId : null,
+    nombre,
+    precio,
+    basePrecio: Number(toNumber(item?.basePrecio, precio).toFixed(2)),
+    qty,
+    esTemporario: item?.esTemporario === true,
+    observacion: String(item?.observacion || "").trim(),
+    customKey: String(item?.customKey || "").trim(),
+    cargadoPor,
+    cargadoPorUsuario,
+    ingredientes,
+  };
+}
+
+function normalizeMesaPagos(input = {}) {
+  const pagos = input && typeof input === "object" ? input : {};
+  return {
+    efectivo: Number(toNumber(pagos?.efectivo, 0).toFixed(2)),
+    transferencia: Number(toNumber(pagos?.transferencia, 0).toFixed(2)),
+    tarjeta: Number(toNumber(pagos?.tarjeta, 0).toFixed(2)),
+    otro: Number(toNumber(pagos?.otro, 0).toFixed(2)),
+  };
+}
 
 function normalizeMesasStatePayload(input = {}) {
   const mesasInput = Array.isArray(input?.mesas) ? input.mesas : [];
@@ -126,7 +243,25 @@ function normalizeMesasStatePayload(input = {}) {
       const estado = ALLOWED_MESA_ESTADOS.has(String(mesa?.estado || ""))
         ? String(mesa.estado)
         : "libre";
-      return { id, numero, x, y, sillas, forma, estado };
+      const rotacionValue = Math.round(toNumber(mesa?.rotacion, 0));
+      const rotacion = ALLOWED_MESA_ROTACIONES.has(rotacionValue) ? rotacionValue : 0;
+      const largoFactor = Math.min(
+        MESA_LARGO_MAX,
+        Math.max(MESA_LARGO_MIN, Number(toNumber(mesa?.largoFactor, 1).toFixed(2))),
+      );
+      return {
+        id,
+        numero,
+        x,
+        y,
+        sillas,
+        forma,
+        estado,
+        rotacion,
+        largoFactor,
+        reserva: normalizeMesaReserva(mesa?.reserva),
+        bloqueo: normalizeMesaLock(mesa?.bloqueo),
+      };
     })
     .filter(Boolean)
     .slice(0, 500);
@@ -142,27 +277,18 @@ function normalizeMesasStatePayload(input = {}) {
     const cuenta = cuentaRaw && typeof cuentaRaw === "object" ? cuentaRaw : {};
     const itemsInput = Array.isArray(cuenta.items) ? cuenta.items : [];
     const items = itemsInput
-      .map((item, idx) => {
-        const nombre = String(item?.nombre || "").trim();
-        if (!nombre) return null;
-        const precio = Number(toNumber(item?.precio, 0).toFixed(2));
-        const qty = Math.max(1, Math.floor(toNumber(item?.qty, 1)));
-        const itemId = toNumber(item?.id, idx + 1);
-        return {
-          id: Number.isFinite(itemId) && itemId > 0 ? itemId : idx + 1,
-          nombre,
-          precio,
-          qty,
-          esTemporario: item?.esTemporario === true,
-        };
-      })
+      .map((item, idx) => normalizeMesaItem(item, idx))
       .filter(Boolean)
       .slice(0, 200);
+    const pagos = normalizeMesaPagos(cuenta?.pagos);
     cuentas[String(mesaId)] = {
       abiertaEn: String(cuenta?.abiertaEn || new Date().toISOString()),
       cliente: String(cuenta?.cliente || ""),
       notas: String(cuenta?.notas || ""),
+      mozo: String(cuenta?.mozo || ""),
+      mozoUsuario: String(cuenta?.mozoUsuario || ""),
       pideCuenta: cuenta?.pideCuenta === true,
+      pagos,
       items,
     };
   }
@@ -174,29 +300,25 @@ function normalizeMesasStatePayload(input = {}) {
       if (!Number.isFinite(mesaId) || mesaId <= 0) return null;
       const itemsInput = Array.isArray(entry?.items) ? entry.items : [];
       const items = itemsInput
-        .map((item, itemIdx) => {
-          const nombre = String(item?.nombre || "").trim();
-          if (!nombre) return null;
-          const precio = Number(toNumber(item?.precio, 0).toFixed(2));
-          const qty = Math.max(1, Math.floor(toNumber(item?.qty, 1)));
-          const itemId = toNumber(item?.id, itemIdx + 1);
-          return {
-            id: Number.isFinite(itemId) && itemId > 0 ? itemId : itemIdx + 1,
-            nombre,
-            precio,
-            qty,
-            esTemporario: item?.esTemporario === true,
-          };
-        })
+        .map((item, itemIdx) => normalizeMesaItem(item, itemIdx))
         .filter(Boolean)
         .slice(0, 200);
+      const pagos = normalizeMesaPagos(entry?.pagos);
       return {
         mesaId,
         numero: String(entry?.numero || mesaId),
         cerradaEn: String(entry?.cerradaEn || new Date().toISOString()),
         abiertaEn: String(entry?.abiertaEn || ""),
         cliente: String(entry?.cliente || ""),
+        notas: String(entry?.notas || ""),
+        mozo: String(entry?.mozo || ""),
+        mozoUsuario: String(entry?.mozoUsuario || ""),
         total: Number(toNumber(entry?.total, 0).toFixed(2)),
+        descuento: Number(toNumber(entry?.descuento, 0).toFixed(2)),
+        totalCobrado: Number(toNumber(entry?.totalCobrado, entry?.total || 0).toFixed(2)),
+        pagos,
+        cierreNota: String(entry?.cierreNota || ""),
+        reserva: normalizeMesaReserva(entry?.reserva),
         items,
         order: idx,
       };
@@ -209,10 +331,147 @@ function normalizeMesasStatePayload(input = {}) {
   return { mesas, cuentas, historial };
 }
 
+function mergeMesasLocks(nextState, currentState) {
+  const currentById = new Map((currentState?.mesas || []).map((mesa) => [String(mesa.id), mesa]));
+  const mesas = (nextState?.mesas || []).map((mesa) => {
+    const currentMesa = currentById.get(String(mesa.id));
+    const currentLock = normalizeMesaLock(currentMesa?.bloqueo);
+    const incomingLock = normalizeMesaLock(mesa?.bloqueo);
+    if (isMesaLockActive(currentLock) && !isSameMesaLockOwner(currentLock, incomingLock)) {
+      return { ...mesa, bloqueo: currentLock };
+    }
+    return { ...mesa, bloqueo: incomingLock };
+  });
+  return { ...nextState, mesas };
+}
+
+function mergeMesasStateForMozo(nextState, currentState) {
+  const incomingMesasById = new Map((nextState?.mesas || []).map((mesa) => [String(mesa.id), mesa]));
+  const mesas = (currentState?.mesas || []).map((mesa) => {
+    const incoming = incomingMesasById.get(String(mesa.id));
+    return {
+      ...mesa,
+      estado: ALLOWED_MESA_ESTADOS.has(String(incoming?.estado || "")) ? String(incoming.estado) : mesa.estado,
+      reserva: normalizeMesaReserva(incoming?.reserva),
+      bloqueo: normalizeMesaLock(incoming?.bloqueo),
+    };
+  });
+
+  const mesaIds = new Set(mesas.map((mesa) => String(mesa.id)));
+  const cuentas = {};
+  for (const [mesaId, cuenta] of Object.entries(nextState?.cuentas || {})) {
+    if (!mesaIds.has(String(mesaId))) continue;
+    cuentas[String(mesaId)] = cuenta;
+  }
+  const historyEntryKey = (entry) => JSON.stringify([
+    Number(entry?.mesaId || 0),
+    String(entry?.cerradaEn || ""),
+    String(entry?.abiertaEn || ""),
+    String(entry?.numero || ""),
+    Number(entry?.total || 0),
+    Number(entry?.totalCobrado ?? entry?.total ?? 0),
+    Array.isArray(entry?.items) ? entry.items.map((item) => [
+      String(item?.nombre || ""),
+      Number(item?.qty || 0),
+      Number(item?.precio || 0),
+      String(item?.cargadoPor || item?.mozo || ""),
+      String(item?.cargadoPorUsuario || item?.mozoUsuario || ""),
+    ]) : [],
+  ]);
+  const currentHistory = (currentState?.historial || []).filter((entry) => mesaIds.has(String(entry?.mesaId)));
+  const historyKeys = new Set(currentHistory.map(historyEntryKey));
+  const newEntries = (nextState?.historial || [])
+    .filter((entry) => mesaIds.has(String(entry?.mesaId)))
+    .filter((entry) => {
+      const key = historyEntryKey(entry);
+      if (historyKeys.has(key)) return false;
+      historyKeys.add(key);
+      return true;
+    });
+  const historial = [...currentHistory, ...newEntries]
+    .sort((a, b) => new Date(b?.cerradaEn || 0).getTime() - new Date(a?.cerradaEn || 0).getTime());
+  return { mesas, cuentas, historial };
+}
+
+function cleanupMesasPresence(comercioId, nowMs = Date.now()) {
+  const key = String(comercioId || "");
+  const bucket = mesasPresenceStore.get(key);
+  if (!bucket) return [];
+
+  for (const [sessionKey, entry] of bucket.entries()) {
+    const expiresMs = new Date(entry?.expiresAt || "").getTime();
+    if (!Number.isFinite(expiresMs) || expiresMs <= nowMs) {
+      bucket.delete(sessionKey);
+    }
+  }
+
+  if (bucket.size === 0) {
+    mesasPresenceStore.delete(key);
+    return [];
+  }
+  return Array.from(bucket.values());
+}
+
+function listMesasPresence(comercioId) {
+  return cleanupMesasPresence(comercioId)
+    .sort((a, b) => {
+      const byRole = String(a?.role || "").localeCompare(String(b?.role || ""));
+      if (byRole !== 0) return byRole;
+      return String(a?.nombre || a?.usuario || "").localeCompare(String(b?.nombre || b?.usuario || ""));
+    });
+}
+
+function upsertMesasPresence(comercioId, actor, payload = {}) {
+  const key = String(comercioId || "");
+  const sessionKey = String(payload?.sessionKey || "").trim();
+  if (!key || !sessionKey) return null;
+
+  const ttlMs = Math.min(
+    MESA_PRESENCE_TTL_MAX_MS,
+    Math.max(MESA_PRESENCE_TTL_MIN_MS, Number(payload?.ttlMs || MESA_PRESENCE_TTL_MS) || MESA_PRESENCE_TTL_MS),
+  );
+  const mesaActivaRaw = Number(payload?.mesaActiva || 0);
+  const mesaActiva = Number.isFinite(mesaActivaRaw) && mesaActivaRaw > 0 ? mesaActivaRaw : null;
+  const requestedView = String(payload?.view || "").trim().toLowerCase();
+  const view = MESA_PRESENCE_VIEWS.has(requestedView) ? requestedView : "mapa";
+  const now = new Date();
+  const entry = {
+    sessionKey,
+    actorId: actor?.id ?? actor?.userId ?? null,
+    comercioId: Number(comercioId),
+    role: String(actor?.role || ""),
+    usuario: String(actor?.usuario || "").trim().toLowerCase(),
+    nombre: String(actor?.nombre || actor?.usuario || "Operador").trim(),
+    mesaActiva,
+    view,
+    lastSeenAt: now.toISOString(),
+    expiresAt: new Date(now.getTime() + ttlMs).toISOString(),
+  };
+
+  let bucket = mesasPresenceStore.get(key);
+  if (!bucket) {
+    bucket = new Map();
+    mesasPresenceStore.set(key, bucket);
+  }
+  bucket.set(sessionKey, entry);
+  return entry;
+}
+
+function removeMesasPresence(comercioId, payload = {}) {
+  const key = String(comercioId || "");
+  const sessionKey = String(payload?.sessionKey || "").trim();
+  if (!key || !sessionKey) return false;
+  const bucket = mesasPresenceStore.get(key);
+  if (!bucket) return false;
+  const removed = bucket.delete(sessionKey);
+  if (bucket.size === 0) mesasPresenceStore.delete(key);
+  return removed;
+}
+
 async function findPanelUserByUsername(usuario) {
   const normalized = toLowerTrim(usuario);
   if (!normalized) return null;
-  const row = await queryOne("SELECT * FROM panel_users WHERE usuario = ? LIMIT 1", [normalized]);
+  const row = await queryOne("SELECT * FROM panel_users WHERE usuario = ? AND role IN ('superadmin', 'comercio') LIMIT 1", [normalized]);
   return row ? mapPanelUserDbRowToModel(row) : null;
 }
 
@@ -226,32 +485,57 @@ async function findDeliveryUserByUsername(usuario) {
   return row ? mapDeliveryUserDbRowToModel(row) : null;
 }
 
-async function resolveActor(auth) {
+async function findMozoUserByUsername(usuario) {
+  const normalized = toLowerTrim(usuario);
+  if (!normalized) return null;
+  const row = await queryOne(
+    "SELECT * FROM mozo_users WHERE usuario = ? AND activo = 1 ORDER BY id ASC LIMIT 1",
+    [normalized],
+  );
+  return row ? mapMozoUserDbRowToModel(row) : null;
+}
+
+async function resolveActor(auth, options = {}) {
+  const allowPanel = options.allowPanel !== false;
+  const allowDelivery = options.allowDelivery !== false;
+  const allowMozo = options.allowMozo !== false;
   const usuario = toLowerTrim(auth?.usuario);
   const password = String(auth?.password || "");
   if (!usuario || !password) return { error: "Credenciales incompletas.", status: 401 };
 
-  const panelUser = await findPanelUserByUsername(usuario);
-  if (panelUser && panelUser.activo !== false) {
-    const check = sha256Hex(`${panelUser.passwordSalt}:${password}`);
-    if (check === panelUser.passwordHash) return { actor: panelUser };
+  if (allowPanel) {
+    const panelUser = await findPanelUserByUsername(usuario);
+    if (panelUser && panelUser.activo !== false) {
+      const check = sha256Hex(`${panelUser.passwordSalt}:${password}`);
+      if (check === panelUser.passwordHash) return { actor: panelUser };
+    }
   }
 
-  const deliveryUser = await findDeliveryUserByUsername(usuario);
-  if (deliveryUser && deliveryUser.activo !== false) {
-    const check = sha256Hex(`${deliveryUser.passwordSalt}:${password}`);
-    if (check === deliveryUser.passwordHash) return { actor: deliveryUser };
+  if (allowDelivery) {
+    const deliveryUser = await findDeliveryUserByUsername(usuario);
+    if (deliveryUser && deliveryUser.activo !== false) {
+      const check = sha256Hex(`${deliveryUser.passwordSalt}:${password}`);
+      if (check === deliveryUser.passwordHash) return { actor: deliveryUser };
+    }
+  }
+
+  if (allowMozo) {
+    const mozoUser = await findMozoUserByUsername(usuario);
+    if (mozoUser && mozoUser.activo !== false) {
+      const check = sha256Hex(`${mozoUser.passwordSalt}:${password}`);
+      if (check === mozoUser.passwordHash) return { actor: mozoUser };
+    }
   }
 
   return { error: "Credenciales invalidas.", status: 401 };
 }
 
-async function requireActor(req, res, authOverride = null) {
+async function requireActor(req, res, authOverride = null, options = {}) {
   const auth = authOverride || {
     usuario: req.headers["x-panel-user"],
     password: req.headers["x-panel-password"],
   };
-  const result = await resolveActor(auth);
+  const result = await resolveActor(auth, options);
   if (result.error) {
     fail(res, result.status || 401, result.error);
     return null;
@@ -261,6 +545,11 @@ async function requireActor(req, res, authOverride = null) {
 
 function canManageComercio(actor, comercioId) {
   return actor?.role === "superadmin" || (actor?.role === "comercio" && Number(actor?.comercioId) === Number(comercioId));
+}
+
+function canAccessMesasComercio(actor, comercioId) {
+  return actor?.role === "superadmin"
+    || ((actor?.role === "comercio" || actor?.role === "mozo") && Number(actor?.comercioId) === Number(comercioId));
 }
 
 async function fetchMercadoPagoConfig(comercioId) {
@@ -474,13 +763,29 @@ app.post("/api/auth/login", async (req, res) => {
       usuario: req.body?.usuario,
       password: req.body?.password,
     };
-    const result = await resolveActor(auth);
+    const result = await resolveActor(auth, { allowMozo: false });
     if (result.error) {
       return fail(res, result.status || 401, result.error);
     }
     return ok(res, sanitizeUserForResponse(result.actor));
   } catch (error) {
     return fail(res, 500, "No se pudo iniciar sesion.", error?.message || error);
+  }
+});
+
+app.post("/api/auth/mozo/login", async (req, res) => {
+  try {
+    const auth = {
+      usuario: req.body?.usuario,
+      password: req.body?.password,
+    };
+    const result = await resolveActor(auth, { allowPanel: false, allowDelivery: false, allowMozo: true });
+    if (result.error) {
+      return fail(res, result.status || 401, result.error);
+    }
+    return ok(res, sanitizeUserForResponse(result.actor));
+  } catch (error) {
+    return fail(res, 500, "No se pudo iniciar sesion de mozo.", error?.message || error);
   }
 });
 
@@ -514,16 +819,23 @@ app.get("/api/users", async (req, res) => {
 
     let panelRows = [];
     let deliveryRows = [];
+    let mozoRows = [];
     if (actor.role === "superadmin") {
-      panelRows = await query("SELECT * FROM panel_users ORDER BY usuario ASC");
+      panelRows = await query("SELECT * FROM panel_users WHERE role IN ('superadmin', 'comercio') ORDER BY usuario ASC");
       deliveryRows = await query("SELECT * FROM delivery_users ORDER BY usuario ASC");
+      mozoRows = await query("SELECT * FROM mozo_users ORDER BY usuario ASC");
     } else if (actor.role === "comercio") {
       panelRows = await query("SELECT * FROM panel_users WHERE role = 'comercio' AND comercio_id = ? ORDER BY usuario ASC", [actor.comercioId]);
       deliveryRows = await query("SELECT * FROM delivery_users WHERE comercio_id = ? ORDER BY usuario ASC", [actor.comercioId]);
+      mozoRows = await query("SELECT * FROM mozo_users WHERE comercio_id = ? ORDER BY usuario ASC", [actor.comercioId]);
     } else {
       return ok(res, [sanitizeUserForResponse(actor)]);
     }
-    return ok(res, [...panelRows.map(mapPanelUserDbRowToModel), ...deliveryRows.map(mapDeliveryUserDbRowToModel)].map(sanitizeUserForResponse));
+    return ok(res, [
+      ...panelRows.map(mapPanelUserDbRowToModel),
+      ...mozoRows.map(mapMozoUserDbRowToModel),
+      ...deliveryRows.map(mapDeliveryUserDbRowToModel),
+    ].map(sanitizeUserForResponse));
   } catch (error) {
     return fail(res, 500, "No se pudieron cargar los usuarios.", error?.message || error);
   }
@@ -535,7 +847,7 @@ app.get("/api/mesas/:comercioId", async (req, res) => {
     if (!actor) return;
     const comercioId = Number(req.params.comercioId || 0);
     if (!Number.isFinite(comercioId) || comercioId <= 0) return fail(res, 400, "comercioId invalido.");
-    if (!canManageComercio(actor, comercioId) && actor.role !== "superadmin") return fail(res, 403, "No autorizado.");
+    if (!canAccessMesasComercio(actor, comercioId)) return fail(res, 403, "No autorizado.");
     if (actor.role === "delivery") return fail(res, 403, "No autorizado.");
 
     const row = await queryOne(
@@ -557,16 +869,99 @@ app.get("/api/mesas/:comercioId", async (req, res) => {
   }
 });
 
+app.get("/api/mesas/:comercioId/presence", async (req, res) => {
+  try {
+    const actor = await requireActor(req, res);
+    if (!actor) return;
+    const comercioId = Number(req.params.comercioId || 0);
+    if (!Number.isFinite(comercioId) || comercioId <= 0) return fail(res, 400, "comercioId invalido.");
+    if (!canAccessMesasComercio(actor, comercioId)) return fail(res, 403, "No autorizado.");
+    if (actor.role === "delivery") return fail(res, 403, "No autorizado.");
+
+    return ok(res, {
+      comercioId,
+      entries: listMesasPresence(comercioId),
+      ttlMs: MESA_PRESENCE_TTL_MS,
+      serverNow: new Date().toISOString(),
+    });
+  } catch (error) {
+    return fail(res, 500, "No se pudo cargar la presencia de mesas.", error?.message || error);
+  }
+});
+
+app.post("/api/mesas/:comercioId/presence", async (req, res) => {
+  try {
+    const actor = await requireActor(req, res);
+    if (!actor) return;
+    const comercioId = Number(req.params.comercioId || 0);
+    if (!Number.isFinite(comercioId) || comercioId <= 0) return fail(res, 400, "comercioId invalido.");
+    if (!canAccessMesasComercio(actor, comercioId)) return fail(res, 403, "No autorizado.");
+    if (actor.role === "delivery") return fail(res, 403, "No autorizado.");
+
+    const sessionKey = String(req.body?.sessionKey || "").trim();
+    if (!sessionKey) return fail(res, 400, "sessionKey invalido.");
+    upsertMesasPresence(comercioId, actor, req.body || {});
+
+    return ok(res, {
+      comercioId,
+      entries: listMesasPresence(comercioId),
+      ttlMs: MESA_PRESENCE_TTL_MS,
+      serverNow: new Date().toISOString(),
+    });
+  } catch (error) {
+    return fail(res, 500, "No se pudo registrar la presencia en mesas.", error?.message || error);
+  }
+});
+
+app.delete("/api/mesas/:comercioId/presence", async (req, res) => {
+  try {
+    const actor = await requireActor(req, res);
+    if (!actor) return;
+    const comercioId = Number(req.params.comercioId || 0);
+    if (!Number.isFinite(comercioId) || comercioId <= 0) return fail(res, 400, "comercioId invalido.");
+    if (!canAccessMesasComercio(actor, comercioId)) return fail(res, 403, "No autorizado.");
+    if (actor.role === "delivery") return fail(res, 403, "No autorizado.");
+
+    const sessionKey = String(req.body?.sessionKey || "").trim();
+    if (!sessionKey) return fail(res, 400, "sessionKey invalido.");
+    removeMesasPresence(comercioId, req.body || {});
+
+    return ok(res, {
+      comercioId,
+      entries: listMesasPresence(comercioId),
+      ttlMs: MESA_PRESENCE_TTL_MS,
+      serverNow: new Date().toISOString(),
+    });
+  } catch (error) {
+    return fail(res, 500, "No se pudo remover la presencia en mesas.", error?.message || error);
+  }
+});
+
 app.put("/api/mesas/:comercioId", async (req, res) => {
   try {
     const actor = await requireActor(req, res);
     if (!actor) return;
     const comercioId = Number(req.params.comercioId || 0);
     if (!Number.isFinite(comercioId) || comercioId <= 0) return fail(res, 400, "comercioId invalido.");
-    if (!canManageComercio(actor, comercioId) && actor.role !== "superadmin") return fail(res, 403, "No autorizado.");
+    if (!canAccessMesasComercio(actor, comercioId)) return fail(res, 403, "No autorizado.");
     if (actor.role === "delivery") return fail(res, 403, "No autorizado.");
 
-    const state = normalizeMesasStatePayload(req.body || {});
+    const currentRow = await queryOne(
+      "SELECT layout_json, cuentas_json, historial_json FROM comercio_mesas_state WHERE comercio_id = ? LIMIT 1",
+      [comercioId],
+    );
+    const currentState = normalizeMesasStatePayload({
+      mesas: parseJsonSafe(currentRow?.layout_json, []),
+      cuentas: parseJsonSafe(currentRow?.cuentas_json, {}),
+      historial: parseJsonSafe(currentRow?.historial_json, []),
+    });
+    const requestedState = normalizeMesasStatePayload(req.body || {});
+    const state = mergeMesasLocks(
+      actor.role === "mozo"
+        ? mergeMesasStateForMozo(requestedState, currentState)
+        : requestedState,
+      currentState,
+    );
     await query(
       `INSERT INTO comercio_mesas_state (comercio_id, layout_json, cuentas_json, historial_json)
        VALUES (?, ?, ?, ?)
@@ -576,6 +971,107 @@ app.put("/api/mesas/:comercioId", async (req, res) => {
     return ok(res, { comercioId, ...state });
   } catch (error) {
     return fail(res, 500, "No se pudo guardar el estado de mesas.", error?.message || error);
+  }
+});
+
+app.post("/api/mesas/:comercioId/lock", async (req, res) => {
+  try {
+    const actor = await requireActor(req, res);
+    if (!actor) return;
+    const comercioId = Number(req.params.comercioId || 0);
+    if (!Number.isFinite(comercioId) || comercioId <= 0) return fail(res, 400, "comercioId invalido.");
+    if (!canAccessMesasComercio(actor, comercioId)) return fail(res, 403, "No autorizado.");
+    if (actor.role === "delivery") return fail(res, 403, "No autorizado.");
+
+    const mesaId = Number(req.body?.mesaId || 0);
+    const ownerKey = String(req.body?.ownerKey || "").trim();
+    const ownerTab = String(req.body?.ownerTab || "").trim();
+    const ownerLabel = String(req.body?.ownerLabel || "").trim();
+    const ttlMs = Math.min(MESA_LOCK_TTL_MAX_MS, Math.max(MESA_LOCK_TTL_MIN_MS, Number(req.body?.ttlMs || 45_000) || 45_000));
+    if (!Number.isFinite(mesaId) || mesaId <= 0) return fail(res, 400, "mesaId invalido.");
+    if (!ownerKey || !ownerTab || !ownerLabel) return fail(res, 400, "Datos de bloqueo incompletos.");
+
+    const row = await queryOne(
+      "SELECT layout_json, cuentas_json, historial_json FROM comercio_mesas_state WHERE comercio_id = ? LIMIT 1",
+      [comercioId],
+    );
+    const state = normalizeMesasStatePayload({
+      mesas: parseJsonSafe(row?.layout_json, []),
+      cuentas: parseJsonSafe(row?.cuentas_json, {}),
+      historial: parseJsonSafe(row?.historial_json, []),
+    });
+    const index = state.mesas.findIndex((mesa) => Number(mesa.id) === mesaId);
+    if (index < 0) return fail(res, 404, "Mesa no encontrada.");
+
+    const currentLock = normalizeMesaLock(state.mesas[index]?.bloqueo);
+    if (isMesaLockActive(currentLock) && !(currentLock.ownerKey === ownerKey && currentLock.ownerTab === ownerTab)) {
+      return fail(res, 409, "La mesa ya esta siendo usada en otro equipo.", { lock: currentLock });
+    }
+
+    const now = new Date();
+    const nextLock = {
+      ownerKey,
+      ownerTab,
+      ownerLabel,
+      takenAt: currentLock?.takenAt || now.toISOString(),
+      expiresAt: new Date(now.getTime() + ttlMs).toISOString(),
+    };
+    state.mesas[index] = { ...state.mesas[index], bloqueo: nextLock };
+
+    await query(
+      `INSERT INTO comercio_mesas_state (comercio_id, layout_json, cuentas_json, historial_json)
+       VALUES (?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE layout_json = VALUES(layout_json), cuentas_json = VALUES(cuentas_json), historial_json = VALUES(historial_json), updated_at = CURRENT_TIMESTAMP`,
+      [comercioId, JSON.stringify(state.mesas), JSON.stringify(state.cuentas), JSON.stringify(state.historial)],
+    );
+
+    return ok(res, { comercioId, mesaId, lock: nextLock, state });
+  } catch (error) {
+    return fail(res, 500, "No se pudo bloquear la mesa.", error?.message || error);
+  }
+});
+
+app.post("/api/mesas/:comercioId/unlock", async (req, res) => {
+  try {
+    const actor = await requireActor(req, res);
+    if (!actor) return;
+    const comercioId = Number(req.params.comercioId || 0);
+    if (!Number.isFinite(comercioId) || comercioId <= 0) return fail(res, 400, "comercioId invalido.");
+    if (!canAccessMesasComercio(actor, comercioId)) return fail(res, 403, "No autorizado.");
+    if (actor.role === "delivery") return fail(res, 403, "No autorizado.");
+
+    const mesaId = Number(req.body?.mesaId || 0);
+    const ownerKey = String(req.body?.ownerKey || "").trim();
+    const ownerTab = String(req.body?.ownerTab || "").trim();
+    if (!Number.isFinite(mesaId) || mesaId <= 0) return fail(res, 400, "mesaId invalido.");
+    if (!ownerKey || !ownerTab) return fail(res, 400, "Datos de desbloqueo incompletos.");
+
+    const row = await queryOne(
+      "SELECT layout_json, cuentas_json, historial_json FROM comercio_mesas_state WHERE comercio_id = ? LIMIT 1",
+      [comercioId],
+    );
+    const state = normalizeMesasStatePayload({
+      mesas: parseJsonSafe(row?.layout_json, []),
+      cuentas: parseJsonSafe(row?.cuentas_json, {}),
+      historial: parseJsonSafe(row?.historial_json, []),
+    });
+    const index = state.mesas.findIndex((mesa) => Number(mesa.id) === mesaId);
+    if (index < 0) return fail(res, 404, "Mesa no encontrada.");
+
+    const currentLock = normalizeMesaLock(state.mesas[index]?.bloqueo);
+    if (currentLock && currentLock.ownerKey === ownerKey && currentLock.ownerTab === ownerTab) {
+      state.mesas[index] = { ...state.mesas[index], bloqueo: null };
+      await query(
+        `INSERT INTO comercio_mesas_state (comercio_id, layout_json, cuentas_json, historial_json)
+         VALUES (?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE layout_json = VALUES(layout_json), cuentas_json = VALUES(cuentas_json), historial_json = VALUES(historial_json), updated_at = CURRENT_TIMESTAMP`,
+        [comercioId, JSON.stringify(state.mesas), JSON.stringify(state.cuentas), JSON.stringify(state.historial)],
+      );
+    }
+
+    return ok(res, { comercioId, mesaId, unlocked: true, state });
+  } catch (error) {
+    return fail(res, 500, "No se pudo desbloquear la mesa.", error?.message || error);
   }
 });
 
@@ -696,8 +1192,17 @@ app.put("/api/users", async (req, res) => {
     const actor = await requireActor(req, res);
     if (!actor) return;
     const user = req.body || {};
+    const normalizedRole = String(user.role || "").trim().toLowerCase();
+    if (!["superadmin", "comercio", "delivery", "mozo"].includes(normalizedRole)) {
+      return fail(res, 400, "Rol de usuario invalido.");
+    }
+    user.role = normalizedRole;
     if (user.role === "comercio" && actor.role !== "superadmin") return fail(res, 403, "Solo superadmin puede guardar usuarios de comercio.");
+    if (user.role === "mozo" && actor.role !== "superadmin" && !(actor.role === "comercio" && Number(actor.comercioId) === Number(user.comercioId))) {
+      return fail(res, 403, "No autorizado.");
+    }
     if (user.role === "delivery" && actor.role !== "superadmin" && Number(actor.comercioId) !== Number(user.comercioId)) return fail(res, 403, "No autorizado.");
+    if (actor.role === "mozo") return fail(res, 403, "No autorizado.");
     if (user.role === "delivery") {
       const rawRow = mapDeliveryUserModelToDbRow(user);
       const row = await resolveDeliveryUserDbCredentialsForWrite(rawRow, user);
@@ -708,6 +1213,17 @@ app.put("/api/users", async (req, res) => {
       }
       const result = await query("INSERT INTO delivery_users (comercio_id,nombre,usuario,password_hash,password_salt,activo) VALUES (?,?,?,?,?,?)", [row.comercio_id,row.nombre,row.usuario,row.password_hash,row.password_salt,row.activo]);
       return ok(res, sanitizeUserForResponse({ ...user, id: `du:${result.insertId}` }));
+    }
+    if (user.role === "mozo") {
+      const rawRow = mapMozoUserModelToDbRow(user);
+      const row = await resolveMozoUserDbCredentialsForWrite(rawRow, user);
+      if (!row) return fail(res, 400, "Faltan credenciales para guardar el usuario mozo.");
+      if (row.id) {
+        await query("UPDATE mozo_users SET comercio_id=?,nombre=?,usuario=?,password_hash=?,password_salt=?,activo=?,updated_at=CURRENT_TIMESTAMP WHERE id=?", [row.comercio_id,row.nombre,row.usuario,row.password_hash,row.password_salt,row.activo,row.id]);
+        return ok(res, sanitizeUserForResponse({ ...user, id: `mz:${row.id}` }));
+      }
+      const result = await query("INSERT INTO mozo_users (comercio_id,nombre,usuario,password_hash,password_salt,activo) VALUES (?,?,?,?,?,?)", [row.comercio_id,row.nombre,row.usuario,row.password_hash,row.password_salt,row.activo]);
+      return ok(res, sanitizeUserForResponse({ ...user, id: `mz:${result.insertId}` }));
     }
     const rawRow = mapPanelUserModelToDbRow(user);
     const row = await resolvePanelUserDbCredentialsForWrite(rawRow, user);
@@ -731,6 +1247,7 @@ app.delete("/api/users/by-comercio/:id", async (req, res) => {
     const comercioId = Number(req.params.id || 0);
     if (!canManageComercio(actor, comercioId) && actor.role !== "superadmin") return fail(res, 403, "No autorizado.");
     await query("DELETE FROM panel_users WHERE role = 'comercio' AND comercio_id = ?", [comercioId]);
+    await query("DELETE FROM mozo_users WHERE comercio_id = ?", [comercioId]);
     await query("DELETE FROM delivery_users WHERE comercio_id = ?", [comercioId]);
     return ok(res, { deleted: true });
   } catch (error) {
@@ -742,6 +1259,7 @@ app.delete("/api/users/:id", async (req, res) => {
   try {
     const actor = await requireActor(req, res);
     if (!actor) return;
+    if (actor.role === "mozo") return fail(res, 403, "No autorizado.");
     const userId = String(req.params.id || "");
     if (userId.startsWith("du:")) {
       const numericId = Number(userId.slice(3));
@@ -750,6 +1268,22 @@ app.delete("/api/users/:id", async (req, res) => {
       if (actor.role !== "superadmin" && Number(actor.comercioId) !== Number(row.comercio_id)) return fail(res, 403, "No autorizado.");
       await query("DELETE FROM delivery_users WHERE id = ?", [numericId]);
       return ok(res, { deleted: true });
+    }
+    if (userId.startsWith("mz:")) {
+      const numericId = Number(userId.slice(3));
+      const row = await queryOne("SELECT comercio_id FROM mozo_users WHERE id = ? LIMIT 1", [numericId]);
+      if (!row) return ok(res, { deleted: true });
+      if (actor.role !== "superadmin" && Number(actor.comercioId) !== Number(row.comercio_id)) return fail(res, 403, "No autorizado.");
+      await query("DELETE FROM mozo_users WHERE id = ?", [numericId]);
+      return ok(res, { deleted: true });
+    }
+    const panelUser = await queryOne("SELECT user_id, role, comercio_id FROM panel_users WHERE user_id = ? LIMIT 1", [userId]);
+    if (!panelUser) return ok(res, { deleted: true });
+    if (actor.role !== "superadmin") {
+      if (actor.role !== "comercio") return fail(res, 403, "No autorizado.");
+      if (panelUser.role !== "mozo" || Number(panelUser.comercio_id) !== Number(actor.comercioId)) {
+        return fail(res, 403, "No autorizado.");
+      }
     }
     await query("DELETE FROM panel_users WHERE user_id = ?", [userId]);
     return ok(res, { deleted: true });
@@ -843,6 +1377,7 @@ app.post("/api/panel-admin", async (req, res) => {
       if (!Number.isFinite(comercioId) || comercioId <= 0) return fail(res, 400, "comercioId invalido.");
       if (!canManageComercio(actor, comercioId) && actor.role !== "superadmin") return fail(res, 403, "No autorizado.");
       await query("DELETE FROM panel_users WHERE role = 'comercio' AND comercio_id = ?", [comercioId]);
+      await query("DELETE FROM mozo_users WHERE comercio_id = ?", [comercioId]);
       await query("DELETE FROM delivery_users WHERE comercio_id = ?", [comercioId]);
       await query("DELETE FROM pedidos WHERE comercio_id = ?", [comercioId]);
       await query("DELETE FROM comercios WHERE id = ?", [comercioId]);

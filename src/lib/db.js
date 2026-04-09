@@ -6,6 +6,7 @@ import { createScopedSupabaseClient, isSupabaseConfigured, supabase } from "./su
 // at runtime after the first detectable error.
 let panelUsersUnavailable = String(import.meta.env.VITE_USE_PANEL_USERS || "").toLowerCase() === "false";
 let deliveryUsersUnavailable = false;
+let mozoUsersUnavailable = false;
 let panelRequestAuth = null;
 let publicTrackingPedidoId = null;
 
@@ -67,6 +68,12 @@ function isDeliveryUsersMissingError(error) {
   const msg = String(error?.message || "");
   return (msg.includes("public.delivery_users") && msg.includes("schema cache")) ||
     msg.includes("relation \"public.delivery_users\" does not exist");
+}
+
+function isMozoUsersMissingError(error) {
+  const msg = String(error?.message || "");
+  return (msg.includes("public.mozo_users") && msg.includes("schema cache")) ||
+    msg.includes("relation \"public.mozo_users\" does not exist");
 }
 
 function toNumber(value, fallback = 0) {
@@ -234,20 +241,22 @@ function mapPedidoModelToRow(pedido) {
 }
 
 function mapPanelUserRowToModel(row) {
+  const rawRole = String(row.role || "").trim().toLowerCase();
   let role = "delivery";
-  if (row.role === "comercio") role = "comercio";
-  else if (row.role === "superadmin") role = "superadmin";
+  if (rawRole === "comercio") role = "comercio";
+  else if (rawRole === "mozo") role = "mozo";
+  else if (rawRole === "superadmin") role = "superadmin";
 
   const comercioId = row.comercio_id != null ? toNumber(row.comercio_id, null) : null;
-  const fallbackComercioId = (role === "comercio" || role === "delivery") && String(row.user_id || "").startsWith("comercio:")
+  const fallbackComercioId = (role === "comercio" || role === "delivery" || role === "mozo") && String(row.user_id || "").startsWith("comercio:")
     ? toNumber(String(row.user_id).split(":")[1], null)
     : null;
-  const resolvedComercioId = (role === "comercio" || role === "delivery") ? (comercioId ?? fallbackComercioId) : null;
+  const resolvedComercioId = (role === "comercio" || role === "delivery" || role === "mozo") ? (comercioId ?? fallbackComercioId) : null;
   
   // For delivery, the ID might be delivery_{comercioId} which we use in app.jsx
   // but in the DB it might be stored differently. 
   // We keep the mapping consistent with how ensureDeliveryPrefix works.
-  const id = (role === "comercio" || role === "delivery") ? row.user_id : row.user_id;
+  const id = row.user_id;
   
   return {
     id: row.user_id, // Use user_id as primary unique ID
@@ -266,6 +275,9 @@ function normalizePanelUserId(role, id, comercioId) {
     const cid = toNumber(comercioId ?? id, 0);
     return `comercio:${cid}`;
   }
+  if (role === "mozo") {
+    return String(id || `mozo_${comercioId || 0}_${Math.random().toString(36).slice(2, 8)}`);
+  }
   if (role === "delivery") {
     // For delivery we use the id provided which is usually 'delivery_{comercioId}'
     return String(id || `delivery_${comercioId||0}`);
@@ -274,9 +286,16 @@ function normalizePanelUserId(role, id, comercioId) {
 }
 
 function mapPanelUserModelToRow(user) {
-  let role = user.role === "delivery" ? "delivery" : user.role === "comercio" ? "comercio" : "superadmin";
+  const rawRole = String(user.role || "").trim().toLowerCase();
+  let role = rawRole === "delivery"
+    ? "delivery"
+    : rawRole === "comercio"
+      ? "comercio"
+      : rawRole === "mozo"
+        ? "mozo"
+        : "superadmin";
 
-  const comercioId = (role === "comercio" || role === "delivery") ? toNumber(user.comercioId ?? user.id, null) : null;
+  const comercioId = (role === "comercio" || role === "delivery" || role === "mozo") ? toNumber(user.comercioId ?? user.id, null) : null;
   return {
     user_id: normalizePanelUserId(user.role, user.id, comercioId),
     role,
@@ -307,6 +326,34 @@ function mapDeliveryUserRowToModel(row) {
 function mapDeliveryUserModelToRow(user) {
   const raw = String(user.id || "");
   const numericId = raw.startsWith("du:") ? parseInt(raw.slice(3), 10) : null;
+  const row = {
+    comercio_id: toNumber(user.comercioId),
+    nombre: user.nombre,
+    usuario: user.usuario,
+    password_hash: user.passwordHash || "",
+    password_salt: user.passwordSalt || "",
+    activo: user.activo !== false,
+  };
+  if (numericId && Number.isFinite(numericId)) row.id = numericId;
+  return row;
+}
+
+function mapMozoUserRowToModel(row) {
+  return {
+    id: `mz:${row.id}`,
+    role: "mozo",
+    comercioId: toNumber(row.comercio_id),
+    nombre: row.nombre,
+    usuario: row.usuario,
+    passwordHash: row.password_hash || "",
+    passwordSalt: row.password_salt || "",
+    activo: row.activo !== false,
+  };
+}
+
+function mapMozoUserModelToRow(user) {
+  const raw = String(user.id || "");
+  const numericId = raw.startsWith("mz:") ? parseInt(raw.slice(3), 10) : null;
   const row = {
     comercio_id: toNumber(user.comercioId),
     nombre: user.nombre,
@@ -432,6 +479,16 @@ export async function authenticatePanelUser(auth) {
   return { data: null, error: null };
 }
 
+export async function authenticateMozoUser(auth) {
+  if (isHttpBackendConfigured) {
+    return requestDbHttp("/api/auth/mozo/login", {
+      method: "POST",
+      body: auth,
+    });
+  }
+  return { data: null, error: null };
+}
+
 export async function fetchComercios() {
   if (isHttpBackendConfigured) {
     return requestDbHttp("/api/comercios");
@@ -483,6 +540,73 @@ export async function upsertMesasState(comercioId, state) {
     });
   }
   return { data: state || null, error: null };
+}
+
+export async function acquireMesaLock(comercioId, payload) {
+  const id = toNumber(comercioId, 0);
+  if (!Number.isFinite(id) || id <= 0) {
+    return { data: null, error: new Error("comercioId invalido.") };
+  }
+  if (isHttpBackendConfigured) {
+    return requestDbHttp(`/api/mesas/${id}/lock`, {
+      method: "POST",
+      body: payload || {},
+    });
+  }
+  return { data: { ok: true }, error: null };
+}
+
+export async function releaseMesaLock(comercioId, payload) {
+  const id = toNumber(comercioId, 0);
+  if (!Number.isFinite(id) || id <= 0) {
+    return { data: null, error: new Error("comercioId invalido.") };
+  }
+  if (isHttpBackendConfigured) {
+    return requestDbHttp(`/api/mesas/${id}/unlock`, {
+      method: "POST",
+      body: payload || {},
+    });
+  }
+  return { data: { ok: true }, error: null };
+}
+
+export async function fetchMesasPresence(comercioId) {
+  const id = toNumber(comercioId, 0);
+  if (!Number.isFinite(id) || id <= 0) {
+    return { data: null, error: new Error("comercioId invalido.") };
+  }
+  if (isHttpBackendConfigured) {
+    return requestDbHttp(`/api/mesas/${id}/presence`);
+  }
+  return { data: { entries: [] }, error: null };
+}
+
+export async function heartbeatMesasPresence(comercioId, payload) {
+  const id = toNumber(comercioId, 0);
+  if (!Number.isFinite(id) || id <= 0) {
+    return { data: null, error: new Error("comercioId invalido.") };
+  }
+  if (isHttpBackendConfigured) {
+    return requestDbHttp(`/api/mesas/${id}/presence`, {
+      method: "POST",
+      body: payload || {},
+    });
+  }
+  return { data: { entries: [] }, error: null };
+}
+
+export async function unregisterMesasPresence(comercioId, payload) {
+  const id = toNumber(comercioId, 0);
+  if (!Number.isFinite(id) || id <= 0) {
+    return { data: null, error: new Error("comercioId invalido.") };
+  }
+  if (isHttpBackendConfigured) {
+    return requestDbHttp(`/api/mesas/${id}/presence`, {
+      method: "DELETE",
+      body: payload || {},
+    });
+  }
+  return { data: { entries: [] }, error: null };
 }
 
 export async function upsertComercio(comercio) {
@@ -576,7 +700,22 @@ export async function fetchPanelUsers() {
     }
   }
 
-  return { data: [...panelData, ...deliveryData], error: null };
+  // Fetch mozo users from mozo_users
+  let mozoData = [];
+  if (!mozoUsersUnavailable) {
+    const { data, error } = await client.from("mozo_users").select("*").order("usuario");
+    if (error) {
+      if (isMozoUsersMissingError(error)) {
+        mozoUsersUnavailable = true;
+      } else {
+        return { data: null, error };
+      }
+    } else {
+      mozoData = (data || []).map(mapMozoUserRowToModel);
+    }
+  }
+
+  return { data: [...panelData, ...mozoData, ...deliveryData], error: null };
 }
 
 // Ruteado por rol: delivery → delivery_users, el resto → panel_users
@@ -614,6 +753,26 @@ export async function upsertPanelUser(user) {
     }
   }
 
+  if (user.role === "mozo") {
+    if (mozoUsersUnavailable) return { error: null, data: user };
+    const row = mapMozoUserModelToRow(user);
+    if (row.id) {
+      const { id, ...updates } = row;
+      const { error } = await client.from("mozo_users").update(updates).eq("id", id);
+      if (error && isMozoUsersMissingError(error)) { mozoUsersUnavailable = true; return { error: null, data: user }; }
+      return { error, data: user };
+    } else {
+      const { data, error } = await client
+        .from("mozo_users")
+        .insert(row)
+        .select("id")
+        .single();
+      if (error && isMozoUsersMissingError(error)) { mozoUsersUnavailable = true; return { error: null, data: user }; }
+      if (error) return { error, data: null };
+      return { error: null, data: { ...user, id: `mz:${data.id}` } };
+    }
+  }
+
   if (panelUsersUnavailable) return { error: null, data: user };
   const row = mapPanelUserModelToRow(user);
   const { error } = await client.from("panel_users").upsert(row, { onConflict: "user_id" });
@@ -645,6 +804,13 @@ export async function deletePanelUserByComercio(comercioId) {
     else if (error) return { error };
   }
 
+  // Borrar mozos del comercio de mozo_users
+  if (!mozoUsersUnavailable) {
+    const { error } = await client.from("mozo_users").delete().eq("comercio_id", comercioId);
+    if (error && isMozoUsersMissingError(error)) { mozoUsersUnavailable = true; }
+    else if (error) return { error };
+  }
+
   return { error: null };
 }
 
@@ -665,6 +831,15 @@ export async function deletePanelUserById(userId) {
     if (!Number.isFinite(numericId)) return { error: null };
     const { error } = await client.from("delivery_users").delete().eq("id", numericId);
     if (error && isDeliveryUsersMissingError(error)) { deliveryUsersUnavailable = true; return { error: null }; }
+    return { error };
+  }
+
+  if (String(userId || "").startsWith("mz:")) {
+    if (mozoUsersUnavailable) return { error: null };
+    const numericId = parseInt(String(userId).slice(3), 10);
+    if (!Number.isFinite(numericId)) return { error: null };
+    const { error } = await client.from("mozo_users").delete().eq("id", numericId);
+    if (error && isMozoUsersMissingError(error)) { mozoUsersUnavailable = true; return { error: null }; }
     return { error };
   }
 

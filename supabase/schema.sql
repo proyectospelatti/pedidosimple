@@ -41,7 +41,7 @@ create table if not exists public.pedidos (
 
 create table if not exists public.panel_users (
   user_id text primary key,
-  role text not null check (role in ('superadmin', 'comercio', 'delivery')),
+  role text not null check (role in ('superadmin', 'comercio', 'delivery', 'mozo')),
   comercio_id bigint references public.comercios(id) on delete set null,
   nombre text not null,
   usuario text not null,
@@ -66,6 +66,19 @@ create table if not exists public.delivery_users (
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now(),
   constraint uq_delivery_usuario unique (comercio_id, usuario)
+);
+
+create table if not exists public.mozo_users (
+  id          bigserial primary key,
+  comercio_id bigint not null references public.comercios(id) on delete cascade,
+  nombre      text not null default '',
+  usuario     text not null,
+  password_hash text not null default '',
+  password_salt text not null default '',
+  activo      boolean not null default true,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now(),
+  constraint uq_mozo_usuario unique (comercio_id, usuario)
 );
 
 create table if not exists public.comercio_payment_settings (
@@ -99,6 +112,7 @@ create table if not exists public.pedido_push_events (
 
 -- índices de delivery_users
 create index if not exists idx_delivery_users_comercio_id on public.delivery_users(comercio_id);
+create index if not exists idx_mozo_users_comercio_id on public.mozo_users(comercio_id);
 
 -- índices de pedidos
 create index if not exists idx_pedidos_comercio_id on public.pedidos(comercio_id);
@@ -150,6 +164,12 @@ before update on public.delivery_users
 for each row
 execute function public.set_updated_at();
 
+drop trigger if exists trg_mozo_users_updated_at on public.mozo_users;
+create trigger trg_mozo_users_updated_at
+before update on public.mozo_users
+for each row
+execute function public.set_updated_at();
+
 drop trigger if exists trg_comercio_payment_settings_updated_at on public.comercio_payment_settings;
 create trigger trg_comercio_payment_settings_updated_at
 before update on public.comercio_payment_settings
@@ -164,6 +184,7 @@ execute function public.set_updated_at();
 
 alter table public.comercios enable row level security;
 alter table public.delivery_users enable row level security;
+alter table public.mozo_users enable row level security;
 alter table public.pedidos enable row level security;
 alter table public.panel_users enable row level security;
 alter table public.comercio_payment_settings enable row level security;
@@ -272,6 +293,22 @@ on public.delivery_users for update to anon, authenticated using (true) with che
 drop policy if exists "delivery_users_delete_all" on public.delivery_users;
 create policy "delivery_users_delete_all"
 on public.delivery_users for delete to anon, authenticated using (true);
+
+drop policy if exists "mozo_users_select_all" on public.mozo_users;
+create policy "mozo_users_select_all"
+on public.mozo_users for select to anon, authenticated using (true);
+
+drop policy if exists "mozo_users_insert_all" on public.mozo_users;
+create policy "mozo_users_insert_all"
+on public.mozo_users for insert to anon, authenticated with check (true);
+
+drop policy if exists "mozo_users_update_all" on public.mozo_users;
+create policy "mozo_users_update_all"
+on public.mozo_users for update to anon, authenticated using (true) with check (true);
+
+drop policy if exists "mozo_users_delete_all" on public.mozo_users;
+create policy "mozo_users_delete_all"
+on public.mozo_users for delete to anon, authenticated using (true);
 
 drop policy if exists "push_subscriptions_select_all" on public.push_subscriptions;
 create policy "push_subscriptions_select_all"

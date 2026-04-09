@@ -2,8 +2,9 @@ import { createClient } from "@supabase/supabase-js";
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+const supabaseDisabled = String(import.meta.env.VITE_DISABLE_SUPABASE || "").trim().toLowerCase() === "true";
 
-export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey);
+export const isSupabaseConfigured = !supabaseDisabled && Boolean(supabaseUrl && supabaseAnonKey);
 
 const GLOBAL_SCOPE = typeof globalThis !== "undefined" ? globalThis : window;
 const GLOBAL_BASE_CLIENT_KEY = "__delivery_supabase_base_client_v1__";

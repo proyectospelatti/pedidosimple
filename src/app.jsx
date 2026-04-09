@@ -1,7 +1,9 @@
 ﻿import { Suspense, lazy, useState, useEffect, useRef } from "react";
+import { useLayoutEffect } from "react";
 import {
   canUseDb,
   authenticatePanelUser,
+  authenticateMozoUser,
   deleteComercioById,
   deletePedidoById,
   deletePanelUserByComercio,
@@ -553,8 +555,8 @@ async function secureUsers(users) {
   const next = await Promise.all((users || []).map(secureUser));
   return next.map(u => ({
     id: u.id,
-    role: u.role === "delivery" ? "delivery" : u.role === "comercio" ? "comercio" : "superadmin",
-    comercioId: (u.role === "comercio" || u.role === "delivery") ? Number(u.comercioId ?? u.id) : null,
+    role: normalizePanelRole(u.role),
+    comercioId: isComercioScopedRole(u.role) ? Number(u.comercioId ?? parseComercioScopedId(u.id) ?? 0) || null : null,
     usuario: String(u.usuario || "").trim(),
     nombre: String(u.nombre || ""),
     passwordHash: String(u.passwordHash || ""),
@@ -567,14 +569,29 @@ async function verifyUserPassword(user, password) {
   const check = await sha256Hex(`${user.passwordSalt}:${password}`);
   return check === user.passwordHash;
 }
+function normalizePanelRole(role) {
+  const value = String(role || "").trim().toLowerCase();
+  if (value === "delivery") return "delivery";
+  if (value === "comercio") return "comercio";
+  if (value === "mozo") return "mozo";
+  return "superadmin";
+}
+function isComercioScopedRole(role) {
+  const normalized = normalizePanelRole(role);
+  return normalized === "comercio" || normalized === "delivery" || normalized === "mozo";
+}
 function toSessionUser(user, password = "") {
+  const role = normalizePanelRole(user?.role);
+  const comercioId = isComercioScopedRole(role)
+    ? Number(user?.comercioId ?? parseComercioScopedId(user?.id) ?? 0) || null
+    : null;
   return {
-    id: (user.role === "comercio" || user.role === "delivery") ? Number(user.comercioId ?? user.id) : user.id,
-    role: user.role === "delivery" ? "delivery" : user.role === "comercio" ? "comercio" : "superadmin",
+    id: role === "comercio" ? Number(comercioId ?? user?.id) : user.id,
+    role,
     nombre: user.nombre,
     usuario: user.usuario,
-    comercioId: (user.role === "comercio" || user.role === "delivery") ? Number(user.comercioId ?? user.id) : null,
-    deliveryUserId: user.role === "delivery" ? user.id : undefined,
+    comercioId,
+    deliveryUserId: role === "delivery" ? user.id : undefined,
     authPassword: String(password || ""),
     passwordHash: String(user?.passwordHash || ""),
     passwordSalt: String(user?.passwordSalt || ""),
@@ -616,6 +633,27 @@ function getComercioAdminUser(comercio) {
     passwordSalt: String(auth.passwordSalt || ""),
     activo: auth.activo !== false,
   };
+}
+function mergeFetchedUsers(usersDesdeDb, comercios = []) {
+  const usersList = Array.isArray(usersDesdeDb) ? usersDesdeDb : [];
+  const comerciosNoEliminados = (comercios || []).filter(c => !isComercioSoftDeleted(c));
+  const comercioUsersDesdeComercios = comerciosNoEliminados.map(getComercioAdminUser).filter(Boolean);
+  const superAdmins = usersList.filter(u => normalizePanelRole(u?.role) === "superadmin");
+  const deliveries = usersList.filter(u => normalizePanelRole(u?.role) === "delivery");
+  const mozos = usersList.filter(u => normalizePanelRole(u?.role) === "mozo");
+  const comercioUsersMap = new Map();
+  for (const user of usersList) {
+    if (normalizePanelRole(user?.role) !== "comercio") continue;
+    const key = Number(user?.comercioId ?? parseComercioScopedId(user?.id) ?? 0);
+    if (Number.isFinite(key) && key > 0) comercioUsersMap.set(key, user);
+  }
+  for (const user of comercioUsersDesdeComercios) {
+    const key = Number(user?.comercioId ?? parseComercioScopedId(user?.id) ?? 0);
+    if (Number.isFinite(key) && key > 0 && !comercioUsersMap.has(key)) {
+      comercioUsersMap.set(key, user);
+    }
+  }
+  return [...superAdmins, ...mozos, ...deliveries, ...comercioUsersMap.values()];
 }
 function withComercioAdminAuth(comercio, user) {
   const contacto = { ...(comercio?.contacto || {}) };
@@ -676,7 +714,7 @@ function completarEsMitadVariantes(variantes) {
   });
 }
 function getUserComercioId(user) {
-  return Number(user?.comercioId ?? user?.id ?? 0);
+  return Number(user?.comercioId ?? parseComercioScopedId(user?.id) ?? user?.id ?? 0);
 }
 function parseComercioScopedId(value) {
   const raw = String(value ?? "").trim();
@@ -689,11 +727,11 @@ function parseComercioScopedId(value) {
   return Number.isFinite(num) && num > 0 ? num : null;
 }
 function userSame(a, b) {
-  const roleA = a?.role === "delivery" ? "delivery" : a?.role === "comercio" ? "comercio" : "superadmin";
-  const roleB = b?.role === "delivery" ? "delivery" : b?.role === "comercio" ? "comercio" : "superadmin";
+  const roleA = normalizePanelRole(a?.role);
+  const roleB = normalizePanelRole(b?.role);
   if (roleA !== roleB) return false;
-  const comercioIdA = roleA === "comercio" ? getUserComercioId(a) : null;
-  const comercioIdB = roleB === "comercio" ? getUserComercioId(b) : null;
+  const comercioIdA = isComercioScopedRole(roleA) ? getUserComercioId(a) : null;
+  const comercioIdB = isComercioScopedRole(roleB) ? getUserComercioId(b) : null;
   const idA = roleA === "comercio"
     ? (comercioIdA || parseComercioScopedId(a?.id) || 0)
     : String(a?.id ?? "");
@@ -1007,6 +1045,11 @@ function isDeliveryLoginPath(pathname) {
   const raw = String(pathname || "/");
   const clean = raw.length > 1 ? raw.replace(/\/+$/, "") : raw;
   return /^\/delivery$/i.test(clean);
+}
+function isMozoLoginPath(pathname) {
+  const raw = String(pathname || "/");
+  const clean = raw.length > 1 ? raw.replace(/\/+$/, "") : raw;
+  return /^\/mozo$/i.test(clean);
 }
 function isLoginPath(pathname) {
   const raw = String(pathname || "/");
@@ -1778,6 +1821,175 @@ function DeliveryUserCard({ comercioId, users, setUsers, notify }) {
     )}
   </div>;
 }
+function MozoUserCard({ comercioId, users, setUsers, notify }) {
+  const mozoUsers = users.filter(u =>
+    normalizePanelRole(u?.role) === "mozo" &&
+    Number(u?.comercioId) === Number(comercioId)
+  );
+  const [mode, setMode] = useState(null);
+  const [editId, setEditId] = useState(null);
+  const [usuario, setUsuario] = useState("");
+  const [nombre, setNombre] = useState("");
+  const [pass, setPass] = useState("");
+  const [pass2, setPass2] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  async function guardar() {
+    const inputUser = usuario.trim().toLowerCase();
+    if (!inputUser || !nombre.trim() || (mode === "create" && !pass) || pass !== pass2) {
+      notify("Revisá los campos", "error");
+      return;
+    }
+    if (pass && pass.length < 6) {
+      notify("La contraseña debe tener al menos 6 caracteres", "error");
+      return;
+    }
+
+    const duplicado = users.some(x =>
+      x.id !== editId &&
+      normalizePanelRole(x?.role) !== "delivery" &&
+      String(x.usuario || "").trim().toLowerCase() === inputUser
+    );
+    if (duplicado) {
+      notify("Ese usuario ya existe", "error");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const existingUser = editId ? users.find(x => x.id === editId) : null;
+      let creds = {};
+      if (pass) {
+        creds = await createPasswordCredentials(pass);
+      } else if (existingUser) {
+        creds = { passwordHash: existingUser.passwordHash, passwordSalt: existingUser.passwordSalt };
+      }
+
+      const newUser = {
+        ...(editId ? { id: editId } : {}),
+        role: "mozo",
+        comercioId: Number(comercioId),
+        usuario: inputUser,
+        nombre: nombre.trim(),
+        activo: true,
+        ...creds,
+      };
+
+      const { data: savedUser, error } = await upsertPanelUser(newUser);
+      if (error) {
+        console.error("Error al guardar mozo:", error);
+        const detail = String(error?.details?.message || error?.message || "");
+        if (detail.includes("panel_users_role_check") || detail.includes("chk_panel_users_role")) {
+          notify("La base no acepta rol mozo aun. Falta migracion de schema.", "error");
+        } else {
+          notify("No se pudo guardar en la nube", "error");
+        }
+        return;
+      }
+
+      const usersRes = await fetchPanelUsers();
+      if (usersRes.error || !Array.isArray(usersRes.data)) {
+        notify("Se guardo, pero no se pudo verificar el usuario. Reintenta.", "warning");
+      } else {
+        const expectedId = String(savedUser?.id || newUser.id || "").trim();
+        const persisted = usersRes.data.find((x) => {
+          if (normalizePanelRole(x?.role) !== "mozo") return false;
+          if (Number(x?.comercioId) !== Number(comercioId)) return false;
+          if (String(x?.usuario || "").trim().toLowerCase() !== inputUser) return false;
+          if (!expectedId) return true;
+          return String(x?.id || "").trim() === expectedId;
+        });
+        if (!persisted || normalizePanelRole(persisted?.role) !== "mozo") {
+          notify("No se pudo persistir como mozo. Revisa backend/schema.", "error");
+          return;
+        }
+        setUsers(prev => {
+          const filtered = prev.filter(x => x.id !== persisted.id);
+          return [...filtered, persisted];
+        });
+      }
+      setMode(null);
+      setEditId(null);
+      setUsuario("");
+      setNombre("");
+      setPass("");
+      setPass2("");
+      notify("Mozo guardado", "success");
+    } catch (error) {
+      console.error("Error guardando mozo:", error);
+      notify("Error al procesar la solicitud", "error");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function eliminar(targetId) {
+    if (!confirm("¿Seguro que querés eliminar este mozo?")) return;
+    setLoading(true);
+    try {
+      const { error } = await deletePanelUserById(targetId);
+      if (error) {
+        console.error("Error eliminando mozo:", error);
+        notify("No se pudo eliminar de la nube", "error");
+        return;
+      }
+      setUsers(prev => prev.filter(x => x.id !== targetId));
+      notify("Mozo eliminado", "success");
+    } catch (error) {
+      console.error("Error eliminando mozo:", error);
+      notify("Error al procesar la solicitud", "error");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return <div style={{ ...S.card, padding: "16px 18px" }}>
+    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+      <div style={{ fontSize: 14, fontWeight: 500 }}>Usuarios mozos ({mozoUsers.length})</div>
+      {mode === null && <Btn small primary onClick={() => { setMode("create"); setEditId(null); setUsuario(""); setNombre(""); setPass(""); setPass2(""); }}>+ Agregar</Btn>}
+    </div>
+
+    <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 12 }}>
+      Cada mozo entra con usuario y contraseña desde <strong>/mozo</strong>, y solo puede trabajar las mesas que tiene asignadas.
+    </div>
+
+    {mode === null && (
+      <div style={{ display: "grid", gap: 8 }}>
+        {mozoUsers.length === 0 && <div style={{ fontSize: 12, color: "var(--color-text-tertiary)", textAlign: "center", padding: "10px 0" }}>No hay mozos creados.</div>}
+        {mozoUsers.map(u => (
+          <div key={u.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 10px", background: "var(--color-background-secondary)", borderRadius: 8, flexWrap: "wrap" }}>
+            <Avatar siglas={u.nombre.split(" ").map(n => n[0]).join("").toUpperCase() || "M"} size={28} color="#FEF3C7" textColor="#B45309" />
+            <div style={{ flex: 1 }}>
+              <div style={{ fontSize: 13, fontWeight: 600 }}>{u.nombre}</div>
+              <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>@{u.usuario}</div>
+            </div>
+            <div style={{ display: "flex", gap: 4 }}>
+              <Btn small onClick={() => { setMode("edit"); setEditId(u.id); setUsuario(u.usuario || ""); setNombre(u.nombre || ""); setPass(""); setPass2(""); }}>Editar</Btn>
+              <Btn small danger ghost onClick={() => eliminar(u.id)}>Eliminar</Btn>
+            </div>
+          </div>
+        ))}
+      </div>
+    )}
+
+    {(mode === "create" || mode === "edit") && (
+      <div style={{ display: "grid", gap: 10, marginTop: 4, padding: 12, background: "var(--color-background-secondary)", borderRadius: 12 }}>
+        <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>{mode === "create" ? "Nuevo mozo" : "Editar mozo"}</div>
+        <Field label="Nombre y Apellido"><input value={nombre} onChange={e => setNombre(e.target.value)} placeholder="Ej: Juan Pérez" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
+        <Field label="Usuario"><input value={usuario} onChange={e => setUsuario(e.target.value.toLowerCase().replace(/\s+/g, ""))} placeholder="juan" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
+        <Field label={mode === "edit" ? "Nueva contraseña (opcional)" : "Contraseña"}>
+          <input type="password" value={pass} onChange={e => setPass(e.target.value)} placeholder={mode === "edit" ? "Dejá vacío para no cambiar" : "mínimo 6 caracteres"} style={{ width: "100%", boxSizing: "border-box" }} />
+        </Field>
+        {pass.length > 0 && <Field label="Repetir contraseña"><input type="password" value={pass2} onChange={e => setPass2(e.target.value)} placeholder="repetir" style={{ width: "100%", boxSizing: "border-box" }} /></Field>}
+
+        <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
+          <Btn small onClick={() => { setMode(null); setEditId(null); setUsuario(""); setNombre(""); setPass(""); setPass2(""); }}>Cancelar</Btn>
+          <Btn small primary disabled={loading} onClick={guardar}>{loading ? "Guardando..." : "Guardar mozo"}</Btn>
+        </div>
+      </div>
+    )}
+  </div>;
+}
 function VistaDelivery({ comercio, pedidos, repartidorNombre, onMarcarEntregado, onLogout }) {
   const [confirming, setConfirming] = useState(null);
   const [orden, setOrden] = useState("nuevo");
@@ -1914,7 +2126,7 @@ function VistaDelivery({ comercio, pedidos, repartidorNombre, onMarcarEntregado,
 }
 //  LOGIN
 function LoginScreen({ onLogin, users }) {
-  const adminUsers = users.filter(x => x.role !== "delivery");
+  const adminUsers = users.filter(x => x.role !== "delivery" && x.role !== "mozo");
   const [u, setU] = useState(""); const [p, setP] = useState(""); const [err, setErr] = useState(""); const [show, setShow] = useState(false); const [loading, setLoading] = useState(false);
   async function go() {
     if (loading) return;
@@ -1965,6 +2177,8 @@ function LoginScreen({ onLogin, users }) {
       </div>
       <div style={{ textAlign: "center", marginTop: 16 }}>
         <button onClick={() => { if (typeof window !== "undefined") window.location.href = "/delivery"; }} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 12, color: "var(--color-text-secondary)", textDecoration: "underline" }}>¿Sos repartidor? Ingresá desde acá</button>
+        <div style={{ height: 6 }} />
+        <button onClick={() => { if (typeof window !== "undefined") window.location.href = "/mozo"; }} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 12, color: "var(--color-text-secondary)", textDecoration: "underline" }}>¿Sos mozo? Ingresá desde acá</button>
       </div>
     </div>
   </div>;
@@ -2023,6 +2237,76 @@ function DeliveryLoginScreen({ onLogin, users }) {
       </div>
       <div style={{ textAlign: "center", marginTop: 16 }}>
         <button onClick={() => { if (typeof window !== "undefined") window.location.href = "/login"; }} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 12, color: "#64748b", textDecoration: "underline" }}>¿Sos comerciante? Ingresá desde acá</button>
+      </div>
+    </div>
+  </div>;
+}
+
+function MozoLoginScreen({ onLogin, users }) {
+  const mozoUsers = users.filter(x => normalizePanelRole(x?.role) === "mozo");
+  const [u, setU] = useState("");
+  const [p, setP] = useState("");
+  const [err, setErr] = useState("");
+  const [show, setShow] = useState(false);
+  const [loading, setLoading] = useState(false);
+
+  async function go() {
+    if (loading) return;
+    const inputUser = u.trim().toLowerCase();
+    if (!inputUser || !p) {
+      setErr("Usuario o contrasena incorrectos.");
+      return;
+    }
+    setLoading(true);
+    try {
+      const { data, error } = await authenticateMozoUser({ usuario: inputUser, password: p });
+      if (data?.role === "mozo") {
+        setErr("");
+        onLogin(toSessionUser(data, p));
+        return;
+      }
+      if (error) {
+        console.error("Error iniciando sesion de mozo:", error.message || error);
+      }
+      const user = mozoUsers.find(x => String(x?.usuario || "").trim().toLowerCase() === inputUser && x.activo !== false);
+      if (!user) {
+        setErr("Usuario o contrasena incorrectos.");
+        return;
+      }
+      const ok = await verifyUserPassword(user, p);
+      if (!ok) {
+        setErr("Usuario o contrasena incorrectos.");
+        return;
+      }
+      setErr("");
+      onLogin(toSessionUser(user, p));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "32px 16px", background: "linear-gradient(145deg, #1b1305 0%, #35260d 100%)" }}>
+    <div style={{ width: "100%", maxWidth: 380 }}>
+      <div style={{ textAlign: "center", marginBottom: 28 }}>
+        <div style={{ width: 56, height: 56, borderRadius: 16, background: "linear-gradient(135deg, #f59e0b, #d97706)", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 16px", fontSize: 28, boxShadow: "0 4px 20px rgba(245,158,11,0.35)" }}>🍽️</div>
+        <div style={{ fontSize: 22, fontWeight: 600, marginBottom: 4, color: "#fef3c7" }}>Panel Mozo</div>
+        <div style={{ fontSize: 13, color: "#fcd34d" }}>Ingresá con tu usuario de salón</div>
+      </div>
+      <div style={{ background: "rgba(68,47,12,0.82)", backdropFilter: "blur(12px)", borderRadius: R.xl, padding: "28px 24px", border: "1px solid rgba(252,211,77,0.22)", boxShadow: "0 8px 32px rgba(0,0,0,0.32)", display: "grid", gap: 14 }}>
+        <Field label="Usuario">
+          <input value={u} onChange={e => setU(e.target.value.toLowerCase().replace(/\s+/g, ""))} onKeyDown={e => e.key === "Enter" && go()} placeholder="juan" style={{ width: "100%", boxSizing: "border-box", background: "rgba(17,24,39,0.45)", border: "1px solid rgba(252,211,77,0.2)", color: "#fffbeb", borderRadius: R.md }} autoFocus />
+        </Field>
+        <Field label="Contrasena">
+          <div style={{ position: "relative" }}>
+            <input type={show ? "text" : "password"} value={p} onChange={e => setP(e.target.value)} onKeyDown={e => e.key === "Enter" && go()} placeholder="" style={{ width: "100%", boxSizing: "border-box", paddingRight: 50, background: "rgba(17,24,39,0.45)", border: "1px solid rgba(252,211,77,0.2)", color: "#fffbeb", borderRadius: R.md }} />
+            <button onClick={() => setShow(s => !s)} style={{ position: "absolute", right: 10, top: "50%", transform: "translateY(-50%)", background: "none", border: "none", cursor: "pointer", color: "#fcd34d", fontSize: 12 }}>{show ? "Ocultar" : "Ver"}</button>
+          </div>
+        </Field>
+        {err && <div style={{ fontSize: 13, color: "#fecaca", background: "rgba(220,38,38,0.2)", borderRadius: R.md, padding: "9px 12px", border: "1px solid rgba(248,113,113,0.35)" }}>{err}</div>}
+        <button onClick={go} disabled={loading} style={{ width: "100%", padding: "12px 0", borderRadius: R.md, border: "none", cursor: loading ? "not-allowed" : "pointer", fontSize: 15, fontWeight: 600, background: "linear-gradient(135deg,#f59e0b,#d97706)", color: "#111827", boxShadow: "0 4px 14px rgba(245,158,11,0.35)", opacity: loading ? 0.6 : 1, transition: "opacity .15s" }}>{loading ? "Ingresando..." : "Ingresar"}</button>
+      </div>
+      <div style={{ textAlign: "center", marginTop: 16 }}>
+        <button onClick={() => { if (typeof window !== "undefined") window.location.href = "/login"; }} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 12, color: "#fcd34d", textDecoration: "underline" }}>¿Sos comerciante? Ingresá desde acá</button>
       </div>
     </div>
   </div>;
@@ -2391,6 +2675,7 @@ export default function App() {
   const [trackingPedidoId, setTrackingPedidoId] = useState(() => typeof window !== "undefined" ? getTrackingPedidoIdFromPath(window.location.pathname) : null);
   const [menuTrackingPedidoId, setMenuTrackingPedidoId] = useState(() => typeof window !== "undefined" ? getTrackingFromSearch(window.location.search) : null);
   const [isDeliveryRoute, setIsDeliveryRoute] = useState(() => typeof window !== "undefined" ? isDeliveryLoginPath(window.location.pathname) : false);
+  const [isMozoRoute, setIsMozoRoute] = useState(() => typeof window !== "undefined" ? isMozoLoginPath(window.location.pathname) : false);
   const [isLoginRoute, setIsLoginRoute] = useState(() => typeof window !== "undefined" ? isAdminLoginPath(window.location.pathname) : false);
   const [isMesasRoute, setIsMesasRoute] = useState(() => typeof window !== "undefined" ? isMesasPath(window.location.pathname) : false);
   const [lastTrackingByComercio, setLastTrackingByComercio] = useState(() => {
@@ -2403,7 +2688,9 @@ export default function App() {
   const [confirmAction, setConfirmAction] = useState(null);
   const [toasts, setToasts] = useState([]);
   const hasPanelAuth = Boolean(session?.usuario && session?.authPassword);
-  const shouldLoadPedidos = hasPanelAuth || Boolean(trackingPedidoId);
+  const canUsePedidosPanel = hasPanelAuth && session?.role !== "mozo";
+  const canUseUsersPanel = hasPanelAuth && session?.role !== "mozo";
+  const shouldLoadPedidos = canUsePedidosPanel || Boolean(trackingPedidoId);
   const syncPedidosNowRef = useRef(() => { });
   const syncComerciosNowRef = useRef(() => { });
   const syncUsersNowRef = useRef(() => { });
@@ -2536,7 +2823,8 @@ export default function App() {
       }
       let restored = null;
       if (isHttpBackendConfigured) {
-        const { data, error } = await authenticatePanelUser({ usuario, password: authPassword });
+        const authFn = stored?.role === "mozo" ? authenticateMozoUser : authenticatePanelUser;
+        const { data, error } = await authFn({ usuario, password: authPassword });
         if (error || !data?.role || data?.activo === false) {
           clearPersistedSession();
           if (!cancelled) setSessionRestoreDone(true);
@@ -2589,6 +2877,13 @@ export default function App() {
       } else if (restored.role === "delivery") {
         setCid(Number(restored.comercioId ?? restored.id));
         setAppView("delivery");
+      } else if (restored.role === "mozo") {
+        setCid(Number(restored.comercioId ?? getUserComercioId(restored)));
+        setAppView("mesas");
+        if (typeof window !== "undefined" && !isMesasPath(window.location.pathname)) {
+          window.history.pushState({}, "", "/mesas");
+        }
+        setIsMozoRoute(false);
       } else {
         setCid(Number(restored.comercioId ?? restored.id));
         setTab("pedidos");
@@ -2743,7 +3038,7 @@ export default function App() {
     dbReady,
   ]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (hasPanelAuth) {
       setPanelRequestAuth({
         usuario: String(session?.usuario || ""),
@@ -2788,8 +3083,8 @@ export default function App() {
           if (seed.error) console.error("Error inicializando Supabase:", seed.error.message);
         }
 
-        const canLoadPedidos = hasPanelAuth || Boolean(trackingPedidoId);
-        const canLoadUsers = hasPanelAuth;
+        const canLoadPedidos = canUsePedidosPanel || Boolean(trackingPedidoId);
+        const canLoadUsers = canUseUsersPanel;
         const pedidosPromise = canLoadPedidos ? fetchPedidos() : Promise.resolve({ data: [], error: null });
         const usersPromise = canLoadUsers ? fetchPanelUsers() : Promise.resolve({ data: null, error: null });
         const [comerciosRes, pedidosRes, usersRes] = await Promise.all([fetchComercios(), pedidosPromise, usersPromise]);
@@ -2804,29 +3099,7 @@ export default function App() {
         if (Array.isArray(comerciosRes.data)) setData(comerciosRes.data.map(normalizeComercioModel));
         if (Array.isArray(pedidosRes.data)) setPedidos(pedidosRes.data.map(normalizePedidoModel));
         if (Array.isArray(usersRes.data)) {
-          const usersDesdeDb = usersRes.data;
-
-          // La DB es la verdad absoluta. Si algo no está en la DB pero está en localStorage, es un "fantasma" y debe morir.
-          // Solo conservamos lo local si la DB falló, pero fetchPanelUsers fue exitoso así que usamos su data.
-          const superAdmins = usersDesdeDb.filter(u => u.role !== "comercio" && u.role !== "delivery");
-          const deliveries = usersDesdeDb.filter(u => u.role === "delivery");
-
-          const comercioUsersDesdeComercios = comerciosNoEliminados.map(getComercioAdminUser).filter(Boolean);
-          const comercioUsersMap = new Map();
-          for (const user of usersDesdeDb) {
-            if (user.role !== "comercio") continue;
-            const key = Number(user.comercioId ?? user.id);
-            if (Number.isFinite(key) && key > 0) comercioUsersMap.set(key, user);
-          }
-          for (const user of comercioUsersDesdeComercios) {
-            const key = Number(user.comercioId ?? user.id);
-            if (Number.isFinite(key) && key > 0 && !comercioUsersMap.has(key)) {
-              comercioUsersMap.set(key, user);
-            }
-          }
-          const comercioUsers = [...comercioUsersMap.values()];
-          const merged = [...superAdmins, ...deliveries, ...comercioUsers];
-          setUsers(merged);
+          setUsers(mergeFetchedUsers(usersRes.data, comerciosNoEliminados));
         }
       } catch (error) {
         console.error("Error durante la inicializacion de datos:", error?.message || error);
@@ -2837,23 +3110,27 @@ export default function App() {
 
     initDb();
     return () => { cancelled = true; };
-  }, [usersReady, users.length, sessionRestoreDone, hasPanelAuth, trackingPedidoId]);
+  }, [usersReady, users.length, sessionRestoreDone, canUsePedidosPanel, canUseUsersPanel, trackingPedidoId]);
 
 
 
   useEffect(() => {
     if (!usersReady) return;
-    const superAdmins = users.filter(u => u.role !== "comercio");
+    const nonComercioUsers = users.filter(u => normalizePanelRole(u?.role) !== "comercio");
     const comercioUsersFromData = (data || []).map(getComercioAdminUser).filter(Boolean);
 
     if (comercioUsersFromData.length > 0) {
-      const next = [...superAdmins, ...comercioUsersFromData];
+      const next = [...nonComercioUsers, ...comercioUsersFromData];
       if (!usersListSame(next, users)) setUsers(next);
       return;
     }
 
     const comercioIds = new Set((data || []).filter(c => !isComercioSoftDeleted(c)).map(c => Number(c.id)));
-    const filtered = users.filter(u => u.role !== "comercio" || comercioIds.has(getUserComercioId(u)));
+    const filtered = users.filter(u => {
+      const role = normalizePanelRole(u?.role);
+      if (!isComercioScopedRole(role)) return true;
+      return comercioIds.has(getUserComercioId(u));
+    });
     if (!usersListSame(filtered, users)) setUsers(filtered);
   }, [data, users, usersReady]);
 
@@ -2865,6 +3142,7 @@ export default function App() {
       setTrackingPedidoId(getTrackingPedidoIdFromPath(path));
       setMenuTrackingPedidoId(getTrackingFromSearch(window.location.search));
       setIsDeliveryRoute(isDeliveryLoginPath(path));
+      setIsMozoRoute(isMozoLoginPath(path));
       setIsLoginRoute(isAdminLoginPath(path));
       setIsMesasRoute(isMesasPath(path));
     };
@@ -2882,20 +3160,23 @@ export default function App() {
     if (!session && isMesas) {
       window.history.pushState({}, "", "/login");
       setIsLoginRoute(true);
+      setIsDeliveryRoute(false);
+      setIsMozoRoute(false);
       setIsMesasRoute(false);
       return;
     }
-    if (!session && path !== "/login" && path !== "/delivery" && !isPublicPath) {
+    if (!session && path !== "/login" && path !== "/delivery" && path !== "/mozo" && !isPublicPath) {
       window.history.pushState({}, "", "/login");
       setIsLoginRoute(true);
       setIsDeliveryRoute(false);
+      setIsMozoRoute(false);
       return;
     }
     if (isMesas && session) {
       // Mesas requiere un comercio en contexto. Para comercio, lo inferimos del login;
       // para superadmin, si no hay comercio seleccionado volvemos al panel de comercios.
-      if (session.role === "comercio") {
-        const sessionComercioId = Number(session.comercioId ?? session.id ?? 0);
+      if (session.role === "comercio" || session.role === "mozo") {
+        const sessionComercioId = Number(session.comercioId ?? getUserComercioId(session) ?? 0);
         if (Number.isFinite(sessionComercioId) && sessionComercioId > 0 && Number(cid) !== sessionComercioId) {
           setCid(sessionComercioId);
         }
@@ -2917,12 +3198,13 @@ export default function App() {
       setIsMesasRoute(true);
       return;
     }
-    if (session && !isDeliveryRoute && path !== "/" && !isPublicPath && !isMesas) {
+    if (session && !isDeliveryRoute && !isMozoRoute && path !== "/" && !isPublicPath && !isMesas) {
       window.history.pushState({}, "", "/");
       setIsLoginRoute(false);
       setIsDeliveryRoute(false);
+      setIsMozoRoute(false);
     }
-  }, [session, usersReady, sessionRestoreDone, isDeliveryRoute, cid]);
+  }, [session, usersReady, sessionRestoreDone, isDeliveryRoute, isMozoRoute, cid]);
 
   useEffect(() => {
     if (!trackingPedidoId) return;
@@ -2942,8 +3224,8 @@ export default function App() {
     let syncingPedidos = false;
     let syncingComercios = false;
     let syncingUsers = false;
-    const allowPedidosSync = hasPanelAuth || Boolean(trackingPedidoId);
-    const allowUsersSync = hasPanelAuth;
+    const allowPedidosSync = canUsePedidosPanel || Boolean(trackingPedidoId);
+    const allowUsersSync = canUseUsersPanel;
 
     const syncPedidos = async () => {
       if (!allowPedidosSync) return;
@@ -2987,25 +3269,8 @@ export default function App() {
       }
       if (!Array.isArray(usersRes.data)) return;
 
-      const usersDesdeDb = usersRes.data;
       const comerciosNoEliminados = (dataRef.current || []).filter(c => !isComercioSoftDeleted(c));
-      const comercioUsersDesdeComercios = comerciosNoEliminados.map(getComercioAdminUser).filter(Boolean);
-      const superAdmins = usersDesdeDb.filter(u => u.role !== "comercio" && u.role !== "delivery");
-      const deliveries = usersDesdeDb.filter(u => u.role === "delivery");
-      const comercioUsersMap = new Map();
-      for (const user of usersDesdeDb) {
-        if (user.role !== "comercio") continue;
-        const key = Number(user.comercioId ?? user.id);
-        if (Number.isFinite(key) && key > 0) comercioUsersMap.set(key, user);
-      }
-      for (const user of comercioUsersDesdeComercios) {
-        const key = Number(user.comercioId ?? user.id);
-        if (Number.isFinite(key) && key > 0 && !comercioUsersMap.has(key)) {
-          comercioUsersMap.set(key, user);
-        }
-      }
-      const comercioUsers = [...comercioUsersMap.values()];
-      setUsers([...superAdmins, ...deliveries, ...comercioUsers]);
+      setUsers(mergeFetchedUsers(usersRes.data, comerciosNoEliminados));
     };
 
     const queuePedidosSync = () => {
@@ -3076,7 +3341,7 @@ export default function App() {
       pedidosSub?.unsubscribe?.();
       comerciosSub?.unsubscribe?.();
     };
-  }, [dbEnabled, dbReady, hasPanelAuth, trackingPedidoId]);
+  }, [dbEnabled, dbReady, canUsePedidosPanel, canUseUsersPanel, trackingPedidoId]);
 
   useEffect(() => {
     if (!dbEnabled || !dbReady || !trackingPedidoId) return;
@@ -3273,6 +3538,16 @@ export default function App() {
     return next;
   });
   const comercio = data.find(c => c.id === cid);
+  const sessionScopedComercioId = session?.role === "comercio" || session?.role === "mozo"
+    ? Number(session?.comercioId ?? getUserComercioId(session) ?? 0)
+    : null;
+  const mesasWaitingForScopeSync = appView === "mesas"
+    && Number.isFinite(Number(sessionScopedComercioId))
+    && Number(sessionScopedComercioId) > 0
+    && Number(cid) !== Number(sessionScopedComercioId);
+  const mesasWaitingForAuth = appView === "mesas"
+    && Boolean(session)
+    && !hasPanelAuth;
   const comerciosVisibles = data.filter(c => !isComercioSoftDeleted(c));
   const comerciosVisiblesIds = new Set(comerciosVisibles.map(c => Number(c.id)));
   const pedidosVisibles = pedidos.filter(p => comerciosVisiblesIds.has(Number(p?.comercioId)));
@@ -3730,7 +4005,7 @@ export default function App() {
       if (!error) {
         setData(prev => prev.filter(c => c.id !== comercioAEliminar.id));
         setPedidos(prev => prev.filter(p => p.comercioId !== comercioAEliminar.id));
-        setUsers(prev => prev.filter(u => !(u.role === "comercio" && u.id === comercioAEliminar.id)));
+        setUsers(prev => prev.filter(u => !(isComercioScopedRole(u?.role) && getUserComercioId(u) === Number(comercioAEliminar.id))));
         if (cid === comercioAEliminar.id) setCid(null);
         setModal(null);
         setEditId(null);
@@ -3792,7 +4067,7 @@ export default function App() {
 
     setData(prev => prev.filter(c => c.id !== comercioAEliminar.id));
     setPedidos(prev => prev.filter(p => p.comercioId !== comercioAEliminar.id));
-    setUsers(prev => prev.filter(u => !(u.role === "comercio" && u.id === comercioAEliminar.id)));
+    setUsers(prev => prev.filter(u => !(isComercioScopedRole(u?.role) && getUserComercioId(u) === Number(comercioAEliminar.id))));
     if (cid === comercioAEliminar.id) setCid(null);
     setModal(null);
     setEditId(null);
@@ -3912,11 +4187,45 @@ export default function App() {
     </div>);
   }
 
-  if (!session || (isDeliveryRoute && session.role !== "delivery")) {
+  if (!session || (isDeliveryRoute && session.role !== "delivery") || (isMozoRoute && session.role !== "mozo")) {
     if (isDeliveryRoute) {
       return withToasts(<DeliveryLoginScreen users={users} onLogin={user => { setSession(user); setCid(Number(user.comercioId ?? user.id)); setAppView("delivery"); }} />);
     }
-    return withToasts(<LoginScreen users={users.filter(u => u.role !== "delivery")} onLogin={user => { setSession(user); if (user.role === "superadmin") { setCid(null); setAppView("admin-sa"); } else { setCid(Number(user.comercioId ?? user.id)); setTab("pedidos"); setEditTab("menu"); setMenuEditMode(false); setAppView("admin-c"); } }} />);
+    if (isMozoRoute) {
+      return withToasts(<MozoLoginScreen users={users} onLogin={user => {
+        setSession(user);
+        setCid(Number(user.comercioId ?? getUserComercioId(user)));
+        setAppView("mesas");
+        if (typeof window !== "undefined" && window.location.pathname !== "/mesas") {
+          window.history.pushState({}, "", "/mesas");
+        }
+        setIsMozoRoute(false);
+        setIsMesasRoute(true);
+      }} />);
+    }
+    return withToasts(<LoginScreen users={users.filter(u => u.role !== "delivery" && u.role !== "mozo")} onLogin={user => {
+      setSession(user);
+      if (user.role === "superadmin") {
+        setCid(null);
+        setAppView("admin-sa");
+        return;
+      }
+      if (user.role === "mozo") {
+        setCid(Number(user.comercioId ?? getUserComercioId(user)));
+        setAppView("mesas");
+        if (typeof window !== "undefined" && window.location.pathname !== "/mesas") {
+          window.history.pushState({}, "", "/mesas");
+        }
+        setIsMozoRoute(false);
+        setIsMesasRoute(true);
+        return;
+      }
+      setCid(Number(user.comercioId ?? user.id));
+      setTab("pedidos");
+      setEditTab("menu");
+      setMenuEditMode(false);
+      setAppView("admin-c");
+    }} />);
   }
 
   const misPedidosActivos = session.role === "comercio"
@@ -3932,11 +4241,11 @@ export default function App() {
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           <div style={{ width: 30, height: 30, borderRadius: 8, background: "#EEEDFE", display: "flex", alignItems: "center", justifyContent: "center" }}><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><rect x="3" y="11" width="18" height="11" rx="2" stroke="#3C3489" strokeWidth="2" /><path d="M7 11V7a5 5 0 0110 0v4" stroke="#3C3489" strokeWidth="2" strokeLinecap="round" /></svg></div>
           <span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>{session.nombre}</span>
-          <Chip c={session.role === "superadmin" ? "purple" : "teal"} small>{session.role === "superadmin" ? "Super admin" : "Comercio"}</Chip>
+          <Chip c={session.role === "superadmin" ? "purple" : session.role === "mozo" ? "amber" : "teal"} small>{session.role === "superadmin" ? "Super admin" : session.role === "mozo" ? "Mozo" : "Comercio"}</Chip>
           <Chip c={dbEnabled ? "green" : "gray"} small>{dbEnabled ? "Supabase" : "Local"}</Chip>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          {(session.role === "comercio" || session.role === "superadmin") && <Btn small full={isMobile} onClick={() => {
+          {(session.role === "comercio" || session.role === "superadmin" || session.role === "mozo") && <Btn small full={isMobile} onClick={() => {
             if (session.role === "superadmin" && (!Number.isFinite(Number(cid)) || Number(cid) <= 0)) {
               const fallbackComercio = (comerciosVisibles || []).find(c => c?.activo) || (comerciosVisibles || [])[0] || null;
               if (!fallbackComercio?.id) {
@@ -3947,6 +4256,7 @@ export default function App() {
             }
             setAppView("mesas");
             window.history.pushState({}, "", "/mesas");
+            setIsMozoRoute(false);
             setIsMesasRoute(true);
           }}>Mesas</Btn>}
           <Btn small full={isMobile} onClick={logout}>Cerrar sesion</Btn>
@@ -3956,6 +4266,7 @@ export default function App() {
   }
 
   function logout() {
+    const roleAtLogout = session?.role;
     clearPersistedSession();
     if (pushEndpoint) {
       setPushSubscriptionEnabledByEndpoint(pushEndpoint, false).catch(error => {
@@ -3973,9 +4284,11 @@ export default function App() {
     setEditId(null);
     setForm({});
     if (typeof window !== "undefined") {
-      if (window.location.pathname !== "/login") {
-        window.history.pushState({}, "", "/login");
+      const logoutTarget = roleAtLogout === "mozo" ? "/mozo" : "/login";
+      if (window.location.pathname !== logoutTarget) {
+        window.history.pushState({}, "", logoutTarget);
       }
+      setIsMozoRoute(logoutTarget === "/mozo");
       setPublicMenuSlug(null);
       setTrackingPedidoId(null);
       setMenuTrackingPedidoId(null);
@@ -4638,9 +4951,31 @@ export default function App() {
       ))}
     </div>
   );
+  if (appView === "mesas" && (mesasWaitingForScopeSync || mesasWaitingForAuth)) {
+    return withToasts(<div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "28px 16px" }}>
+      <div style={{ ...S.card, padding: "20px 22px", maxWidth: 420, width: "100%", display: "grid", gap: 10, textAlign: "center" }}>
+        <div style={{ fontSize: 18, fontWeight: 600 }}>Sincronizando mesas...</div>
+        <div style={{ fontSize: 14, color: "var(--color-text-secondary)" }}>
+          Preparando el comercio y la sesion antes de cargar el salon.
+        </div>
+      </div>
+    </div>);
+  }
   if (appView === "mesas" && comercio) {
     return withToasts(<Suspense fallback={<div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--color-text-secondary)" }}>Cargando mesas...</div>}>
-      <LazyVistaMesas comercio={comercio} onBack={() => { setAppView("admin-c"); window.history.pushState({}, "", "/"); setIsMesasRoute(false); }} ui={lazySharedUi} utils={lazySharedUtils} />
+      <LazyVistaMesas
+        comercio={comercio}
+        actor={{ id: session?.id, nombre: session?.nombre, usuario: session?.usuario, role: session?.role }}
+        onLogout={logout}
+        onBack={() => {
+          const nextView = session?.role === "mozo" ? "home" : "admin-c";
+          setAppView(nextView);
+          window.history.pushState({}, "", "/");
+          setIsMesasRoute(false);
+        }}
+        ui={lazySharedUi}
+        utils={lazySharedUtils}
+      />
     </Suspense>);
   }
   if (appView === "mesas" && !comercio) {
@@ -4648,10 +4983,10 @@ export default function App() {
       <div style={{ ...S.card, padding: "20px 22px", maxWidth: 460, width: "100%", display: "grid", gap: 12, textAlign: "center" }}>
         <div style={{ fontSize: 18, fontWeight: 600 }}>No hay comercio seleccionado</div>
         <div style={{ fontSize: 14, color: "var(--color-text-secondary)" }}>
-          Para abrir Mesas, primero seleccioná un comercio desde administración.
+          {session?.role === "mozo" ? "La sesión del mozo no tiene un comercio válido asociado." : "Para abrir Mesas, primero seleccioná un comercio desde administración."}
         </div>
         <Btn onClick={() => {
-          const backTo = session?.role === "superadmin" ? "admin-sa" : "admin-c";
+          const backTo = session?.role === "superadmin" ? "admin-sa" : session?.role === "mozo" ? "home" : "admin-c";
           setAppView(backTo);
           if (typeof window !== "undefined" && window.location.pathname !== "/") {
             window.history.pushState({}, "", "/");
@@ -4697,7 +5032,27 @@ export default function App() {
   if (appView === "home") return withToasts(<div style={{ padding: isMobile ? "18px 0" : "32px 0", width: "100%", maxWidth: "100%", boxSizing: "border-box" }}>
     <div style={{ marginBottom: 6, fontSize: 11, fontWeight: 600, letterSpacing: 1.2, color: "var(--color-text-secondary)", textTransform: "uppercase" }}>Plataforma de delivery</div>
     <SectionHeader title="Bienvenido" subtitle="Explora el menu de nuestros comercios o entra al panel de administracion." sx={{ mb: 2.5 }} />
-    <div onClick={() => { if (session?.role === "superadmin") setAppView("admin-sa"); else if (session?.role === "comercio") { setCid(Number(session.comercioId ?? session.id)); setTab("pedidos"); setEditTab("menu"); setMenuEditMode(false); setAppView("admin-c"); } else setSession(null); }} style={{ ...S.card, cursor: "pointer", padding: "18px 20px", display: "flex", alignItems: "center", gap: 16, marginBottom: 24 }}>
+    <div onClick={() => {
+      if (session?.role === "superadmin") {
+        setAppView("admin-sa");
+      } else if (session?.role === "comercio") {
+        setCid(Number(session.comercioId ?? session.id));
+        setTab("pedidos");
+        setEditTab("menu");
+        setMenuEditMode(false);
+        setAppView("admin-c");
+      } else if (session?.role === "mozo") {
+        setCid(Number(session.comercioId ?? getUserComercioId(session)));
+        setAppView("mesas");
+        if (typeof window !== "undefined" && window.location.pathname !== "/mesas") {
+          window.history.pushState({}, "", "/mesas");
+        }
+        setIsMozoRoute(false);
+        setIsMesasRoute(true);
+      } else {
+        setSession(null);
+      }
+    }} style={{ ...S.card, cursor: "pointer", padding: "18px 20px", display: "flex", alignItems: "center", gap: 16, marginBottom: 24 }}>
       <div style={{ width: 44, height: 44, borderRadius: 12, background: "#EEEDFE", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><rect x="3" y="11" width="18" height="11" rx="2" stroke="#3C3489" strokeWidth="1.8" /><path d="M7 11V7a5 5 0 0110 0v4" stroke="#3C3489" strokeWidth="1.8" strokeLinecap="round" /></svg></div>
       <div style={{ flex: 1 }}><div style={{ fontWeight: 500, fontSize: 16 }}>{session ? "Ir al panel" : "Acceso administradores"}</div><div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3 }}>{session ? `Sesion: ${session.nombre}` : "Ingresa con tu usuario y contrasena"}</div></div>
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M6 4l4 4-4 4" stroke="var(--color-text-tertiary)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -4713,7 +5068,7 @@ export default function App() {
   if (appView === "cliente") return withToasts(<Suspense fallback={<div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "28px 16px", color: "var(--color-text-secondary)" }}>Cargando vista cliente...</div>}>
     <LazyVistaCliente
       comercio={data.find(c => c.id === cid)}
-      onBack={() => session?.role === "comercio" ? setAppView("admin-c") : setAppView("home")}
+      onBack={() => session?.role === "comercio" ? setAppView("admin-c") : session?.role === "mozo" ? setAppView("mesas") : setAppView("home")}
       backLabel={session ? "Panel" : "Inicio"}
       onNuevoPedido={onNuevoPedido}
       onCheckMercadoPagoConfig={onCheckMercadoPagoConfig}
@@ -5083,6 +5438,7 @@ export default function App() {
           <Toggle val={Boolean(comercio?.mitadItemRequerido)} onChange={v => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } upd(cid, c => ({ ...c, mitadItemRequerido: v })); }} />
         </div>
       </AppCard>
+      <MozoUserCard comercioId={cid} users={users} setUsers={setUsers} notify={notify} />
       <DeliveryUserCard comercioId={cid} users={users} setUsers={setUsers} notify={notify} />
     </div>}
   </div>);

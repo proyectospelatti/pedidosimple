@@ -7,3 +7,10 @@ dist/
 !.env.example
 playwright-report/
 test-results/
+*.log
+tmp-*.png
+tmp_*.js
+.claude/
+.cursor/
+.minimax/
+.vercel/

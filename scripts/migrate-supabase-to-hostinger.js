@@ -103,7 +103,14 @@ function mapPedidoRowToModel(row) {
 }
 
 function mapPanelUserRowToModel(row) {
-  const role = row.role === "delivery" ? "delivery" : row.role === "comercio" ? "comercio" : "superadmin";
+  const role =
+    row.role === "delivery"
+      ? "delivery"
+      : row.role === "comercio"
+        ? "comercio"
+        : row.role === "mozo"
+          ? "mozo"
+          : "superadmin";
   const comercioId = row.comercio_id != null ? toNumber(row.comercio_id, null) : null;
   return {
     id: row.user_id,

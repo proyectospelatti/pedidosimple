@@ -32,6 +32,15 @@ export function parseJson(value, fallback) {
   }
 }
 
+function normalizePanelRoleValue(role) {
+  const value = String(role || "").trim().toLowerCase();
+  if (value === "delivery") return "delivery";
+  if (value === "comercio") return "comercio";
+  if (value === "mozo") return "mozo";
+  if (value === "superadmin") return "superadmin";
+  return null;
+}
+
 export function sha256Hex(text) {
   return crypto.createHash("sha256").update(String(text || "")).digest("hex");
 }
@@ -196,7 +205,7 @@ export function mapPedidoModelToDbRow(pedido) {
 }
 
 export function mapPanelUserDbRowToModel(row) {
-  const role = row.role === "delivery" ? "delivery" : row.role === "comercio" ? "comercio" : "superadmin";
+  const role = normalizePanelRoleValue(row.role) || "superadmin";
   return {
     id: row.user_id,
     role,
@@ -210,8 +219,10 @@ export function mapPanelUserDbRowToModel(row) {
 }
 
 export function mapPanelUserModelToDbRow(user) {
-  const role = user.role === "delivery" ? "delivery" : user.role === "comercio" ? "comercio" : "superadmin";
-  const comercioId = (role === "comercio" || role === "delivery") ? toNumber(user.comercioId ?? user.id, null) : null;
+  const role = normalizePanelRoleValue(user.role) || "superadmin";
+  const comercioId = (role === "comercio" || role === "delivery" || role === "mozo")
+    ? toNumber(user.comercioId ?? user.id, null)
+    : null;
   return {
     user_id: role === "comercio" ? `comercio:${comercioId}` : String(user.id ?? "sa"),
     role,
@@ -240,6 +251,33 @@ export function mapDeliveryUserDbRowToModel(row) {
 export function mapDeliveryUserModelToDbRow(user) {
   const rawId = String(user.id || "");
   const numericId = rawId.startsWith("du:") ? parseInt(rawId.slice(3), 10) : null;
+  return {
+    id: Number.isFinite(numericId) ? numericId : null,
+    comercio_id: toNumber(user.comercioId),
+    nombre: String(user.nombre || ""),
+    usuario: String(user.usuario || "").trim().toLowerCase(),
+    password_hash: String(user.passwordHash || ""),
+    password_salt: String(user.passwordSalt || ""),
+    activo: user.activo !== false ? 1 : 0,
+  };
+}
+
+export function mapMozoUserDbRowToModel(row) {
+  return {
+    id: `mz:${row.id}`,
+    role: "mozo",
+    comercioId: toNumber(row.comercio_id),
+    nombre: row.nombre,
+    usuario: row.usuario,
+    passwordHash: row.password_hash || "",
+    passwordSalt: row.password_salt || "",
+    activo: row.activo !== 0,
+  };
+}
+
+export function mapMozoUserModelToDbRow(user) {
+  const rawId = String(user.id || "");
+  const numericId = rawId.startsWith("mz:") ? parseInt(rawId.slice(3), 10) : null;
   return {
     id: Number.isFinite(numericId) ? numericId : null,
     comercio_id: toNumber(user.comercioId),

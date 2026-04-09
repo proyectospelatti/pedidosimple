@@ -64,7 +64,7 @@ CREATE TABLE IF NOT EXISTS panel_users (
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   CONSTRAINT fk_panel_users_comercio FOREIGN KEY (comercio_id) REFERENCES comercios(id) ON DELETE SET NULL,
-  CONSTRAINT chk_panel_users_role CHECK (role IN ('superadmin', 'comercio', 'delivery')),
+  CONSTRAINT chk_panel_users_role CHECK (role IN ('superadmin', 'comercio', 'delivery', 'mozo')),
   UNIQUE KEY uq_panel_users_usuario_role (usuario, role)
 );
 
@@ -80,6 +80,20 @@ CREATE TABLE IF NOT EXISTS delivery_users (
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   CONSTRAINT fk_delivery_users_comercio FOREIGN KEY (comercio_id) REFERENCES comercios(id) ON DELETE CASCADE,
   UNIQUE KEY uq_delivery_users_usuario (comercio_id, usuario)
+);
+
+CREATE TABLE IF NOT EXISTS mozo_users (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  comercio_id BIGINT NOT NULL,
+  nombre VARCHAR(255) NOT NULL DEFAULT '',
+  usuario VARCHAR(255) NOT NULL,
+  password_hash VARCHAR(255) NOT NULL DEFAULT '',
+  password_salt VARCHAR(255) NOT NULL DEFAULT '',
+  activo TINYINT(1) NOT NULL DEFAULT 1,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_mozo_users_comercio FOREIGN KEY (comercio_id) REFERENCES comercios(id) ON DELETE CASCADE,
+  UNIQUE KEY uq_mozo_users_usuario (comercio_id, usuario)
 );
 
 CREATE TABLE IF NOT EXISTS comercio_payment_settings (
@@ -132,6 +146,7 @@ CREATE INDEX idx_pedidos_comercio_estado ON pedidos(comercio_id, estado);
 CREATE INDEX idx_panel_users_comercio_id ON panel_users(comercio_id);
 CREATE INDEX idx_panel_users_usuario ON panel_users(usuario);
 CREATE INDEX idx_delivery_users_comercio_id ON delivery_users(comercio_id);
+CREATE INDEX idx_mozo_users_comercio_id ON mozo_users(comercio_id);
 CREATE INDEX idx_push_subscriptions_comercio_id ON push_subscriptions(comercio_id);
 CREATE INDEX idx_push_subscriptions_enabled ON push_subscriptions(enabled);
 CREATE INDEX idx_push_subscriptions_usuario ON push_subscriptions(usuario);
