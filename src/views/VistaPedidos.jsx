@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+﻿import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AppCard,
   ResponsiveTabs,
@@ -184,6 +184,7 @@ export default function VistaPedidos({
   const [showInforme, setShowInforme] = useState(false);
   const [busquedaFocus, setBusquedaFocus] = useState(false);
   const [editNotaInterna, setEditNotaInterna] = useState(null); // { pedidoId, notaId?, texto }
+  const [deletingId, setDeletingId] = useState(null); // ID del pedido que se está eliminando
 
   // ── Helpers para migrar nota vieja a array ──
   function getNotasInternas(ped) {
@@ -511,10 +512,7 @@ export default function VistaPedidos({
   function fmtMoney(v) {
     return Number(v || 0).toLocaleString("es-AR");
   }
-  function solicitarEliminarPedido(pedido, opts = {}) {
-    const executeDelete = async () => {
-      if (typeof onDeletePedido !== "function") return;
-      try {
+  function solicitarEliminarPedido(pedido, opts = {}) {`n    const executeDelete = async () => {`n      if (typeof onDeletePedido !== "function") return;`n      setDeletingId(pedido.id);`n      try {
         const result = await onDeletePedido(pedido.id);
         if (result?.ok === false) {
           if (typeof notify === "function") notify("No se pudo eliminar el pedido", "error");
@@ -523,8 +521,7 @@ export default function VistaPedidos({
         if (typeof opts.onDeleted === "function") opts.onDeleted();
       } catch (e) {
         if (typeof notify === "function") notify("Error al eliminar el pedido", "error");
-      }
-    };
+      }`n      } finally {`n        setDeletingId(null);`n      }`n    };
 
     if (typeof askConfirm === "function") {
       askConfirm({
@@ -1201,7 +1198,7 @@ export default function VistaPedidos({
             <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
               <SecondaryButton small onClick={() => setDetalle(ped)} sx={{ ...pedidoActionSecondarySx, ...(isMobile ? { flex: 1 } : {}) }}>Ver detalle</SecondaryButton>
               {!isMobile && <div style={{ flex: 1, minWidth: 8 }} />}
-              <Btn small danger full={isMobile} onClick={() => solicitarEliminarPedido(ped)}>Eliminar</Btn>
+              <Btn small danger full={isMobile} disabled={deletingId === ped.id} onClick={() => solicitarEliminarPedido(ped)}>{deletingId === ped.id ? "Eliminando..." : "Eliminar"}</Btn>
             </div>
           </div>
         )}
