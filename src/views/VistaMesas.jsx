@@ -553,6 +553,8 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   const persistQueuedStateRef = useRef(null);
   const persistRetryTimerRef = useRef(null);
   const mesasAuthErrorHandledRef = useRef(false);
+  const layoutEditBaseRef = useRef(null);
+  const layoutEditModeRef = useRef(false);
 
   const handleMesasAuthError = useCallback(() => {
     if (mesasAuthErrorHandledRef.current) return;
@@ -569,6 +571,8 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   useEffect(() => {
     if (!cId) {
       mesasAuthErrorHandledRef.current = false;
+      layoutEditBaseRef.current = null;
+      layoutEditModeRef.current = false;
       remoteUpdatedAtRef.current = "";
       localDirtyRef.current = false;
       suppressNextSaveRef.current = false;
@@ -581,11 +585,15 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       setPlanoHeight(PLANO_DEFAULT_HEIGHT);
       setMesasPresence([]);
       setMesasHydrated(false);
+      setLayoutHasUnsavedChanges(false);
+      setLayoutSaveState("saved");
       return;
     }
 
     remoteUpdatedAtRef.current = "";
     localDirtyRef.current = false;
+    layoutEditBaseRef.current = null;
+    layoutEditModeRef.current = false;
     mesasAuthErrorHandledRef.current = false;
     suppressNextSaveRef.current = false;
     mesasPresenceEnabledRef.current = true;
@@ -598,6 +606,8 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     setPlanoHeight(clamp(Number(localState?.plano?.height) || PLANO_DEFAULT_HEIGHT, PLANO_MIN_HEIGHT, PLANO_MAX_HEIGHT));
     setMesasPresence([]);
     setMesasHydrated(false);
+    setLayoutHasUnsavedChanges(false);
+    setLayoutSaveState("saved");
 
     let cancelled = false;
     (async () => {
@@ -669,6 +679,16 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     if (!mesasHydrated) return;
     if (suppressNextSaveRef.current) {
       suppressNextSaveRef.current = false;
+      return;
+    }
+    if (layoutEditModeRef.current) {
+      setLayoutHasUnsavedChanges(true);
+      setLayoutSaveState("pending");
+      if (saveTimerRef.current) {
+        clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+      return;
     }
     localDirtyRef.current = true;
     setLayoutSaveState((prev) => (prev === "saving" ? prev : "pending"));
@@ -755,6 +775,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   const [alignGuides, setAlignGuides] = useState({ x: null, y: null });
   const [layoutSaveState, setLayoutSaveState] = useState("saved"); // pending | saving | retrying | saved | error
   const [layoutSavedAt, setLayoutSavedAt] = useState(null);
+  const [layoutHasUnsavedChanges, setLayoutHasUnsavedChanges] = useState(false);
 
   // Zoom y pan para vista mapa
   const [mapaZoom, setMapaZoom] = useState(1);
@@ -768,13 +789,30 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
 
   useEffect(() => {
     vistaRef.current = vista;
-  }, [vista]);
+    layoutEditModeRef.current = vista === "editar" && canEditLayout;
+  }, [vista, canEditLayout]);
 
   useEffect(() => {
     if (esMozo && vista === "editar") {
       setVista("mapa");
     }
   }, [esMozo, vista]);
+
+  useEffect(() => {
+    if (!canEditLayout || vista !== "editar") return;
+    layoutEditBaseRef.current = normalizeMesasStatePayload({
+      mesas,
+      cuentas,
+      historial,
+      objetos: Array.isArray(objetosPlano) ? objetosPlano : [],
+      plano: {
+        width: clamp(Number(planoWidth) || PLANO_DEFAULT_WIDTH, PLANO_MIN_WIDTH, PLANO_MAX_WIDTH),
+        height: clamp(Number(planoHeight) || PLANO_DEFAULT_HEIGHT, PLANO_MIN_HEIGHT, PLANO_MAX_HEIGHT),
+      },
+    });
+    setLayoutHasUnsavedChanges(false);
+    setLayoutSaveState("saved");
+  }, [vista, canEditLayout, cId]);
 
   useEffect(() => {
     if (objetoEditando != null && mesaEditando != null) {
@@ -829,6 +867,16 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     if (!mesasHydrated) return;
     if (suppressNextSaveRef.current) {
       suppressNextSaveRef.current = false;
+      return;
+    }
+    if (layoutEditModeRef.current) {
+      setLayoutHasUnsavedChanges(true);
+      setLayoutSaveState("pending");
+      if (saveTimerRef.current) {
+        clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+      return;
     }
     localDirtyRef.current = true;
     setLayoutSaveState((prev) => (prev === "saving" ? prev : "pending"));
@@ -1149,6 +1197,8 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       suppressNextSaveRef.current = true;
       localDirtyRef.current = false;
     }
+    setLayoutHasUnsavedChanges(false);
+    setLayoutSaveState("saved");
     mesasStateRef.current = normalized;
     setMesas(normalized.mesas);
     setCuentas(normalized.cuentas);
@@ -1216,6 +1266,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         if (!persistQueuedStateRef.current) {
           localDirtyRef.current = false;
           saveWarnedRef.current = false;
+          setLayoutHasUnsavedChanges(false);
           setLayoutSaveState("saved");
           setLayoutSavedAt(new Date().toISOString());
         }
@@ -1267,6 +1318,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
 
     const syncRemoteMesas = async (force = false) => {
       if (remoteSyncInFlightRef.current) return;
+      if (layoutEditModeRef.current) return;
       if (layoutInteractionRef.current) return;
       if (localDirtyRef.current) return;
       remoteSyncInFlightRef.current = true;
@@ -3002,6 +3054,40 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       setMesaEditando(null);
       setShowObjetosMenu(false);
     };
+    const buildLayoutDraftState = () => normalizeMesasStatePayload({
+      mesas,
+      cuentas,
+      historial,
+      objetos: Array.isArray(objetosPlano) ? objetosPlano : [],
+      plano: {
+        width: clamp(Number(planoWidth) || PLANO_DEFAULT_WIDTH, PLANO_MIN_WIDTH, PLANO_MAX_WIDTH),
+        height: clamp(Number(planoHeight) || PLANO_DEFAULT_HEIGHT, PLANO_MIN_HEIGHT, PLANO_MAX_HEIGHT),
+      },
+    });
+    const guardarCambiosLayout = async () => {
+      const nextState = buildLayoutDraftState();
+      const saved = await persistMesasCriticalState(nextState, { retries: 1 });
+      if (!saved) return;
+      layoutEditBaseRef.current = nextState;
+      setLayoutHasUnsavedChanges(false);
+      setLayoutSaveState("saved");
+      setLayoutSavedAt(new Date().toISOString());
+    };
+    const descartarCambiosLayout = () => {
+      const baseState = layoutEditBaseRef.current;
+      if (!baseState) return;
+      applyRemoteMesasState(baseState, { suppressSave: true, allowWhenDirty: true, fallbackState: baseState });
+      setLayoutHasUnsavedChanges(false);
+      setLayoutSaveState("saved");
+    };
+    const volverDesdeEditor = () => {
+      if (layoutHasUnsavedChanges) {
+        const confirmed = window.confirm("Hay cambios de layout sin guardar. Si salis ahora, se descartan.");
+        if (!confirmed) return;
+        descartarCambiosLayout();
+      }
+      setVista("mapa");
+    };
     const contextMenuWidth = 220;
     const contextMenuHeight = 320;
     const viewportWidth = typeof window === "undefined" ? 1280 : window.innerWidth;
@@ -3016,7 +3102,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       <div style={{ display: "flex", flexDirection: "column", height: "100vh", overflow: "hidden", position: "relative" }}>
         {/* Toolbar */}
         <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 16px", borderBottom: "1px solid var(--color-border-tertiary)", background: "var(--color-background-secondary)", flexShrink: 0, flexWrap: "wrap" }}>
-          <Btn small onClick={() => setVista("mapa")}>Volver</Btn>
+          <Btn small onClick={volverDesdeEditor}>Volver</Btn>
           <div style={{ fontWeight: 600, fontSize: 16 }}>Layout</div>
           <div style={{ width: 1, height: 20, background: "var(--color-border-tertiary)" }} />
           <Btn small onClick={resetZoom} title="Resetear zoom">Reset</Btn>
@@ -3028,6 +3114,12 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
           <span style={{ fontSize: 11, color: "var(--color-text-secondary)" }}>{planoWidth}x{planoHeight}</span>
           <Btn small onClick={() => setSnapEnabled((v) => !v)} title="Activar o desactivar snap de grilla">
             Snap: {snapEnabled ? "ON" : "OFF"}
+          </Btn>
+          <Btn small onClick={descartarCambiosLayout} disabled={!layoutHasUnsavedChanges || layoutSaveState === "saving"}>
+            Descartar
+          </Btn>
+          <Btn small primary onClick={guardarCambiosLayout} disabled={!layoutHasUnsavedChanges || layoutSaveState === "saving"}>
+            {layoutSaveState === "saving" ? "Guardando..." : "Guardar cambios"}
           </Btn>
           <div style={{ width: 1, height: 20, background: "var(--color-border-tertiary)" }} />
           <div style={{ position: "relative" }}>
@@ -3070,7 +3162,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
               layoutSaveState === "saving" ? "Guardando..." :
                 layoutSaveState === "retrying" ? "Error de red, reintentando..." :
                   layoutSaveState === "error" ? "Error al guardar" :
-                    "Cambios pendientes"}
+                    layoutHasUnsavedChanges ? "Cambios sin guardar" : "Sin cambios"}
           </div>
           {objetosSeleccionados.length > 1 && (
             <div style={{ fontSize: 11, color: "#1e3a8a", background: "#dbeafe", border: "1px solid #93c5fd", borderRadius: 999, padding: "4px 8px" }}>
