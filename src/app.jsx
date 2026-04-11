@@ -3626,10 +3626,7 @@ export default function App() {
   const adminComercioWaitingForHydration = appView === "admin-c"
     && !comercio
     && Boolean(session)
-    && (
-      (dbEnabled && !dbReady)
-      || (Number.isFinite(Number(cid)) && Number(cid) > 0 && data.length === 0)
-    );
+    && !dbReady;
   const comerciosVisibles = data.filter(c => !isComercioSoftDeleted(c));
   const comerciosVisiblesIds = new Set(comerciosVisibles.map(c => Number(c.id)));
   const pedidosVisibles = pedidos.filter(p => comerciosVisiblesIds.has(Number(p?.comercioId)));
