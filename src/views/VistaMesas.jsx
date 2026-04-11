@@ -93,6 +93,9 @@ function getMesaVisualSize(mesa) {
     return { width: 44, height: 44, borderRadius: "50%" };
   }
   const sillas = Number(mesa?.sillas || 4);
+  if (sillas === 1) {
+    return { width: 44, height: 44, borderRadius: "50%" };
+  }
   if (mesa?.forma === "redonda") {
     const size = sillas >= 8 ? 104 : sillas >= 6 ? 96 : 88;
     return { width: size, height: size, borderRadius: "50%" };
@@ -114,6 +117,10 @@ function getMesaVisualSize(mesa) {
 function isMesaFormaCircular(forma) {
   const f = String(forma || "");
   return f === "redonda" || f === "banqueta" || f === "silla";
+}
+
+function isMesaCircularVisual(mesa) {
+  return isMesaFormaCircular(mesa?.forma) || Number(mesa?.sillas || 0) === 1;
 }
 
 function isLegacyMesaPosition(mesa) {
@@ -545,9 +552,23 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   const persistLoopPromiseRef = useRef(null);
   const persistQueuedStateRef = useRef(null);
   const persistRetryTimerRef = useRef(null);
+  const mesasAuthErrorHandledRef = useRef(false);
+
+  const handleMesasAuthError = useCallback(() => {
+    if (mesasAuthErrorHandledRef.current) return;
+    mesasAuthErrorHandledRef.current = true;
+    if (typeof notifyRef.current === "function") {
+      notifyRef.current("Tu sesion vencio para Mesas. Inicia sesion nuevamente.", "warning");
+    }
+    window.setTimeout(() => {
+      if (typeof onLogout === "function") onLogout();
+      else if (typeof onBack === "function") onBack();
+    }, 250);
+  }, [onBack, onLogout]);
 
   useEffect(() => {
     if (!cId) {
+      mesasAuthErrorHandledRef.current = false;
       remoteUpdatedAtRef.current = "";
       localDirtyRef.current = false;
       suppressNextSaveRef.current = false;
@@ -565,6 +586,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
 
     remoteUpdatedAtRef.current = "";
     localDirtyRef.current = false;
+    mesasAuthErrorHandledRef.current = false;
     suppressNextSaveRef.current = false;
     mesasPresenceEnabledRef.current = true;
     const localState = readMesasLocalState(cId);
@@ -582,6 +604,12 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       const { data, error } = await fetchMesasState(cId);
       if (cancelled) return;
       if (error) {
+        const status = Number(error?.status || 0);
+        if (status === 401 || status === 403) {
+          handleMesasAuthError();
+          setMesasHydrated(true);
+          return;
+        }
         if (!loadWarnedRef.current && typeof notifyRef.current === "function") {
           notifyRef.current("No se pudo sincronizar mesas con la base. Se usa cache local.", "warning");
           loadWarnedRef.current = true;
@@ -612,7 +640,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     return () => {
       cancelled = true;
     };
-  }, [cId]);
+  }, [cId, handleMesasAuthError]);
 
   useEffect(() => () => {
     if (saveTimerRef.current) {
@@ -722,6 +750,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   // Editor de objetos
   const [showObjetosMenu, setShowObjetosMenu] = useState(false);
   const [showSizePanel, setShowSizePanel] = useState(false);
+  const [contextMenu, setContextMenu] = useState(null); // { x, y, type: "mesa"|"objeto", id }
   const [snapEnabled, setSnapEnabled] = useState(true);
   const [alignGuides, setAlignGuides] = useState({ x: null, y: null });
   const [layoutSaveState, setLayoutSaveState] = useState("saved"); // pending | saving | retrying | saved | error
@@ -752,6 +781,21 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       setMesaEditando(null);
     }
   }, [objetoEditando, mesaEditando]);
+
+  useEffect(() => {
+    const close = () => setContextMenu(null);
+    const onKey = (e) => {
+      if (e.key === "Escape") close();
+    };
+    window.addEventListener("click", close);
+    window.addEventListener("contextmenu", close);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("click", close);
+      window.removeEventListener("contextmenu", close);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, []);
 
   useEffect(() => {
     const interval = setInterval(() => setTick(t => t + 1), 60000);
@@ -1131,15 +1175,26 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         const stateToSave = persistQueuedStateRef.current;
         persistQueuedStateRef.current = null;
         let saved = false;
+        let authDenied = false;
         for (let attempt = 0; attempt < MESAS_PERSIST_RETRIES; attempt += 1) {
           const { error } = await upsertMesasState(cId, stateToSave);
           if (!error) {
             saved = true;
             break;
           }
+          const status = Number(error?.status || 0);
+          if (status === 401 || status === 403) {
+            authDenied = true;
+            break;
+          }
           if (attempt < MESAS_PERSIST_RETRIES - 1) {
             await new Promise((resolve) => window.setTimeout(resolve, MESAS_PERSIST_RETRY_DELAY_MS * (attempt + 1)));
           }
+        }
+        if (authDenied) {
+          handleMesasAuthError();
+          success = false;
+          break;
         }
         if (!saved) {
           if (!saveWarnedRef.current && typeof notifyRef.current === "function") {
@@ -1217,7 +1272,14 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       remoteSyncInFlightRef.current = true;
       try {
         const { data, error } = await fetchMesasState(cId);
-        if (error || !data) return;
+        if (error) {
+          const status = Number(error?.status || 0);
+          if (status === 401 || status === 403) {
+            handleMesasAuthError();
+          }
+          return;
+        }
+        if (!data) return;
 
         const nextUpdatedAt = String(data?.updatedAt || "").trim();
         if (!force && nextUpdatedAt && remoteUpdatedAtRef.current && nextUpdatedAt === remoteUpdatedAtRef.current) {
@@ -1254,7 +1316,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       window.removeEventListener("focus", handleVisibilityChange);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [cId, mesasHydrated]);
+  }, [cId, mesasHydrated, handleMesasAuthError]);
 
   const syncMesasPresence = useCallback(async (mode = "heartbeat") => {
     if (!cId || !mesasHydrated || !mesasPresenceEnabledRef.current) return;
@@ -1501,6 +1563,77 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     setMesas(prev => prev.filter(m => m.id !== id));
     setCuentas(prev => { const next = { ...prev }; delete next[id]; return next; });
     if (mesaActiva === id) setMesaActiva(null);
+  };
+
+  const duplicarMesa = (id) => {
+    if (!canEditLayout) return;
+    const src = mesas.find((m) => m.id === id);
+    if (!src) return;
+    const srcPos = getMesaPlanoPosition(src, planoWidth, planoHeight);
+    const size = getMesaVisualSize(src);
+    const maxX = Math.max(PLANO_PADDING, planoWidth - size.width - PLANO_PADDING);
+    const maxY = Math.max(PLANO_PADDING, planoHeight - size.height - PLANO_PADDING);
+    const x = clamp(snapToGrid(srcPos.x + SNAP_SIZE), PLANO_PADDING, maxX);
+    const y = clamp(snapToGrid(srcPos.y + SNAP_SIZE), PLANO_PADDING, maxY);
+    const idNuevo = nextId();
+    setMesas((prev) => [...prev, { ...src, id: idNuevo, numero: String(idNuevo), x, y, estado: "libre" }]);
+    setMesaEditando(idNuevo);
+  };
+
+  const convertirMesaForma = (id, formaNueva) => {
+    if (!canEditLayout) return;
+    const mesa = mesas.find((m) => m.id === id);
+    if (!mesa) return;
+    const forma = String(formaNueva || "cuadrada");
+    const forceOne = forma === "banqueta" || forma === "silla";
+    const sillasActuales = Number(mesa?.sillas || 0);
+    const sillas = forceOne ? 1 : (sillasActuales <= 1 ? 4 : sillasActuales);
+    updateMesaLayout(id, { forma, sillas });
+    setMesaEditando(id);
+  };
+
+  const abrirMenuContextual = (event, payload) => {
+    if (!canEditLayout) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setContextMenu({
+      x: event.clientX,
+      y: event.clientY,
+      ...payload,
+    });
+  };
+
+  const eliminarObjeto = (id) => {
+    setObjetosPlano((prev) => prev.filter((o) => o.id !== id));
+    setObjetosSeleccionados((prev) => prev.filter((objId) => objId !== id));
+    if (objetoEditando === id) setObjetoEditando(null);
+  };
+
+  const duplicarObjeto = (id) => {
+    setObjetosPlano((prev) => {
+      const src = prev.find((o) => o.id === id);
+      if (!src) return prev;
+      const newId = `obj_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      const width = Number(src?.width || 60);
+      const height = Number(src?.height || 60);
+      const maxX = Math.max(PLANO_PADDING, planoWidth - width - PLANO_PADDING);
+      const maxY = Math.max(PLANO_PADDING, planoHeight - height - PLANO_PADDING);
+      const x = clamp((Number(src?.x || 0) + SNAP_SIZE), PLANO_PADDING, maxX);
+      const y = clamp((Number(src?.y || 0) + SNAP_SIZE), PLANO_PADDING, maxY);
+      return [...prev, { ...src, id: newId, x, y }];
+    });
+  };
+
+  const cambiarCapaObjeto = (id, toFront) => {
+    setObjetosPlano((prev) => {
+      const idx = prev.findIndex((o) => o.id === id);
+      if (idx < 0) return prev;
+      const copy = [...prev];
+      const [item] = copy.splice(idx, 1);
+      if (toFront) copy.push(item);
+      else copy.unshift(item);
+      return copy;
+    });
   };
 
   const updateMesaLayout = (id, changes) => {
@@ -2833,6 +2966,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   // VISTA EDITAR LAYOUT
   if (vista === "editar" && canEditLayout) {
     const handleCanvasMouseDown = (e) => {
+      if (e.button !== 0) return;
       if (e.target === e.currentTarget || e.target.classList.contains('plano-canvas')) {
         setMesaEditando(null);
         setObjetoEditando(null);
@@ -2868,6 +3002,16 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       setMesaEditando(null);
       setShowObjetosMenu(false);
     };
+    const contextMenuWidth = 220;
+    const contextMenuHeight = 320;
+    const viewportWidth = typeof window === "undefined" ? 1280 : window.innerWidth;
+    const viewportHeight = typeof window === "undefined" ? 720 : window.innerHeight;
+    const contextMenuX = contextMenu
+      ? clamp(contextMenu.x, 8, Math.max(8, viewportWidth - contextMenuWidth - 8))
+      : 8;
+    const contextMenuY = contextMenu
+      ? clamp(contextMenu.y, 8, Math.max(8, viewportHeight - contextMenuHeight - 8))
+      : 8;
     return <>{overlays}
       <div style={{ display: "flex", flexDirection: "column", height: "100vh", overflow: "hidden", position: "relative" }}>
         {/* Toolbar */}
@@ -3028,6 +3172,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
                   zIndex: isObjEditing || isObjSelected ? 30 : 6,
                 }}
                   onMouseDown={(e) => {
+                    if (e.button !== 0) return;
                     if (!canEditLayout || resizeObjeto) return;
                     e.stopPropagation();
                     if (e.shiftKey) {
@@ -3065,6 +3210,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
                     setMesaEditando(null);
                     setShowGrid(true);
                   }}
+                  onContextMenu={(e) => abrirMenuContextual(e, { type: "objeto", id: obj.id })}
                 >
                   {isObjColisionando && (
                     <div style={{ position: "absolute", left: 4, top: 2, fontSize: 10, color: "#fecaca", fontWeight: 800 }}>
@@ -3076,9 +3222,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
                   <div style={{ position: "absolute", right: -4, top: -4, width: 16, height: 16, borderRadius: "50%", background: "#ef4444", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", opacity: isObjEditing ? 1 : 0, transition: "opacity 0.15s" }}
                     onClick={(e) => {
                       e.stopPropagation();
-                      setObjetosPlano(prev => prev.filter(o => o.id !== obj.id));
-                      setObjetosSeleccionados(prev => prev.filter((id) => id !== obj.id));
-                      setObjetoEditando(null);
+                      eliminarObjeto(obj.id);
                     }}>
                     <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
                   </div>
@@ -3125,6 +3269,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
                   pointerEvents: "auto",
                 }}
                   onMouseDown={(e) => {
+                    if (e.button !== 0) return;
                     if (!canEditLayout) return;
                     e.stopPropagation();
                     if (objetoEditando) {
@@ -3141,6 +3286,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
                     }
                     setMesaEditando(mesa.id);
                   }}
+                  onContextMenu={(e) => abrirMenuContextual(e, { type: "mesa", id: mesa.id })}
                 >
                   {mesa.numero}
                 </div>
@@ -3193,6 +3339,153 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
               }} />
             </div>
           </div>
+          {contextMenu && (
+            <div
+              style={{
+                position: "fixed",
+                left: contextMenuX,
+                top: contextMenuY,
+                width: contextMenuWidth,
+                background: "#ffffff",
+                border: "1px solid #cbd5e1",
+                borderRadius: 10,
+                boxShadow: "0 14px 28px rgba(15, 23, 42, 0.2)",
+                zIndex: 3000,
+                padding: 6,
+                display: "grid",
+                gap: 4,
+              }}
+              onClick={(e) => e.stopPropagation()}
+              onMouseDown={(e) => e.stopPropagation()}
+              onContextMenu={(e) => e.preventDefault()}
+            >
+              {contextMenu.type === "mesa" && (
+                <>
+                  <button
+                    type="button"
+                    style={{ textAlign: "left", border: "none", background: "#f8fafc", borderRadius: 8, padding: "8px 10px", cursor: "pointer", fontSize: 13, fontWeight: 600, color: "#0f172a" }}
+                    onClick={() => {
+                      setObjetoEditando(null);
+                      setObjetosSeleccionados([]);
+                      setMesaEditando(contextMenu.id);
+                      setContextMenu(null);
+                    }}
+                  >
+                    Editar mesa
+                  </button>
+                  <button
+                    type="button"
+                    style={{ textAlign: "left", border: "none", background: "#fff", borderRadius: 8, padding: "8px 10px", cursor: "pointer", fontSize: 13, color: "#1e293b" }}
+                    onClick={() => {
+                      duplicarMesa(contextMenu.id);
+                      setContextMenu(null);
+                    }}
+                  >
+                    Duplicar mesa
+                  </button>
+                  <div style={{ height: 1, background: "#e2e8f0", margin: "2px 2px" }} />
+                  <button
+                    type="button"
+                    style={{ textAlign: "left", border: "none", background: "#fff", borderRadius: 8, padding: "8px 10px", cursor: "pointer", fontSize: 13, color: "#1e293b" }}
+                    onClick={() => {
+                      convertirMesaForma(contextMenu.id, "cuadrada");
+                      setContextMenu(null);
+                    }}
+                  >
+                    Convertir a mesa
+                  </button>
+                  <button
+                    type="button"
+                    style={{ textAlign: "left", border: "none", background: "#fff", borderRadius: 8, padding: "8px 10px", cursor: "pointer", fontSize: 13, color: "#1e293b" }}
+                    onClick={() => {
+                      convertirMesaForma(contextMenu.id, "banqueta");
+                      setContextMenu(null);
+                    }}
+                  >
+                    Convertir a banqueta
+                  </button>
+                  <button
+                    type="button"
+                    style={{ textAlign: "left", border: "none", background: "#fff", borderRadius: 8, padding: "8px 10px", cursor: "pointer", fontSize: 13, color: "#1e293b" }}
+                    onClick={() => {
+                      convertirMesaForma(contextMenu.id, "silla");
+                      setContextMenu(null);
+                    }}
+                  >
+                    Convertir a silla
+                  </button>
+                  <div style={{ height: 1, background: "#e2e8f0", margin: "2px 2px" }} />
+                  <button
+                    type="button"
+                    style={{ textAlign: "left", border: "none", background: "#fef2f2", borderRadius: 8, padding: "8px 10px", cursor: "pointer", fontSize: 13, fontWeight: 600, color: "#b91c1c" }}
+                    onClick={() => {
+                      eliminarMesa(contextMenu.id);
+                      setContextMenu(null);
+                    }}
+                  >
+                    Eliminar mesa
+                  </button>
+                </>
+              )}
+              {contextMenu.type === "objeto" && (
+                <>
+                  <button
+                    type="button"
+                    style={{ textAlign: "left", border: "none", background: "#f8fafc", borderRadius: 8, padding: "8px 10px", cursor: "pointer", fontSize: 13, fontWeight: 600, color: "#0f172a" }}
+                    onClick={() => {
+                      setMesaEditando(null);
+                      setObjetosSeleccionados([contextMenu.id]);
+                      setObjetoEditando(contextMenu.id);
+                      setContextMenu(null);
+                    }}
+                  >
+                    Editar objeto
+                  </button>
+                  <button
+                    type="button"
+                    style={{ textAlign: "left", border: "none", background: "#fff", borderRadius: 8, padding: "8px 10px", cursor: "pointer", fontSize: 13, color: "#1e293b" }}
+                    onClick={() => {
+                      duplicarObjeto(contextMenu.id);
+                      setContextMenu(null);
+                    }}
+                  >
+                    Duplicar objeto
+                  </button>
+                  <button
+                    type="button"
+                    style={{ textAlign: "left", border: "none", background: "#fff", borderRadius: 8, padding: "8px 10px", cursor: "pointer", fontSize: 13, color: "#1e293b" }}
+                    onClick={() => {
+                      cambiarCapaObjeto(contextMenu.id, true);
+                      setContextMenu(null);
+                    }}
+                  >
+                    Traer al frente
+                  </button>
+                  <button
+                    type="button"
+                    style={{ textAlign: "left", border: "none", background: "#fff", borderRadius: 8, padding: "8px 10px", cursor: "pointer", fontSize: 13, color: "#1e293b" }}
+                    onClick={() => {
+                      cambiarCapaObjeto(contextMenu.id, false);
+                      setContextMenu(null);
+                    }}
+                  >
+                    Enviar al fondo
+                  </button>
+                  <div style={{ height: 1, background: "#e2e8f0", margin: "2px 2px" }} />
+                  <button
+                    type="button"
+                    style={{ textAlign: "left", border: "none", background: "#fef2f2", borderRadius: 8, padding: "8px 10px", cursor: "pointer", fontSize: 13, fontWeight: 600, color: "#b91c1c" }}
+                    onClick={() => {
+                      eliminarObjeto(contextMenu.id);
+                      setContextMenu(null);
+                    }}
+                  >
+                    Eliminar objeto
+                  </button>
+                </>
+              )}
+            </div>
+          )}
         </div>
         {/* Panel de edicion de mesa */}
         {mesaEditando && !objetoEditando && (() => {
@@ -3722,7 +4015,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         <div style={{ background: "var(--color-background-primary)", width: "min(1180px, calc(100vw - 48px))", maxHeight: "90vh", display: "flex", flexDirection: "column", borderRadius: 24, overflow: "hidden", boxShadow: "0 24px 60px rgba(0,0,0,0.35)" }}>
           <div style={{ padding: "18px 24px", borderBottom: "1px solid var(--color-border-tertiary)" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 10 }}>
-              <div style={{ width: 42, height: 42, borderRadius: isMesaFormaCircular(mesaActivaObj.forma) ? "50%" : 8, background: estActual.bg, border: `2px solid ${estActual.color}`, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700, fontSize: 16, color: estActual.color }}>{mesaActivaObj.numero}</div>
+              <div style={{ width: 42, height: 42, borderRadius: isMesaCircularVisual(mesaActivaObj) ? "50%" : 8, background: estActual.bg, border: `2px solid ${estActual.color}`, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700, fontSize: 16, color: estActual.color }}>{mesaActivaObj.numero}</div>
               <div style={{ flex: 1 }}>
                 <div style={{ fontWeight: 700, fontSize: 17 }}>Mesa {mesaActivaObj.numero}</div>
                 {cuentaActiva?.abiertaEn
@@ -4031,8 +4324,8 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
               style={{
                 ...mobileSectionCardStyle, padding: "16px 14px", cursor: "pointer", textAlign: "center",
                 borderLeft: `4px solid ${est.color}`, background: `linear-gradient(180deg, ${est.bg}, var(--color-background-primary))`,
-                borderRadius: isMesaFormaCircular(m.forma) ? 999 : undefined,
-                minHeight: isMesaFormaCircular(m.forma) ? 130 : undefined,
+                borderRadius: isMesaCircularVisual(m) ? 999 : undefined,
+                minHeight: isMesaCircularVisual(m) ? 130 : undefined,
                 display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 4,
                 transition: "transform 0.1s", position: "relative", boxShadow: "0 14px 28px rgba(0,0,0,0.12)",
               }}
@@ -4070,7 +4363,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
           {/* Header */}
           <div style={{ padding: "14px 16px 12px", borderBottom: "1px solid var(--color-border-tertiary)", background: "linear-gradient(180deg, rgba(255,255,255,0.03), transparent)" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 12 }}>
-              <div style={{ width: 46, height: 46, borderRadius: isMesaFormaCircular(mesaActivaObj.forma) ? "50%" : 12, background: estActual.bg, border: `2px solid ${estActual.color}`, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, fontSize: 17, color: estActual.color, flexShrink: 0 }}>{mesaActivaObj.numero}</div>
+              <div style={{ width: 46, height: 46, borderRadius: isMesaCircularVisual(mesaActivaObj) ? "50%" : 12, background: estActual.bg, border: `2px solid ${estActual.color}`, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, fontSize: 17, color: estActual.color, flexShrink: 0 }}>{mesaActivaObj.numero}</div>
               <div style={{ flex: 1 }}>
                 <div style={{ fontWeight: 700, fontSize: 17 }}>Mesa {mesaActivaObj.numero}</div>
                 <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 2 }}>
