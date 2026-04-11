@@ -3134,7 +3134,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!usersReady || users.length === 0 || !sessionRestoreDone) return;
+    if (!usersReady || !sessionRestoreDone) return;
     let cancelled = false;
 
     async function initDb() {
@@ -3178,7 +3178,7 @@ export default function App() {
 
     initDb();
     return () => { cancelled = true; };
-  }, [usersReady, users.length, sessionRestoreDone, canUsePedidosPanel, canUseUsersPanel, trackingPedidoId]);
+  }, [usersReady, users, sessionRestoreDone, canUsePedidosPanel, canUseUsersPanel, trackingPedidoId]);
 
 
 
