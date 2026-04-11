@@ -435,7 +435,7 @@ function normalizeMesasStatePayload(input = {}) {
       };
     })
     .filter(Boolean)
-    .slice(0, 500)
+    .slice(0, 5000)
     .sort((a, b) => new Date(b.cerradaEn).getTime() - new Date(a.cerradaEn).getTime())
     .map(({ order, ...entry }) => entry);
 

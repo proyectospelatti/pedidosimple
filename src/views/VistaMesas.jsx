@@ -278,6 +278,10 @@ function getItemCargadoPor(item) {
   return String(item?.cargadoPor || item?.mozo || "").trim();
 }
 
+function getHistorialCobradoPor(entry) {
+  return String(entry?.cobradoPor || entry?.cajero || "").trim();
+}
+
 function getItemAuthorMergeKey(item) {
   return JSON.stringify({
     id: Number(item?.id || 0),
@@ -1892,9 +1896,11 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         notas: cuenta.notas || "",
         mozo: cuenta.mozo || "",
         mozoUsuario: cuenta.mozoUsuario || "",
+        cobradoPor: actorOwnerLabel,
+        cobradoPorUsuario: actorUsuarioKey,
         cierreNota: cierre?.cierreNota || "",
         reserva: mesaActual?.reserva || cuenta?.reserva || null,
-      }, ...(currentState.historial || [])].slice(0, 50);
+      }, ...(currentState.historial || [])].slice(0, 5000);
     }
     const nextCuentas = { ...(currentState.cuentas || {}) };
     delete nextCuentas[mesaId];
@@ -2258,6 +2264,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     <div class="row"><span class="strong">Mesa</span><span>${esc(entry.numero)}</span></div>
     ${entry.cliente ? `<div class="row"><span>Cliente</span><span>${esc(entry.cliente)}</span></div>` : ""}
     ${entry.mozo ? `<div class="row"><span>Mozo</span><span>${esc(entry.mozo)}</span></div>` : ""}
+    ${getHistorialCobradoPor(entry) ? `<div class="row"><span>Cobro</span><span>${esc(getHistorialCobradoPor(entry))}</span></div>` : ""}
     <div class="row"><span>Apertura</span><span>${esc(formatFechaHora(entry.abiertaEn))}</span></div>
     <div class="row"><span>Cierre</span><span>${esc(formatFechaHora(entry.cerradaEn))}</span></div>
     ${entry.notas ? `<div class="sep"></div><div><span class="strong">Notas:</span> ${esc(entry.notas)}</div>` : ""}
@@ -2371,6 +2378,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         <td>${esc(entry.numero || entry.mesaId || "")}</td>
         <td>${esc(entry.cliente || "")}</td>
         <td>${esc(entry.mozo || "")}</td>
+        <td>${esc(getHistorialCobradoPor(entry))}</td>
         <td>${esc(formatFechaHora(entry.abiertaEn))}</td>
         <td>${esc(formatFechaHora(entry.cerradaEn))}</td>
         <td>${esc(items)}</td>
@@ -2436,6 +2444,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
           <th>Mesa</th>
           <th>Cliente</th>
           <th>Mozo</th>
+          <th>Cobro</th>
           <th>Apertura</th>
           <th>Cierre</th>
           <th>Items</th>
@@ -2492,6 +2501,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         <td>Mesa ${esc(entry.numero || entry.mesaId || "-")}</td>
         <td>${esc(entry.cliente || "-")}</td>
         <td>${esc(entry.mozo || "-")}</td>
+        <td>${esc(getHistorialCobradoPor(entry) || "-")}</td>
         <td>${esc(formatFechaHora(entry.abiertaEn))}</td>
         <td>${esc(formatFechaHora(entry.cerradaEn))}</td>
         <td>${esc(items || "-")}</td>
@@ -2546,9 +2556,9 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     </div>
     <table>
       <thead>
-        <tr><th>Mesa</th><th>Cliente</th><th>Mozo</th><th>Apertura</th><th>Cierre</th><th>Detalle</th><th>Pagos</th><th style="text-align:right">Cobrado</th></tr>
+        <tr><th>Mesa</th><th>Cliente</th><th>Mozo</th><th>Cobro</th><th>Apertura</th><th>Cierre</th><th>Detalle</th><th>Pagos</th><th style="text-align:right">Cobrado</th></tr>
       </thead>
-      <tbody>${rows || "<tr><td colspan='8' style='color:#999'>Sin registros</td></tr>"}</tbody>
+      <tbody>${rows || "<tr><td colspan='9' style='color:#999'>Sin registros</td></tr>"}</tbody>
     </table>
     <div class="foot">Generado por Gestor de Pedidos - ${esc(new Date().toLocaleString("es-AR"))}</div>
   </body>
@@ -2850,6 +2860,62 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     }
     if (typeof notify === "function") notify("Item eliminado del historial.", "success");
   };
+  const reabrirHistorialEntry = async (entry) => {
+    if (!canManageHistorial) return;
+    const mesaId = entry?.mesaId;
+    if (!mesaId) return;
+    const currentState = mesasStateRef.current || { mesas: [], cuentas: {}, historial: [] };
+    if (currentState.cuentas?.[mesaId] && Array.isArray(currentState.cuentas[mesaId]?.items) && currentState.cuentas[mesaId].items.length > 0) {
+      if (typeof notify === "function") notify(`La mesa ${entry.numero || mesaId} ya tiene una cuenta abierta. Cerrala antes de reabrir.`, "error");
+      return;
+    }
+    const mesaExists = (currentState.mesas || []).some(m => m.id === mesaId);
+    if (!mesaExists) {
+      if (typeof notify === "function") notify(`La mesa ${entry.numero || mesaId} ya no existe en el plano.`, "error");
+      return;
+    }
+    const confirmMessage = `Vas a reabrir la mesa ${entry.numero || mesaId} cerrada el ${formatFechaHora(entry.cerradaEn)}. Se restaurara la cuenta original.`;
+    if (typeof window !== "undefined" && !window.confirm(confirmMessage)) return;
+    const targetKey = getHistorialEntryKey(entry);
+    let removed = false;
+    const nextHistorial = (currentState.historial || []).filter((item) => {
+      if (removed) return true;
+      if (getHistorialEntryKey(item) !== targetKey) return true;
+      removed = true;
+      return false;
+    });
+    const restoredCuenta = {
+      abiertaEn: entry.abiertaEn || new Date().toISOString(),
+      items: entry.items || [],
+      cliente: entry.cliente || "",
+      notas: entry.notas || "",
+      mozo: entry.mozo || "",
+      mozoUsuario: entry.mozoUsuario || "",
+      pideCuenta: false,
+      pagos: normalizePagos(),
+    };
+    const nextCuentas = { ...currentState.cuentas, [mesaId]: restoredCuenta };
+    const nextMesas = (currentState.mesas || []).map((mesa) =>
+      mesa.id === mesaId ? { ...mesa, estado: "ocupada", reserva: null } : mesa
+    );
+    const nextState = normalizeMesasStatePayload({
+      mesas: nextMesas,
+      cuentas: nextCuentas,
+      historial: nextHistorial,
+      objetos: currentState.objetos || [],
+      plano: currentState.plano || { width: planoWidth, height: planoHeight },
+    });
+    setMesas(nextMesas);
+    setCuentas(nextCuentas);
+    setHistorial(nextHistorial);
+    if (historialDetalleId === targetKey) setHistorialDetalleId(null);
+    const saved = await persistMesasCriticalState(nextState, { retries: 1 });
+    if (!saved) {
+      if (typeof notify === "function") notify("No se pudo reabrir la mesa. Reintenta.", "error");
+      return;
+    }
+    if (typeof notify === "function") notify(`Mesa ${entry.numero || mesaId} reabierta.`, "success");
+  };
   const openMesaPanel = async (mesaId) => {
     if (!mesaId) return;
     if (!ensureMesaPermission(mesaId, "abrir esta mesa")) return;
@@ -3119,47 +3185,33 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       const nextState = buildLayoutDraftState();
       const normalized = normalizeMesasStatePayload(nextState);
       // Guardar en DB
-      let saved = false;
+      let savedData = null;
       for (let attempt = 0; attempt < 2; attempt++) {
-        const { error } = await upsertMesasState(cId, normalized);
-        if (!error) { saved = true; break; }
+        const { data, error } = await upsertMesasState(cId, normalized);
+        if (!error) { savedData = data; break; }
         const status = Number(error?.status || 0);
         if (status === 401 || status === 403) { handleMesasAuthError(); return; }
         if (attempt < 1) await new Promise(r => setTimeout(r, 400));
       }
-      if (!saved) {
+      if (!savedData) {
         setLayoutSaveState("error");
         if (typeof notify === "function") notify("No se pudo guardar el layout. Reintenta.", "error");
         return;
       }
-      // Verificar que la DB tiene los datos correctos
-      const { data: verify, error: verifyErr } = await fetchMesasState(cId);
-      if (verifyErr || !verify) {
-        setLayoutSaveState("error");
-        if (typeof notify === "function") notify("Se guardo pero no se pudo verificar. Reintenta.", "warning");
-        return;
-      }
-      const verifiedState = normalizeMesasStatePayload(verify);
-      const mesasOk = normalized.mesas.length === verifiedState.mesas.length
-        && normalized.mesas.every((m, i) => {
-          const v = verifiedState.mesas[i];
-          return v && v.id === m.id && Math.round(v.x || 0) === Math.round(m.x || 0) && Math.round(v.y || 0) === Math.round(m.y || 0);
-        });
-      const objetosOk = normalized.objetos.length === verifiedState.objetos.length
-        && normalized.objetos.every((o, i) => {
-          const v = verifiedState.objetos[i];
-          return v && v.id === o.id && Math.round(v.x || 0) === Math.round(o.x || 0) && Math.round(v.y || 0) === Math.round(o.y || 0);
-        });
-      if (!mesasOk || !objetosOk) {
-        setLayoutSaveState("error");
-        if (typeof notify === "function") notify("Los datos guardados no coinciden. Reintenta.", "error");
-        return;
-      }
-      remoteUpdatedAtRef.current = String(verify?.updatedAt || "").trim();
-      mesasStateRef.current = normalized;
-      writeMesasLocalState(cId, normalized);
+      // Usar el estado devuelto por el servidor como fuente de verdad
+      const serverState = normalizeMesasStatePayload(savedData);
+      remoteUpdatedAtRef.current = String(savedData?.updatedAt || "").trim();
+      mesasStateRef.current = serverState;
+      writeMesasLocalState(cId, serverState);
       localDirtyRef.current = false;
-      layoutEditBaseRef.current = normalized;
+      layoutEditBaseRef.current = serverState;
+      // Aplicar posiciones ajustadas por el servidor (clamping al plano)
+      setMesas(serverState.mesas);
+      setObjetosPlano(serverState.objetos);
+      if (serverState.plano) {
+        setPlanoWidth(serverState.plano.width);
+        setPlanoHeight(serverState.plano.height);
+      }
       setLayoutHasUnsavedChanges(false);
       setLayoutSaveState("saved");
       setLayoutSavedAt(new Date().toISOString());
@@ -3211,7 +3263,12 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
             Descartar
           </Btn>
           <Btn small primary onClick={guardarCambiosLayout} disabled={!layoutHasUnsavedChanges || layoutSaveState === "saving"}>
-            {layoutSaveState === "saving" ? "Guardando..." : "Guardar cambios"}
+            {layoutSaveState === "saving"
+              ? <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                  <span style={{ width: 14, height: 14, border: "2px solid rgba(255,255,255,0.3)", borderTopColor: "#fff", borderRadius: "50%", animation: "spin 0.7s linear infinite", flexShrink: 0 }} />
+                  Guardando...
+                </span>
+              : "Guardar cambios"}
           </Btn>
           <div style={{ width: 1, height: 20, background: "var(--color-border-tertiary)" }} />
           <div style={{ position: "relative" }}>
@@ -3937,6 +3994,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
                 <span style={{ fontWeight: 700 }}>Mesa {h.numero}</span>
                 {h.cliente && <span style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>{h.cliente}</span>}
                 {h.mozo && <span style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Mozo: {h.mozo}</span>}
+                {getHistorialCobradoPor(h) && <span style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Cobro: {getHistorialCobradoPor(h)}</span>}
               </div>
               <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>
                 <div>Apertura: {formatFechaHora(h.abiertaEn)}</div>
@@ -3952,6 +4010,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
                 <Btn small onClick={() => setHistorialDetalleId(expanded ? null : detailId)}>{expanded ? "Ocultar" : "Ver detalle"}</Btn>
                 <Btn small onClick={() => imprimirTicketHistorial(h)}>Reimprimir</Btn>
+                {canManageHistorial && <Btn small onClick={() => reabrirHistorialEntry(h)}>Reabrir</Btn>}
                 {canManageHistorial && <Btn small danger onClick={() => eliminarHistorialEntry(h)}>Eliminar</Btn>}
               </div>
             </div>
@@ -3974,6 +4033,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
               ))}
             </div>
             {h.notas && <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}><strong style={{ color: "var(--color-text-primary)" }}>Notas:</strong> {h.notas}</div>}
+            {getHistorialCobradoPor(h) && <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}><strong style={{ color: "var(--color-text-primary)" }}>Cobro:</strong> {getHistorialCobradoPor(h)}</div>}
             {PAYMENT_METHODS.some((method) => Number(h?.pagos?.[method.id] || 0) > 0) && (
               <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>
                 <strong style={{ color: "var(--color-text-primary)" }}>Pagos:</strong>{" "}

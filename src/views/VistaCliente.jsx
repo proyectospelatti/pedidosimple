@@ -31,6 +31,7 @@ export default function VistaCliente({
     if (extra <= 0) return nombre;
     return `${nombre} (+$ ${formatMoney(extra)})`;
   };
+  const isMenuItemAvailableInApp = (item) => item?.disponibleEnApp !== false;
   const getItemUnidadesActivas = (item) => {
     const unidades = Array.isArray(item?.unidades) ? item.unidades : [];
     return unidades
@@ -392,7 +393,7 @@ export default function VistaCliente({
     }
   }, [pedidoConfirmadoFromUrl, pedidos]);
 
-  const menuActivos = comercio.menu.filter((i) => i.on);
+  const menuActivos = comercio.menu.filter((i) => i.on && isMenuItemAvailableInApp(i));
   const busquedaNorm = normalizeText(busqueda);
   const menuFiltradoBase = menuActivos.filter((item) => {
     if (!busquedaNorm) return true;

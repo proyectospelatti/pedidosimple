@@ -106,6 +106,7 @@ function normalizeComercioContacto(contacto) {
       whatsappComprobante: String(transferencia.whatsappComprobante || EMPTY_TRANSFERENCIA_INFO.whatsappComprobante).trim(),
     },
     menuCategorias: Array.isArray(base.menuCategorias) ? base.menuCategorias : [],
+    mesasHabilitadas: base.mesasHabilitadas !== false,
     tiempoCancelacion: typeof base.tiempoCancelacion === "number" ? base.tiempoCancelacion : 0,
     ...(base._deleted ? { _deleted: true } : {}),
     ...(base._deletedAt ? { _deletedAt: base._deletedAt } : {}),
@@ -132,6 +133,7 @@ function mapComercioRowToModel(row) {
     menu: row.menu || [],
     envios: row.envios || [],
     pagos: row.pagos || [],
+    mesasHabilitadas: row.contacto?.mesasHabilitadas !== false,
     mitadItemRequerido: Boolean(row.mitad_item_requerido ?? row.contacto?.mitadItemRequerido ?? row.contacto?.mitadPizzaRequerida),
     forzarCierre: Boolean(row.forzar_cierre ?? row.contacto?.forzarCierre),
     avisoDemora: Boolean(row.contacto?.avisoDemora),
@@ -170,6 +172,7 @@ function mapComercioModelToRow(comercio) {
     tiempo_cancelacion: typeof comercio.contacto?.tiempoCancelacion === "number" ? comercio.contacto.tiempoCancelacion : 0,
     contacto: {
       ...normalizeComercioContacto(comercio.contacto),
+      ...(comercio.mesasHabilitadas === false ? { mesasHabilitadas: false } : { mesasHabilitadas: true }),
       ...(comercio.mitadItemRequerido ? { mitadItemRequerido: true } : {}),
       ...(comercio.forzarCierre ? { forzarCierre: true } : {}),
       ...(comercio.avisoDemora ? { avisoDemora: true } : {}),

@@ -345,6 +345,7 @@ function normalizeMenuItemModel(item) {
   const precio = normalizeMoney(base.precio);
   return {
     ...base,
+    disponibleEnApp: base.disponibleEnApp !== false,
     precio: precio > 0 ? precio : (unidades[0]?.precio || 0),
     unidades,
     ingredientes: ingredientes.map(normalizeMenuIngredientModel),
@@ -360,6 +361,10 @@ function normalizeMenuModel(menu) {
   return menu.map(normalizeMenuItemModel);
 }
 
+function isMenuItemAvailableInApp(item) {
+  return item?.disponibleEnApp !== false;
+}
+
 function normalizeComercioContacto(contacto) {
   const base = contacto || {};
   return {
@@ -370,6 +375,7 @@ function normalizeComercioContacto(contacto) {
     horarios: Array.isArray(base.horarios) ? base.horarios : [],
     transferencia: sanitizeTransferenciaInfo(base.transferencia || EMPTY_TRANSFERENCIA_INFO),
     menuCategorias: Array.isArray(base.menuCategorias) ? base.menuCategorias : [],
+    mesasHabilitadas: base.mesasHabilitadas !== false,
     ...(base._deleted ? { _deleted: true } : {}),
     ...(base._deletedAt ? { _deletedAt: base._deletedAt } : {}),
     ...(base.adminAuth ? { adminAuth: base.adminAuth } : {}),
@@ -380,6 +386,7 @@ function normalizeComercioModel(comercio) {
   if (!comercio) return comercio;
   return {
     ...comercio,
+    mesasHabilitadas: comercio?.mesasHabilitadas !== false && comercio?.contacto?.mesasHabilitadas !== false,
     mitadItemRequerido: Boolean(comercio?.mitadItemRequerido),
     forzarCierre: Boolean(comercio?.forzarCierre),
     avisoDemora: Boolean(comercio?.avisoDemora),
@@ -399,6 +406,11 @@ function normalizeComercioModel(comercio) {
     colorTextoGeneral: comercio?.colorTextoGeneral || null,
     colorBordeBtn: comercio?.colorBordeBtn || null,
   };
+}
+
+function isMesasFeatureEnabled(comercio) {
+  if (!comercio) return false;
+  return comercio?.mesasHabilitadas !== false && comercio?.contacto?.mesasHabilitadas !== false;
 }
 
 function clearLegacyLocalOrderStorage() {
@@ -2327,7 +2339,7 @@ function VistaCliente({ comercio, onBack, onNuevoPedido, hideBack = false, backL
   const [busqueda, setBusqueda] = useState("");
   const [clienteForm, setClienteForm] = useState({ nombre: "", telefono: "", direccion: "" });
 
-  const menuActivos = comercio.menu.filter(i => i.on);
+  const menuActivos = comercio.menu.filter(i => i.on && isMenuItemAvailableInApp(i));
   const busquedaNorm = normalizeText(busqueda);
   const menuFiltrado = menuActivos.filter(item => {
     if (!busquedaNorm) return true;
@@ -2696,6 +2708,7 @@ export default function App() {
   const syncUsersNowRef = useRef(() => { });
   const dataRef = useRef(data);
   const pedidoUpdateInFlightRef = useRef(0);
+  const comercioUpdateInFlightRef = useRef(0);
   const pedidosSeenRef = useRef(new Set());
   const pedidosSeenReadyRef = useRef(false);
   const pedidosPanelScopeKeyRef = useRef("");
@@ -3245,10 +3258,12 @@ export default function App() {
 
     const syncComercios = async () => {
       if (syncingComercios) return;
+      if (comercioUpdateInFlightRef.current > 0) return;
       syncingComercios = true;
       const comerciosRes = await fetchComercios();
       syncingComercios = false;
       if (cancelled) return;
+      if (comercioUpdateInFlightRef.current > 0) return;
       if (comerciosRes.error) {
         console.error("Error sincronizando comercios:", comerciosRes.error.message);
       } else if (Array.isArray(comerciosRes.data)) {
@@ -3448,10 +3463,15 @@ export default function App() {
   function persistComercio(comercio) {
     if (!dbEnabled || !dbReady) return;
     const normalized = normalizeComercioModel(comercio);
-    upsertComercio(normalized).then(({ error }) => {
-      if (error) console.error("Error guardando comercio:", error.message);
-      else syncComerciosNowRef.current?.();
-    });
+    comercioUpdateInFlightRef.current += 1;
+    upsertComercio(normalized)
+      .then(({ error }) => {
+        if (error) console.error("Error guardando comercio:", error.message);
+        else syncComerciosNowRef.current?.();
+      })
+      .finally(() => {
+        comercioUpdateInFlightRef.current = Math.max(0, comercioUpdateInFlightRef.current - 1);
+      });
   }
 
   async function persistPedido(pedido) {
@@ -4246,10 +4266,24 @@ export default function App() {
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {(session.role === "comercio" || session.role === "superadmin" || session.role === "mozo") && <Btn small full={isMobile} onClick={() => {
+            const targetComercio = session.role === "superadmin"
+              ? (
+                (Number.isFinite(Number(cid)) && Number(cid) > 0
+                  ? data.find(c => Number(c.id) === Number(cid))
+                  : null)
+                || (comerciosVisibles || []).find(c => c?.activo && isMesasFeatureEnabled(c))
+                || (comerciosVisibles || []).find(c => isMesasFeatureEnabled(c))
+                || null
+              )
+              : comercio;
+            if (!isMesasFeatureEnabled(targetComercio)) {
+              notify("El sistema de mesas no esta habilitado para este comercio.", "warning");
+              return;
+            }
             if (session.role === "superadmin" && (!Number.isFinite(Number(cid)) || Number(cid) <= 0)) {
-              const fallbackComercio = (comerciosVisibles || []).find(c => c?.activo) || (comerciosVisibles || [])[0] || null;
+              const fallbackComercio = targetComercio;
               if (!fallbackComercio?.id) {
-                notify("No hay comercios disponibles para abrir Mesas.", "warning");
+                notify("No hay comercios con mesas habilitadas para abrir Mesas.", "warning");
                 return;
               }
               setCid(Number(fallbackComercio.id));
@@ -4509,6 +4543,22 @@ export default function App() {
         </Field>
         <Field label="Descripcion"><input value={form.descripcion || ""} onChange={e => setForm(f => ({ ...f, descripcion: e.target.value }))} placeholder="Descripcion breve" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
         <Field label="Precio ($)"><input type="number" value={form.precio || ""} onChange={e => setForm(f => ({ ...f, precio: e.target.value }))} placeholder="0" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
+        <Field label="Disponibilidad">
+          <label style={{ display: "flex", alignItems: "flex-start", gap: 10, cursor: "pointer", userSelect: "none" }}>
+            <input
+              type="checkbox"
+              checked={form.disponibleEnApp !== false}
+              onChange={e => setForm(f => ({ ...f, disponibleEnApp: e.target.checked }))}
+              style={{ marginTop: 3, width: 22, height: 22, flexShrink: 0, cursor: "pointer" }}
+            />
+            <div style={{ display: "grid", gap: 2 }}>
+              <span style={{ fontSize: 13, fontWeight: 500 }}>Tambien disponible para pedidos online</span>
+              <span style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>
+                Si lo desactivas, el producto sigue disponible para cargarlo manualmente en mesas, pero no aparece en la vista cliente.
+              </span>
+            </div>
+          </label>
+        </Field>
         <Field label="Variantes / Opciones" hint={form.grupoVolumen ? "Opcional. Si este producto participa en combos, podés indicar cuántas unidades aporta cada variante." : "Opcional. Ej: Unidad, Media docena, Docena. El cliente elige al agregar."}>
           <div style={{ display: "grid", gap: 6 }}>
             {(form.variantes || []).map((v, i) => (
@@ -4622,6 +4672,7 @@ export default function App() {
                   unidades,
                   minIngredientes,
                   maxIngredientes,
+                  disponibleEnApp: form.disponibleEnApp !== false,
                   etiqueta: String(form.etiqueta || "").trim(),
                   precioOriginal: normalizeMoney(form.precioOriginal),
                   grupoVolumen: String(form.grupoVolumen || "").trim().toLowerCase() || null,
@@ -4635,7 +4686,7 @@ export default function App() {
               const updated = withMenuCategoria(c, categoriaSeleccionada);
               return {
                 ...updated,
-                menu: [...updated.menu, { id, cat: categoriaSeleccionada, nombre: form.nombre, descripcion: form.descripcion || "", precio: precioFinal, unidades, minIngredientes, maxIngredientes, on: true, ingredientes: [], etiqueta: String(form.etiqueta || "").trim(), precioOriginal: normalizeMoney(form.precioOriginal), grupoVolumen: String(form.grupoVolumen || "").trim().toLowerCase() || null, escalaVolumen: escalasVolumen }],
+                menu: [...updated.menu, { id, cat: categoriaSeleccionada, nombre: form.nombre, descripcion: form.descripcion || "", precio: precioFinal, unidades, minIngredientes, maxIngredientes, on: true, ingredientes: [], disponibleEnApp: form.disponibleEnApp !== false, etiqueta: String(form.etiqueta || "").trim(), precioOriginal: normalizeMoney(form.precioOriginal), grupoVolumen: String(form.grupoVolumen || "").trim().toLowerCase() || null, escalaVolumen: escalasVolumen }],
               };
             });
           }
@@ -4961,6 +5012,26 @@ export default function App() {
       </div>
     </div>);
   }
+  if (appView === "mesas" && comercio && !isMesasFeatureEnabled(comercio)) {
+    return withToasts(<div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "28px 16px" }}>
+      <div style={{ ...S.card, padding: "20px 22px", maxWidth: 460, width: "100%", display: "grid", gap: 12, textAlign: "center" }}>
+        <div style={{ fontSize: 18, fontWeight: 600 }}>Mesas no habilitadas</div>
+        <div style={{ fontSize: 14, color: "var(--color-text-secondary)" }}>
+          El sistema de mesas esta desactivado para {comercio?.nombre || "este comercio"}.
+        </div>
+        <Btn onClick={() => {
+          const backTo = session?.role === "superadmin" ? "admin-sa" : session?.role === "mozo" ? "home" : "admin-c";
+          setAppView(backTo);
+          if (typeof window !== "undefined" && window.location.pathname !== "/") {
+            window.history.pushState({}, "", "/");
+          }
+          setIsMesasRoute(false);
+        }}>
+          Volver
+        </Btn>
+      </div>
+    </div>);
+  }
   if (appView === "mesas" && comercio) {
     return withToasts(<Suspense fallback={<div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--color-text-secondary)" }}>Cargando mesas...</div>}>
       <LazyVistaMesas
@@ -5043,6 +5114,12 @@ export default function App() {
         setAppView("admin-c");
       } else if (session?.role === "mozo") {
         setCid(Number(session.comercioId ?? getUserComercioId(session)));
+        const comercioMozo = data.find(c => Number(c.id) === Number(session.comercioId ?? getUserComercioId(session)));
+        if (!isMesasFeatureEnabled(comercioMozo)) {
+          notify("El sistema de mesas no esta habilitado para este comercio.", "warning");
+          setAppView("home");
+          return;
+        }
         setAppView("mesas");
         if (typeof window !== "undefined" && window.location.pathname !== "/mesas") {
           window.history.pushState({}, "", "/mesas");
@@ -5097,9 +5174,13 @@ export default function App() {
     <SectionHeader title="Comercios" subtitle={`${comerciosVisibles.length} comercios registrados, ${pedidosVisibles.length} pedidos totales`} sx={{ mb: 2.25 }} actions={<PrimaryButton small onClick={() => { setForm({ nombre: "", siglas: "", descripcion: "", color: PALETA[0].color, textColor: PALETA[0].text }); setModal("addComercio"); }}>+ Nuevo comercio</PrimaryButton>} />
     <div style={{ display: "grid", gap: 10, marginBottom: 24 }}>{comerciosVisibles.map(c => <AppCard key={c.id} sx={{ p: "16px 18px", display: "flex", alignItems: isMobile ? "flex-start" : "center", flexWrap: isMobile ? "wrap" : "nowrap", gap: 1.75 }}>
       <Avatar siglas={c.siglas} color={c.color} textColor={c.textColor} />
-      <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 500, fontSize: 15, marginBottom: 5 }}>{c.nombre}</div><div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}><Chip c="gray" small>{c.menu.length} productos</Chip><Chip c="gray" small>{pedidosVisibles.filter(p => p.comercioId === c.id && !isPedidoFinalizado(p)).length} pedidos activos</Chip><Chip c={c.activo ? "green" : "red"} small>{c.activo ? "Activo" : "Inactivo"}</Chip></div></div>
+      <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 500, fontSize: 15, marginBottom: 5 }}>{c.nombre}</div><div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}><Chip c="gray" small>{c.menu.length} productos</Chip><Chip c="gray" small>{pedidosVisibles.filter(p => p.comercioId === c.id && !isPedidoFinalizado(p)).length} pedidos activos</Chip><Chip c={c.activo ? "green" : "red"} small>{c.activo ? "Activo" : "Inactivo"}</Chip><Chip c={isMesasFeatureEnabled(c) ? "blue" : "gray"} small>{isMesasFeatureEnabled(c) ? "Mesas on" : "Mesas off"}</Chip></div></div>
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0, flexWrap: "wrap", width: isMobile ? "100%" : "auto", justifyContent: "flex-start" }}>
         <Toggle val={c.activo} onChange={v => upd(c.id, x => ({ ...x, activo: v }))} />
+        <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "6px 10px", borderRadius: 999, border: "1px solid var(--color-border-secondary)", background: "var(--color-background-secondary)" }}>
+          <span style={{ fontSize: 12, color: "var(--color-text-secondary)", fontWeight: 600 }}>Mesas</span>
+          <Toggle val={isMesasFeatureEnabled(c)} onChange={v => upd(c.id, x => ({ ...x, mesasHabilitadas: v, contacto: { ...normalizeComercioContacto(x.contacto), mesasHabilitadas: v } }))} />
+        </div>
         <Btn small onClick={() => { setForm({ nombre: c.nombre, siglas: c.siglas, descripcion: c.descripcion || "", color: c.color, textColor: c.textColor, menuTema: c.menuTema || "clasico", menuFuente: c.menuFuente || "default", bannerEstilo: c.bannerEstilo || "completo", logoUrl: c.logoUrl || "", colorPrimario: c.colorPrimario || null, colorTexto: c.colorTexto || null, colorFondo: c.colorFondo || null, colorCard: c.colorCard || null, colorTextoGeneral: c.colorTextoGeneral || null, colorBordeBtn: c.colorBordeBtn || null }); setEditId(c.id); setModal("editComercio"); }}>Editar</Btn>
         <Btn small onClick={() => openPasswordModal(c.id)}>Contrasena</Btn>
         <Btn small danger onClick={() => openDeleteComercioModal(c.id)}>Eliminar</Btn>
@@ -5286,7 +5367,7 @@ export default function App() {
             })}
           </div>
         </div>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: isMobile ? "wrap" : "nowrap", gap: isMobile ? 8 : 0, marginBottom: 16 }}><span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>{comercio.menu.length} productos  {comercio.menu.filter(i => i.on).length} disponibles</span><Btn small disabled={!menuEditMode} onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } setForm({ nombre: "", cat: cats[0] || "", catCustom: cats.length === 0, descripcion: "", precio: "", variantes: [], minIngredientes: "", maxIngredientes: "", grupoVolumen: "", escalaVolumen: [] }); setModal("addItem"); }}>+ Producto</Btn></div>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: isMobile ? "wrap" : "nowrap", gap: isMobile ? 8 : 0, marginBottom: 16 }}><span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>{comercio.menu.length} productos  {comercio.menu.filter(i => i.on).length} activos  {comercio.menu.filter(i => i.on && isMenuItemAvailableInApp(i)).length} visibles en app</span><Btn small disabled={!menuEditMode} onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } setForm({ nombre: "", cat: cats[0] || "", catCustom: cats.length === 0, descripcion: "", precio: "", variantes: [], minIngredientes: "", maxIngredientes: "", grupoVolumen: "", escalaVolumen: [], disponibleEnApp: true }); setModal("addItem"); }}>+ Producto</Btn></div>
         {cats.length === 0 && <div style={{ textAlign: "center", padding: "40px 0", color: "var(--color-text-secondary)" }}><div style={{ fontSize: 28, marginBottom: 8, opacity: .3 }}></div><div style={{ fontSize: 13 }}>Sin productos.</div></div>}
         {cats.map(cat => <div key={cat} style={{ marginBottom: 22 }}>
           {(() => {
@@ -5306,11 +5387,12 @@ export default function App() {
                       </div>
                       <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0, alignSelf: isMobile ? "flex-end" : "center", flexWrap: "wrap", justifyContent: "flex-end" }}>
                         {!item.on && <Chip c="red" small>Off</Chip>}
+                        {item.disponibleEnApp === false && <Chip c="gray" small>Sin app</Chip>}
                         <IconBtn onClick={() => setExpandedItem(expanded ? null : item.id)}><svg width="14" height="14" viewBox="0 0 12 12" fill="none" style={{ transition: "transform .2s", transform: expanded ? "rotate(180deg)" : "rotate(0)" }}><path d="M2 4l4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg></IconBtn>
                         <Toggle val={item.on} onChange={v => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } updItem(item.id, i => ({ ...i, on: v })); }} size={20} />
                         {idx > 0 && <IconBtn title="Subir producto" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } moveMenuItem(item.id, cat, -1); }}>{"\u2191"}</IconBtn>}
                         {idx < arr.length - 1 && <IconBtn title="Bajar producto" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } moveMenuItem(item.id, cat, 1); }}>{"\u2193"}</IconBtn>}
-                        <IconBtn title="Editar producto" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } const variantesDraft = getItemUnidadesActivas(item).map(u => ({ nombre: u.nombre, precio: String(u.precio), grupoCantidad: u.grupoCantidad ? String(u.grupoCantidad) : "", ...(Object.prototype.hasOwnProperty.call(u, "esMitad") ? { esMitad: u.esMitad === true } : {}) })); const variantesConSugerencias = item.grupoVolumen ? completarGrupoCantidadVariantes(variantesDraft) : variantesDraft; setForm({ nombre: item.nombre, cat: item.cat, descripcion: item.descripcion || "", precio: item.precio, variantes: comercio?.mitadItemRequerido ? completarEsMitadVariantes(variantesConSugerencias) : variantesConSugerencias, minIngredientes: item.minIngredientes || "", maxIngredientes: item.maxIngredientes || "", etiqueta: item.etiqueta || "", precioOriginal: item.precioOriginal || "", grupoVolumen: item.grupoVolumen || "", escalaVolumen: (item.escalaVolumen || []).map(e => ({ desde: String(e.desde), precioPorUnidad: e.precioPorUnidad ? String(e.precioPorUnidad) : "", precioTotal: e.precioTotal ? String(e.precioTotal) : "" })) }); setEditId(item.id); setModal("editItem"); }}><svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></IconBtn>
+                        <IconBtn title="Editar producto" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } const variantesDraft = getItemUnidadesActivas(item).map(u => ({ nombre: u.nombre, precio: String(u.precio), grupoCantidad: u.grupoCantidad ? String(u.grupoCantidad) : "", ...(Object.prototype.hasOwnProperty.call(u, "esMitad") ? { esMitad: u.esMitad === true } : {}) })); const variantesConSugerencias = item.grupoVolumen ? completarGrupoCantidadVariantes(variantesDraft) : variantesDraft; setForm({ nombre: item.nombre, cat: item.cat, descripcion: item.descripcion || "", precio: item.precio, variantes: comercio?.mitadItemRequerido ? completarEsMitadVariantes(variantesConSugerencias) : variantesConSugerencias, minIngredientes: item.minIngredientes || "", maxIngredientes: item.maxIngredientes || "", etiqueta: item.etiqueta || "", precioOriginal: item.precioOriginal || "", grupoVolumen: item.grupoVolumen || "", escalaVolumen: (item.escalaVolumen || []).map(e => ({ desde: String(e.desde), precioPorUnidad: e.precioPorUnidad ? String(e.precioPorUnidad) : "", precioTotal: e.precioTotal ? String(e.precioTotal) : "" })), disponibleEnApp: item.disponibleEnApp !== false }); setEditId(item.id); setModal("editItem"); }}><svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></IconBtn>
                         <IconBtn danger title="Eliminar producto" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } askConfirm({ title: "Eliminar producto", message: `Se eliminará \"${item.nombre}\" del menu. Esta accion no se puede deshacer.`, confirmLabel: "Eliminar producto", onConfirm: () => upd(cid, c => ({ ...c, menu: c.menu.filter(i => i.id !== item.id) })), danger: true }); }}>x</IconBtn>
                       </div>
                     </div>

@@ -167,6 +167,9 @@ select {
   0%, 100% { opacity: 0.4; }
   50% { opacity: 1; }
 }
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
 
 .glass-panel {
   background: rgba(255, 255, 255, 0.72) !important;
