@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   acquireMesaLock,
   fetchMesasPresence,
@@ -556,6 +556,10 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   const layoutEditBaseRef = useRef(null);
   const layoutEditModeRef = useRef(false);
 
+  const onBackRef = useRef(onBack);
+  const onLogoutRef = useRef(onLogout);
+  useEffect(() => { onBackRef.current = onBack; }, [onBack]);
+  useEffect(() => { onLogoutRef.current = onLogout; }, [onLogout]);
   const handleMesasAuthError = useCallback(() => {
     if (mesasAuthErrorHandledRef.current) return;
     mesasAuthErrorHandledRef.current = true;
@@ -563,10 +567,10 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       notifyRef.current("Tu sesion vencio para Mesas. Inicia sesion nuevamente.", "warning");
     }
     window.setTimeout(() => {
-      if (typeof onLogout === "function") onLogout();
-      else if (typeof onBack === "function") onBack();
+      if (typeof onLogoutRef.current === "function") onLogoutRef.current();
+      else if (typeof onBackRef.current === "function") onBackRef.current();
     }, 250);
-  }, [onBack, onLogout]);
+  }, []);
 
   useEffect(() => {
     if (!cId) {
@@ -675,12 +679,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         : { width: planoWidth, height: planoHeight },
     });
     mesasStateRef.current = nextState;
-    writeMesasLocalState(cId, nextState);
     if (!mesasHydrated) return;
-    if (suppressNextSaveRef.current) {
-      suppressNextSaveRef.current = false;
-      return;
-    }
     if (layoutEditModeRef.current) {
       setLayoutHasUnsavedChanges(true);
       setLayoutSaveState("pending");
@@ -690,8 +689,12 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       }
       return;
     }
+    writeMesasLocalState(cId, nextState);
+    if (suppressNextSaveRef.current) {
+      suppressNextSaveRef.current = false;
+      return;
+    }
     localDirtyRef.current = true;
-    setLayoutSaveState((prev) => (prev === "saving" ? prev : "pending"));
 
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current);
@@ -787,7 +790,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     mesaActivaRef.current = mesaActiva;
   }, [mesaActiva]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     vistaRef.current = vista;
     layoutEditModeRef.current = vista === "editar" && canEditLayout;
   }, [vista, canEditLayout]);
@@ -800,6 +803,15 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
 
   useEffect(() => {
     if (!canEditLayout || vista !== "editar") return;
+    if (saveTimerRef.current) {
+      clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    if (persistRetryTimerRef.current) {
+      clearTimeout(persistRetryTimerRef.current);
+      persistRetryTimerRef.current = null;
+    }
+    persistQueuedStateRef.current = null;
     layoutEditBaseRef.current = normalizeMesasStatePayload({
       mesas,
       cuentas,
@@ -810,6 +822,18 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         height: clamp(Number(planoHeight) || PLANO_DEFAULT_HEIGHT, PLANO_MIN_HEIGHT, PLANO_MAX_HEIGHT),
       },
     });
+    if (mesaActivaRef.current) {
+      const mesaId = mesaActivaRef.current;
+      mesaActivaRef.current = null;
+      setMesaActiva(null);
+      setShowMenu(false);
+      setShowResumen(false);
+      setShowDividir(false);
+      setShowTempForm(false);
+      setCobroMesaId(null);
+      setMoverMesaId(null);
+      void unlockMesa(mesaId, { applyState: false });
+    }
     setLayoutHasUnsavedChanges(false);
     setLayoutSaveState("saved");
   }, [vista, canEditLayout, cId]);
@@ -863,12 +887,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       },
     });
     mesasStateRef.current = nextState;
-    writeMesasLocalState(cId, nextState);
     if (!mesasHydrated) return;
-    if (suppressNextSaveRef.current) {
-      suppressNextSaveRef.current = false;
-      return;
-    }
     if (layoutEditModeRef.current) {
       setLayoutHasUnsavedChanges(true);
       setLayoutSaveState("pending");
@@ -878,8 +897,12 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       }
       return;
     }
+    writeMesasLocalState(cId, nextState);
+    if (suppressNextSaveRef.current) {
+      suppressNextSaveRef.current = false;
+      return;
+    }
     localDirtyRef.current = true;
-    setLayoutSaveState((prev) => (prev === "saving" ? prev : "pending"));
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
@@ -1182,6 +1205,9 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   };
   const isMesaLockedByOther = (lock) => isMesaLockActive(lock) && !isMesaLockMine(lock);
   const applyRemoteMesasState = (nextState, options = {}) => {
+    if (layoutEditModeRef.current && options.allowDuringEdit !== true) {
+      return false;
+    }
     if (localDirtyRef.current && options.allowWhenDirty !== true) {
       return false;
     }
@@ -1197,8 +1223,10 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       suppressNextSaveRef.current = true;
       localDirtyRef.current = false;
     }
-    setLayoutHasUnsavedChanges(false);
-    setLayoutSaveState("saved");
+    if (options.allowDuringEdit) {
+      setLayoutHasUnsavedChanges(false);
+      setLayoutSaveState("saved");
+    }
     mesasStateRef.current = normalized;
     setMesas(normalized.mesas);
     setCuentas(normalized.cuentas);
@@ -1210,18 +1238,41 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     return true;
   };
 
-  async function persistMesasState(nextState) {
+  async function persistMesasState(nextState, options = {}) {
     if (!cId) return true;
-    setLayoutSaveState((prev) => (prev === "retrying" ? "retrying" : "saving"));
+    const allowDuringEdit = options?.allowDuringEdit === true;
+    if (layoutEditModeRef.current && !allowDuringEdit) {
+      if (saveTimerRef.current) {
+        clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+      if (persistRetryTimerRef.current) {
+        clearTimeout(persistRetryTimerRef.current);
+        persistRetryTimerRef.current = null;
+      }
+      persistQueuedStateRef.current = null;
+      return true;
+    }
     const normalized = normalizeMesasStatePayload(nextState || {});
     persistQueuedStateRef.current = normalized;
     if (persistLoopRunningRef.current && persistLoopPromiseRef.current) {
-      return persistLoopPromiseRef.current;
+      if (allowDuringEdit) {
+        await persistLoopPromiseRef.current;
+      } else {
+        return persistLoopPromiseRef.current;
+      }
+    }
+    if (!persistQueuedStateRef.current) {
+      persistQueuedStateRef.current = normalized;
     }
     persistLoopRunningRef.current = true;
     persistLoopPromiseRef.current = (async () => {
       let success = true;
       while (persistQueuedStateRef.current) {
+        if (layoutEditModeRef.current && !allowDuringEdit) {
+          persistQueuedStateRef.current = null;
+          break;
+        }
         const stateToSave = persistQueuedStateRef.current;
         persistQueuedStateRef.current = null;
         let saved = false;
@@ -1252,12 +1303,11 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
             saveWarnedRef.current = true;
           }
           persistQueuedStateRef.current = persistQueuedStateRef.current || stateToSave;
-          setLayoutSaveState("retrying");
-          if (!persistRetryTimerRef.current) {
+          if (!persistRetryTimerRef.current && !(layoutEditModeRef.current && !allowDuringEdit)) {
             persistRetryTimerRef.current = window.setTimeout(() => {
               persistRetryTimerRef.current = null;
               const pending = persistQueuedStateRef.current;
-              if (pending) persistMesasState(pending);
+              if (pending) persistMesasState(pending, { allowDuringEdit });
             }, MESAS_PERSIST_RETRY_DELAY_MS);
           }
           success = false;
@@ -1266,9 +1316,6 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         if (!persistQueuedStateRef.current) {
           localDirtyRef.current = false;
           saveWarnedRef.current = false;
-          setLayoutHasUnsavedChanges(false);
-          setLayoutSaveState("saved");
-          setLayoutSavedAt(new Date().toISOString());
         }
       }
       persistLoopRunningRef.current = false;
@@ -1281,6 +1328,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   async function persistMesasCriticalState(nextState, options = {}) {
     const retries = Math.max(0, Number(options?.retries ?? 1) || 0);
     const retryDelayMs = Math.max(100, Number(options?.retryDelayMs ?? 350) || 350);
+    const allowDuringEdit = options?.allowDuringEdit === true;
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
@@ -1302,19 +1350,21 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     localDirtyRef.current = true;
     let attempt = 0;
     while (attempt <= retries) {
-      const ok = await persistMesasState(normalized);
+      const ok = await persistMesasState(normalized, { allowDuringEdit });
       if (ok) return true;
       attempt += 1;
       if (attempt <= retries) {
         await new Promise((resolve) => window.setTimeout(resolve, retryDelayMs));
       }
     }
-    setLayoutSaveState("error");
+    if (allowDuringEdit) setLayoutSaveState("error");
     return false;
   }
 
   useEffect(() => {
     if (!cId || !mesasHydrated) return undefined;
+    // Pausar sync remoto completamente durante edicion de layout
+    if (layoutEditModeRef.current) return undefined;
 
     const syncRemoteMesas = async (force = false) => {
       if (remoteSyncInFlightRef.current) return;
@@ -1337,7 +1387,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         if (!force && nextUpdatedAt && remoteUpdatedAtRef.current && nextUpdatedAt === remoteUpdatedAtRef.current) {
           return;
         }
-        if (localDirtyRef.current || layoutInteractionRef.current) return;
+        if (localDirtyRef.current || layoutInteractionRef.current || layoutEditModeRef.current) return;
 
         const nextState = normalizeMesasStatePayload(data || {});
         const currentStateJson = JSON.stringify(mesasStateRef.current || {});
@@ -1368,7 +1418,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       window.removeEventListener("focus", handleVisibilityChange);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [cId, mesasHydrated, handleMesasAuthError]);
+  }, [cId, mesasHydrated, handleMesasAuthError, vista]);
 
   const syncMesasPresence = useCallback(async (mode = "heartbeat") => {
     if (!cId || !mesasHydrated || !mesasPresenceEnabledRef.current) return;
@@ -2835,7 +2885,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   }, [historialFechaFiltro, historialMesaFiltro, vista]);
 
   useEffect(() => {
-    if (!mesaActiva) return undefined;
+    if (!mesaActiva || vista === "editar") return undefined;
     const interval = window.setInterval(() => {
       refreshMesaLock(mesaActiva).then((ok) => {
         if (!ok) {
@@ -2848,7 +2898,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       });
     }, MESA_LOCK_HEARTBEAT_MS);
     return () => window.clearInterval(interval);
-  }, [mesaActiva, actorOwnerKey, actorOwnerLabel, cId]);
+  }, [mesaActiva, actorOwnerKey, actorOwnerLabel, cId, vista]);
 
   useEffect(() => {
     if (typeof window === "undefined") return undefined;
@@ -3065,18 +3115,60 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       },
     });
     const guardarCambiosLayout = async () => {
+      setLayoutSaveState("saving");
       const nextState = buildLayoutDraftState();
-      const saved = await persistMesasCriticalState(nextState, { retries: 1 });
-      if (!saved) return;
-      layoutEditBaseRef.current = nextState;
+      const normalized = normalizeMesasStatePayload(nextState);
+      // Guardar en DB
+      let saved = false;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const { error } = await upsertMesasState(cId, normalized);
+        if (!error) { saved = true; break; }
+        const status = Number(error?.status || 0);
+        if (status === 401 || status === 403) { handleMesasAuthError(); return; }
+        if (attempt < 1) await new Promise(r => setTimeout(r, 400));
+      }
+      if (!saved) {
+        setLayoutSaveState("error");
+        if (typeof notify === "function") notify("No se pudo guardar el layout. Reintenta.", "error");
+        return;
+      }
+      // Verificar que la DB tiene los datos correctos
+      const { data: verify, error: verifyErr } = await fetchMesasState(cId);
+      if (verifyErr || !verify) {
+        setLayoutSaveState("error");
+        if (typeof notify === "function") notify("Se guardo pero no se pudo verificar. Reintenta.", "warning");
+        return;
+      }
+      const verifiedState = normalizeMesasStatePayload(verify);
+      const mesasOk = normalized.mesas.length === verifiedState.mesas.length
+        && normalized.mesas.every((m, i) => {
+          const v = verifiedState.mesas[i];
+          return v && v.id === m.id && Math.round(v.x || 0) === Math.round(m.x || 0) && Math.round(v.y || 0) === Math.round(m.y || 0);
+        });
+      const objetosOk = normalized.objetos.length === verifiedState.objetos.length
+        && normalized.objetos.every((o, i) => {
+          const v = verifiedState.objetos[i];
+          return v && v.id === o.id && Math.round(v.x || 0) === Math.round(o.x || 0) && Math.round(v.y || 0) === Math.round(o.y || 0);
+        });
+      if (!mesasOk || !objetosOk) {
+        setLayoutSaveState("error");
+        if (typeof notify === "function") notify("Los datos guardados no coinciden. Reintenta.", "error");
+        return;
+      }
+      remoteUpdatedAtRef.current = String(verify?.updatedAt || "").trim();
+      mesasStateRef.current = normalized;
+      writeMesasLocalState(cId, normalized);
+      localDirtyRef.current = false;
+      layoutEditBaseRef.current = normalized;
       setLayoutHasUnsavedChanges(false);
       setLayoutSaveState("saved");
       setLayoutSavedAt(new Date().toISOString());
+      if (typeof notify === "function") notify("Layout guardado", "success");
     };
     const descartarCambiosLayout = () => {
       const baseState = layoutEditBaseRef.current;
       if (!baseState) return;
-      applyRemoteMesasState(baseState, { suppressSave: true, allowWhenDirty: true, fallbackState: baseState });
+      applyRemoteMesasState(baseState, { suppressSave: true, allowWhenDirty: true, allowDuringEdit: true, fallbackState: baseState });
       setLayoutHasUnsavedChanges(false);
       setLayoutSaveState("saved");
     };
