@@ -58,6 +58,14 @@ const PAYMENT_METHODS = [
   { id: "tarjeta", label: "Tarjeta" },
   { id: "otro", label: "Otro" },
 ];
+const MENU_SECTOR_ENTRIES = [
+  { id: "cocina", label: "Cocina" },
+  { id: "barra", label: "Barra" },
+  { id: "cafeteria", label: "Cafeteria" },
+  { id: "caja", label: "Caja" },
+  { id: "otros", label: "Otros" },
+];
+const MENU_SECTOR_IDS = new Set(MENU_SECTOR_ENTRIES.map((entry) => entry.id));
 
 function snapToGrid(value) {
   return Math.round(value / SNAP_SIZE) * SNAP_SIZE;
@@ -261,6 +269,16 @@ function getIngredientesResumen(ingredientes = []) {
   }).join(", ");
 }
 
+function normalizeMesaItemSector(sector, fallback = "cocina") {
+  const value = String(sector || "").trim().toLowerCase();
+  if (MENU_SECTOR_IDS.has(value)) return value;
+  return MENU_SECTOR_IDS.has(fallback) ? fallback : "cocina";
+}
+
+function getMesaItemSectorLabel(sector) {
+  return MENU_SECTOR_ENTRIES.find((entry) => entry.id === normalizeMesaItemSector(sector))?.label || "Cocina";
+}
+
 function getItemMergeKey(item) {
   return JSON.stringify({
     sourceItemId: item?.sourceItemId || null,
@@ -270,6 +288,7 @@ function getItemMergeKey(item) {
     observacion: String(item?.observacion || "").trim(),
     cargadoPorUsuario: String(item?.cargadoPorUsuario || ""),
     cargadoPor: String(item?.cargadoPor || ""),
+    sector: normalizeMesaItemSector(item?.sector, item?.esTemporario ? "otros" : "cocina"),
     ingredientes: (item?.ingredientes || []).map((ingrediente) => `${ingrediente?.id || ingrediente?.nombre}:${ingrediente?.nombre}:${Number(ingrediente?.extra || 0)}`),
   });
 }
@@ -293,6 +312,7 @@ function getItemAuthorMergeKey(item) {
     esTemporario: item?.esTemporario === true,
     observacion: String(item?.observacion || "").trim(),
     customKey: String(item?.customKey || "").trim(),
+    sector: normalizeMesaItemSector(item?.sector, item?.esTemporario ? "otros" : "cocina"),
     ingredientes: (item?.ingredientes || []).map((ingrediente) => `${ingrediente?.id || ingrediente?.nombre}:${ingrediente?.nombre}:${Number(ingrediente?.extra || 0)}`),
   });
 }
@@ -528,6 +548,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   const mesasStateRef = useRef({ mesas: [], cuentas: {}, historial: [], objetos: [], plano: null });
   const remoteUpdatedAtRef = useRef("");
   const localDirtyRef = useRef(false);
+  const localMutationBarrierUntilRef = useRef(0);
   const suppressNextSaveRef = useRef(false);
   const remoteSyncInFlightRef = useRef(false);
   const layoutInteractionRef = useRef(false);
@@ -542,6 +563,23 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   const canManageHistorial = actor?.role === "comercio" || actor?.role === "superadmin";
   const actorUsuarioKey = useMemo(() => String(actor?.usuario || "").trim().toLowerCase(), [actor?.usuario]);
   const presenceSessionKey = useMemo(() => `${actorOwnerKey}:${tabOwnerRef.current}`, [actorOwnerKey]);
+
+  const markLocalMesasMutation = useCallback((windowMs = 2500) => {
+    localDirtyRef.current = true;
+    localMutationBarrierUntilRef.current = Math.max(
+      localMutationBarrierUntilRef.current,
+      Date.now() + Math.max(250, Number(windowMs || 0) || 0),
+    );
+  }, []);
+
+  const hasPendingLocalMesasMutations = useCallback(() => (
+    localDirtyRef.current
+    || Date.now() < localMutationBarrierUntilRef.current
+    || Boolean(saveTimerRef.current)
+    || Boolean(persistQueuedStateRef.current)
+    || Boolean(persistRetryTimerRef.current)
+    || persistLoopRunningRef.current
+  ), []);
 
   // Persistencia (DB + cache local)
   const [mesas, setMesas] = useState(() => readMesasLocalState(cId).mesas);
@@ -583,6 +621,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       layoutEditModeRef.current = false;
       remoteUpdatedAtRef.current = "";
       localDirtyRef.current = false;
+      localMutationBarrierUntilRef.current = 0;
       suppressNextSaveRef.current = false;
       mesasPresenceEnabledRef.current = true;
       setMesas([]);
@@ -600,6 +639,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
 
     remoteUpdatedAtRef.current = "";
     localDirtyRef.current = false;
+    localMutationBarrierUntilRef.current = 0;
     layoutEditBaseRef.current = null;
     layoutEditModeRef.current = false;
     mesasAuthErrorHandledRef.current = false;
@@ -1212,7 +1252,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     if (layoutEditModeRef.current && options.allowDuringEdit !== true) {
       return false;
     }
-    if (localDirtyRef.current && options.allowWhenDirty !== true) {
+    if (hasPendingLocalMesasMutations() && options.allowWhenDirty !== true) {
       return false;
     }
     const fallbackState = options.fallbackState || mesasStateRef.current;
@@ -1319,6 +1359,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         }
         if (!persistQueuedStateRef.current) {
           localDirtyRef.current = false;
+          localMutationBarrierUntilRef.current = 0;
           saveWarnedRef.current = false;
         }
       }
@@ -1374,7 +1415,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       if (remoteSyncInFlightRef.current) return;
       if (layoutEditModeRef.current) return;
       if (layoutInteractionRef.current) return;
-      if (localDirtyRef.current) return;
+      if (hasPendingLocalMesasMutations()) return;
       remoteSyncInFlightRef.current = true;
       try {
         const { data, error } = await fetchMesasState(cId);
@@ -1391,7 +1432,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         if (!force && nextUpdatedAt && remoteUpdatedAtRef.current && nextUpdatedAt === remoteUpdatedAtRef.current) {
           return;
         }
-        if (localDirtyRef.current || layoutInteractionRef.current || layoutEditModeRef.current) return;
+        if (hasPendingLocalMesasMutations() || layoutInteractionRef.current || layoutEditModeRef.current) return;
 
         const nextState = normalizeMesasStatePayload(data || {});
         const currentStateJson = JSON.stringify(mesasStateRef.current || {});
@@ -1520,6 +1561,19 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       ...overrides,
     };
   };
+  const patchMesaLockLocal = useCallback((mesaId, nextLock) => {
+    if (!mesaId) return;
+    suppressNextSaveRef.current = true;
+    setMesas((prev) => prev.map((mesa) => {
+      if (mesa.id !== mesaId) return mesa;
+      const normalizedLock = normalizeMesaLock(nextLock);
+      const currentLock = normalizeMesaLock(mesa?.bloqueo);
+      if (JSON.stringify(currentLock || null) === JSON.stringify(normalizedLock || null)) {
+        return mesa;
+      }
+      return { ...mesa, bloqueo: normalizedLock };
+    }));
+  }, []);
   const refreshMesaLock = async (mesaId) => {
     if (!cId || !mesaId) return false;
     const { data, error } = await acquireMesaLock(cId, {
@@ -1534,9 +1588,18 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       if (otherLock && typeof notify === "function") {
         notify(`Mesa en uso por ${otherLock.ownerLabel}.`, "warning");
       }
+      if (otherLock) {
+        patchMesaLockLocal(mesaId, otherLock);
+      }
       return false;
     }
-    if (data?.state) applyRemoteMesasState(data.state, { updatedAt: data?.updatedAt, suppressSave: true });
+    patchMesaLockLocal(mesaId, data?.lock || {
+      ownerKey: actorOwnerKey,
+      ownerLabel: actorOwnerLabel,
+      ownerTab: tabOwnerRef.current,
+      takenAt: new Date().toISOString(),
+      expiresAt: new Date(Date.now() + MESA_LOCK_TTL_MS).toISOString(),
+    });
     return true;
   };
   const unlockMesa = async (mesaId, options = {}) => {
@@ -1547,7 +1610,9 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       ownerKey: actorOwnerKey,
       ownerTab: tabOwnerRef.current,
     });
-    if (applyState && data?.state) applyRemoteMesasState(data.state, { updatedAt: data?.updatedAt, suppressSave: true });
+    if (applyState) {
+      patchMesaLockLocal(mesaId, null);
+    }
   };
 
   const nextId = () => Math.max(0, ...mesas.map(m => m.id)) + 1;
@@ -1557,6 +1622,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   };
   const patchMesa = (id, resolveChanges) => {
     if (!id) return;
+    markLocalMesasMutation();
     setMesas((prev) => prev.map((mesa) => {
       if (mesa.id !== id) return mesa;
       const changes = typeof resolveChanges === "function" ? resolveChanges(mesa) : resolveChanges;
@@ -1787,6 +1853,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   const abrirMesa = (mesaId, cliente = "") => {
     if (!ensureMesaPermission(mesaId, "abrir esta mesa")) return;
     const reserva = getMesaReserva(mesaId);
+    markLocalMesasMutation();
     setCuentas(prev => ({
       ...prev,
       [mesaId]: prev[mesaId] || getCuentaDefault(mesaId, {
@@ -1802,8 +1869,10 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
 
   const agregarItemCuenta = (mesaId, item, esTemporario = false) => {
     if (!ensureMesaPermission(mesaId, "cargar productos en esta mesa")) return;
+    markLocalMesasMutation();
     setCuentas(prev => {
       const cuenta = prev[mesaId] || getCuentaDefault(mesaId);
+      const fallbackSector = esTemporario ? "otros" : "cocina";
       const nextItem = {
         id: item.id || nextItemId(mesaId),
         sourceItemId: item.sourceItemId || item.itemId || item.id || null,
@@ -1816,6 +1885,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         customKey: item.customKey || "",
         cargadoPor: String(item.cargadoPor || actorOwnerLabel || "").trim(),
         cargadoPorUsuario: String(item.cargadoPorUsuario || actorUsuarioKey || String(actor?.usuario || "").trim().toLowerCase()).trim().toLowerCase(),
+        sector: normalizeMesaItemSector(item.sector, fallbackSector),
         ingredientes: Array.isArray(item.ingredientes) ? item.ingredientes : [],
       };
       const mergeKey = getItemMergeKey(nextItem);
@@ -1829,6 +1899,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
 
   const cambiarQtyItem = (mesaId, itemId, delta) => {
     if (!ensureMesaPermission(mesaId, "modificar esta mesa")) return;
+    markLocalMesasMutation();
     setCuentas(prev => {
       const cuenta = prev[mesaId];
       if (!cuenta) return prev;
@@ -1839,6 +1910,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
 
   const eliminarItemCuenta = (mesaId, itemId) => {
     if (!ensureMesaPermission(mesaId, "editar esta mesa")) return;
+    markLocalMesasMutation();
     setCuentas(prev => {
       const cuenta = prev[mesaId];
       if (!cuenta) return prev;
@@ -1848,6 +1920,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
 
   const updateObservacionItem = (mesaId, itemId, observacion) => {
     if (!ensureMesaPermission(mesaId, "editar esta mesa")) return;
+    markLocalMesasMutation();
     setCuentas(prev => {
       const cuenta = prev[mesaId];
       if (!cuenta) return prev;
@@ -1863,6 +1936,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
 
   const pedirCuenta = (mesaId) => {
     if (!ensureMesaPermission(mesaId, "pedir la cuenta de esta mesa")) return;
+    markLocalMesasMutation();
     setCuentas(prev => {
       const cuenta = prev[mesaId];
       if (!cuenta) return prev;
@@ -1916,6 +1990,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       objetos: currentState.objetos || [],
       plano: currentState.plano || { width: planoWidth, height: planoHeight },
     });
+    markLocalMesasMutation();
     setMesas(nextMesas);
     setCuentas(nextCuentas);
     setHistorial(nextHistorial);
@@ -1959,6 +2034,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       objetos: currentState.objetos || [],
       plano: currentState.plano || { width: planoWidth, height: planoHeight },
     });
+    markLocalMesasMutation();
     setMesas(nextMesas);
     setCuentas(nextCuentas);
     setMesaActiva((prev) => (prev === mesaId ? null : prev));
@@ -1992,6 +2068,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     if (nuevoEstado === "ocupada") {
       const cuenta = cuentas[mesaId];
       if (!cuenta) {
+        markLocalMesasMutation();
         setCuentas(prev => ({
           ...prev,
           [mesaId]: getCuentaDefault(mesaId)
@@ -2005,6 +2082,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
 
   const updateNotasCuenta = (mesaId, notas) => {
     if (!ensureMesaPermission(mesaId, "editar esta mesa")) return;
+    markLocalMesasMutation();
     setCuentas(prev => {
       const cuenta = prev[mesaId];
       if (!cuenta) return prev;
@@ -2015,6 +2093,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   const updateMozoCuenta = (mesaId, mozo) => {
     if (!ensureMesaPermission(mesaId, "editar esta mesa")) return;
     if (esMozo) return;
+    markLocalMesasMutation();
     setCuentas(prev => {
       const cuenta = prev[mesaId];
       if (!cuenta) return prev;
@@ -2024,6 +2103,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
 
   const updateClienteCuenta = (mesaId, cliente) => {
     if (!ensureMesaPermission(mesaId, "editar esta mesa")) return;
+    markLocalMesasMutation();
     setCuentas(prev => {
       const cuenta = prev[mesaId];
       if (!cuenta) return prev;
@@ -2167,6 +2247,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     }
     const targetLocked = await refreshMesaLock(targetId);
     if (!targetLocked) return;
+    markLocalMesasMutation();
     setCuentas((prev) => {
       const source = prev[sourceId];
       if (!source) return prev;
@@ -2583,16 +2664,42 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       .replace(/'/g, "&#39;");
     const hora = new Date().toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" });
     const totalItems = items.reduce((acc, item) => acc + Number(item.qty || 0), 0);
-    const itemsHtml = items.map((item) => `
-      <div class="item">
-        <div class="row strong"><span>${esc(item.nombre)}</span><span>x${esc(item.qty)}</span></div>
-        <div class="row muted"><span>Unitario</span><span>$ ${formatMoney(item.precio)}</span></div>
-        ${item.ingredientes?.length ? `<div class="muted">${esc(getIngredientesResumen(item.ingredientes))}</div>` : ""}
-        ${item.observacion ? `<div class="muted">Obs: ${esc(item.observacion)}</div>` : ""}
-        ${getItemCargadoPor(item, cuenta) ? `<div class="muted">Agrego: ${esc(getItemCargadoPor(item, cuenta))}</div>` : ""}
-        ${item.esTemporario ? '<div class="muted">Item temporario</div>' : ""}
-      </div>
-    `).join("");
+    const groupedItems = MENU_SECTOR_ENTRIES.map((sector) => ({
+      ...sector,
+      items: items.filter((item) => normalizeMesaItemSector(item?.sector, item?.esTemporario ? "otros" : "cocina") === sector.id),
+    })).filter((group) => group.items.length > 0);
+    const sectionsHtml = groupedItems.map((group, index) => {
+      const sectorItemsTotal = group.items.reduce((acc, item) => acc + Number(item.qty || 0), 0);
+      const itemsHtml = group.items.map((item) => `
+        <div class="item">
+          <div class="row strong"><span>${esc(item.nombre)}</span><span>x${esc(item.qty)}</span></div>
+          <div class="row muted"><span>Unitario</span><span>$ ${formatMoney(item.precio)}</span></div>
+          ${item.ingredientes?.length ? `<div class="muted">${esc(getIngredientesResumen(item.ingredientes))}</div>` : ""}
+          ${item.observacion ? `<div class="muted">Obs: ${esc(item.observacion)}</div>` : ""}
+          ${getItemCargadoPor(item, cuenta) ? `<div class="muted">Agrego: ${esc(getItemCargadoPor(item, cuenta))}</div>` : ""}
+          ${item.esTemporario ? '<div class="muted">Item temporario</div>' : ""}
+        </div>
+      `).join("");
+      return `
+        <section class="ticket ${index < groupedItems.length - 1 ? "ticket-break" : ""}">
+          <div class="t strong">${esc(comercio?.nombre || "Comercio")}</div>
+          <div class="t strong">COMANDA ${esc(group.label.toUpperCase())}</div>
+          <div class="t muted">${esc(hora)}</div>
+          <div class="sep"></div>
+          <div class="row"><span class="strong">Mesa</span><span>${esc(mesa.numero)}</span></div>
+          <div class="row"><span>Sector</span><span>${esc(group.label)}</span></div>
+          <div class="row"><span>Items sector</span><span>${esc(sectorItemsTotal)}</span></div>
+          <div class="row"><span>Total mesa</span><span>${esc(totalItems)}</span></div>
+          ${cuenta?.cliente ? `<div class="row"><span>Cliente</span><span>${esc(cuenta.cliente)}</span></div>` : ""}
+          ${cuenta?.mozo ? `<div class="row"><span>Mozo</span><span>${esc(cuenta.mozo)}</span></div>` : ""}
+          ${cuenta?.notas ? `<div class="sep"></div><div><span class="strong">Notas:</span> ${esc(cuenta.notas)}</div>` : ""}
+          <div class="sep"></div>
+          ${itemsHtml}
+          <div class="sep"></div>
+          <div class="foot">Ticket 80mm - ${esc(group.label)}</div>
+        </section>
+      `;
+    }).join("");
 
     const w = window.open("", "_blank", "width=420,height=760");
     if (!w) {
@@ -2617,6 +2724,8 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         font-size: 12px;
         color: #111;
       }
+      .ticket { width: 74mm; }
+      .ticket-break { page-break-after: always; }
       .t { text-align: center; }
       .strong { font-weight: 700; }
       .muted { color: #444; }
@@ -2627,19 +2736,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     </style>
   </head>
   <body>
-    <div class="t strong">${esc(comercio?.nombre || "Comercio")}</div>
-    <div class="t strong">COMANDA</div>
-    <div class="t muted">${esc(hora)}</div>
-    <div class="sep"></div>
-    <div class="row"><span class="strong">Mesa</span><span>${esc(mesa.numero)}</span></div>
-    <div class="row"><span>Items</span><span>${esc(totalItems)}</span></div>
-    ${cuenta?.cliente ? `<div class="row"><span>Cliente</span><span>${esc(cuenta.cliente)}</span></div>` : ""}
-    ${cuenta?.mozo ? `<div class="row"><span>Mozo</span><span>${esc(cuenta.mozo)}</span></div>` : ""}
-    ${cuenta?.notas ? `<div class="sep"></div><div><span class="strong">Notas:</span> ${esc(cuenta.notas)}</div>` : ""}
-    <div class="sep"></div>
-    ${itemsHtml}
-    <div class="sep"></div>
-    <div class="foot">Ticket 80mm - Cocina</div>
+    ${sectionsHtml}
   </body>
 </html>`);
     w.document.close();
@@ -2849,6 +2946,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       objetos: currentState.objetos || [],
       plano: currentState.plano || { width: planoWidth, height: planoHeight },
     });
+    markLocalMesasMutation();
     setHistorial(nextHistorial);
     if (historialDetalleId === targetKey) {
       setHistorialDetalleId(null);
@@ -2905,6 +3003,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       objetos: currentState.objetos || [],
       plano: currentState.plano || { width: planoWidth, height: planoHeight },
     });
+    markLocalMesasMutation();
     setMesas(nextMesas);
     setCuentas(nextCuentas);
     setHistorial(nextHistorial);
