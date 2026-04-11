@@ -20,18 +20,38 @@ const FORMAS = [
   { id: "cuadrada", label: "Cuadrada" },
   { id: "redonda", label: "Redonda" },
   { id: "rectangular", label: "Rectangular" },
+  { id: "banqueta", label: "Banqueta" },
+  { id: "silla", label: "Silla" },
 ];
+const ALLOWED_MESA_FORMAS_CLIENT = new Set(FORMAS.map((f) => f.id));
 
-const PLANO_WIDTH = 1080;
-const PLANO_HEIGHT = 640;
+const PLANO_DEFAULT_WIDTH = 1080;
+const PLANO_DEFAULT_HEIGHT = 640;
+const PLANO_MIN_WIDTH = 720;
+const PLANO_MAX_WIDTH = 2400;
+const PLANO_MIN_HEIGHT = 420;
+const PLANO_MAX_HEIGHT = 1600;
 const PLANO_PADDING = 28;
 const SNAP_SIZE = 20;
+const PLANO_OBJETO_MIN = 24;
+const PLANO_OBJETO_MAX = 50000;
+
+const OBJETOS_PLANO_TIPOS = [
+  { id: "barra", label: "Barra", icon: "BAR", defaultW: 180, defaultH: 40, color: "#78716c", bg: "linear-gradient(135deg, #78716c, #57534e)" },
+  { id: "escenario", label: "Escenario", icon: "ESC", defaultW: 180, defaultH: 90, color: "#7c3aed", bg: "linear-gradient(135deg, #8b5cf6, #7c3aed)" },
+  { id: "columna", label: "Columna", icon: "COL", defaultW: 54, defaultH: 54, color: "#4b5563", bg: "linear-gradient(135deg, #6b7280, #4b5563)" },
+  { id: "puerta", label: "Puerta", icon: "IN", defaultW: 96, defaultH: 28, color: "#2563eb", bg: "linear-gradient(135deg, #3b82f6, #2563eb)" },
+  { id: "caja", label: "Caja", icon: "CAJ", defaultW: 120, defaultH: 48, color: "#059669", bg: "linear-gradient(135deg, #10b981, #059669)" },
+  { id: "texto", label: "Texto", icon: "TXT", defaultW: 100, defaultH: 30, color: "#64748b", bg: "linear-gradient(135deg, #94a3b8, #64748b)" },
+];
 const LARGO_MIN = 1;
 const LARGO_MAX = 2.4;
 const MESA_LOCK_TTL_MS = 45_000;
 const MESA_LOCK_HEARTBEAT_MS = 15_000;
 const MESAS_REMOTE_SYNC_MS = 2_500;
 const MESAS_PRESENCE_HEARTBEAT_MS = 10_000;
+const MESAS_PERSIST_RETRIES = 3;
+const MESAS_PERSIST_RETRY_DELAY_MS = 450;
 const PAYMENT_METHODS = [
   { id: "efectivo", label: "Efectivo" },
   { id: "transferencia", label: "Transferencia" },
@@ -47,6 +67,16 @@ function clamp(value, min, max) {
   return Math.min(Math.max(value, min), max);
 }
 
+function getPlanoObjetoMaxWidth(planoWidth) {
+  const safeWidth = Number(planoWidth) || PLANO_DEFAULT_WIDTH;
+  return Math.max(PLANO_OBJETO_MIN, Math.max(Math.floor(safeWidth * 4), PLANO_OBJETO_MAX));
+}
+
+function getPlanoObjetoMaxHeight(planoHeight) {
+  const safeHeight = Number(planoHeight) || PLANO_DEFAULT_HEIGHT;
+  return Math.max(PLANO_OBJETO_MIN, Math.max(Math.floor(safeHeight * 4), PLANO_OBJETO_MAX));
+}
+
 function getMesaRotacion(mesa) {
   return Number(mesa?.rotacion) === 90 ? 90 : 0;
 }
@@ -56,6 +86,12 @@ function getMesaLargoFactor(mesa) {
 }
 
 function getMesaVisualSize(mesa) {
+  if (mesa?.forma === "banqueta") {
+    return { width: 56, height: 56, borderRadius: "50%" };
+  }
+  if (mesa?.forma === "silla") {
+    return { width: 44, height: 44, borderRadius: "50%" };
+  }
   const sillas = Number(mesa?.sillas || 4);
   if (mesa?.forma === "redonda") {
     const size = sillas >= 8 ? 104 : sillas >= 6 ? 96 : 88;
@@ -75,16 +111,23 @@ function getMesaVisualSize(mesa) {
   return { width: size, height: size, borderRadius: 22 };
 }
 
+function isMesaFormaCircular(forma) {
+  const f = String(forma || "");
+  return f === "redonda" || f === "banqueta" || f === "silla";
+}
+
 function isLegacyMesaPosition(mesa) {
   const x = Number(mesa?.x);
   const y = Number(mesa?.y);
   return Number.isFinite(x) && Number.isFinite(y) && x >= 0 && x <= 4 && y >= 0 && y <= 20;
 }
 
-function getMesaPlanoPosition(mesa) {
+function getMesaPlanoPosition(mesa, pw, ph) {
+  const planoW = pw || PLANO_DEFAULT_WIDTH;
+  const planoH = ph || PLANO_DEFAULT_HEIGHT;
   const size = getMesaVisualSize(mesa);
-  const maxX = PLANO_WIDTH - size.width - PLANO_PADDING;
-  const maxY = PLANO_HEIGHT - size.height - PLANO_PADDING;
+  const maxX = planoW - size.width - PLANO_PADDING;
+  const maxY = planoH - size.height - PLANO_PADDING;
   if (isLegacyMesaPosition(mesa)) {
     const legacyX = PLANO_PADDING + (Number(mesa.x) * 156);
     const legacyY = PLANO_PADDING + (Number(mesa.y) * 116);
@@ -121,6 +164,15 @@ function formatDateInputValue(value) {
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
+}
+
+function formatHoraCorta(value) {
+  if (!value) return "";
+  try {
+    return new Date(value).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  } catch {
+    return "";
+  }
 }
 
 function getHistorialEntryKey(entry) {
@@ -350,11 +402,13 @@ function isMesaLockActive(lock) {
 }
 
 function getMesasLocalKeys(comercioId) {
-  if (!comercioId) return { layoutKey: null, cuentasKey: null, historialKey: null };
+  if (!comercioId) return { layoutKey: null, cuentasKey: null, historialKey: null, objetosKey: null, planoKey: null };
   return {
     layoutKey: `mesas_layout_${comercioId}`,
     cuentasKey: `mesas_cuentas_${comercioId}`,
     historialKey: `mesas_historial_${comercioId}`,
+    objetosKey: `mesas_objetos_${comercioId}`,
+    planoKey: `mesas_plano_${comercioId}`,
   };
 }
 
@@ -373,33 +427,66 @@ function getMesaTabOwnerId() {
 }
 
 function normalizeMesasStatePayload(input = {}) {
-  const mesas = Array.isArray(input?.mesas) ? input.mesas : [];
+  const mesas = (Array.isArray(input?.mesas) ? input.mesas : []).map((mesa = {}, idx) => {
+    const formaRaw = String(mesa?.forma || "").trim();
+    const forma = ALLOWED_MESA_FORMAS_CLIENT.has(formaRaw) ? formaRaw : "cuadrada";
+    const sillas = (forma === "banqueta" || forma === "silla")
+      ? 1
+      : Math.max(1, Math.floor(Number(mesa?.sillas || 4) || 4));
+    return {
+      ...mesa,
+      id: Number(mesa?.id || idx + 1),
+      forma,
+      sillas,
+    };
+  });
   const cuentas = input?.cuentas && typeof input.cuentas === "object" ? input.cuentas : {};
   const historial = Array.isArray(input?.historial) ? input.historial : [];
-  return { mesas, cuentas, historial };
+  const objetos = Array.isArray(input?.objetos) ? input.objetos : [];
+  const plano = input?.plano && typeof input.plano === "object" ? input.plano : null;
+  return { mesas, cuentas, historial, objetos, plano };
+}
+
+function preserveMesaSpecialForms(nextState = {}, fallbackState = {}) {
+  const fallbackMesas = Array.isArray(fallbackState?.mesas) ? fallbackState.mesas : [];
+  const fallbackById = new Map(fallbackMesas.map((mesa) => [Number(mesa?.id || 0), String(mesa?.forma || "")]));
+  const nextMesas = Array.isArray(nextState?.mesas) ? nextState.mesas : [];
+  const mesas = nextMesas.map((mesa) => {
+    const currentForma = String(mesa?.forma || "");
+    const fallbackForma = fallbackById.get(Number(mesa?.id || 0)) || "";
+    const fallbackIsSpecial = fallbackForma === "silla" || fallbackForma === "banqueta";
+    const downgraded = currentForma === "cuadrada" || !currentForma;
+    if (!fallbackIsSpecial || !downgraded) return mesa;
+    return { ...mesa, forma: fallbackForma, sillas: 1 };
+  });
+  return { ...nextState, mesas };
 }
 
 function readMesasLocalState(comercioId) {
-  if (typeof window === "undefined" || !comercioId) return { mesas: [], cuentas: {}, historial: [] };
-  const { layoutKey, cuentasKey, historialKey } = getMesasLocalKeys(comercioId);
+  if (typeof window === "undefined" || !comercioId) return { mesas: [], cuentas: {}, historial: [], objetos: [], plano: null };
+  const { layoutKey, cuentasKey, historialKey, objetosKey, planoKey } = getMesasLocalKeys(comercioId);
   try {
     const mesas = layoutKey ? JSON.parse(window.localStorage.getItem(layoutKey) || "[]") : [];
     const cuentas = cuentasKey ? JSON.parse(window.localStorage.getItem(cuentasKey) || "{}") : {};
     const historial = historialKey ? JSON.parse(window.localStorage.getItem(historialKey) || "[]") : [];
-    return normalizeMesasStatePayload({ mesas, cuentas, historial });
+    const objetos = objetosKey ? JSON.parse(window.localStorage.getItem(objetosKey) || "[]") : [];
+    const plano = planoKey ? JSON.parse(window.localStorage.getItem(planoKey) || "null") : null;
+    return normalizeMesasStatePayload({ mesas, cuentas, historial, objetos, plano });
   } catch {
-    return { mesas: [], cuentas: {}, historial: [] };
+    return { mesas: [], cuentas: {}, historial: [], objetos: [], plano: null };
   }
 }
 
 function writeMesasLocalState(comercioId, state) {
   if (typeof window === "undefined" || !comercioId) return;
-  const { layoutKey, cuentasKey, historialKey } = getMesasLocalKeys(comercioId);
+  const { layoutKey, cuentasKey, historialKey, objetosKey, planoKey } = getMesasLocalKeys(comercioId);
   const normalized = normalizeMesasStatePayload(state);
   try {
     if (layoutKey) window.localStorage.setItem(layoutKey, JSON.stringify(normalized.mesas));
     if (cuentasKey) window.localStorage.setItem(cuentasKey, JSON.stringify(normalized.cuentas));
     if (historialKey) window.localStorage.setItem(historialKey, JSON.stringify(normalized.historial));
+    if (objetosKey) window.localStorage.setItem(objetosKey, JSON.stringify(normalized.objetos || []));
+    if (planoKey) window.localStorage.setItem(planoKey, JSON.stringify(normalized.plano || null));
   } catch {
     // ignore
   }
@@ -422,15 +509,17 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   const notifyRef = useRef(notify);
   notifyRef.current = notify;
   const planoRef = useRef(null);
+  const editorViewportRef = useRef(null);
   const dragMesaRef = useRef(null);
   const mesaActivaRef = useRef(null);
   const vistaRef = useRef("mapa");
   const tabOwnerRef = useRef(getMesaTabOwnerId());
-  const mesasStateRef = useRef({ mesas: [], cuentas: {}, historial: [] });
+  const mesasStateRef = useRef({ mesas: [], cuentas: {}, historial: [], objetos: [], plano: null });
   const remoteUpdatedAtRef = useRef("");
   const localDirtyRef = useRef(false);
   const suppressNextSaveRef = useRef(false);
   const remoteSyncInFlightRef = useRef(false);
+  const layoutInteractionRef = useRef(false);
   const mesasPresenceEnabledRef = useRef(true);
   const actorOwnerKey = useMemo(() => {
     const parts = [actor?.role || "panel", actor?.id ?? actor?.usuario ?? "anon"];
@@ -455,6 +544,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   const persistLoopRunningRef = useRef(false);
   const persistLoopPromiseRef = useRef(null);
   const persistQueuedStateRef = useRef(null);
+  const persistRetryTimerRef = useRef(null);
 
   useEffect(() => {
     if (!cId) {
@@ -465,6 +555,9 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       setMesas([]);
       setCuentas({});
       setHistorial([]);
+      setObjetosPlano([]);
+      setPlanoWidth(PLANO_DEFAULT_WIDTH);
+      setPlanoHeight(PLANO_DEFAULT_HEIGHT);
       setMesasPresence([]);
       setMesasHydrated(false);
       return;
@@ -478,6 +571,9 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     setMesas(localState.mesas);
     setCuentas(localState.cuentas);
     setHistorial(localState.historial);
+    setObjetosPlano(Array.isArray(localState.objetos) ? localState.objetos : []);
+    setPlanoWidth(clamp(Number(localState?.plano?.width) || PLANO_DEFAULT_WIDTH, PLANO_MIN_WIDTH, PLANO_MAX_WIDTH));
+    setPlanoHeight(clamp(Number(localState?.plano?.height) || PLANO_DEFAULT_HEIGHT, PLANO_MIN_HEIGHT, PLANO_MAX_HEIGHT));
     setMesasPresence([]);
     setMesasHydrated(false);
 
@@ -504,6 +600,9 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       setMesas(nextState.mesas);
       setCuentas(nextState.cuentas);
       setHistorial(nextState.historial);
+      setObjetosPlano(Array.isArray(nextState.objetos) ? nextState.objetos : []);
+      setPlanoWidth(clamp(Number(nextState?.plano?.width) || PLANO_DEFAULT_WIDTH, PLANO_MIN_WIDTH, PLANO_MAX_WIDTH));
+      setPlanoHeight(clamp(Number(nextState?.plano?.height) || PLANO_DEFAULT_HEIGHT, PLANO_MIN_HEIGHT, PLANO_MAX_HEIGHT));
       writeMesasLocalState(cId, nextState);
       mesasStateRef.current = nextState;
       loadWarnedRef.current = false;
@@ -515,18 +614,36 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     };
   }, [cId]);
 
+  useEffect(() => () => {
+    if (saveTimerRef.current) {
+      clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    if (persistRetryTimerRef.current) {
+      clearTimeout(persistRetryTimerRef.current);
+      persistRetryTimerRef.current = null;
+    }
+  }, []);
+
   useEffect(() => {
     if (!cId) return;
-    const nextState = normalizeMesasStatePayload({ mesas, cuentas, historial });
+    const nextState = normalizeMesasStatePayload({
+      mesas,
+      cuentas,
+      historial,
+      objetos: Array.isArray(mesasStateRef.current?.objetos) ? mesasStateRef.current.objetos : [],
+      plano: mesasStateRef.current?.plano && typeof mesasStateRef.current.plano === "object"
+        ? mesasStateRef.current.plano
+        : { width: planoWidth, height: planoHeight },
+    });
     mesasStateRef.current = nextState;
     writeMesasLocalState(cId, nextState);
     if (!mesasHydrated) return;
     if (suppressNextSaveRef.current) {
       suppressNextSaveRef.current = false;
-      localDirtyRef.current = false;
-      return;
     }
     localDirtyRef.current = true;
+    setLayoutSaveState((prev) => (prev === "saving" ? prev : "pending"));
 
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current);
@@ -577,6 +694,45 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   const [mesaDestinoMover, setMesaDestinoMover] = useState("");
   const [, setTick] = useState(0);
 
+
+  // Zoom del editor
+  const [editorZoom, setEditorZoom] = useState(1);
+  const editorZoomRef = useRef(1);
+  const editorPanRef = useRef({ x: 0, y: 0 });
+  const [isPanning, setIsPanning] = useState(false);
+  const [panStart, setPanStart] = useState({ x: 0, y: 0 });
+
+  // Tamano del plano (configurable)
+  const [planoWidth, setPlanoWidth] = useState(PLANO_DEFAULT_WIDTH);
+  const [planoHeight, setPlanoHeight] = useState(PLANO_DEFAULT_HEIGHT);
+
+  // Objetos del plano
+  const [objetosPlano, setObjetosPlano] = useState([]);
+  const [objetoEditando, setObjetoEditando] = useState(null);
+  const [objetosSeleccionados, setObjetosSeleccionados] = useState([]);
+  const [dragObjeto, setDragObjeto] = useState(null);
+  const [resizeObjeto, setResizeObjeto] = useState(null); // { id, startX, startY, startW, startH }
+
+  // Grid visible al arrastrar
+  const [showGrid, setShowGrid] = useState(false);
+
+  // Hover en vista mapa
+  const [mesaHover, setMesaHover] = useState(null);
+
+  // Editor de objetos
+  const [showObjetosMenu, setShowObjetosMenu] = useState(false);
+  const [showSizePanel, setShowSizePanel] = useState(false);
+  const [snapEnabled, setSnapEnabled] = useState(true);
+  const [alignGuides, setAlignGuides] = useState({ x: null, y: null });
+  const [layoutSaveState, setLayoutSaveState] = useState("saved"); // pending | saving | retrying | saved | error
+  const [layoutSavedAt, setLayoutSavedAt] = useState(null);
+
+  // Zoom y pan para vista mapa
+  const [mapaZoom, setMapaZoom] = useState(1);
+  const mapaPanRef = useRef({ x: 0, y: 0 });
+  const [isMapaPanning, setIsMapaPanning] = useState(false);
+  const [mapaPanStart, setMapaPanStart] = useState({ x: 0, y: 0 });
+
   useEffect(() => {
     mesaActivaRef.current = mesaActiva;
   }, [mesaActiva]);
@@ -592,6 +748,12 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   }, [esMozo, vista]);
 
   useEffect(() => {
+    if (objetoEditando != null && mesaEditando != null) {
+      setMesaEditando(null);
+    }
+  }, [objetoEditando, mesaEditando]);
+
+  useEffect(() => {
     const interval = setInterval(() => setTick(t => t + 1), 60000);
     return () => clearInterval(interval);
   }, []);
@@ -604,6 +766,281 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     return () => window.removeEventListener("resize", onResize);
   }, []);
 
+  // Sincronizar refs de zoom
+  useEffect(() => { editorZoomRef.current = editorZoom; }, [editorZoom]);
+
+  // Persistir objetos y tamano del plano junto al estado de mesas (DB + cache local)
+  useEffect(() => {
+    if (!cId) return;
+    const nextState = normalizeMesasStatePayload({
+      ...(mesasStateRef.current || {}),
+      objetos: Array.isArray(objetosPlano) ? objetosPlano : [],
+      plano: {
+        width: clamp(Number(planoWidth) || PLANO_DEFAULT_WIDTH, PLANO_MIN_WIDTH, PLANO_MAX_WIDTH),
+        height: clamp(Number(planoHeight) || PLANO_DEFAULT_HEIGHT, PLANO_MIN_HEIGHT, PLANO_MAX_HEIGHT),
+      },
+    });
+    mesasStateRef.current = nextState;
+    writeMesasLocalState(cId, nextState);
+    if (!mesasHydrated) return;
+    if (suppressNextSaveRef.current) {
+      suppressNextSaveRef.current = false;
+    }
+    localDirtyRef.current = true;
+    setLayoutSaveState((prev) => (prev === "saving" ? prev : "pending"));
+    if (saveTimerRef.current) {
+      clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    saveTimerRef.current = setTimeout(() => {
+      saveTimerRef.current = null;
+      persistMesasState(nextState);
+    }, 300);
+    return () => {
+      if (saveTimerRef.current) {
+        clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+    };
+  }, [objetosPlano, planoWidth, planoHeight, cId, mesasHydrated]);
+
+  // Zoom del editor en puntero (mas natural)
+  useEffect(() => {
+    if (typeof window === "undefined" || !isDesktop || vista !== "editar") return;
+    const el = editorViewportRef.current;
+    if (!el) return;
+    const handleWheel = (e) => {
+      e.preventDefault();
+      const rect = el.getBoundingClientRect();
+      const pointerX = e.clientX - rect.left;
+      const pointerY = e.clientY - rect.top;
+      const centerX = rect.width / 2;
+      const centerY = rect.height / 2;
+      const prevZoom = editorZoomRef.current || 1;
+      const delta = e.deltaY > 0 ? -0.1 : 0.1;
+      const nextZoom = Math.min(Math.max(prevZoom + delta, 0.25), 3);
+      if (nextZoom === prevZoom) return;
+      const worldX = (pointerX - centerX - editorPanRef.current.x) / prevZoom;
+      const worldY = (pointerY - centerY - editorPanRef.current.y) / prevZoom;
+      editorPanRef.current = {
+        x: pointerX - centerX - (worldX * nextZoom),
+        y: pointerY - centerY - (worldY * nextZoom),
+      };
+      setEditorZoom(nextZoom);
+    };
+    el.addEventListener("wheel", handleWheel, { passive: false });
+    return () => el.removeEventListener("wheel", handleWheel);
+  }, [isDesktop, vista]);
+
+  // Pan del editor
+  const handleEditorPanStart = (e) => {
+    if (e.button !== 1 && !(e.ctrlKey && e.button === 0)) return;
+    setIsPanning(true);
+    setPanStart({ x: e.clientX - editorPanRef.current.x, y: e.clientY - editorPanRef.current.y });
+  };
+  const handleEditorPanMove = (e) => {
+    if (!isPanning) return;
+    editorPanRef.current = { x: e.clientX - panStart.x, y: e.clientY - panStart.y };
+  };
+  const handleEditorPanEnd = () => { setIsPanning(false); };
+  useEffect(() => {
+    window.addEventListener('mousemove', handleEditorPanMove);
+    window.addEventListener('mouseup', handleEditorPanEnd);
+    return () => {
+      window.removeEventListener('mousemove', handleEditorPanMove);
+      window.removeEventListener('mouseup', handleEditorPanEnd);
+    };
+  }, [isPanning, panStart]);
+
+  // Zoom y pan para vista mapa
+  const mapaPlanoRef = useRef(null);
+  const mapaContainerRef = useRef(null);
+  const handleMapaPanStart = (e) => {
+    if (e.button !== 1 && !(e.ctrlKey && e.button === 0)) return;
+    e.preventDefault();
+    setIsMapaPanning(true);
+    setMapaPanStart({ x: e.clientX - mapaPanRef.current.x, y: e.clientY - mapaPanRef.current.y });
+  };
+  const handleMapaPanMove = useCallback((e) => {
+    if (!isMapaPanning) return;
+    mapaPanRef.current = { x: e.clientX - mapaPanStart.x, y: e.clientY - mapaPanStart.y };
+    if (mapaPlanoRef.current) {
+      mapaPlanoRef.current.style.transform = `translate(${mapaPanRef.current.x}px, ${mapaPanRef.current.y}px) scale(${mapaZoom})`;
+    }
+  }, [isMapaPanning, mapaPanStart, mapaZoom]);
+  const handleMapaPanEnd = useCallback(() => { setIsMapaPanning(false); }, []);
+  useEffect(() => {
+    window.addEventListener('mousemove', handleMapaPanMove);
+    window.addEventListener('mouseup', handleMapaPanEnd);
+    return () => {
+      window.removeEventListener('mousemove', handleMapaPanMove);
+      window.removeEventListener('mouseup', handleMapaPanEnd);
+    };
+  }, [handleMapaPanMove, handleMapaPanEnd]);
+  // Wheel zoom para vista mapa (passive: false para bloquear scroll de pagina)
+  useEffect(() => {
+    const el = mapaContainerRef.current;
+    if (!el) return;
+    const handleWheel = (e) => {
+      e.preventDefault();
+      const delta = e.deltaY > 0 ? -0.1 : 0.1;
+      setMapaZoom(z => Math.min(Math.max(z + delta, 0.5), 3));
+    };
+    el.addEventListener('wheel', handleWheel, { passive: false });
+    return () => el.removeEventListener('wheel', handleWheel);
+  }, [vista]); // re-bind cuando cambia de vista
+
+  const resetMapaZoom = () => {
+    setMapaZoom(1);
+    mapaPanRef.current = { x: 0, y: 0 };
+  };
+
+  const clearAlignGuides = useCallback(() => {
+    setAlignGuides((prev) => (prev.x == null && prev.y == null ? prev : { x: null, y: null }));
+  }, []);
+
+  const applyCenterAlignmentGuides = useCallback((params) => {
+    const {
+      x,
+      y,
+      width,
+      height,
+      movingMesaId = null,
+      movingObjetoId = null,
+      mesasSource = [],
+      objetosSource = [],
+    } = params || {};
+    let nextX = Number(x) || 0;
+    let nextY = Number(y) || 0;
+    const threshold = 6;
+    const targetXs = [planoWidth / 2];
+    const targetYs = [planoHeight / 2];
+    (Array.isArray(mesasSource) ? mesasSource : []).forEach((mesa) => {
+      if (mesa?.id === movingMesaId) return;
+      const pos = getMesaPlanoPosition(mesa, planoWidth, planoHeight);
+      const size = getMesaVisualSize(mesa);
+      targetXs.push(pos.x + (size.width / 2));
+      targetYs.push(pos.y + (size.height / 2));
+    });
+    (Array.isArray(objetosSource) ? objetosSource : []).forEach((obj) => {
+      if (obj?.id === movingObjetoId) return;
+      const w = Number(obj?.width || 60);
+      const h = Number(obj?.height || 60);
+      targetXs.push(Number(obj?.x || 0) + (w / 2));
+      targetYs.push(Number(obj?.y || 0) + (h / 2));
+    });
+
+    const movingCx = nextX + (width / 2);
+    const movingCy = nextY + (height / 2);
+    let bestX = null;
+    let bestY = null;
+    for (const tx of targetXs) {
+      const delta = tx - movingCx;
+      if (Math.abs(delta) <= threshold && (!bestX || Math.abs(delta) < Math.abs(bestX.delta))) {
+        bestX = { tx, delta };
+      }
+    }
+    for (const ty of targetYs) {
+      const delta = ty - movingCy;
+      if (Math.abs(delta) <= threshold && (!bestY || Math.abs(delta) < Math.abs(bestY.delta))) {
+        bestY = { ty, delta };
+      }
+    }
+    if (bestX) nextX += bestX.delta;
+    if (bestY) nextY += bestY.delta;
+    return { x: nextX, y: nextY, guideX: bestX?.tx ?? null, guideY: bestY?.ty ?? null };
+  }, [planoHeight, planoWidth]);
+
+  // Resize de objetos del plano
+  useEffect(() => {
+    const handleResizeMove = (e) => {
+      if (!resizeObjeto) return;
+      const zoom = editorZoomRef.current || 1;
+      // el delta del mouse en pantalla dividido por zoom = delta en coordenadas canvas
+      const dx = (e.clientX - resizeObjeto.startX) / zoom;
+      const dy = (e.clientY - resizeObjeto.startY) / zoom;
+      const maxW = getPlanoObjetoMaxWidth(planoWidth);
+      const maxH = getPlanoObjetoMaxHeight(planoHeight);
+      setObjetosPlano(prev => prev.map(o => o.id !== resizeObjeto.id ? o : {
+        ...o,
+        width: clamp(Math.round(resizeObjeto.startW + dx), PLANO_OBJETO_MIN, maxW),
+        height: clamp(Math.round(resizeObjeto.startH + dy), PLANO_OBJETO_MIN, maxH),
+      }));
+    };
+    const stopResize = () => {
+      layoutInteractionRef.current = false;
+      setResizeObjeto(null);
+      setShowGrid(false);
+      clearAlignGuides();
+    };
+    window.addEventListener('mousemove', handleResizeMove);
+    window.addEventListener('mouseup', stopResize);
+    return () => {
+      window.removeEventListener('mousemove', handleResizeMove);
+      window.removeEventListener('mouseup', stopResize);
+    };
+  }, [resizeObjeto, planoWidth, planoHeight, clearAlignGuides]);
+
+  // Drag de objetos del plano
+  useEffect(() => {
+    const handleObjMove = (e) => {
+      if (!dragObjeto || resizeObjeto || !planoRef.current) return;
+      const rect = planoRef.current.getBoundingClientRect();
+      const zoom = editorZoomRef.current || 1;
+      const mouseCanvasX = (e.clientX - rect.left) / zoom;
+      const mouseCanvasY = (e.clientY - rect.top) / zoom;
+      const rawDx = mouseCanvasX - dragObjeto.startMouseX;
+      const rawDy = mouseCanvasY - dragObjeto.startMouseY;
+      const dx = snapEnabled ? snapToGrid(rawDx) : Math.round(rawDx);
+      const dy = snapEnabled ? snapToGrid(rawDy) : Math.round(rawDy);
+      setObjetosPlano(prev => {
+        const startMap = new Map((dragObjeto.startPositions || []).map((item) => [item.id, item]));
+        let nextGuideX = null;
+        let nextGuideY = null;
+        const next = prev.map((obj) => {
+          const start = startMap.get(obj.id);
+          if (!start) return obj;
+          const width = Number(obj?.width || start.width || 60);
+          const height = Number(obj?.height || start.height || 60);
+          const maxX = Math.max(PLANO_PADDING, planoWidth - width - PLANO_PADDING);
+          const maxY = Math.max(PLANO_PADDING, planoHeight - height - PLANO_PADDING);
+          let x = clamp((Number(start.x) || 0) + dx, PLANO_PADDING, maxX);
+          let y = clamp((Number(start.y) || 0) + dy, PLANO_PADDING, maxY);
+          if ((dragObjeto.startPositions || []).length === 1) {
+            const aligned = applyCenterAlignmentGuides({
+              x,
+              y,
+              width,
+              height,
+              movingObjetoId: obj.id,
+              mesasSource: mesas,
+              objetosSource: prev,
+            });
+            x = clamp(aligned.x, PLANO_PADDING, maxX);
+            y = clamp(aligned.y, PLANO_PADDING, maxY);
+            nextGuideX = aligned.guideX;
+            nextGuideY = aligned.guideY;
+          }
+          return { ...obj, x, y };
+        });
+        setAlignGuides({ x: nextGuideX, y: nextGuideY });
+        return next;
+      });
+    };
+    const stopDrag = () => {
+      layoutInteractionRef.current = false;
+      setDragObjeto(null);
+      setShowGrid(false);
+      clearAlignGuides();
+    };
+    window.addEventListener('mousemove', handleObjMove);
+    window.addEventListener('mouseup', stopDrag);
+    return () => {
+      window.removeEventListener('mousemove', handleObjMove);
+      window.removeEventListener('mouseup', stopDrag);
+    };
+  }, [dragObjeto, resizeObjeto, planoWidth, planoHeight, snapEnabled, mesas, applyCenterAlignmentGuides, clearAlignGuides]);
+
   // Menu del comercio
   const menuActivos = (comercio?.menu || []).filter(i => i.on);
   const cats = [...new Set(menuActivos.map(i => i.cat))];
@@ -612,6 +1049,36 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     if (!busquedaMenu) return true;
     return normalizeText(`${item.nombre} ${item.descripcion || ""}`).includes(normalizeText(busquedaMenu));
   });
+  const objetosColisionando = useMemo(() => {
+    const ids = new Set();
+    const objs = Array.isArray(objetosPlano) ? objetosPlano : [];
+    for (let i = 0; i < objs.length; i += 1) {
+      const a = objs[i];
+      const ax = Number(a?.x || 0);
+      const ay = Number(a?.y || 0);
+      const aw = Math.max(1, Number(a?.width || 60));
+      const ah = Math.max(1, Number(a?.height || 60));
+      for (let j = i + 1; j < objs.length; j += 1) {
+        const b = objs[j];
+        const bx = Number(b?.x || 0);
+        const by = Number(b?.y || 0);
+        const bw = Math.max(1, Number(b?.width || 60));
+        const bh = Math.max(1, Number(b?.height || 60));
+        const overlapW = Math.max(0, Math.min(ax + aw, bx + bw) - Math.max(ax, bx));
+        const overlapH = Math.max(0, Math.min(ay + ah, by + bh) - Math.max(ay, by));
+        if (overlapW <= 0 || overlapH <= 0) continue;
+        const overlapArea = overlapW * overlapH;
+        const minArea = Math.min(aw * ah, bw * bh);
+        if (minArea <= 0) continue;
+        const ratio = overlapArea / minArea;
+        if (ratio >= 0.2) {
+          ids.add(a.id);
+          ids.add(b.id);
+        }
+      }
+    }
+    return ids;
+  }, [objetosPlano]);
 
   // Helpers
   const getMesaEstado = (mesa) => mesa.estado || "libre";
@@ -623,8 +1090,14 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   };
   const isMesaLockedByOther = (lock) => isMesaLockActive(lock) && !isMesaLockMine(lock);
   const applyRemoteMesasState = (nextState, options = {}) => {
+    if (localDirtyRef.current && options.allowWhenDirty !== true) {
+      return false;
+    }
     const fallbackState = options.fallbackState || mesasStateRef.current;
-    const normalized = preserveStateItemAuthors(normalizeMesasStatePayload(nextState || {}), fallbackState || {});
+    const normalized = preserveMesaSpecialForms(
+      preserveStateItemAuthors(normalizeMesasStatePayload(nextState || {}), fallbackState || {}),
+      fallbackState || {},
+    );
     if (options.updatedAt) {
       remoteUpdatedAtRef.current = String(options.updatedAt || "").trim();
     }
@@ -636,11 +1109,16 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     setMesas(normalized.mesas);
     setCuentas(normalized.cuentas);
     setHistorial(normalized.historial);
+    setObjetosPlano(Array.isArray(normalized.objetos) ? normalized.objetos : []);
+    setPlanoWidth(clamp(Number(normalized?.plano?.width) || PLANO_DEFAULT_WIDTH, PLANO_MIN_WIDTH, PLANO_MAX_WIDTH));
+    setPlanoHeight(clamp(Number(normalized?.plano?.height) || PLANO_DEFAULT_HEIGHT, PLANO_MIN_HEIGHT, PLANO_MAX_HEIGHT));
     writeMesasLocalState(cId, normalized);
+    return true;
   };
 
   async function persistMesasState(nextState) {
     if (!cId) return true;
+    setLayoutSaveState((prev) => (prev === "retrying" ? "retrying" : "saving"));
     const normalized = normalizeMesasStatePayload(nextState || {});
     persistQueuedStateRef.current = normalized;
     if (persistLoopRunningRef.current && persistLoopPromiseRef.current) {
@@ -652,11 +1130,30 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       while (persistQueuedStateRef.current) {
         const stateToSave = persistQueuedStateRef.current;
         persistQueuedStateRef.current = null;
-        const { error } = await upsertMesasState(cId, stateToSave);
-        if (error) {
+        let saved = false;
+        for (let attempt = 0; attempt < MESAS_PERSIST_RETRIES; attempt += 1) {
+          const { error } = await upsertMesasState(cId, stateToSave);
+          if (!error) {
+            saved = true;
+            break;
+          }
+          if (attempt < MESAS_PERSIST_RETRIES - 1) {
+            await new Promise((resolve) => window.setTimeout(resolve, MESAS_PERSIST_RETRY_DELAY_MS * (attempt + 1)));
+          }
+        }
+        if (!saved) {
           if (!saveWarnedRef.current && typeof notifyRef.current === "function") {
             notifyRef.current("No se pudo guardar mesas en la base. Reintentando en segundo plano.", "error");
             saveWarnedRef.current = true;
+          }
+          persistQueuedStateRef.current = persistQueuedStateRef.current || stateToSave;
+          setLayoutSaveState("retrying");
+          if (!persistRetryTimerRef.current) {
+            persistRetryTimerRef.current = window.setTimeout(() => {
+              persistRetryTimerRef.current = null;
+              const pending = persistQueuedStateRef.current;
+              if (pending) persistMesasState(pending);
+            }, MESAS_PERSIST_RETRY_DELAY_MS);
           }
           success = false;
           break;
@@ -664,6 +1161,8 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         if (!persistQueuedStateRef.current) {
           localDirtyRef.current = false;
           saveWarnedRef.current = false;
+          setLayoutSaveState("saved");
+          setLayoutSavedAt(new Date().toISOString());
         }
       }
       persistLoopRunningRef.current = false;
@@ -673,16 +1172,39 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     return persistLoopPromiseRef.current;
   }
 
-  async function persistMesasCriticalState(nextState) {
+  async function persistMesasCriticalState(nextState, options = {}) {
+    const retries = Math.max(0, Number(options?.retries ?? 1) || 0);
+    const retryDelayMs = Math.max(100, Number(options?.retryDelayMs ?? 350) || 350);
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
     }
-    const normalized = normalizeMesasStatePayload(nextState || {});
+    const baseState = mesasStateRef.current || {};
+    const normalized = normalizeMesasStatePayload({
+      ...(nextState || {}),
+      objetos: Array.isArray(nextState?.objetos)
+        ? nextState.objetos
+        : (Array.isArray(baseState.objetos) ? baseState.objetos : []),
+      plano: nextState?.plano && typeof nextState.plano === "object"
+        ? nextState.plano
+        : (baseState.plano && typeof baseState.plano === "object"
+          ? baseState.plano
+          : { width: planoWidth, height: planoHeight }),
+    });
     mesasStateRef.current = normalized;
     writeMesasLocalState(cId, normalized);
     localDirtyRef.current = true;
-    return persistMesasState(normalized);
+    let attempt = 0;
+    while (attempt <= retries) {
+      const ok = await persistMesasState(normalized);
+      if (ok) return true;
+      attempt += 1;
+      if (attempt <= retries) {
+        await new Promise((resolve) => window.setTimeout(resolve, retryDelayMs));
+      }
+    }
+    setLayoutSaveState("error");
+    return false;
   }
 
   useEffect(() => {
@@ -690,7 +1212,8 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
 
     const syncRemoteMesas = async (force = false) => {
       if (remoteSyncInFlightRef.current) return;
-      if (!force && localDirtyRef.current) return;
+      if (layoutInteractionRef.current) return;
+      if (localDirtyRef.current) return;
       remoteSyncInFlightRef.current = true;
       try {
         const { data, error } = await fetchMesasState(cId);
@@ -700,12 +1223,11 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         if (!force && nextUpdatedAt && remoteUpdatedAtRef.current && nextUpdatedAt === remoteUpdatedAtRef.current) {
           return;
         }
-        if (!force && localDirtyRef.current) return;
+        if (localDirtyRef.current || layoutInteractionRef.current) return;
 
         const nextState = normalizeMesasStatePayload(data || {});
         const currentStateJson = JSON.stringify(mesasStateRef.current || {});
         const nextStateJson = JSON.stringify(nextState);
-        remoteUpdatedAtRef.current = nextUpdatedAt;
         if (!force && currentStateJson === nextStateJson) return;
 
         applyRemoteMesasState(nextState, { updatedAt: nextUpdatedAt, suppressSave: true });
@@ -878,8 +1400,8 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     if (!canEditLayout) return;
     patchMesa(mesaId, (mesa) => {
       const size = getMesaVisualSize(mesa);
-      const x = clamp(snapToGrid(nextX), PLANO_PADDING, PLANO_WIDTH - size.width - PLANO_PADDING);
-      const y = clamp(snapToGrid(nextY), PLANO_PADDING, PLANO_HEIGHT - size.height - PLANO_PADDING);
+      const x = clamp(snapToGrid(nextX), PLANO_PADDING, planoWidth - size.width - PLANO_PADDING);
+      const y = clamp(snapToGrid(nextY), PLANO_PADDING, planoHeight - size.height - PLANO_PADDING);
       if (Number(mesa.x) === x && Number(mesa.y) === y) return null;
       return { x, y };
     });
@@ -890,14 +1412,37 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       const drag = dragMesaRef.current;
       if (!drag || !planoRef.current) return;
       const rect = planoRef.current.getBoundingClientRect();
-      const scaleX = rect.width > 0 ? PLANO_WIDTH / rect.width : 1;
-      const scaleY = rect.height > 0 ? PLANO_HEIGHT / rect.height : 1;
-      const nextX = (event.clientX - rect.left) * scaleX - drag.offsetX;
-      const nextY = (event.clientY - rect.top) * scaleY - drag.offsetY;
-      moveMesa(drag.id, nextX, nextY);
+      const zoom = editorZoomRef.current || 1;
+      const rawX = (event.clientX - rect.left) / zoom - drag.offsetX;
+      const rawY = (event.clientY - rect.top) / zoom - drag.offsetY;
+      setMesas(prev => prev.map(mesa => {
+        if (mesa.id !== drag.id) return mesa;
+        const size = getMesaVisualSize(mesa);
+        const maxX = drag.pw - size.width - PLANO_PADDING;
+        const maxY = drag.ph - size.height - PLANO_PADDING;
+        let x = clamp(snapEnabled ? snapToGrid(rawX) : Math.round(rawX), PLANO_PADDING, maxX);
+        let y = clamp(snapEnabled ? snapToGrid(rawY) : Math.round(rawY), PLANO_PADDING, maxY);
+        const aligned = applyCenterAlignmentGuides({
+          x,
+          y,
+          width: size.width,
+          height: size.height,
+          movingMesaId: mesa.id,
+          mesasSource: prev,
+          objetosSource: objetosPlano,
+        });
+        x = clamp(aligned.x, PLANO_PADDING, maxX);
+        y = clamp(aligned.y, PLANO_PADDING, maxY);
+        setAlignGuides({ x: aligned.guideX, y: aligned.guideY });
+        if (mesa.x === x && mesa.y === y) return mesa;
+        return { ...mesa, x, y };
+      }));
     };
     const stopDragging = () => {
+      layoutInteractionRef.current = false;
       dragMesaRef.current = null;
+      setShowGrid(false);
+      clearAlignGuides();
     };
     window.addEventListener("pointermove", handlePointerMove);
     window.addEventListener("pointerup", stopDragging);
@@ -907,32 +1452,34 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       window.removeEventListener("pointerup", stopDragging);
       window.removeEventListener("pointercancel", stopDragging);
     };
-  }, []);
+  }, [snapEnabled, objetosPlano, applyCenterAlignmentGuides, clearAlignGuides]);
 
   // Acciones mesas
-  const agregarMesa = () => {
+  const agregarMesa = (formaNueva = "cuadrada") => {
     if (!canEditLayout) return;
     const id = nextId();
+    const forma = String(formaNueva || "cuadrada");
+    const sillasDefault = (forma === "banqueta" || forma === "silla") ? 1 : 4;
     let x = 0;
     let y = 0;
     if (isDesktop) {
-      const size = getMesaVisualSize({ forma: "cuadrada", sillas: 4 });
+      const size = getMesaVisualSize({ forma, sillas: sillasDefault });
       const stepX = 150;
       const stepY = 120;
-      const cols = 6;
+      const cols = Math.max(1, Math.floor((planoWidth - PLANO_PADDING * 2) / stepX));
       const usedPositions = new Set(
         mesas.map((m) => {
-          const pos = getMesaPlanoPosition(m);
+          const pos = getMesaPlanoPosition(m, planoWidth, planoHeight);
           return `${Math.round(pos.x / stepX)},${Math.round(pos.y / stepY)}`;
         })
       );
-      for (let row = 0; row < 20; row++) {
+      for (let row = 0; row < 40; row++) {
         for (let col = 0; col < cols; col++) {
           const key = `${col},${row}`;
           if (usedPositions.has(key)) continue;
-          x = clamp(snapToGrid(PLANO_PADDING + (col * stepX)), PLANO_PADDING, PLANO_WIDTH - size.width - PLANO_PADDING);
-          y = clamp(snapToGrid(PLANO_PADDING + (row * stepY)), PLANO_PADDING, PLANO_HEIGHT - size.height - PLANO_PADDING);
-          row = 20;
+          x = clamp(snapToGrid(PLANO_PADDING + (col * stepX)), PLANO_PADDING, planoWidth - size.width - PLANO_PADDING);
+          y = clamp(snapToGrid(PLANO_PADDING + (row * stepY)), PLANO_PADDING, planoHeight - size.height - PLANO_PADDING);
+          row = 40;
           break;
         }
       }
@@ -945,7 +1492,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         }
       }
     }
-    setMesas(prev => [...prev, { id, numero: String(id), x, y, sillas: 4, forma: "cuadrada", estado: "libre", rotacion: 0, largoFactor: 1 }]);
+    setMesas(prev => [...prev, { id, numero: String(id), x, y, sillas: sillasDefault, forma, estado: "libre", rotacion: 0, largoFactor: 1 }]);
     setMesaEditando(id);
   };
 
@@ -958,7 +1505,14 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
 
   const updateMesaLayout = (id, changes) => {
     if (!canEditLayout) return;
-    patchMesa(id, changes);
+    patchMesa(id, (mesa) => {
+      const next = { ...(changes || {}) };
+      const nextForma = String(next?.forma || mesa?.forma || "cuadrada");
+      if (nextForma === "banqueta" || nextForma === "silla") {
+        next.sillas = 1;
+      }
+      return next;
+    });
   };
   const updateMesaOperationalState = (id, changes) => {
     patchMesa(id, changes);
@@ -969,15 +1523,21 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     event.preventDefault();
     event.stopPropagation();
     const rect = planoRef.current.getBoundingClientRect();
-    const pos = getMesaPlanoPosition(mesa);
-    const scaleX = rect.width > 0 ? PLANO_WIDTH / rect.width : 1;
-    const scaleY = rect.height > 0 ? PLANO_HEIGHT / rect.height : 1;
+    const pos = getMesaPlanoPosition(mesa, planoWidth, planoHeight);
+    const zoom = editorZoomRef.current || 1;
+    // offsetX/Y = distancia desde el borde del canvas (en coords canvas) hasta donde agarramos la mesa
     dragMesaRef.current = {
       id: mesa.id,
-      offsetX: ((event.clientX - rect.left) * scaleX) - pos.x,
-      offsetY: ((event.clientY - rect.top) * scaleY) - pos.y,
+      offsetX: (event.clientX - rect.left) / zoom - pos.x,
+      offsetY: (event.clientY - rect.top) / zoom - pos.y,
+      pw: planoWidth,
+      ph: planoHeight,
     };
+    layoutInteractionRef.current = true;
+    setObjetoEditando(null);
+    setObjetosSeleccionados([]);
     setMesaEditando(mesa.id);
+    setShowGrid(true);
   };
 
   const setEstadoMesa = (mesaId, estado) => {
@@ -1112,6 +1672,8 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       mesas: nextMesas,
       cuentas: nextCuentas,
       historial: nextHistorial,
+      objetos: currentState.objetos || [],
+      plano: currentState.plano || { width: planoWidth, height: planoHeight },
     });
     setMesas(nextMesas);
     setCuentas(nextCuentas);
@@ -1121,7 +1683,11 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     setShowDividir(false);
     setCobroMesaId(null);
     setCobroDraft(createEmptyPagoDraft());
-    await persistMesasCriticalState(nextState);
+    const saved = await persistMesasCriticalState(nextState, { retries: 1 });
+    if (!saved) {
+      if (typeof notify === "function") notify("No se pudo cerrar la mesa en la base. Reintenta en unos segundos.", "error");
+      return;
+    }
     unlockMesa(mesaId, { applyState: false });
     if (typeof notify === "function") notify("Mesa cerrada", "success");
   };
@@ -1149,6 +1715,8 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       mesas: nextMesas,
       cuentas: nextCuentas,
       historial: currentState.historial || [],
+      objetos: currentState.objetos || [],
+      plano: currentState.plano || { width: planoWidth, height: planoHeight },
     });
     setMesas(nextMesas);
     setCuentas(nextCuentas);
@@ -1157,7 +1725,11 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     setShowDividir(false);
     setCobroMesaId(null);
     setCobroDraft(createEmptyPagoDraft());
-    await persistMesasCriticalState(nextState);
+    const saved = await persistMesasCriticalState(nextState, { retries: 1 });
+    if (!saved) {
+      if (typeof notify === "function") notify("No se pudo cancelar la mesa en la base. Reintenta.", "error");
+      return;
+    }
     unlockMesa(mesaId, { applyState: false });
     if (typeof notify === "function") notify("Mesa cancelada sin ticket ni historial.", "success");
   };
@@ -1873,7 +2445,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
 
   // Render
   const mesaActivaObj = mesas.find(m => m.id === mesaActiva);
-  const mesaEditandoObj = mesas.find(m => m.id === mesaEditando) || mesas[0] || null;
+  const mesaEditandoObj = mesas.find(m => m.id === mesaEditando) || null;
   const cuentaActiva = mesaActiva ? cuentas[mesaActiva] : null;
   const formatMoney = (v) => Number(v || 0).toLocaleString("es-AR");
   const personalizacionLimite = parsePositiveInt(personalizandoItem?.maxIngredientes);
@@ -2010,28 +2582,38 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       await unlockMesa(mesaActual);
     }
   };
-  const eliminarHistorialEntry = (entry) => {
+  const eliminarHistorialEntry = async (entry) => {
     if (!canManageHistorial) return;
     const targetKey = getHistorialEntryKey(entry);
     const confirmMessage = `Vas a eliminar del historial la mesa ${entry?.numero || entry?.mesaId || "?"} cerrada el ${formatFechaHora(entry?.cerradaEn)}.`;
     if (typeof window !== "undefined" && !window.confirm(confirmMessage)) return;
-    setHistorial((prev) => {
-      let removed = false;
-      const next = prev.filter((item) => {
-        if (removed) return true;
-        const itemKey = getHistorialEntryKey(item);
-        if (itemKey !== targetKey) return true;
-        removed = true;
-        return false;
-      });
-      return removed ? next : prev;
+    const currentState = mesasStateRef.current || { mesas: [], cuentas: {}, historial: [] };
+    let removed = false;
+    const nextHistorial = (currentState.historial || []).filter((item) => {
+      if (removed) return true;
+      const itemKey = getHistorialEntryKey(item);
+      if (itemKey !== targetKey) return true;
+      removed = true;
+      return false;
     });
+    if (!removed) return;
+    const nextState = normalizeMesasStatePayload({
+      mesas: currentState.mesas,
+      cuentas: currentState.cuentas,
+      historial: nextHistorial,
+      objetos: currentState.objetos || [],
+      plano: currentState.plano || { width: planoWidth, height: planoHeight },
+    });
+    setHistorial(nextHistorial);
     if (historialDetalleId === targetKey) {
       setHistorialDetalleId(null);
     }
-    if (typeof notify === "function") {
-      notify("Item eliminado del historial.", "success");
+    const saved = await persistMesasCriticalState(nextState, { retries: 1 });
+    if (!saved) {
+      if (typeof notify === "function") notify("No se pudo eliminar del historial en la base. Reintenta.", "error");
+      return;
     }
+    if (typeof notify === "function") notify("Item eliminado del historial.", "success");
   };
   const openMesaPanel = async (mesaId) => {
     if (!mesaId) return;
@@ -2060,10 +2642,6 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   useEffect(() => {
     if (!mesaEditandoObj && mesaEditando != null) {
       setMesaEditando(null);
-      return;
-    }
-    if (mesaEditandoObj && mesaEditando == null) {
-      setMesaEditando(mesaEditandoObj.id);
     }
   }, [mesaEditandoObj, mesaEditando]);
 
@@ -2252,207 +2830,562 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     </div>}
   </>;
 
-  if (vista === "editar" && isDesktop && canEditLayout) return <>{overlays}<div style={{ maxWidth: pageWidth, margin: "0 auto", padding: "16px" }}>
-    <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20, flexWrap: "wrap" }}>
-      <Btn small onClick={() => setVista("mapa")}>Volver</Btn>
-      <div style={{ flex: 1, minWidth: 220 }}>
-        <div style={{ fontWeight: 600, fontSize: 18 }}>Editar layout</div>
-        <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Arrastra las mesas para acomodarlas como estan en el local. El plano ahora ajusta a grilla.</div>
-      </div>
-      <Btn small primary onClick={agregarMesa}>+ Mesa</Btn>
-    </div>
-    {mesas.length === 0
-      ? <div style={{ ...S.card, padding: "40px 20px", textAlign: "center", color: "var(--color-text-secondary)" }}>
-          <div style={{ fontSize: 32, marginBottom: 8 }}>Mesa</div>
-          <div style={{ fontSize: 14, fontWeight: 500 }}>Sin mesas</div>
-          <div style={{ fontSize: 12, marginTop: 4 }}>Agrega tu primera mesa para empezar.</div>
-        </div>
-      : <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 320px", gap: 16, alignItems: "start" }}>
-          <div style={{ ...S.card, padding: 16 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 12, flexWrap: "wrap" }}>
-              <div>
-                <div style={{ fontWeight: 600, fontSize: 15 }}>Plano del salon</div>
-                <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Selecciona y arrastra mesas para ubicarlas fisicamente. Snap: {SNAP_SIZE}px.</div>
-              </div>
-              <Chip c="gray">{mesas.length} mesas</Chip>
+  // VISTA EDITAR LAYOUT
+  if (vista === "editar" && canEditLayout) {
+    const handleCanvasMouseDown = (e) => {
+      if (e.target === e.currentTarget || e.target.classList.contains('plano-canvas')) {
+        setMesaEditando(null);
+        setObjetoEditando(null);
+        setObjetosSeleccionados([]);
+      }
+      handleEditorPanStart(e);
+    };
+    const resetZoom = () => {
+      setEditorZoom(1);
+      editorPanRef.current = { x: 0, y: 0 };
+    };
+    const agregarObjeto = (tipo) => {
+      const def = OBJETOS_PLANO_TIPOS.find(t => t.id === tipo);
+      if (!def) return;
+      const id = `obj_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      const base = String(def.label || "Objeto").trim();
+      const nextNumber = (objetosPlano || []).reduce((max, obj) => {
+        if (String(obj?.tipo || "") !== tipo) return max;
+        const label = String(obj?.label || "").trim();
+        const re = new RegExp(`^${base}\\s+(\\d+)$`, "i");
+        const match = label.match(re);
+        if (!match) return max;
+        return Math.max(max, Number(match[1] || 0));
+      }, 0) + 1;
+      setObjetosPlano(prev => [...prev, {
+        id, tipo, label: `${base} ${nextNumber}`,
+        x: snapToGrid(planoWidth / 2 - def.defaultW / 2),
+        y: snapToGrid(planoHeight / 2 - def.defaultH / 2),
+        width: def.defaultW, height: def.defaultH,
+      }]);
+      setObjetosSeleccionados([id]);
+      setObjetoEditando(id);
+      setMesaEditando(null);
+      setShowObjetosMenu(false);
+    };
+    return <>{overlays}
+      <div style={{ display: "flex", flexDirection: "column", height: "100vh", overflow: "hidden", position: "relative" }}>
+        {/* Toolbar */}
+        <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 16px", borderBottom: "1px solid var(--color-border-tertiary)", background: "var(--color-background-secondary)", flexShrink: 0, flexWrap: "wrap" }}>
+          <Btn small onClick={() => setVista("mapa")}>Volver</Btn>
+          <div style={{ fontWeight: 600, fontSize: 16 }}>Layout</div>
+          <div style={{ width: 1, height: 20, background: "var(--color-border-tertiary)" }} />
+          <Btn small onClick={resetZoom} title="Resetear zoom">Reset</Btn>
+          <span style={{ fontSize: 12, color: "var(--color-text-secondary)", minWidth: 45 }}>{Math.round(editorZoom * 100)}%</span>
+          <Btn small onClick={() => setEditorZoom(z => Math.min(z + 0.25, 3))}>+</Btn>
+          <Btn small onClick={() => setEditorZoom(z => Math.max(z - 0.25, 0.25))}>-</Btn>
+          <div style={{ width: 1, height: 20, background: "var(--color-border-tertiary)" }} />
+          <Btn small onClick={() => setShowSizePanel(p => !p)} title="Cambiar tamano del plano">Tamano</Btn>
+          <span style={{ fontSize: 11, color: "var(--color-text-secondary)" }}>{planoWidth}x{planoHeight}</span>
+          <Btn small onClick={() => setSnapEnabled((v) => !v)} title="Activar o desactivar snap de grilla">
+            Snap: {snapEnabled ? "ON" : "OFF"}
+          </Btn>
+          <div style={{ width: 1, height: 20, background: "var(--color-border-tertiary)" }} />
+          <div style={{ position: "relative" }}>
+            <Btn small onClick={() => setShowObjetosMenu(p => !p)}>+ Objeto</Btn>
+            {showObjetosMenu && <div style={{ position: "absolute", top: "100%", left: 0, marginTop: 4, background: "#fff", borderRadius: 10, boxShadow: "0 8px 32px rgba(0,0,0,0.18)", border: "1px solid #e2e8f0", padding: 6, zIndex: 200, minWidth: 160 }}>
+              {OBJETOS_PLANO_TIPOS.map(t => (
+                <button key={t.id} onClick={() => agregarObjeto(t.id)} style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", padding: "7px 10px", border: "none", background: "none", cursor: "pointer", borderRadius: 6, fontSize: 13, color: "#1e293b", textAlign: "left" }}
+                  onMouseEnter={e => e.currentTarget.style.background = "#f1f5f9"}
+                  onMouseLeave={e => e.currentTarget.style.background = "none"}
+                >
+                  <span style={{ width: 22, height: 22, borderRadius: 5, background: t.bg, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, color: "#fff" }}>{t.icon}</span>
+                  {t.label}
+                </button>
+              ))}
+            </div>}
+          </div>
+          <div style={{ flex: 1 }} />
+          <div style={{
+            fontSize: 11,
+            padding: "4px 8px",
+            borderRadius: 999,
+            border: "1px solid",
+            borderColor:
+              layoutSaveState === "saved" ? "#16A34A"
+                : layoutSaveState === "error" ? "#DC2626"
+                  : layoutSaveState === "retrying" ? "#D97706"
+                    : "#64748B",
+            color:
+              layoutSaveState === "saved" ? "#166534"
+                : layoutSaveState === "error" ? "#991B1B"
+                  : layoutSaveState === "retrying" ? "#92400E"
+                    : "#334155",
+            background:
+              layoutSaveState === "saved" ? "#ECFDF5"
+                : layoutSaveState === "error" ? "#FEF2F2"
+                  : layoutSaveState === "retrying" ? "#FFFBEB"
+                    : "#F8FAFC",
+          }}>
+            {layoutSaveState === "saved" ? `Guardado${layoutSavedAt ? ` ${formatHoraCorta(layoutSavedAt)}` : ""}` :
+              layoutSaveState === "saving" ? "Guardando..." :
+                layoutSaveState === "retrying" ? "Error de red, reintentando..." :
+                  layoutSaveState === "error" ? "Error al guardar" :
+                    "Cambios pendientes"}
+          </div>
+          {objetosSeleccionados.length > 1 && (
+            <div style={{ fontSize: 11, color: "#1e3a8a", background: "#dbeafe", border: "1px solid #93c5fd", borderRadius: 999, padding: "4px 8px" }}>
+              {objetosSeleccionados.length} objetos seleccionados
             </div>
-            <div
-              ref={planoRef}
-              style={{
-                position: "relative",
-                width: "100%",
-                aspectRatio: `${PLANO_WIDTH} / ${PLANO_HEIGHT}`,
-                overflow: "hidden",
-                borderRadius: 26,
-                border: "1px solid var(--color-border-tertiary)",
-                background: [
-                  "radial-gradient(circle at 20% 20%, rgba(255,255,255,0.06), transparent 18%)",
-                  "radial-gradient(circle at 85% 30%, rgba(255,255,255,0.04), transparent 16%)",
-                  "linear-gradient(180deg, rgba(255,255,255,0.02), rgba(0,0,0,0.04))",
-                  "repeating-linear-gradient(90deg, rgba(255,255,255,0.03) 0, rgba(255,255,255,0.03) 1px, transparent 1px, transparent 90px)",
-                  "repeating-linear-gradient(0deg, rgba(255,255,255,0.03) 0, rgba(255,255,255,0.03) 1px, transparent 1px, transparent 90px)",
-                  "linear-gradient(135deg, #171717, #232323)"
-                ].join(", "),
-              }}
-            >
-              <div style={{ position: "absolute", left: 24, top: 18, fontSize: 11, letterSpacing: 1.1, color: "rgba(255,255,255,0.5)", textTransform: "uppercase" }}>Ingreso</div>
-              <div style={{ position: "absolute", left: 24, bottom: 18, fontSize: 11, letterSpacing: 1.1, color: "rgba(255,255,255,0.35)", textTransform: "uppercase" }}>Barra / Caja</div>
-              {mesas.map((m) => {
-                const estado = ESTADOS_MESA[getMesaEstado(m)] || ESTADOS_MESA.libre;
-                const size = getMesaVisualSize(m);
-                const pos = getMesaPlanoPosition(m);
-                const selected = mesaEditando === m.id;
-                return <div
-                  key={m.id}
-                  onPointerDown={(event) => startMesaDrag(m, event)}
-                  onClick={() => setMesaEditando(m.id)}
-                  style={{
-                    position: "absolute",
-                    left: `${(pos.x / PLANO_WIDTH) * 100}%`,
-                    top: `${(pos.y / PLANO_HEIGHT) * 100}%`,
-                    width: `${(size.width / PLANO_WIDTH) * 100}%`,
-                    height: `${(size.height / PLANO_HEIGHT) * 100}%`,
-                    borderRadius: size.borderRadius,
-                    transform: selected ? "scale(1.03)" : "scale(1)",
-                    transition: dragMesaRef.current?.id === m.id ? "none" : "transform 0.12s ease, box-shadow 0.12s ease",
-                    background: `linear-gradient(180deg, ${estado.bg}, rgba(255,255,255,0.94))`,
-                    border: `2px solid ${selected ? "#F59E0B" : estado.color}`,
-                    boxShadow: selected ? "0 16px 30px rgba(0,0,0,0.22)" : "0 10px 22px rgba(0,0,0,0.16)",
-                    color: estado.color,
-                    display: "flex",
-                    flexDirection: "column",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    textAlign: "center",
-                    cursor: "grab",
-                    userSelect: "none",
+          )}
+          {objetosColisionando.size > 0 && (
+            <div style={{ fontSize: 11, color: "#991b1b", background: "#fef2f2", border: "1px solid #fecaca", borderRadius: 999, padding: "4px 8px" }}>
+              Colision: {objetosColisionando.size} objeto(s)
+            </div>
+          )}
+          <Btn small primary onClick={() => agregarMesa("cuadrada")}>+ Mesa</Btn>
+          <Btn small onClick={() => agregarMesa("banqueta")}>+ Banqueta</Btn>
+          <Btn small onClick={() => agregarMesa("silla")}>+ Silla</Btn>
+        </div>
+        {/* Size panel */}
+        {showSizePanel && <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 16px", borderBottom: "1px solid var(--color-border-tertiary)", background: "#f8fafc", flexShrink: 0, flexWrap: "wrap" }}>
+          <span style={{ fontSize: 12, fontWeight: 600, color: "#475569" }}>Ancho:</span>
+          <input type="range" min={PLANO_MIN_WIDTH} max={PLANO_MAX_WIDTH} step={20} value={planoWidth} onChange={e => setPlanoWidth(Number(e.target.value))} style={{ width: 120 }} />
+          <input type="number" min={PLANO_MIN_WIDTH} max={PLANO_MAX_WIDTH} step={20} value={planoWidth} onChange={e => setPlanoWidth(clamp(Number(e.target.value) || PLANO_DEFAULT_WIDTH, PLANO_MIN_WIDTH, PLANO_MAX_WIDTH))} style={{ width: 60, padding: "3px 6px", border: "1px solid #e2e8f0", borderRadius: 4, fontSize: 12 }} />
+          <span style={{ fontSize: 12, fontWeight: 600, color: "#475569", marginLeft: 8 }}>Alto:</span>
+          <input type="range" min={PLANO_MIN_HEIGHT} max={PLANO_MAX_HEIGHT} step={20} value={planoHeight} onChange={e => setPlanoHeight(Number(e.target.value))} style={{ width: 120 }} />
+          <input type="number" min={PLANO_MIN_HEIGHT} max={PLANO_MAX_HEIGHT} step={20} value={planoHeight} onChange={e => setPlanoHeight(clamp(Number(e.target.value) || PLANO_DEFAULT_HEIGHT, PLANO_MIN_HEIGHT, PLANO_MAX_HEIGHT))} style={{ width: 60, padding: "3px 6px", border: "1px solid #e2e8f0", borderRadius: 4, fontSize: 12 }} />
+          <Btn small onClick={() => { setPlanoWidth(PLANO_DEFAULT_WIDTH); setPlanoHeight(PLANO_DEFAULT_HEIGHT); }}>Reset</Btn>
+        </div>}
+        {/* Canvas */}
+        <div
+          className="plano-canvas"
+          onMouseDown={handleCanvasMouseDown}
+          style={{
+            flex: 1,
+            overflow: "hidden",
+            position: "relative",
+            cursor: isPanning ? "grabbing" : "default",
+            background: "linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%)",
+          }}
+        >
+          <div ref={planoRef} style={{
+            position: "absolute",
+            width: planoWidth,
+            height: planoHeight,
+            left: "50%",
+            top: "50%",
+            transform: `translate(-50%, -50%) translate(${editorPanRef.current.x}px, ${editorPanRef.current.y}px) scale(${editorZoom})`,
+            transformOrigin: "center center",
+            background: "#fff",
+            border: "2px solid #cbd5e1",
+            borderRadius: 8,
+            boxShadow: "0 4px 24px rgba(0,0,0,0.08)",
+          }}>
+            {/* Grid */}
+            {Array.from({ length: Math.ceil(planoWidth / SNAP_SIZE) }).map((_, i) => (
+              <div key={"v" + i} style={{ position: "absolute", left: i * SNAP_SIZE, top: 0, width: 1, height: "100%", background: showGrid ? "#3b82f6" : "#e2e8f0", opacity: showGrid ? 0.4 : 1, transition: "all 0.15s" }} />
+            ))}
+            {Array.from({ length: Math.ceil(planoHeight / SNAP_SIZE) }).map((_, i) => (
+              <div key={"h" + i} style={{ position: "absolute", left: 0, top: i * SNAP_SIZE, width: "100%", height: 1, background: showGrid ? "#3b82f6" : "#e2e8f0", opacity: showGrid ? 0.4 : 1, transition: "all 0.15s" }} />
+            ))}
+            {alignGuides.x != null && (
+              <div style={{ position: "absolute", left: alignGuides.x, top: 0, width: 1, height: "100%", background: "#ef4444", opacity: 0.85, pointerEvents: "none" }} />
+            )}
+            {alignGuides.y != null && (
+              <div style={{ position: "absolute", left: 0, top: alignGuides.y, width: "100%", height: 1, background: "#ef4444", opacity: 0.85, pointerEvents: "none" }} />
+            )}
+            {/* Objetos del plano */}
+            {objetosPlano.map((obj) => {
+              const isObjEditing = objetoEditando === obj.id;
+              const isObjSelected = objetosSeleccionados.includes(obj.id);
+              const isObjColisionando = objetosColisionando.has(obj.id);
+              const tipoDef = OBJETOS_PLANO_TIPOS.find(t => t.id === obj.tipo);
+              const objBg = tipoDef?.bg || "linear-gradient(135deg, #94a3b8, #64748b)";
+              const objColor = tipoDef?.color || "#64748b";
+              const isPared = obj.tipo === "pared" || obj.tipo === "ventana";
+              return (
+                <div key={obj.id} style={{
+                  position: "absolute",
+                  left: obj.x,
+                  top: obj.y,
+                  width: obj.width || 60,
+                  height: obj.height || 60,
+                  background: objBg,
+                  borderRadius: isPared ? 3 : 8,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: 4,
+                  color: "#fff",
+                  fontSize: 11,
+                  fontWeight: 600,
+                  cursor: "move",
+                  border: isObjColisionando
+                    ? "2px solid #ef4444"
+                    : (isObjEditing || isObjSelected ? "2px solid #3b82f6" : `1px solid ${objColor}`),
+                  boxShadow: isObjColisionando
+                    ? "0 0 0 3px rgba(239,68,68,0.25)"
+                    : (isObjEditing || isObjSelected ? "0 0 0 3px rgba(59,130,246,0.3)" : "0 1px 4px rgba(0,0,0,0.12)"),
+                  overflow: "hidden",
+                  whiteSpace: "nowrap",
+                  textOverflow: "ellipsis",
+                  zIndex: isObjEditing || isObjSelected ? 30 : 6,
+                }}
+                  onMouseDown={(e) => {
+                    if (!canEditLayout || resizeObjeto) return;
+                    e.stopPropagation();
+                    if (e.shiftKey) {
+                      setObjetosSeleccionados((prev) => (
+                        prev.includes(obj.id) ? prev.filter((id) => id !== obj.id) : [...prev, obj.id]
+                      ));
+                      setObjetoEditando((prev) => (prev === obj.id ? null : obj.id));
+                      setMesaEditando(null);
+                      return;
+                    }
+                    if (!planoRef.current) return;
+                    const canvasRect = planoRef.current.getBoundingClientRect();
+                    const zoom = editorZoomRef.current || 1;
+                    const selectedIds = objetosSeleccionados.includes(obj.id)
+                      ? objetosSeleccionados
+                      : [obj.id];
+                    const startPositions = (objetosPlano || [])
+                      .filter((item) => selectedIds.includes(item.id))
+                      .map((item) => ({
+                        id: item.id,
+                        x: Number(item?.x || 0),
+                        y: Number(item?.y || 0),
+                        width: Number(item?.width || 60),
+                        height: Number(item?.height || 60),
+                      }));
+                    layoutInteractionRef.current = true;
+                    setDragObjeto({
+                      id: obj.id,
+                      startMouseX: (e.clientX - canvasRect.left) / zoom,
+                      startMouseY: (e.clientY - canvasRect.top) / zoom,
+                      startPositions,
+                    });
+                    setObjetosSeleccionados(selectedIds);
+                    setObjetoEditando(obj.id);
+                    setMesaEditando(null);
+                    setShowGrid(true);
                   }}
                 >
-                  <div style={{ fontSize: 22, fontWeight: 800, lineHeight: 1 }}>{m.numero}</div>
-                  <div style={{ fontSize: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.7 }}>{m.sillas} sillas</div>
-                </div>;
+                  {isObjColisionando && (
+                    <div style={{ position: "absolute", left: 4, top: 2, fontSize: 10, color: "#fecaca", fontWeight: 800 }}>
+                      !
+                    </div>
+                  )}
+                  {String(obj.label || "").trim() ? <span>{String(obj.label || "").trim()}</span> : null}
+                  {/* Boton eliminar */}
+                  <div style={{ position: "absolute", right: -4, top: -4, width: 16, height: 16, borderRadius: "50%", background: "#ef4444", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", opacity: isObjEditing ? 1 : 0, transition: "opacity 0.15s" }}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setObjetosPlano(prev => prev.filter(o => o.id !== obj.id));
+                      setObjetosSeleccionados(prev => prev.filter((id) => id !== obj.id));
+                      setObjetoEditando(null);
+                    }}>
+                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                  </div>
+                  {/* Handle resize */}
+                  {isObjEditing && <div
+                    style={{ position: "absolute", right: -5, bottom: -5, width: 14, height: 14, borderRadius: 3, background: "#3b82f6", cursor: "se-resize", border: "2px solid #fff", zIndex: 2 }}
+                    onMouseDown={(e) => {
+                      e.stopPropagation();
+                      e.preventDefault();
+                      layoutInteractionRef.current = true;
+                      setResizeObjeto({ id: obj.id, startX: e.clientX, startY: e.clientY, startW: obj.width || 60, startH: obj.height || 60 });
+                      setShowGrid(true);
+                    }}
+                  />}
+                </div>
+              );
+            })}
+            {/* Mesas */}
+            {mesas.map((mesa) => {
+              const pos = getMesaPlanoPosition(mesa, planoWidth, planoHeight);
+              const size = getMesaVisualSize(mesa);
+              const isEditing = mesaEditando === mesa.id;
+              const isDragging = dragMesaRef.current?.id === mesa.id;
+              return (
+                <div key={mesa.id} style={{
+                  position: "absolute",
+                  left: pos.x,
+                  top: pos.y,
+                  width: size.width,
+                  height: size.height,
+                  background: isEditing ? "#DBEAFE" : "#E8F5E9",
+                  border: `2px solid ${isEditing ? "#3B82F6" : ESTADOS_MESA.libre.color}`,
+                  borderRadius: size.borderRadius,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  cursor: "move",
+                  boxShadow: isEditing ? "0 0 0 3px rgba(59,130,246,0.3)" : isDragging ? "0 4px 12px rgba(0,0,0,0.15)" : "0 2px 4px rgba(0,0,0,0.08)",
+                  fontWeight: 700,
+                  fontSize: size.width > 90 ? 18 : 14,
+                  color: isEditing ? "#1D4ED8" : ESTADOS_MESA.libre.color,
+                  userSelect: "none",
+                  zIndex: isEditing ? 10 : 1,
+                  pointerEvents: "auto",
+                }}
+                  onMouseDown={(e) => {
+                    if (!canEditLayout) return;
+                    e.stopPropagation();
+                    if (objetoEditando) {
+                      setObjetoEditando(null);
+                      setObjetosSeleccionados([]);
+                    }
+                    startMesaDrag(mesa, e);
+                  }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (objetoEditando) {
+                      setObjetoEditando(null);
+                      setObjetosSeleccionados([]);
+                    }
+                    setMesaEditando(mesa.id);
+                  }}
+                >
+                  {mesa.numero}
+                </div>
+              );
+            })}
+          </div>
+          {/* Instrucciones */}
+          <div style={{ position: "absolute", bottom: 12, left: 12, fontSize: 11, color: "#64748b", background: "rgba(255,255,255,0.9)", padding: "6px 10px", borderRadius: 6 }}>
+            Zoom al puntero con rueda | Shift+click multi-seleccion | Ctrl+drag para mover vista | Snap {snapEnabled ? "ON" : "OFF"} | Guias rojas al alinear
+          </div>
+          {/* Minimapa */}
+          <div style={{ position: "absolute", bottom: 12, right: 12, width: 160, height: 100, background: "#fff", borderRadius: 8, border: "1px solid #e2e8f0", boxShadow: "0 2px 8px rgba(0,0,0,0.1)", overflow: "hidden", padding: 4 }}>
+            <div style={{ fontSize: 9, color: "#64748b", marginBottom: 2, fontWeight: 600 }}>MINIMAPA</div>
+            <div style={{ position: "relative", width: "100%", height: "calc(100% - 12px)", background: "#f8fafc", borderRadius: 4 }}>
+              {mesas.map((mesa) => {
+                const pos = getMesaPlanoPosition(mesa, planoWidth, planoHeight);
+                const size = getMesaVisualSize(mesa);
+                return (
+                  <div key={mesa.id} style={{
+                    position: "absolute",
+                    left: (pos.x / planoWidth) * 100 + "%",
+                    top: (pos.y / planoHeight) * 100 + "%",
+                    width: Math.max(4, (size.width / planoWidth) * 100) + "%",
+                    height: Math.max(4, (size.height / planoHeight) * 100) + "%",
+                    background: ESTADOS_MESA.libre.color,
+                    borderRadius: size.borderRadius === "50%" ? "50%" : 2,
+                  }} />
+                );
               })}
+              {objetosPlano.map((obj) => (
+                <div key={obj.id} style={{
+                  position: "absolute",
+                  left: (obj.x / planoWidth) * 100 + "%",
+                  top: (obj.y / planoHeight) * 100 + "%",
+                  width: Math.max(3, ((obj.width || 60) / planoWidth) * 100) + "%",
+                  height: Math.max(3, ((obj.height || 60) / planoHeight) * 100) + "%",
+                  background: (OBJETOS_PLANO_TIPOS.find(t => t.id === obj.tipo)?.color) || "#64748b",
+                  borderRadius: 2,
+                }} />
+              ))}
+              <div style={{
+                position: "absolute",
+                left: (50 - (50 / editorZoom) * 0.5) + "%",
+                top: (50 - (50 / editorZoom) * 0.5) + "%",
+                width: (100 / editorZoom) + "%",
+                height: (100 / editorZoom) + "%",
+                border: "1px solid #3b82f6",
+                background: "rgba(59,130,246,0.1)",
+                pointerEvents: "none",
+              }} />
             </div>
           </div>
-          <div style={{ display: "grid", gap: 12 }}>
-            {mesaEditandoObj && <div style={{ ...S.card, padding: "16px" }}>
-              <div style={{ fontWeight: 600, fontSize: 15, marginBottom: 10 }}>Mesa seleccionada</div>
+        </div>
+        {/* Panel de edicion de mesa */}
+        {mesaEditando && !objetoEditando && (() => {
+          const mesaObj = mesas.find(m => m.id === mesaEditando);
+          if (!mesaObj) return null;
+          return (
+            <div style={{
+              position: "absolute",
+              right: 12,
+              top: showSizePanel ? 120 : 70,
+              width: 240,
+              background: "#fff",
+              borderRadius: 12,
+              boxShadow: "0 4px 24px rgba(0,0,0,0.15)",
+              padding: 16,
+              zIndex: 100,
+              maxHeight: "calc(100vh - 160px)",
+              overflowY: "auto",
+            }}>
+              <div style={{ fontWeight: 600, marginBottom: 12 }}>Editar Mesa {mesaObj.numero}</div>
               <div style={{ display: "grid", gap: 10 }}>
-                <Field label="Numero">
-                  <input value={mesaEditandoObj.numero} onChange={e => updateMesaLayout(mesaEditandoObj.id, { numero: e.target.value })} placeholder="N" style={{ width: "100%", boxSizing: "border-box", textAlign: "center", fontWeight: 600 }} />
-                </Field>
-                <Field label="Sillas">
-                  <select value={mesaEditandoObj.sillas} onChange={e => updateMesaLayout(mesaEditandoObj.id, { sillas: Number(e.target.value) })} style={{ width: "100%", boxSizing: "border-box", fontSize: 13 }}>
-                    {[1,2,3,4,5,6,7,8,10,12].map(n => <option key={n} value={n}>{n} sillas</option>)}
-                  </select>
-                </Field>
-                <Field label="Forma">
-                  <select value={mesaEditandoObj.forma} onChange={e => updateMesaLayout(mesaEditandoObj.id, { forma: e.target.value })} style={{ width: "100%", boxSizing: "border-box", fontSize: 13 }}>
+                <div>
+                  <label style={{ fontSize: 11, color: "#64748b" }}>Numero</label>
+                  <input value={mesaObj.numero} onChange={e => updateMesaLayout(mesaObj.id, { numero: e.target.value })} style={{ width: "100%", padding: "6px 8px", border: "1px solid #e2e8f0", borderRadius: 6, boxSizing: "border-box" }} />
+                </div>
+                <div>
+                  <label style={{ fontSize: 11, color: "#64748b" }}>Sillas</label>
+                  {(mesaObj.forma === "banqueta" || mesaObj.forma === "silla") ? (
+                    <input
+                      value="1 silla"
+                      readOnly
+                      style={{ width: "100%", padding: "6px 8px", border: "1px solid #e2e8f0", borderRadius: 6, boxSizing: "border-box", background: "#f8fafc", color: "#64748b" }}
+                    />
+                  ) : (
+                    <select value={mesaObj.sillas} onChange={e => updateMesaLayout(mesaObj.id, { sillas: Number(e.target.value) })} style={{ width: "100%", padding: "6px 8px", border: "1px solid #e2e8f0", borderRadius: 6 }}>
+                      {[1,2,3,4,5,6,7,8,10,12].map(n => <option key={n} value={n}>{n} sillas</option>)}
+                    </select>
+                  )}
+                </div>
+                <div>
+                  <label style={{ fontSize: 11, color: "#64748b" }}>Forma</label>
+                  <select value={mesaObj.forma} onChange={e => updateMesaLayout(mesaObj.id, { forma: e.target.value })} style={{ width: "100%", padding: "6px 8px", border: "1px solid #e2e8f0", borderRadius: 6 }}>
                     {FORMAS.map(f => <option key={f.id} value={f.id}>{f.label}</option>)}
                   </select>
-                </Field>
-                <Field label="Orientacion">
-                  <select
-                    value={String(getMesaRotacion(mesaEditandoObj))}
-                    onChange={e => updateMesaLayout(mesaEditandoObj.id, { rotacion: Number(e.target.value) })}
-                    disabled={mesaEditandoObj.forma !== "rectangular"}
-                    style={{ width: "100%", boxSizing: "border-box", fontSize: 13, opacity: mesaEditandoObj.forma === "rectangular" ? 1 : 0.6 }}
-                  >
-                    <option value="0">Horizontal</option>
-                    <option value="90">Vertical</option>
-                  </select>
-                </Field>
-                <Field label="Largo">
-                  <div style={{ display: "grid", gap: 6, opacity: mesaEditandoObj.forma === "rectangular" ? 1 : 0.6 }}>
+                </div>
+                {mesaObj.forma === "rectangular" && (
+                  <div>
+                    <label style={{ fontSize: 11, color: "#64748b" }}>Largo ({Math.round(getMesaLargoFactor(mesaObj) * 100)}%)</label>
+                    <input type="range" min="1" max="24" value={Math.round(getMesaLargoFactor(mesaObj) * 10)} onChange={e => updateMesaLayout(mesaObj.id, { largoFactor: Number(e.target.value) / 10 })} style={{ width: "100%" }} />
+                  </div>
+                )}
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                  <div>
+                    <label style={{ fontSize: 11, color: "#64748b" }}>X</label>
                     <input
-                      type="range"
-                      min={LARGO_MIN}
-                      max={LARGO_MAX}
-                      step="0.1"
-                      value={getMesaLargoFactor(mesaEditandoObj)}
-                      disabled={mesaEditandoObj.forma !== "rectangular"}
-                      onChange={e => updateMesaLayout(mesaEditandoObj.id, { largoFactor: Number(e.target.value) })}
+                      type="number"
+                      key={`mx-${mesaObj.id}`}
+                      defaultValue={Math.round(getMesaPlanoPosition(mesaObj, planoWidth, planoHeight).x)}
+                      onBlur={e => moveMesa(mesaObj.id, Number(e.target.value || 0), getMesaPlanoPosition(mesaObj, planoWidth, planoHeight).y)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          moveMesa(mesaObj.id, Number(e.currentTarget.value || 0), getMesaPlanoPosition(mesaObj, planoWidth, planoHeight).y);
+                          e.currentTarget.blur();
+                        }
+                      }}
+                      style={{ width: "100%", padding: "6px 8px", border: "1px solid #e2e8f0", borderRadius: 6, boxSizing: "border-box" }}
                     />
-                    <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>
-                      {mesaEditandoObj.forma === "rectangular"
-                        ? `${Math.round(getMesaLargoFactor(mesaEditandoObj) * 100)}% del largo base`
-                        : "Disponible solo para mesas rectangulares"}
-                    </div>
                   </div>
-                </Field>
-                <Field label="Posicion">
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-                    <input type="number" value={Math.round(getMesaPlanoPosition(mesaEditandoObj).x)} onChange={e => moveMesa(mesaEditandoObj.id, Number(e.target.value || 0), getMesaPlanoPosition(mesaEditandoObj).y)} />
-                    <input type="number" value={Math.round(getMesaPlanoPosition(mesaEditandoObj).y)} onChange={e => moveMesa(mesaEditandoObj.id, getMesaPlanoPosition(mesaEditandoObj).x, Number(e.target.value || 0))} />
+                  <div>
+                    <label style={{ fontSize: 11, color: "#64748b" }}>Y</label>
+                    <input
+                      type="number"
+                      key={`my-${mesaObj.id}`}
+                      defaultValue={Math.round(getMesaPlanoPosition(mesaObj, planoWidth, planoHeight).y)}
+                      onBlur={e => moveMesa(mesaObj.id, getMesaPlanoPosition(mesaObj, planoWidth, planoHeight).x, Number(e.target.value || 0))}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          moveMesa(mesaObj.id, getMesaPlanoPosition(mesaObj, planoWidth, planoHeight).x, Number(e.currentTarget.value || 0));
+                          e.currentTarget.blur();
+                        }
+                      }}
+                      style={{ width: "100%", padding: "6px 8px", border: "1px solid #e2e8f0", borderRadius: 6, boxSizing: "border-box" }}
+                    />
                   </div>
-                </Field>
-                <Btn small danger onClick={() => eliminarMesa(mesaEditandoObj.id)}>Eliminar mesa</Btn>
-              </div>
-            </div>}
-            <div style={{ ...S.card, padding: "14px 16px", display: "grid", gap: 8 }}>
-              <div style={{ fontWeight: 600, fontSize: 14 }}>Mesas del salon</div>
-              <div style={{ display: "grid", gap: 6, maxHeight: 360, overflowY: "auto" }}>
-                {mesas.map((m) => {
-                  const active = mesaEditando === m.id;
-                  const descripcionMesa = `${m.forma} - ${m.sillas} sillas${m.forma === "rectangular" ? ` - ${getMesaRotacion(m) === 90 ? "vertical" : "horizontal"} - ${Math.round(getMesaLargoFactor(m) * 100)}%` : ""}`;
-                  return <button
-                    key={m.id}
-                    onClick={() => setMesaEditando(m.id)}
-                    style={{
-                      width: "100%",
-                      textAlign: "left",
-                      borderRadius: 14,
-                      padding: "10px 12px",
-                      border: active ? "1px solid #F59E0B" : "1px solid var(--color-border-tertiary)",
-                      background: active ? "rgba(245,158,11,0.08)" : "var(--color-background-secondary)",
-                      cursor: "pointer",
-                      color: "var(--color-text-primary)",
-                    }}
-                  >
-                    <div style={{ fontWeight: 700 }}>Mesa {m.numero}</div>
-                    <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>{descripcionMesa}</div>
-                  </button>;
-                })}
+                </div>
+                <Btn small danger onClick={() => { eliminarMesa(mesaObj.id); setMesaEditando(null); }} style={{ width: "100%" }}>
+                  Eliminar mesa
+                </Btn>
               </div>
             </div>
-          </div>
-        </div>}
-  </div></>;
-
-  // VISTA EDITAR LAYOUT
-  if (vista === "editar" && canEditLayout) return <>{overlays}<div style={{ maxWidth: 600, margin: "0 auto", padding: "16px" }}>
-    <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}>
-      <Btn small onClick={() => setVista("mapa")}>Volver</Btn>
-      <div style={{ flex: 1, fontWeight: 600, fontSize: 18 }}>Editar layout</div>
-      <Btn small primary onClick={agregarMesa}>+ Mesa</Btn>
-    </div>
-    {mesas.length === 0 && <div style={{ ...S.card, padding: "40px 20px", textAlign: "center", color: "var(--color-text-secondary)" }}>
-      <div style={{ fontSize: 32, marginBottom: 8 }}>Mesa</div>
-      <div style={{ fontSize: 14, fontWeight: 500 }}>Sin mesas</div>
-      <div style={{ fontSize: 12, marginTop: 4 }}>Agrega tu primera mesa para empezar.</div>
-    </div>}
-    <div style={{ display: "grid", gap: 10 }}>
-      {mesas.map(m => <div key={m.id} style={{ ...S.card, padding: "14px 16px" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <div style={{ width: 44, height: 44, borderRadius: m.forma === "redonda" ? "50%" : m.forma === "rectangular" ? 6 : 8, background: ESTADOS_MESA.libre.bg, border: `2px solid ${ESTADOS_MESA.libre.color}`, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700, fontSize: 16, color: ESTADOS_MESA.libre.color, flexShrink: 0 }}>{m.numero}</div>
-          <div style={{ flex: 1, display: "grid", gap: 8 }}>
-            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-              <input value={m.numero} onChange={e => updateMesaLayout(m.id, { numero: e.target.value })} placeholder="N" style={{ width: 48, textAlign: "center", fontWeight: 600 }} />
-              <select value={m.sillas} onChange={e => updateMesaLayout(m.id, { sillas: Number(e.target.value) })} style={{ fontSize: 13 }}>
-                {[1,2,3,4,5,6,7,8,10,12].map(n => <option key={n} value={n}>{n} sillas</option>)}
-              </select>
-              <select value={m.forma} onChange={e => updateMesaLayout(m.id, { forma: e.target.value })} style={{ fontSize: 13 }}>
-                {FORMAS.map(f => <option key={f.id} value={f.id}>{f.label}</option>)}
-              </select>
+          );
+        })()}
+        {/* Panel de edicion de objeto */}
+        {objetoEditando && (() => {
+          const obj = objetosPlano.find(o => o.id === objetoEditando);
+          if (!obj) return null;
+          const tipoDef = OBJETOS_PLANO_TIPOS.find(t => t.id === obj.tipo);
+          const objMaxW = getPlanoObjetoMaxWidth(planoWidth);
+          const objMaxH = getPlanoObjetoMaxHeight(planoHeight);
+          return (
+            <div style={{
+              position: "absolute",
+              right: 12,
+              top: showSizePanel ? 120 : 70,
+              width: 240,
+              background: "#fff",
+              borderRadius: 12,
+              boxShadow: "0 4px 24px rgba(0,0,0,0.15)",
+              padding: 16,
+              zIndex: 100,
+            }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
+                {tipoDef && <span style={{ width: 24, height: 24, borderRadius: 5, background: tipoDef.bg, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, color: "#fff" }}>{tipoDef.icon}</span>}
+                <div style={{ fontWeight: 600 }}>Editar {obj.label || obj.tipo}</div>
+              </div>
+              <div style={{ display: "grid", gap: 10 }}>
+                <div>
+                  <label style={{ fontSize: 11, color: "#64748b" }}>Etiqueta</label>
+                  <input
+                    value={obj.label || ""}
+                    onChange={e => setObjetosPlano(prev => prev.map(o => o.id === obj.id ? { ...o, label: e.target.value } : o))}
+                    placeholder="Nombre del objeto"
+                    style={{ width: "100%", padding: "6px 8px", border: "1px solid #e2e8f0", borderRadius: 6, boxSizing: "border-box" }}
+                  />
+                </div>
+                <div>
+                  <label style={{ fontSize: 11, color: "#64748b" }}>Tipo</label>
+                  <select value={obj.tipo} onChange={e => {
+                    setObjetosPlano(prev => prev.map(o => o.id === obj.id ? { ...o, tipo: e.target.value } : o));
+                  }} style={{ width: "100%", padding: "6px 8px", border: "1px solid #e2e8f0", borderRadius: 6 }}>
+                    {OBJETOS_PLANO_TIPOS.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
+                  </select>
+                </div>
+                <div style={{ fontSize: 11, color: "#64748b" }}>
+                  Tamano libre: ancho {PLANO_OBJETO_MIN}-{objMaxW}px, alto {PLANO_OBJETO_MIN}-{objMaxH}px.
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                  <div>
+                    <label style={{ fontSize: 11, color: "#64748b" }}>Ancho</label>
+                    <input
+                      type="number"
+                      min={PLANO_OBJETO_MIN}
+                      max={objMaxW}
+                      step={1}
+                      value={Math.round(Number(obj.width || 60))}
+                      onChange={e => {
+                        const raw = Number(e.target.value);
+                        if (!Number.isFinite(raw)) return;
+                        const width = clamp(Math.round(raw), PLANO_OBJETO_MIN, objMaxW);
+                        setObjetosPlano(prev => prev.map(o => o.id === obj.id ? { ...o, width } : o));
+                      }}
+                      style={{ width: "100%", padding: "6px 8px", border: "1px solid #e2e8f0", borderRadius: 6, boxSizing: "border-box" }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: 11, color: "#64748b" }}>Alto</label>
+                    <input
+                      type="number"
+                      min={PLANO_OBJETO_MIN}
+                      max={objMaxH}
+                      step={1}
+                      value={Math.round(Number(obj.height || 60))}
+                      onChange={e => {
+                        const raw = Number(e.target.value);
+                        if (!Number.isFinite(raw)) return;
+                        const height = clamp(Math.round(raw), PLANO_OBJETO_MIN, objMaxH);
+                        setObjetosPlano(prev => prev.map(o => o.id === obj.id ? { ...o, height } : o));
+                      }}
+                      style={{ width: "100%", padding: "6px 8px", border: "1px solid #e2e8f0", borderRadius: 6, boxSizing: "border-box" }}
+                    />
+                  </div>
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                  <div>
+                    <label style={{ fontSize: 11, color: "#64748b" }}>X</label>
+                    <input type="number" key={`ox-${obj.id}`} defaultValue={Math.round(obj.x || 0)} onBlur={e => setObjetosPlano(prev => prev.map(o => o.id === obj.id ? { ...o, x: snapToGrid(Number(e.target.value) || 0) } : o))} style={{ width: "100%", padding: "6px 8px", border: "1px solid #e2e8f0", borderRadius: 6, boxSizing: "border-box" }} />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: 11, color: "#64748b" }}>Y</label>
+                    <input type="number" key={`oy-${obj.id}`} defaultValue={Math.round(obj.y || 0)} onBlur={e => setObjetosPlano(prev => prev.map(o => o.id === obj.id ? { ...o, y: snapToGrid(Number(e.target.value) || 0) } : o))} style={{ width: "100%", padding: "6px 8px", border: "1px solid #e2e8f0", borderRadius: 6, boxSizing: "border-box" }} />
+                  </div>
+                </div>
+                <Btn small danger onClick={() => { setObjetosPlano(prev => prev.filter(o => o.id !== obj.id)); setObjetoEditando(null); }} style={{ width: "100%" }}>
+                  Eliminar objeto
+                </Btn>
+              </div>
             </div>
-          </div>
-          <Btn small danger onClick={() => eliminarMesa(m.id)}>x</Btn>
-        </div>
-      </div>)}
-    </div>
-  </div></>;
+          );
+        })()}
+      </div>
+    </>;
+  }
 
-  // VISTA HISTORIAL
   if (vista === "historial") return <>{overlays}<div style={{ maxWidth: isDesktop ? pageWidth : 600, margin: "0 auto", padding: "16px" }}>
     <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}>
       <Btn small onClick={() => setVista("mapa")}>Volver</Btn>
@@ -2620,90 +3553,163 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12, gap: 10, flexWrap: "wrap" }}>
             <div>
               <div style={{ fontWeight: 600, fontSize: 15 }}>Plano del salon</div>
-              <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Vista fisica de las mesas para trabajar mas rapido en PC.</div>
+              <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Scroll para zoom, Ctrl+click para mover.</div>
             </div>
-            {canEditLayout && <Btn small onClick={() => setVista("editar")}>Editar layout</Btn>}
+            <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+              {mapaZoom !== 1 && <Btn small onClick={resetMapaZoom}>Reset zoom</Btn>}
+              <span style={{ fontSize: 11, color: "var(--color-text-secondary)" }}>{Math.round(mapaZoom * 100)}%</span>
+              <Btn small onClick={() => setMapaZoom(z => Math.min(z + 0.25, 3))}>+</Btn>
+              <Btn small onClick={() => setMapaZoom(z => Math.max(z - 0.25, 0.5))}>-</Btn>
+              {canEditLayout && <Btn small onClick={() => setVista("editar")}>Editar layout</Btn>}
+            </div>
           </div>
           <div
+            ref={mapaContainerRef}
+            onMouseDown={handleMapaPanStart}
             style={{
               position: "relative",
               width: "100%",
-              aspectRatio: `${PLANO_WIDTH} / ${PLANO_HEIGHT}`,
+              aspectRatio: `${planoWidth} / ${planoHeight}`,
               overflow: "hidden",
               borderRadius: 26,
               border: "1px solid var(--color-border-tertiary)",
-              background: [
-                "radial-gradient(circle at 16% 18%, rgba(255,255,255,0.05), transparent 18%)",
-                "radial-gradient(circle at 86% 22%, rgba(255,255,255,0.04), transparent 16%)",
-                "linear-gradient(180deg, rgba(255,255,255,0.02), rgba(0,0,0,0.05))",
-                "repeating-linear-gradient(90deg, rgba(255,255,255,0.025) 0, rgba(255,255,255,0.025) 1px, transparent 1px, transparent 90px)",
-                "repeating-linear-gradient(0deg, rgba(255,255,255,0.025) 0, rgba(255,255,255,0.025) 1px, transparent 1px, transparent 90px)",
-                "linear-gradient(135deg, #171717, #232323)"
-              ].join(", "),
+              cursor: isMapaPanning ? "grabbing" : (mapaZoom > 1 ? "grab" : "default"),
+              background: "linear-gradient(135deg, #171717, #232323)",
             }}
           >
-            {mesas.map((m) => {
-              const estado = getMesaEstado(m);
-              const est = ESTADOS_MESA[estado] || ESTADOS_MESA.libre;
-              const cuenta = cuentas[m.id];
-              const total = getCuentaTotal(m.id);
-              const itemCount = (cuenta?.items || []).reduce((a, i) => a + i.qty, 0);
-              const pideCuenta = cuenta?.pideCuenta;
-              const reserva = m.reserva;
-              const bloqueo = normalizeMesaLock(m.bloqueo);
-              const bloqueadaPorOtro = isMesaLockedByOther(bloqueo);
-              const pos = getMesaPlanoPosition(m);
-              const size = getMesaVisualSize(m);
-              const selected = mesaActiva === m.id;
-              const mesaCompacta = size.width < 118 || size.height < 96;
-              const numeroFontSize = mesaCompacta ? 20 : 24;
-              const estadoFontSize = mesaCompacta ? 9 : 10;
-              const metaFontSize = mesaCompacta ? 9 : 10;
-              const totalFontSize = mesaCompacta ? 11 : 12;
-              const mostrarTiempo = estado === "ocupada" && cuenta?.abiertaEn && !mesaCompacta;
-              const mostrarTotal = estado === "ocupada" && itemCount > 0;
-              const mostrarReservaNombre = reserva?.nombre && estado === "reservada" && !mesaCompacta;
-              const mostrarMozo = cuenta?.mozo && estado === "ocupada" && !mesaCompacta;
-              return <div
-                key={m.id}
-                onClick={() => openMesaPanel(m.id)}
-                style={{
+            <div
+              ref={mapaPlanoRef}
+              style={{
+                position: "absolute",
+                width: "100%",
+                height: "100%",
+                left: 0,
+                top: 0,
+                transform: `translate(${mapaPanRef.current.x}px, ${mapaPanRef.current.y}px) scale(${mapaZoom})`,
+                transformOrigin: "center center",
+                background: [
+                  "radial-gradient(circle at 16% 18%, rgba(255,255,255,0.05), transparent 18%)",
+                  "radial-gradient(circle at 86% 22%, rgba(255,255,255,0.04), transparent 16%)",
+                  "linear-gradient(180deg, rgba(255,255,255,0.02), rgba(0,0,0,0.05))",
+                  "repeating-linear-gradient(90deg, rgba(255,255,255,0.025) 0, rgba(255,255,255,0.025) 1px, transparent 1px, transparent 90px)",
+                  "repeating-linear-gradient(0deg, rgba(255,255,255,0.025) 0, rgba(255,255,255,0.025) 1px, transparent 1px, transparent 90px)",
+                  "linear-gradient(135deg, #171717, #232323)"
+                ].join(", "),
+              }}
+            >
+              {/* Objetos del plano en vista mapa */}
+              {objetosPlano.map((obj) => {
+                const tipoDef = OBJETOS_PLANO_TIPOS.find(t => t.id === obj.tipo);
+                const isPared = obj.tipo === "pared" || obj.tipo === "ventana";
+                return <div key={obj.id} style={{
                   position: "absolute",
-                  left: `${(pos.x / PLANO_WIDTH) * 100}%`,
-                  top: `${(pos.y / PLANO_HEIGHT) * 100}%`,
-                  width: `${(size.width / PLANO_WIDTH) * 100}%`,
-                  height: `${(size.height / PLANO_HEIGHT) * 100}%`,
-                  borderRadius: size.borderRadius,
-                  border: `2px solid ${selected ? "#F59E0B" : est.color}`,
-                  background: `linear-gradient(180deg, ${est.bg}, rgba(255,255,255,0.96))`,
-                  boxShadow: selected ? "0 18px 34px rgba(0,0,0,0.24)" : "0 10px 24px rgba(0,0,0,0.16)",
-                  color: est.color,
+                  left: `${(obj.x / planoWidth) * 100}%`,
+                  top: `${(obj.y / planoHeight) * 100}%`,
+                  width: `${((obj.width || 60) / planoWidth) * 100}%`,
+                  height: `${((obj.height || 60) / planoHeight) * 100}%`,
+                  background: tipoDef?.bg || "linear-gradient(135deg, #94a3b8, #64748b)",
+                  borderRadius: isPared ? 3 : 8,
                   display: "flex",
-                  flexDirection: "column",
                   alignItems: "center",
                   justifyContent: "center",
-                  gap: mesaCompacta ? 2 : 4,
-                  padding: mesaCompacta ? "8px 6px" : "10px 8px",
-                  cursor: "pointer",
-                  textAlign: "center",
-                  userSelect: "none",
+                  gap: 3,
+                  color: "rgba(255,255,255,0.85)",
+                  fontSize: 10,
+                  fontWeight: 600,
+                  pointerEvents: "none",
                   overflow: "hidden",
-                  transform: selected ? "scale(1.03)" : "scale(1)",
-                  transition: "transform 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease",
-                }}
-              >
-                {pideCuenta && <div style={{ position: "absolute", top: 8, right: 8, width: 10, height: 10, borderRadius: "50%", background: "#DC2626", border: "2px solid white" }} />}
-                {bloqueadaPorOtro && <div style={{ position: "absolute", top: 8, left: 8, fontSize: 10, padding: "2px 6px", borderRadius: 999, background: "rgba(17,24,39,0.86)", color: "#fff", maxWidth: "70%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>En uso: {bloqueo.ownerLabel}</div>}
-                <div style={{ fontSize: numeroFontSize, fontWeight: 800, lineHeight: 1 }}>{m.numero}</div>
-                <div style={{ fontSize: estadoFontSize, fontWeight: 700, textTransform: "uppercase", letterSpacing: mesaCompacta ? 0.35 : 0.7, lineHeight: 1.1 }}>{est.label}</div>
-                <div style={{ fontSize: metaFontSize, color: "var(--color-text-tertiary)", lineHeight: 1.1 }}>{m.sillas} sillas</div>
-                {reserva?.hora && <div style={{ fontSize: metaFontSize, color: "var(--color-text-tertiary)", lineHeight: 1.1 }}>{reserva.hora}</div>}
-                {mostrarReservaNombre && <div style={{ fontSize: metaFontSize, maxWidth: "88%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", lineHeight: 1.1 }}>{reserva.nombre}</div>}
-                {mostrarMozo && <div style={{ fontSize: metaFontSize, color: "var(--color-text-tertiary)", maxWidth: "88%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", lineHeight: 1.1 }}>Mozo: {cuenta.mozo}</div>}
-                {mostrarTiempo && <div style={{ fontSize: metaFontSize, color: "var(--color-text-tertiary)", lineHeight: 1.1 }}>{tiempoDesde(cuenta.abiertaEn)}</div>}
-                {mostrarTotal && <div style={{ fontSize: totalFontSize, fontWeight: 700, lineHeight: 1.05, maxWidth: "92%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>$ {formatMoney(total)}</div>}
-              </div>;
-            })}
+                  whiteSpace: "nowrap",
+                }}>
+                  {String(obj.label || "").trim() ? <span>{String(obj.label || "").trim()}</span> : null}
+                </div>;
+              })}
+              {mesas.map((m) => {
+                const estado = getMesaEstado(m);
+                const est = ESTADOS_MESA[estado] || ESTADOS_MESA.libre;
+                const cuenta = cuentas[m.id];
+                const total = getCuentaTotal(m.id);
+                const itemCount = (cuenta?.items || []).reduce((a, i) => a + i.qty, 0);
+                const pideCuenta = cuenta?.pideCuenta;
+                const reserva = m.reserva;
+                const bloqueo = normalizeMesaLock(m.bloqueo);
+                const bloqueadaPorOtro = isMesaLockedByOther(bloqueo);
+                const pos = getMesaPlanoPosition(m, planoWidth, planoHeight);
+                const size = getMesaVisualSize(m);
+                const selected = mesaActiva === m.id;
+                const hovered = mesaHover === m.id;
+                const tooltipWidth = 190;
+                const tooltipHalf = tooltipWidth / 2;
+                const tooltipEdgeGap = 10;
+                const mesaCenterX = pos.x + (size.width / 2);
+                const tooltipNearLeft = mesaCenterX < (tooltipHalf + tooltipEdgeGap);
+                const tooltipNearRight = mesaCenterX > (planoWidth - tooltipHalf - tooltipEdgeGap);
+                const tooltipNearTop = pos.y < 90;
+                return <div
+                  key={m.id}
+                  onClick={() => openMesaPanel(m.id)}
+                  onMouseEnter={() => setMesaHover(m.id)}
+                  onMouseLeave={() => setMesaHover(null)}
+                  style={{
+                    position: "absolute",
+                    left: `${(pos.x / planoWidth) * 100}%`,
+                    top: `${(pos.y / planoHeight) * 100}%`,
+                    width: `${(size.width / planoWidth) * 100}%`,
+                    height: `${(size.height / planoHeight) * 100}%`,
+                    borderRadius: size.borderRadius,
+                    border: `2px solid ${selected ? "#F59E0B" : est.color}`,
+                    background: `linear-gradient(180deg, ${est.bg}, rgba(255,255,255,0.96))`,
+                    boxShadow: selected ? "0 18px 34px rgba(0,0,0,0.24)" : hovered ? "0 14px 28px rgba(0,0,0,0.2)" : "0 10px 24px rgba(0,0,0,0.16)",
+                    color: est.color,
+                    display: "flex",
+                    flexDirection: "column",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    cursor: "pointer",
+                    textAlign: "center",
+                    userSelect: "none",
+                    overflow: "visible",
+                    transform: selected ? "scale(1.05)" : hovered ? "scale(1.04)" : "scale(1)",
+                    transition: "transform 0.12s ease, box-shadow 0.12s ease",
+                    zIndex: hovered ? 20 : selected ? 10 : 1,
+                  }}
+                >
+                  {pideCuenta && <div style={{ position: "absolute", top: -4, right: -4, width: 10, height: 10, borderRadius: "50%", background: "#DC2626", border: "2px solid white", zIndex: 2 }} />}
+                  {/* Numero siempre visible */}
+                  <div style={{ fontSize: "clamp(11px, 2vw, 22px)", fontWeight: 800, lineHeight: 1 }}>{m.numero}</div>
+                  {/* Tooltip hover */}
+                  {hovered && <div style={{
+                    position: "absolute",
+                    bottom: tooltipNearTop ? "auto" : "calc(100% + 8px)",
+                    top: tooltipNearTop ? "calc(100% + 8px)" : "auto",
+                    left: tooltipNearLeft ? 0 : (tooltipNearRight ? "auto" : "50%"),
+                    right: tooltipNearRight ? 0 : "auto",
+                    transform: tooltipNearLeft || tooltipNearRight ? "none" : "translateX(-50%)",
+                    background: "rgba(15,23,42,0.95)",
+                    color: "#fff",
+                    borderRadius: 10,
+                    padding: "8px 12px",
+                    fontSize: 12,
+                    whiteSpace: "normal",
+                    boxShadow: "0 4px 16px rgba(0,0,0,0.3)",
+                    pointerEvents: "none",
+                    zIndex: 30,
+                    display: "grid",
+                    gap: 3,
+                    minWidth: 120,
+                    maxWidth: tooltipWidth,
+                  }}>
+                    <div style={{ fontWeight: 700, fontSize: 13, color: est.color === "#16A34A" ? "#4ade80" : est.color === "#D97706" ? "#fbbf24" : est.color === "#B45309" ? "#f59e0b" : "#94a3b8" }}>{est.label}</div>
+                    <div style={{ color: "#94a3b8" }}>{m.sillas} sillas</div>
+                    {bloqueadaPorOtro && <div style={{ color: "#f87171" }}>En uso: {bloqueo.ownerLabel}</div>}
+                    {reserva?.nombre && <div style={{ color: "#a5f3fc" }}>Reserva: {reserva.nombre}{reserva.hora ? ` ${reserva.hora}` : ""}</div>}
+                    {cuenta?.mozo && estado === "ocupada" && <div style={{ color: "#94a3b8" }}>Mozo: {cuenta.mozo}</div>}
+                    {estado === "ocupada" && cuenta?.abiertaEn && <div style={{ color: "#94a3b8" }}>{tiempoDesde(cuenta.abiertaEn)}</div>}
+                    {estado === "ocupada" && itemCount > 0 && <div style={{ fontWeight: 700, color: "#fff" }}>$ {formatMoney(total)} | {itemCount} items</div>}
+                    <div style={{ fontSize: 10, color: "#475569", marginTop: 2 }}>Click para abrir</div>
+                  </div>}
+                </div>;
+              })}
+            </div>
           </div>
         </div>}
     {mesaActiva && mesaActivaObj && (() => {
@@ -2716,7 +3722,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         <div style={{ background: "var(--color-background-primary)", width: "min(1180px, calc(100vw - 48px))", maxHeight: "90vh", display: "flex", flexDirection: "column", borderRadius: 24, overflow: "hidden", boxShadow: "0 24px 60px rgba(0,0,0,0.35)" }}>
           <div style={{ padding: "18px 24px", borderBottom: "1px solid var(--color-border-tertiary)" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 10 }}>
-              <div style={{ width: 42, height: 42, borderRadius: mesaActivaObj.forma === "redonda" ? "50%" : 8, background: estActual.bg, border: `2px solid ${estActual.color}`, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700, fontSize: 16, color: estActual.color }}>{mesaActivaObj.numero}</div>
+              <div style={{ width: 42, height: 42, borderRadius: isMesaFormaCircular(mesaActivaObj.forma) ? "50%" : 8, background: estActual.bg, border: `2px solid ${estActual.color}`, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700, fontSize: 16, color: estActual.color }}>{mesaActivaObj.numero}</div>
               <div style={{ flex: 1 }}>
                 <div style={{ fontWeight: 700, fontSize: 17 }}>Mesa {mesaActivaObj.numero}</div>
                 {cuentaActiva?.abiertaEn
@@ -3025,8 +4031,8 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
               style={{
                 ...mobileSectionCardStyle, padding: "16px 14px", cursor: "pointer", textAlign: "center",
                 borderLeft: `4px solid ${est.color}`, background: `linear-gradient(180deg, ${est.bg}, var(--color-background-primary))`,
-                borderRadius: m.forma === "redonda" ? 999 : undefined,
-                minHeight: m.forma === "redonda" ? 130 : undefined,
+                borderRadius: isMesaFormaCircular(m.forma) ? 999 : undefined,
+                minHeight: isMesaFormaCircular(m.forma) ? 130 : undefined,
                 display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 4,
                 transition: "transform 0.1s", position: "relative", boxShadow: "0 14px 28px rgba(0,0,0,0.12)",
               }}
@@ -3053,7 +4059,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       const itemsMesaActiva = getCuentaItems(mesaActiva);
       const totalMesaActual = getCuentaTotal(mesaActiva);
       const itemsSectionSubtitle = itemsCount > 0
-        ? `${itemsCount} item${itemsCount === 1 ? "" : "s"} cargado${itemsCount === 1 ? "" : "s"} · $ ${formatMoney(totalMesaActual)}`
+        ? `${itemsCount} item${itemsCount === 1 ? "" : "s"} cargado${itemsCount === 1 ? "" : "s"} | $ ${formatMoney(totalMesaActual)}`
         : "Sin items cargados todavia";
       return <div style={{ position: "fixed", inset: 0, zIndex: 100, display: "flex", alignItems: "flex-end", justifyContent: "center", background: "rgba(0,0,0,.46)", backdropFilter: "blur(4px)" }}>
         <div style={{ background: "var(--color-background-primary)", width: "100%", maxWidth: 560, maxHeight: "92vh", display: "flex", flexDirection: "column", borderTopLeftRadius: 24, borderTopRightRadius: 24, boxShadow: "0 -12px 40px rgba(0,0,0,0.28)", overflow: "hidden" }}>
@@ -3064,7 +4070,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
           {/* Header */}
           <div style={{ padding: "14px 16px 12px", borderBottom: "1px solid var(--color-border-tertiary)", background: "linear-gradient(180deg, rgba(255,255,255,0.03), transparent)" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 12 }}>
-              <div style={{ width: 46, height: 46, borderRadius: mesaActivaObj.forma === "redonda" ? "50%" : 12, background: estActual.bg, border: `2px solid ${estActual.color}`, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, fontSize: 17, color: estActual.color, flexShrink: 0 }}>{mesaActivaObj.numero}</div>
+              <div style={{ width: 46, height: 46, borderRadius: isMesaFormaCircular(mesaActivaObj.forma) ? "50%" : 12, background: estActual.bg, border: `2px solid ${estActual.color}`, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, fontSize: 17, color: estActual.color, flexShrink: 0 }}>{mesaActivaObj.numero}</div>
               <div style={{ flex: 1 }}>
                 <div style={{ fontWeight: 700, fontSize: 17 }}>Mesa {mesaActivaObj.numero}</div>
                 <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 2 }}>
@@ -3401,3 +4407,4 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     })()}
   </div></>;
 }
+

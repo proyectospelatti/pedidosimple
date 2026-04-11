@@ -512,7 +512,11 @@ export default function VistaPedidos({
   function fmtMoney(v) {
     return Number(v || 0).toLocaleString("es-AR");
   }
-  function solicitarEliminarPedido(pedido, opts = {}) {`n    const executeDelete = async () => {`n      if (typeof onDeletePedido !== "function") return;`n      setDeletingId(pedido.id);`n      try {
+  function solicitarEliminarPedido(pedido, opts = {}) {
+    const executeDelete = async () => {
+      if (typeof onDeletePedido !== "function") return;
+      setDeletingId(pedido.id);
+      try {
         const result = await onDeletePedido(pedido.id);
         if (result?.ok === false) {
           if (typeof notify === "function") notify("No se pudo eliminar el pedido", "error");
@@ -521,7 +525,10 @@ export default function VistaPedidos({
         if (typeof opts.onDeleted === "function") opts.onDeleted();
       } catch (e) {
         if (typeof notify === "function") notify("Error al eliminar el pedido", "error");
-      }`n      } finally {`n        setDeletingId(null);`n      }`n    };
+      } finally {
+        setDeletingId(null);
+      }
+    };
 
     if (typeof askConfirm === "function") {
       askConfirm({

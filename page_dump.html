@@ -1,0 +1,228 @@
+<!DOCTYPE html><html lang="es"><head><meta name="emotion-insertion-point" content="">
+    <script type="module">import { injectIntoGlobalHook } from "/@react-refresh";
+injectIntoGlobalHook(window);
+window.$RefreshReg$ = () => {};
+window.$RefreshSig$ = () => (type) => type;</script>
+
+    <script type="module" src="/@vite/client"></script>
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="data:image/svg+xml,&lt;svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'&gt;&lt;rect width='100' height='100' fill='%234F46E5'/&gt;&lt;text x='50' y='65' font-size='70' font-weight='bold' text-anchor='middle' fill='white' font-family='Arial'&gt;P&lt;/text&gt;&lt;/svg&gt;">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+    <title>Pedidosimple</title>
+  <style type="text/css" data-vite-dev-id="C:/Users/Lucas Pelatti/Desktop/Gestor-de-pedidos-gh/src/index.css">@import url("https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap");
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+:root {
+  --color-background-primary: #f8f8f7;
+  --color-background-secondary: #f1f1ef;
+  --color-background-tertiary: #ebebe8;
+  --color-background-info: #ecf2ff;
+  --color-background-success: #edf8f1;
+  --color-background-warning: #fff6e9;
+  --color-background-danger: #fdeeee;
+
+  --color-text-primary: #171716;
+  --color-text-secondary: #474744;
+  --color-text-tertiary: #6d6d68;
+  --color-text-info: #174b8a;
+  --color-text-success: #1a6937;
+  --color-text-warning: #7a520d;
+  --color-text-danger: #8e2323;
+
+  --color-border-tertiary: rgba(32, 32, 30, 0.1);
+  --color-border-secondary: rgba(32, 32, 30, 0.2);
+  --color-border-primary: rgba(32, 32, 30, 0.34);
+  --color-border-info: #b6c8eb;
+  --color-border-success: #a9d8b9;
+  --color-border-warning: #e7c993;
+  --color-border-danger: #e1aaaa;
+  --color-surface-card: #ffffff;
+
+  --font-sans: "Manrope", "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", "SF Mono", monospace;
+
+  --border-radius-sm: 0px;
+  --border-radius-md: 0px;
+  --border-radius-lg: 0px;
+  --border-radius-xl: 0px;
+
+  --shadow-sm: 0 1px 3px rgba(14, 14, 14, 0.05);
+  --shadow-md: 0 8px 18px rgba(14, 14, 14, 0.07);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-background-primary: #121211;
+    --color-background-secondary: #1b1b19;
+    --color-background-tertiary: #232320;
+    --color-background-info: #192436;
+    --color-background-success: #18281f;
+    --color-background-warning: #302516;
+    --color-background-danger: #2f1a1a;
+
+    --color-text-primary: #f3f3f0;
+    --color-text-secondary: #c9c9c3;
+    --color-text-tertiary: #a4a49d;
+    --color-text-info: #c6daf7;
+    --color-text-success: #c3e4cf;
+    --color-text-warning: #f3d5a6;
+    --color-text-danger: #efc2c2;
+
+    --color-border-tertiary: rgba(241, 241, 236, 0.13);
+    --color-border-secondary: rgba(241, 241, 236, 0.24);
+    --color-border-primary: rgba(241, 241, 236, 0.38);
+    --color-surface-card: #1a1a18;
+  }
+}
+
+body {
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--color-text-primary);
+  background: var(--color-background-primary);
+  padding: 0 clamp(12px, 2vw, 24px);
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  min-height: 100vh;
+  overflow-x: hidden;
+  box-sizing: border-box;
+}
+
+#root {
+  min-height: 100vh;
+  padding: 10px 0 24px;
+}
+
+input,
+select,
+textarea {
+  font-family: var(--font-sans);
+  font-size: 15px;
+  color: var(--color-text-primary);
+  background: var(--color-surface-card);
+  border: 1px solid var(--color-border-secondary);
+  border-radius: var(--border-radius-md);
+  padding: 0 12px;
+  min-height: 44px;
+  min-width: 0;
+  max-width: 100%;
+  outline: none;
+  box-shadow: none;
+  transition: border-color 0.14s, background-color 0.14s;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--color-text-tertiary);
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  border-color: #6893d4;
+  background: var(--color-surface-card);
+}
+
+input:disabled,
+select:disabled,
+textarea:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+button {
+  transition: filter 0.14s, opacity 0.14s;
+  min-height: 44px;
+  font-family: var(--font-sans);
+  font-size: 15px;
+  cursor: pointer;
+}
+
+button:hover {
+  filter: brightness(0.98);
+}
+
+button[disabled] {
+  opacity: 0.58;
+  cursor: not-allowed;
+  filter: none;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid rgba(93, 132, 191, 0.58);
+  outline-offset: 1px;
+}
+
+select {
+  cursor: pointer;
+}
+
+@keyframes skeleton-pulse {
+  0%, 100% { opacity: 0.4; }
+  50% { opacity: 1; }
+}
+
+.glass-panel {
+  background: rgba(255, 255, 255, 0.72) !important;
+  backdrop-filter: blur(24px) !important;
+  -webkit-backdrop-filter: blur(24px) !important;
+}
+
+@media (prefers-color-scheme: dark) {
+  .glass-panel {
+    background: rgba(22, 22, 22, 0.72) !important;
+  }
+}
+
+textarea {
+  min-height: 90px;
+  padding: 10px 12px;
+  resize: vertical;
+}
+
+@media (max-width: 760px) {
+  body {
+    padding: 0 12px;
+  }
+
+  #root {
+    padding: 8px 0 calc(18px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+.anim-card-hover {
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.anim-card-hover:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.08);
+}
+</style><style data-emotion="css-global" data-s="">html{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;box-sizing:border-box;-webkit-text-size-adjust:100%;}</style><style data-emotion="css-global" data-s="">*,*::before,*::after{box-sizing:inherit;}</style><style data-emotion="css-global" data-s="">strong,b{font-weight:700;}</style><style data-emotion="css-global" data-s="">body{margin:0;color:#171716;font-size:1rem;line-height:1.55;font-family:"Manrope","Segoe UI",sans-serif;font-weight:400;background-color:#f8f8f7;}</style><style data-emotion="css-global" data-s="">@media print{body{background-color:#fff;}}</style><style data-emotion="css-global" data-s="">body::backdrop{background-color:#f8f8f7;}</style><style data-emotion="css-global" data-s="">:root{-webkit-print-color-scheme:light;color-scheme:light;}</style><style data-emotion="css" data-s="">.css-1dow0ms-MuiButton-root{text-transform:none;font-weight:700;letter-spacing:0.1px;font-family:"Manrope","Segoe UI",sans-serif;font-size:0.875rem;line-height:1.75;min-width:64px;padding:6px 16px;border:0;border-radius:12px;-webkit-transition:background-color 250ms cubic-bezier(0.4, 0, 0.2, 1) 0ms,box-shadow 250ms cubic-bezier(0.4, 0, 0.2, 1) 0ms,border-color 250ms cubic-bezier(0.4, 0, 0.2, 1) 0ms,color 250ms cubic-bezier(0.4, 0, 0.2, 1) 0ms;transition:background-color 250ms cubic-bezier(0.4, 0, 0.2, 1) 0ms,box-shadow 250ms cubic-bezier(0.4, 0, 0.2, 1) 0ms,border-color 250ms cubic-bezier(0.4, 0, 0.2, 1) 0ms,color 250ms cubic-bezier(0.4, 0, 0.2, 1) 0ms;color:var(--variant-containedColor);background-color:var(--variant-containedBg);box-shadow:0px 3px 1px -2px rgba(0,0,0,0.2),0px 2px 2px 0px rgba(0,0,0,0.14),0px 1px 5px 0px rgba(0,0,0,0.12);--variant-textColor:#3f6fb5;--variant-outlinedColor:#3f6fb5;--variant-outlinedBorder:rgba(63, 111, 181, 0.5);--variant-containedColor:#f5f8ff;--variant-containedBg:#3f6fb5;box-shadow:none;width:100%;-webkit-transition:background-color 250ms cubic-bezier(0.4, 0, 0.2, 1) 0ms,box-shadow 250ms cubic-bezier(0.4, 0, 0.2, 1) 0ms,border-color 250ms cubic-bezier(0.4, 0, 0.2, 1) 0ms;transition:background-color 250ms cubic-bezier(0.4, 0, 0.2, 1) 0ms,box-shadow 250ms cubic-bezier(0.4, 0, 0.2, 1) 0ms,border-color 250ms cubic-bezier(0.4, 0, 0.2, 1) 0ms;border-radius:4px;min-height:44px;padding-inline:16px;font-weight:700;background:linear-gradient(135deg, #4a78c0 0%, #3a63a4 100%);color:#f5f8ff;border:1px solid rgba(47, 86, 144, 0.52);min-height:44px;font-weight:700;border-radius:0;}</style><style data-emotion="css" data-s="">.css-1dow0ms-MuiButton-root:hover{-webkit-text-decoration:none;text-decoration:none;}</style><style data-emotion="css" data-s="">.css-1dow0ms-MuiButton-root.Mui-disabled{color:rgba(0, 0, 0, 0.26);}</style><style data-emotion="css" data-s="">.css-1dow0ms-MuiButton-root:hover{box-shadow:0px 2px 4px -1px rgba(0,0,0,0.2),0px 4px 5px 0px rgba(0,0,0,0.14),0px 1px 10px 0px rgba(0,0,0,0.12);}</style><style data-emotion="css" data-s="">@media (hover: none){.css-1dow0ms-MuiButton-root:hover{box-shadow:0px 3px 1px -2px rgba(0,0,0,0.2),0px 2px 2px 0px rgba(0,0,0,0.14),0px 1px 5px 0px rgba(0,0,0,0.12);}}</style><style data-emotion="css" data-s="">.css-1dow0ms-MuiButton-root:active{box-shadow:0px 5px 5px -3px rgba(0,0,0,0.2),0px 8px 10px 1px rgba(0,0,0,0.14),0px 3px 14px 2px rgba(0,0,0,0.12);}</style><style data-emotion="css" data-s="">.css-1dow0ms-MuiButton-root.Mui-focusVisible{box-shadow:0px 3px 5px -1px rgba(0,0,0,0.2),0px 6px 10px 0px rgba(0,0,0,0.14),0px 1px 18px 0px rgba(0,0,0,0.12);}</style><style data-emotion="css" data-s="">.css-1dow0ms-MuiButton-root.Mui-disabled{color:rgba(0, 0, 0, 0.26);box-shadow:none;background-color:rgba(0, 0, 0, 0.12);}</style><style data-emotion="css" data-s="">@media (hover: hover){.css-1dow0ms-MuiButton-root:hover{--variant-containedBg:#2f5690;--variant-textBg:rgba(63, 111, 181, 0.04);--variant-outlinedBorder:#3f6fb5;--variant-outlinedBg:rgba(63, 111, 181, 0.04);}}</style><style data-emotion="css" data-s="">.css-1dow0ms-MuiButton-root:hover{box-shadow:none;}</style><style data-emotion="css" data-s="">.css-1dow0ms-MuiButton-root.Mui-focusVisible{box-shadow:none;}</style><style data-emotion="css" data-s="">.css-1dow0ms-MuiButton-root:active{box-shadow:none;}</style><style data-emotion="css" data-s="">.css-1dow0ms-MuiButton-root.Mui-disabled{box-shadow:none;}</style><style data-emotion="css" data-s="">.css-1dow0ms-MuiButton-root.MuiButton-loading{color:transparent;}</style><style data-emotion="css" data-s="">.css-1dow0ms-MuiButton-root:focus-visible{outline:3px solid rgba(63, 111, 181, 0.4);outline-offset:2px;}</style><style data-emotion="css" data-s="">.css-1dow0ms-MuiButton-root:hover{-webkit-filter:brightness(0.97);filter:brightness(0.97);background:linear-gradient(135deg, #4a78c0 0%, #3a63a4 100%);}</style><style data-emotion="css" data-s="">.css-1dow0ms-MuiButton-root.Mui-disabled{background:rgba(63, 111, 181, 0.5);color:rgba(245, 248, 255, 0.86);}</style><style data-emotion="css" data-s="">.css-vngch6-MuiButtonBase-root-MuiButton-root{display:-webkit-inline-box;display:-webkit-inline-flex;display:-ms-inline-flexbox;display:inline-flex;-webkit-align-items:center;-webkit-box-align:center;-ms-flex-align:center;align-items:center;-webkit-box-pack:center;-ms-flex-pack:center;-webkit-justify-content:center;justify-content:center;position:relative;box-sizing:border-box;-webkit-tap-highlight-color:transparent;background-color:transparent;outline:0;border:0;margin:0;border-radius:0;padding:0;cursor:pointer;-webkit-user-select:none;-moz-user-select:none;-ms-user-select:none;user-select:none;vertical-align:middle;-moz-appearance:none;-webkit-appearance:none;-webkit-text-decoration:none;text-decoration:none;color:inherit;text-transform:none;font-weight:700;letter-spacing:0.1px;font-family:"Manrope","Segoe UI",sans-serif;font-size:0.875rem;line-height:1.75;min-width:64px;padding:6px 16px;border:0;border-radius:12px;-webkit-transition:background-color 250ms cubic-bezier(0.4, 0, 0.2, 1) 0ms,box-shadow 250ms cubic-bezier(0.4, 0, 0.2, 1) 0ms,border-color 250ms cubic-bezier(0.4, 0, 0.2, 1) 0ms,color 250ms cubic-bezier(0.4, 0, 0.2, 1) 0ms;transition:background-color 250ms cubic-bezier(0.4, 0, 0.2, 1) 0ms,box-shadow 250ms cubic-bezier(0.4, 0, 0.2, 1) 0ms,border-color 250ms cubic-bezier(0.4, 0, 0.2, 1) 0ms,color 250ms cubic-bezier(0.4, 0, 0.2, 1) 0ms;color:var(--variant-containedColor);background-color:var(--variant-containedBg);box-shadow:0px 3px 1px -2px rgba(0,0,0,0.2),0px 2px 2px 0px rgba(0,0,0,0.14),0px 1px 5px 0px rgba(0,0,0,0.12);--variant-textColor:#3f6fb5;--variant-outlinedColor:#3f6fb5;--variant-outlinedBorder:rgba(63, 111, 181, 0.5);--variant-containedColor:#f5f8ff;--variant-containedBg:#3f6fb5;box-shadow:none;width:100%;-webkit-transition:background-color 250ms cubic-bezier(0.4, 0, 0.2, 1) 0ms,box-shadow 250ms cubic-bezier(0.4, 0, 0.2, 1) 0ms,border-color 250ms cubic-bezier(0.4, 0, 0.2, 1) 0ms;transition:background-color 250ms cubic-bezier(0.4, 0, 0.2, 1) 0ms,box-shadow 250ms cubic-bezier(0.4, 0, 0.2, 1) 0ms,border-color 250ms cubic-bezier(0.4, 0, 0.2, 1) 0ms;border-radius:4px;min-height:44px;padding-inline:16px;font-weight:700;background:linear-gradient(135deg, #4a78c0 0%, #3a63a4 100%);color:#f5f8ff;border:1px solid rgba(47, 86, 144, 0.52);min-height:44px;font-weight:700;border-radius:0;}</style><style data-emotion="css" data-s="">.css-vngch6-MuiButtonBase-root-MuiButton-root::-moz-focus-inner{border-style:none;}</style><style data-emotion="css" data-s="">.css-vngch6-MuiButtonBase-root-MuiButton-root.Mui-disabled{pointer-events:none;cursor:default;}</style><style data-emotion="css" data-s="">@media print{.css-vngch6-MuiButtonBase-root-MuiButton-root{-webkit-print-color-adjust:exact;color-adjust:exact;}}</style><style data-emotion="css" data-s="">.css-vngch6-MuiButtonBase-root-MuiButton-root:hover{-webkit-text-decoration:none;text-decoration:none;}</style><style data-emotion="css" data-s="">.css-vngch6-MuiButtonBase-root-MuiButton-root.Mui-disabled{color:rgba(0, 0, 0, 0.26);}</style><style data-emotion="css" data-s="">.css-vngch6-MuiButtonBase-root-MuiButton-root:hover{box-shadow:0px 2px 4px -1px rgba(0,0,0,0.2),0px 4px 5px 0px rgba(0,0,0,0.14),0px 1px 10px 0px rgba(0,0,0,0.12);}</style><style data-emotion="css" data-s="">@media (hover: none){.css-vngch6-MuiButtonBase-root-MuiButton-root:hover{box-shadow:0px 3px 1px -2px rgba(0,0,0,0.2),0px 2px 2px 0px rgba(0,0,0,0.14),0px 1px 5px 0px rgba(0,0,0,0.12);}}</style><style data-emotion="css" data-s="">.css-vngch6-MuiButtonBase-root-MuiButton-root:active{box-shadow:0px 5px 5px -3px rgba(0,0,0,0.2),0px 8px 10px 1px rgba(0,0,0,0.14),0px 3px 14px 2px rgba(0,0,0,0.12);}</style><style data-emotion="css" data-s="">.css-vngch6-MuiButtonBase-root-MuiButton-root.Mui-focusVisible{box-shadow:0px 3px 5px -1px rgba(0,0,0,0.2),0px 6px 10px 0px rgba(0,0,0,0.14),0px 1px 18px 0px rgba(0,0,0,0.12);}</style><style data-emotion="css" data-s="">.css-vngch6-MuiButtonBase-root-MuiButton-root.Mui-disabled{color:rgba(0, 0, 0, 0.26);box-shadow:none;background-color:rgba(0, 0, 0, 0.12);}</style><style data-emotion="css" data-s="">@media (hover: hover){.css-vngch6-MuiButtonBase-root-MuiButton-root:hover{--variant-containedBg:#2f5690;--variant-textBg:rgba(63, 111, 181, 0.04);--variant-outlinedBorder:#3f6fb5;--variant-outlinedBg:rgba(63, 111, 181, 0.04);}}</style><style data-emotion="css" data-s="">.css-vngch6-MuiButtonBase-root-MuiButton-root:hover{box-shadow:none;}</style><style data-emotion="css" data-s="">.css-vngch6-MuiButtonBase-root-MuiButton-root.Mui-focusVisible{box-shadow:none;}</style><style data-emotion="css" data-s="">.css-vngch6-MuiButtonBase-root-MuiButton-root:active{box-shadow:none;}</style><style data-emotion="css" data-s="">.css-vngch6-MuiButtonBase-root-MuiButton-root.Mui-disabled{box-shadow:none;}</style><style data-emotion="css" data-s="">.css-vngch6-MuiButtonBase-root-MuiButton-root.MuiButton-loading{color:transparent;}</style><style data-emotion="css" data-s="">.css-vngch6-MuiButtonBase-root-MuiButton-root:focus-visible{outline:3px solid rgba(63, 111, 181, 0.4);outline-offset:2px;}</style><style data-emotion="css" data-s="">.css-vngch6-MuiButtonBase-root-MuiButton-root:hover{-webkit-filter:brightness(0.97);filter:brightness(0.97);background:linear-gradient(135deg, #4a78c0 0%, #3a63a4 100%);}</style><style data-emotion="css" data-s="">.css-vngch6-MuiButtonBase-root-MuiButton-root.Mui-disabled{background:rgba(63, 111, 181, 0.5);color:rgba(245, 248, 255, 0.86);}</style></head>
+  <body>
+    <div id="root"><div style="min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 32px 16px; background: var(--color-background-secondary);"><div style="width: 100%; max-width: 380px;"><div style="text-align: center; margin-bottom: 28px;"><div style="width: 52px; height: 52px; border-radius: 14px; background: rgb(238, 237, 254); display: flex; align-items: center; justify-content: center; margin: 0px auto 16px;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><rect x="3" y="11" width="18" height="11" rx="2" stroke="#3C3489" stroke-width="1.8"></rect><path d="M7 11V7a5 5 0 0110 0v4" stroke="#3C3489" stroke-width="1.8" stroke-linecap="round"></path></svg></div><div style="font-size: 22px; font-weight: 500; margin-bottom: 4px;">Bienvenido</div><div style="font-size: 13px; color: var(--color-text-secondary);">Ingresa con tu cuenta para continuar</div></div><div style="background: var(--color-background-primary); border-radius: 0px; padding: 28px 24px; border: 0.5px solid var(--color-border-tertiary); box-shadow: rgba(0, 0, 0, 0.08) 0px 4px 24px, rgba(0, 0, 0, 0.04) 0px 1px 4px; display: grid; gap: 14px;"><div><div style="display: flex; justify-content: space-between; margin-bottom: 6px; align-items: baseline; flex-wrap: wrap; gap: 6px;"><span style="font-size: 13px; font-weight: 600; color: var(--color-text-secondary);">Usuario</span></div><input placeholder="Ej: parrilla" value="" style="width: 100%; box-sizing: border-box;"></div><div><div style="display: flex; justify-content: space-between; margin-bottom: 6px; align-items: baseline; flex-wrap: wrap; gap: 6px;"><span style="font-size: 13px; font-weight: 600; color: var(--color-text-secondary);">Contrasena</span></div><div style="position: relative;"><input type="password" placeholder="" value="" style="width: 100%; box-sizing: border-box; padding-right: 50px;"><button style="position: absolute; right: 10px; top: 50%; transform: translateY(-50%); background: none; border-width: medium; border-style: none; border-color: currentcolor; border-image: initial; cursor: pointer; color: var(--color-text-secondary); font-size: 12px;">Ver</button></div></div><button class="MuiButtonBase-root MuiButton-root MuiButton-contained MuiButton-containedPrimary MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorPrimary MuiButton-disableElevation MuiButton-fullWidth MuiButton-root MuiButton-contained MuiButton-containedPrimary MuiButton-sizeMedium MuiButton-containedSizeMedium MuiButton-colorPrimary MuiButton-disableElevation MuiButton-fullWidth css-vngch6-MuiButtonBase-root-MuiButton-root" tabindex="0" type="button">Ingresar</button></div><div style="text-align: center; margin-top: 16px;"><button style="background: none; border-width: medium; border-style: none; border-color: currentcolor; border-image: initial; cursor: pointer; font-size: 12px; color: var(--color-text-secondary); text-decoration: underline;">¿Sos repartidor? Ingresá desde acá</button><div style="height: 6px;"></div><button style="background: none; border-width: medium; border-style: none; border-color: currentcolor; border-image: initial; cursor: pointer; font-size: 12px; color: var(--color-text-secondary); text-decoration: underline;">¿Sos mozo? Ingresá desde acá</button></div></div></div></div>
+    <script type="module" src="/src/main.jsx?t=1775858983134"></script>
+  
+
+</body></html>

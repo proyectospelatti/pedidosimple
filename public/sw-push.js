@@ -67,6 +67,7 @@ self.addEventListener("message", (event) => {
   if (event.data && event.data.type === "NOTIFICATION_CLEARED") {
     // Cerrar todas las notificaciones inmediatamente
     self.registration.getNotifications().then((notifications) => {
+      if (!Array.isArray(notifications) || notifications.length === 0) return;
       console.log(`[SW] Cerrando ${notifications.length} notificaciones`);
       notifications.forEach((notification) => {
         console.log(`[SW] Cerrando: ${notification.title}`);

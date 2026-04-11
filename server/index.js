@@ -130,8 +130,19 @@ function parseJsonSafe(value, fallback) {
 }
 
 const ALLOWED_MESA_ESTADOS = new Set(["libre", "ocupada", "reservada", "sucia"]);
-const ALLOWED_MESA_FORMAS = new Set(["cuadrada", "redonda", "rectangular"]);
-const ALLOWED_MESA_ROTACIONES = new Set([0, 90]);
+const ALLOWED_MESA_FORMAS = new Set(["cuadrada", "redonda", "rectangular", "banqueta", "silla"]);
+const ALLOWED_MESA_ROTACIONES = new Set([0, 90, 180, 270]);
+const ALLOWED_PLANO_OBJECT_ROTATIONS = new Set([0, 90, 180, 270]);
+const ALLOWED_PLANO_OBJECT_TYPES = new Set(["barra", "escenario", "columna", "puerta", "caja", "texto"]);
+const PLANO_WIDTH = 1080;
+const PLANO_HEIGHT = 640;
+const PLANO_PADDING = 28;
+const PLANO_MIN_WIDTH = 720;
+const PLANO_MAX_WIDTH = 2400;
+const PLANO_MIN_HEIGHT = 420;
+const PLANO_MAX_HEIGHT = 1600;
+const PLANO_OBJECT_MIN_SIZE = 24;
+const PLANO_OBJECT_MAX_SIZE = 50000;
 const MESA_LARGO_MIN = 1;
 const MESA_LARGO_MAX = 2.4;
 const MESA_LOCK_TTL_MIN_MS = 10_000;
@@ -141,6 +152,63 @@ const MESA_PRESENCE_TTL_MIN_MS = 5_000;
 const MESA_PRESENCE_TTL_MAX_MS = 120_000;
 const MESA_PRESENCE_VIEWS = new Set(["mapa", "editar", "historial"]);
 const mesasPresenceStore = new Map();
+
+function parseLayoutJson(value) {
+  const parsed = parseJsonSafe(value, []);
+  if (Array.isArray(parsed)) {
+    return { mesas: parsed, objetos: [], plano: null };
+  }
+  if (parsed && typeof parsed === "object") {
+    return {
+      mesas: Array.isArray(parsed.mesas) ? parsed.mesas : [],
+      objetos: Array.isArray(parsed.objetos) ? parsed.objetos : [],
+      plano: parsed.plano && typeof parsed.plano === "object" ? parsed.plano : null,
+    };
+  }
+  return { mesas: [], objetos: [], plano: null };
+}
+
+function serializeLayoutJson(state) {
+  return JSON.stringify({
+    mesas: Array.isArray(state?.mesas) ? state.mesas : [],
+    objetos: Array.isArray(state?.objetos) ? state.objetos : [],
+    plano: state?.plano && typeof state.plano === "object" ? state.plano : normalizePlanoConfig(),
+  });
+}
+
+function normalizePlanoConfig(input = {}) {
+  const plano = input && typeof input === "object" ? input : {};
+  return {
+    width: Math.min(PLANO_MAX_WIDTH, Math.max(PLANO_MIN_WIDTH, Math.floor(toNumber(plano?.width, PLANO_WIDTH)))),
+    height: Math.min(PLANO_MAX_HEIGHT, Math.max(PLANO_MIN_HEIGHT, Math.floor(toNumber(plano?.height, PLANO_HEIGHT)))),
+  };
+}
+
+function getMesaServerVisualSize(input = {}) {
+  const forma = String(input?.forma || "");
+  const sillas = Math.max(1, Math.floor(toNumber(input?.sillas, 4)));
+  const largoFactor = Math.min(
+    MESA_LARGO_MAX,
+    Math.max(MESA_LARGO_MIN, Number(toNumber(input?.largoFactor, 1).toFixed(2))),
+  );
+  const rotacionValue = Math.round(toNumber(input?.rotacion, 0));
+  const rotacion = ALLOWED_MESA_ROTACIONES.has(rotacionValue) ? rotacionValue : 0;
+  const vertical = rotacion === 90 || rotacion === 270;
+  if (forma === "banqueta") return { width: 56, height: 56 };
+  if (forma === "silla") return { width: 44, height: 44 };
+  if (forma === "redonda") {
+    const size = sillas >= 8 ? 104 : sillas >= 6 ? 96 : 88;
+    return { width: size, height: size };
+  }
+  if (forma === "rectangular") {
+    const baseWidth = sillas >= 10 ? 176 : sillas >= 8 ? 160 : sillas >= 6 ? 142 : 124;
+    const width = Math.round(baseWidth * largoFactor);
+    const height = 82;
+    return vertical ? { width: height, height: width } : { width, height };
+  }
+  const size = sillas >= 8 ? 108 : sillas >= 6 ? 96 : 88;
+  return { width: size, height: size };
+}
 
 function normalizeMesaLock(input = {}) {
   const lock = input && typeof input === "object" ? input : {};
@@ -228,18 +296,19 @@ function normalizeMesaPagos(input = {}) {
 }
 
 function normalizeMesasStatePayload(input = {}) {
+  const plano = normalizePlanoConfig(input?.plano);
   const mesasInput = Array.isArray(input?.mesas) ? input.mesas : [];
   const mesas = mesasInput
     .map((mesa, idx) => {
       const id = toNumber(mesa?.id, idx + 1);
       if (!Number.isFinite(id) || id <= 0) return null;
       const numero = String(mesa?.numero || id).trim() || String(id);
-      const x = Math.max(0, Math.floor(toNumber(mesa?.x, 0)));
-      const y = Math.max(0, Math.floor(toNumber(mesa?.y, 0)));
-      const sillas = Math.max(1, Math.floor(toNumber(mesa?.sillas, 4)));
       const forma = ALLOWED_MESA_FORMAS.has(String(mesa?.forma || ""))
         ? String(mesa.forma)
         : "cuadrada";
+      const sillas = (forma === "banqueta" || forma === "silla")
+        ? 1
+        : Math.max(1, Math.floor(toNumber(mesa?.sillas, 4)));
       const estado = ALLOWED_MESA_ESTADOS.has(String(mesa?.estado || ""))
         ? String(mesa.estado)
         : "libre";
@@ -249,6 +318,11 @@ function normalizeMesasStatePayload(input = {}) {
         MESA_LARGO_MAX,
         Math.max(MESA_LARGO_MIN, Number(toNumber(mesa?.largoFactor, 1).toFixed(2))),
       );
+      const size = getMesaServerVisualSize({ forma, sillas, largoFactor, rotacion });
+      const maxX = Math.max(PLANO_PADDING, plano.width - size.width - PLANO_PADDING);
+      const maxY = Math.max(PLANO_PADDING, plano.height - size.height - PLANO_PADDING);
+      const x = Math.min(maxX, Math.max(PLANO_PADDING, Math.floor(toNumber(mesa?.x, PLANO_PADDING))));
+      const y = Math.min(maxY, Math.max(PLANO_PADDING, Math.floor(toNumber(mesa?.y, PLANO_PADDING))));
       return {
         id,
         numero,
@@ -265,6 +339,43 @@ function normalizeMesasStatePayload(input = {}) {
     })
     .filter(Boolean)
     .slice(0, 500);
+
+  const objetosInput = Array.isArray(input?.objetos)
+    ? input.objetos
+    : Array.isArray(input?.objetosPlano)
+      ? input.objetosPlano
+      : [];
+  const objetos = objetosInput
+    .map((objeto, idx) => {
+      const rawId = String(objeto?.id || "").trim();
+      const id = rawId || `obj-${idx + 1}`;
+      const tipo = ALLOWED_PLANO_OBJECT_TYPES.has(String(objeto?.tipo || ""))
+        ? String(objeto.tipo)
+        : "barra";
+      const rotacionValue = Math.round(toNumber(objeto?.rotacion, 0));
+      const rotacion = ALLOWED_PLANO_OBJECT_ROTATIONS.has(rotacionValue) ? rotacionValue : 0;
+      const maxObjectWidth = Math.max(PLANO_OBJECT_MIN_SIZE, PLANO_OBJECT_MAX_SIZE);
+      const maxObjectHeight = Math.max(PLANO_OBJECT_MIN_SIZE, PLANO_OBJECT_MAX_SIZE);
+      const width = Math.min(
+        maxObjectWidth,
+        Math.max(PLANO_OBJECT_MIN_SIZE, Math.floor(toNumber(objeto?.width, 120))),
+      );
+      const height = Math.min(
+        maxObjectHeight,
+        Math.max(PLANO_OBJECT_MIN_SIZE, Math.floor(toNumber(objeto?.height, 60))),
+      );
+      const vertical = rotacion === 90 || rotacion === 270;
+      const boundsWidth = vertical ? height : width;
+      const boundsHeight = vertical ? width : height;
+      const maxX = Math.max(PLANO_PADDING, plano.width - boundsWidth - PLANO_PADDING);
+      const maxY = Math.max(PLANO_PADDING, plano.height - boundsHeight - PLANO_PADDING);
+      const x = Math.min(maxX, Math.max(PLANO_PADDING, Math.floor(toNumber(objeto?.x, PLANO_PADDING))));
+      const y = Math.min(maxY, Math.max(PLANO_PADDING, Math.floor(toNumber(objeto?.y, PLANO_PADDING))));
+      const label = String(objeto?.label || "").trim().slice(0, 80);
+      return { id, tipo, label, x, y, width, height, rotacion };
+    })
+    .filter(Boolean)
+    .slice(0, 120);
 
   const mesasIdSet = new Set(mesas.map((mesa) => String(mesa.id)));
 
@@ -328,7 +439,7 @@ function normalizeMesasStatePayload(input = {}) {
     .sort((a, b) => new Date(b.cerradaEn).getTime() - new Date(a.cerradaEn).getTime())
     .map(({ order, ...entry }) => entry);
 
-  return { mesas, cuentas, historial };
+  return { mesas, cuentas, historial, objetos, plano };
 }
 
 function mergeMesasLocks(nextState, currentState) {
@@ -390,7 +501,11 @@ function mergeMesasStateForMozo(nextState, currentState) {
     });
   const historial = [...currentHistory, ...newEntries]
     .sort((a, b) => new Date(b?.cerradaEn || 0).getTime() - new Date(a?.cerradaEn || 0).getTime());
-  return { mesas, cuentas, historial };
+  const objetos = Array.isArray(currentState?.objetos) ? currentState.objetos : [];
+  const plano = currentState?.plano && typeof currentState.plano === "object"
+    ? normalizePlanoConfig(currentState.plano)
+    : normalizePlanoConfig();
+  return { mesas, cuentas, historial, objetos, plano };
 }
 
 function cleanupMesasPresence(comercioId, nowMs = Date.now()) {
@@ -711,7 +826,7 @@ async function handlePushDispatch(comercioId, pedidoId) {
   const clienteNombre = String((pedido.cliente || {}).nombre || "Cliente");
   const pushPayload = {
     title: `Nuevo pedido - ${comercioNombre}`,
-    body: `${clienteNombre} • ${formatMoney(pedido.total || 0)}`,
+    body: `${clienteNombre} | ${formatMoney(pedido.total || 0)}`,
     tag: `pedido_${pedidoId}`,
     data: { type: "new_order", pedidoId, comercioId, url: "/" },
   };
@@ -854,8 +969,11 @@ app.get("/api/mesas/:comercioId", async (req, res) => {
       "SELECT layout_json, cuentas_json, historial_json, updated_at FROM comercio_mesas_state WHERE comercio_id = ? LIMIT 1",
       [comercioId],
     );
+    const layout = parseLayoutJson(row?.layout_json);
     const state = normalizeMesasStatePayload({
-      mesas: parseJsonSafe(row?.layout_json, []),
+      mesas: layout.mesas,
+      objetos: layout.objetos,
+      plano: layout.plano,
       cuentas: parseJsonSafe(row?.cuentas_json, {}),
       historial: parseJsonSafe(row?.historial_json, []),
     });
@@ -950,8 +1068,10 @@ app.put("/api/mesas/:comercioId", async (req, res) => {
       "SELECT layout_json, cuentas_json, historial_json FROM comercio_mesas_state WHERE comercio_id = ? LIMIT 1",
       [comercioId],
     );
+    const currentLayout = parseLayoutJson(currentRow?.layout_json);
     const currentState = normalizeMesasStatePayload({
-      mesas: parseJsonSafe(currentRow?.layout_json, []),
+      mesas: currentLayout.mesas,
+      objetos: currentLayout.objetos,
       cuentas: parseJsonSafe(currentRow?.cuentas_json, {}),
       historial: parseJsonSafe(currentRow?.historial_json, []),
     });
@@ -966,7 +1086,7 @@ app.put("/api/mesas/:comercioId", async (req, res) => {
       `INSERT INTO comercio_mesas_state (comercio_id, layout_json, cuentas_json, historial_json)
        VALUES (?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE layout_json = VALUES(layout_json), cuentas_json = VALUES(cuentas_json), historial_json = VALUES(historial_json), updated_at = CURRENT_TIMESTAMP`,
-      [comercioId, JSON.stringify(state.mesas), JSON.stringify(state.cuentas), JSON.stringify(state.historial)],
+      [comercioId, serializeLayoutJson(state), JSON.stringify(state.cuentas), JSON.stringify(state.historial)],
     );
     return ok(res, { comercioId, ...state });
   } catch (error) {
@@ -995,8 +1115,10 @@ app.post("/api/mesas/:comercioId/lock", async (req, res) => {
       "SELECT layout_json, cuentas_json, historial_json FROM comercio_mesas_state WHERE comercio_id = ? LIMIT 1",
       [comercioId],
     );
+    const layout = parseLayoutJson(row?.layout_json);
     const state = normalizeMesasStatePayload({
-      mesas: parseJsonSafe(row?.layout_json, []),
+      mesas: layout.mesas,
+      objetos: layout.objetos,
       cuentas: parseJsonSafe(row?.cuentas_json, {}),
       historial: parseJsonSafe(row?.historial_json, []),
     });
@@ -1022,7 +1144,7 @@ app.post("/api/mesas/:comercioId/lock", async (req, res) => {
       `INSERT INTO comercio_mesas_state (comercio_id, layout_json, cuentas_json, historial_json)
        VALUES (?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE layout_json = VALUES(layout_json), cuentas_json = VALUES(cuentas_json), historial_json = VALUES(historial_json), updated_at = CURRENT_TIMESTAMP`,
-      [comercioId, JSON.stringify(state.mesas), JSON.stringify(state.cuentas), JSON.stringify(state.historial)],
+      [comercioId, serializeLayoutJson(state), JSON.stringify(state.cuentas), JSON.stringify(state.historial)],
     );
 
     return ok(res, { comercioId, mesaId, lock: nextLock, state });
@@ -1050,8 +1172,10 @@ app.post("/api/mesas/:comercioId/unlock", async (req, res) => {
       "SELECT layout_json, cuentas_json, historial_json FROM comercio_mesas_state WHERE comercio_id = ? LIMIT 1",
       [comercioId],
     );
+    const layout = parseLayoutJson(row?.layout_json);
     const state = normalizeMesasStatePayload({
-      mesas: parseJsonSafe(row?.layout_json, []),
+      mesas: layout.mesas,
+      objetos: layout.objetos,
       cuentas: parseJsonSafe(row?.cuentas_json, {}),
       historial: parseJsonSafe(row?.historial_json, []),
     });
@@ -1065,7 +1189,7 @@ app.post("/api/mesas/:comercioId/unlock", async (req, res) => {
         `INSERT INTO comercio_mesas_state (comercio_id, layout_json, cuentas_json, historial_json)
          VALUES (?, ?, ?, ?)
          ON DUPLICATE KEY UPDATE layout_json = VALUES(layout_json), cuentas_json = VALUES(cuentas_json), historial_json = VALUES(historial_json), updated_at = CURRENT_TIMESTAMP`,
-        [comercioId, JSON.stringify(state.mesas), JSON.stringify(state.cuentas), JSON.stringify(state.historial)],
+        [comercioId, serializeLayoutJson(state), JSON.stringify(state.cuentas), JSON.stringify(state.historial)],
       );
     }
 
@@ -1518,3 +1642,4 @@ if (fs.existsSync(distDir)) {
 app.listen(config.port, config.host, () => {
   console.log(`Hostinger API lista en http://${config.host}:${config.port}`);
 });
+
