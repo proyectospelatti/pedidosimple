@@ -10,6 +10,11 @@ test-results/
 *.log
 tmp-*.png
 tmp_*.js
+mesas_antes_editar.png
+mesas_despues_editar.png
+despues_de_agregar_mesa.png
+reporte_final.txt
+test_login_timeout.png
 .claude/
 .cursor/
 .minimax/
