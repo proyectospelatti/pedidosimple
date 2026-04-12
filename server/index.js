@@ -153,6 +153,307 @@ const MESA_PRESENCE_TTL_MAX_MS = 120_000;
 const MESA_PRESENCE_VIEWS = new Set(["mapa", "editar", "historial"]);
 const mesasPresenceStore = new Map();
 
+function roundMoney(value) {
+  const amount = Number(value || 0);
+  if (!Number.isFinite(amount) || amount <= 0) return 0;
+  return Math.round(amount * 100) / 100;
+}
+
+function normalizeTrackingToken(value) {
+  const token = String(value || "").trim();
+  return token || null;
+}
+
+function generateTrackingToken() {
+  return randomHex(18);
+}
+
+async function ensurePedidoTrackingToken(pedidoId, currentToken = null) {
+  const normalized = normalizeTrackingToken(currentToken);
+  if (normalized) return normalized;
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const candidate = generateTrackingToken();
+    try {
+      await query(
+        "UPDATE pedidos SET tracking_token = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND (tracking_token IS NULL OR tracking_token = '')",
+        [candidate, pedidoId],
+      );
+      const row = await queryOne("SELECT tracking_token FROM pedidos WHERE id = ? LIMIT 1", [pedidoId]);
+      const saved = normalizeTrackingToken(row?.tracking_token);
+      if (saved) return saved;
+    } catch (error) {
+      if (String(error?.code || "") !== "ER_DUP_ENTRY") throw error;
+    }
+  }
+  throw new Error("No se pudo generar tracking token unico.");
+}
+
+async function mapPedidoRowWithTracking(row) {
+  if (!row) return null;
+  const trackingToken = await ensurePedidoTrackingToken(row.id, row.tracking_token);
+  return mapPedidoDbRowToModel({ ...row, tracking_token: trackingToken });
+}
+
+async function mapPedidoRowsWithTracking(rows = []) {
+  const pedidos = [];
+  for (const row of rows || []) {
+    const pedido = await mapPedidoRowWithTracking(row);
+    if (pedido) pedidos.push(pedido);
+  }
+  return pedidos;
+}
+
+function getItemUnidadesActivas(item = {}) {
+  const unidades = Array.isArray(item?.unidades) ? item.unidades : [];
+  return unidades
+    .map((unidad, index) => {
+      const precio = roundMoney(unidad?.precio);
+      const grupoCantidad = Math.floor(toNumber(unidad?.grupoCantidad ?? unidad?.cantidad, 0));
+      return {
+        id: Number(unidad?.id) || index + 1,
+        nombre: String(unidad?.nombre || "").trim(),
+        precio,
+        ...(grupoCantidad > 0 ? { grupoCantidad } : {}),
+        esMitad: unidad?.esMitad === true,
+        on: unidad?.on !== false,
+      };
+    })
+    .filter((unidad) => unidad.on !== false && unidad.nombre && unidad.precio > 0);
+}
+
+function getMenuItemPrecioBase(item = {}, unidadId = null) {
+  const unidades = getItemUnidadesActivas(item);
+  if (unidadId != null) {
+    const matched = unidades.find((unidad) => Number(unidad.id) === Number(unidadId));
+    if (matched?.precio > 0) return matched.precio;
+  }
+  if (unidades.length > 0) return roundMoney(unidades[0].precio);
+  return roundMoney(item?.precio);
+}
+
+function normalizeEscalasVolumen(escalas = []) {
+  if (!Array.isArray(escalas)) return [];
+  const unique = new Map();
+  escalas.forEach((escala) => {
+    const desde = Math.floor(toNumber(escala?.desde, 0));
+    const precioPorUnidad = roundMoney(escala?.precioPorUnidad);
+    const precioTotal = roundMoney(escala?.precioTotal);
+    if (desde <= 0) return;
+    if (precioPorUnidad <= 0 && precioTotal <= 0) return;
+    const normalized = {
+      desde,
+      ...(precioPorUnidad > 0 ? { precioPorUnidad } : {}),
+      ...(precioTotal > 0 ? { precioTotal } : {}),
+    };
+    const key = `${normalized.desde}|${normalized.precioPorUnidad || ""}|${normalized.precioTotal || ""}`;
+    if (!unique.has(key)) unique.set(key, normalized);
+  });
+  return Array.from(unique.values()).sort((a, b) => b.desde - a.desde);
+}
+
+function getEscalaCostoCombo(escala = {}) {
+  const precioTotal = roundMoney(escala?.precioTotal);
+  if (precioTotal > 0) return precioTotal;
+  const precioPorUnidad = roundMoney(escala?.precioPorUnidad);
+  const desde = Math.floor(toNumber(escala?.desde, 0));
+  if (precioPorUnidad <= 0 || desde <= 0) return 0;
+  return roundMoney(precioPorUnidad * desde);
+}
+
+function inferGrupoCantidadDesdeNombre(nombre = "") {
+  const texto = normalizeText(nombre);
+  if (!texto) return 1;
+  if (texto.includes("media docena") || texto.includes("1/2 docena") || texto.includes("half dozen")) return 6;
+  if (texto.includes("docena")) return 12;
+  const patrones = [
+    /(?:^|\s)x\s*(\d+)(?:\s|$)/,
+    /(?:^|\s)(\d+)\s*(?:u|ud|uds|unidad|unidades|pieza|piezas|items?)(?:\s|$)/,
+  ];
+  for (const patron of patrones) {
+    const match = texto.match(patron);
+    const cantidad = Number(match?.[1] || 0);
+    if (Number.isFinite(cantidad) && cantidad > 0) return Math.floor(cantidad);
+  }
+  return 1;
+}
+
+function getCantidadGrupoPorPayload(item = {}) {
+  const explicit = Math.floor(toNumber(item?.grupoCantidad ?? item?.unidad?.grupoCantidad ?? item?.unidad?.cantidad, 0));
+  if (explicit > 0) return explicit;
+  return inferGrupoCantidadDesdeNombre(item?.unidad?.nombre || item?.nombre || "");
+}
+
+function expandirComponentesGrupo(items = []) {
+  const componentes = [];
+  items.forEach((item) => {
+    const costo = roundMoney(item?.precio);
+    const cantidadLineas = Math.max(0, Math.floor(toNumber(item?.qty, 0)));
+    const unidadesGrupo = getCantidadGrupoPorPayload(item);
+    if (costo <= 0 || cantidadLineas <= 0 || unidadesGrupo <= 0) return;
+    for (let i = 0; i < cantidadLineas; i += 1) {
+      componentes.push({ unidades: unidadesGrupo, costo });
+    }
+  });
+  return componentes;
+}
+
+function calcularTotalGrupoConEscalaPorUnidad(items = [], escalas = []) {
+  const totalUnidades = items.reduce((acc, item) => acc + (getCantidadGrupoPorPayload(item) * Math.max(0, Math.floor(toNumber(item?.qty, 0)))), 0);
+  const escalaAplicable = escalas.find((escala) => totalUnidades >= escala.desde && roundMoney(escala.precioPorUnidad) > 0);
+  if (!escalaAplicable) return roundMoney(items.reduce((acc, item) => acc + (roundMoney(item?.precio) * Math.max(0, Math.floor(toNumber(item?.qty, 0)))), 0));
+  return roundMoney(totalUnidades * roundMoney(escalaAplicable.precioPorUnidad));
+}
+
+function calcularTotalGrupoConCombos(items = [], escalas = []) {
+  const componentes = expandirComponentesGrupo(items);
+  if (componentes.length === 0) return 0;
+  const packs = escalas
+    .map((escala) => ({ size: Math.floor(toNumber(escala?.desde, 0)), cost: getEscalaCostoCombo(escala) }))
+    .filter((pack) => pack.size > 0 && pack.cost > 0);
+  const totalUnidades = componentes.reduce((acc, componente) => acc + componente.unidades, 0);
+  const baseTotal = roundMoney(componentes.reduce((acc, componente) => acc + componente.costo, 0));
+  if (packs.length === 0 || totalUnidades <= 0) return baseTotal;
+  const INF = Number.POSITIVE_INFINITY;
+  const maxCostoBase = Array(totalUnidades + 1).fill(-INF);
+  maxCostoBase[0] = 0;
+  componentes.forEach((componente) => {
+    for (let cubiertas = totalUnidades; cubiertas >= componente.unidades; cubiertas -= 1) {
+      if (!Number.isFinite(maxCostoBase[cubiertas - componente.unidades])) continue;
+      maxCostoBase[cubiertas] = Math.max(
+        maxCostoBase[cubiertas],
+        roundMoney(maxCostoBase[cubiertas - componente.unidades] + componente.costo),
+      );
+    }
+  });
+  const minCostoCombo = Array(totalUnidades + 1).fill(INF);
+  minCostoCombo[0] = 0;
+  for (let cubiertas = 1; cubiertas <= totalUnidades; cubiertas += 1) {
+    packs.forEach((pack) => {
+      if (cubiertas < pack.size || !Number.isFinite(minCostoCombo[cubiertas - pack.size])) return;
+      minCostoCombo[cubiertas] = Math.min(
+        minCostoCombo[cubiertas],
+        roundMoney(minCostoCombo[cubiertas - pack.size] + pack.cost),
+      );
+    });
+  }
+  let best = baseTotal;
+  for (let covered = 1; covered <= totalUnidades; covered += 1) {
+    if (!Number.isFinite(maxCostoBase[covered]) || !Number.isFinite(minCostoCombo[covered])) continue;
+    const candidate = roundMoney(baseTotal - maxCostoBase[covered] + minCostoCombo[covered]);
+    if (candidate < best) best = candidate;
+  }
+  return best;
+}
+
+function calcularTotalGrupo(items = []) {
+  const escalas = normalizeEscalasVolumen(items.flatMap((item) => item?.escalaVolumen || []));
+  if (escalas.length === 0) {
+    return roundMoney(items.reduce((acc, item) => acc + (roundMoney(item?.precio) * Math.max(0, Math.floor(toNumber(item?.qty, 0)))), 0));
+  }
+  const usaCombos = escalas.some((escala) => roundMoney(escala?.precioTotal) > 0);
+  return usaCombos
+    ? calcularTotalGrupoConCombos(items, escalas)
+    : calcularTotalGrupoConEscalaPorUnidad(items, escalas);
+}
+
+function sanitizePedidoItemsForPersist(items = [], comercio = null) {
+  if (!Array.isArray(items) || items.length === 0) {
+    return { items: [], subtotal: 0 };
+  }
+  const menu = Array.isArray(comercio?.menu) ? comercio.menu : [];
+  const nextItems = items.map((rawItem, index) => {
+    const itemId = Number(rawItem?.itemId || 0);
+    if (!Number.isFinite(itemId) || itemId <= 0) {
+      throw new Error(`El item #${index + 1} no tiene itemId valido.`);
+    }
+    const menuItem = menu.find((entry) => Number(entry?.id) === itemId);
+    if (!menuItem || menuItem.on === false) {
+      throw new Error(`El item #${index + 1} no existe o no esta disponible.`);
+    }
+    const qty = Math.max(1, Math.floor(toNumber(rawItem?.qty, 1)));
+    const unidadId = rawItem?.unidad?.id != null ? Number(rawItem.unidad.id) : null;
+    const precioBase = getMenuItemPrecioBase(menuItem, unidadId);
+    const ingredientesSeleccionados = Array.isArray(rawItem?.ingredientes) ? rawItem.ingredientes : [];
+    const ingredientesMenu = Array.isArray(menuItem?.ingredientes) ? menuItem.ingredientes : [];
+    const ingredientesNormalizados = ingredientesSeleccionados.map((ingrediente, ingredienteIndex) => {
+      const rawNombre = String(ingrediente?.nombre || ingrediente || "").trim();
+      if (!rawNombre) {
+        throw new Error(`El ingrediente #${ingredienteIndex + 1} del item #${index + 1} es invalido.`);
+      }
+      const ingredienteMenu = ingredientesMenu.find((entry) => {
+        if (ingrediente?.id != null && Number(entry?.id) === Number(ingrediente.id)) return true;
+        return normalizeText(entry?.nombre) === normalizeText(rawNombre);
+      });
+      if (!ingredienteMenu) {
+        throw new Error(`El ingrediente "${rawNombre}" no existe para ${menuItem.nombre}.`);
+      }
+      const extra = roundMoney(ingredienteMenu?.extra);
+      return {
+        id: Number(ingredienteMenu?.id || ingrediente?.id || ingredienteIndex + 1),
+        nombre: String(ingredienteMenu?.nombre || rawNombre).trim(),
+        ...(extra > 0 ? { extra } : {}),
+      };
+    });
+    const precioExtras = roundMoney(ingredientesNormalizados.reduce((acc, ingrediente) => acc + roundMoney(ingrediente?.extra), 0));
+    const precio = roundMoney(precioBase + precioExtras);
+    const unidades = getItemUnidadesActivas(menuItem);
+    const unidad = unidadId != null
+      ? (unidades.find((entry) => Number(entry.id) === unidadId) || null)
+      : (unidades[0] || null);
+    return {
+      itemId,
+      nombre: unidad ? `${menuItem.nombre} (${unidad.nombre})` : String(menuItem.nombre || rawItem?.nombre || `Item ${index + 1}`),
+      qty,
+      precio,
+      precioBase,
+      precioExtras,
+      ingredientes: ingredientesNormalizados,
+      unidad: unidad
+        ? {
+            id: unidad.id,
+            nombre: unidad.nombre,
+            precio: unidad.precio,
+            ...(unidad.grupoCantidad ? { grupoCantidad: unidad.grupoCantidad } : {}),
+            ...(unidad.esMitad === true ? { esMitad: true } : {}),
+          }
+        : null,
+      grupoCantidad: unidad?.grupoCantidad || getCantidadGrupoPorPayload({ unidad, nombre: menuItem?.nombre }),
+      grupoVolumen: String(menuItem?.grupoVolumen || "").trim().toLowerCase() || null,
+      escalaVolumen: normalizeEscalasVolumen(menuItem?.escalaVolumen || []),
+    };
+  });
+  const grupos = {};
+  const sinGrupo = [];
+  nextItems.forEach((item) => {
+    if (item.grupoVolumen) {
+      if (!grupos[item.grupoVolumen]) grupos[item.grupoVolumen] = [];
+      grupos[item.grupoVolumen].push(item);
+      return;
+    }
+    sinGrupo.push(item);
+  });
+  let subtotal = roundMoney(sinGrupo.reduce((acc, item) => acc + (item.precio * item.qty), 0));
+  for (const groupedItems of Object.values(grupos)) {
+    subtotal = roundMoney(subtotal + calcularTotalGrupo(groupedItems));
+  }
+  return { items: nextItems, subtotal };
+}
+
+function sanitizePedidoPayloadForPersist(payload = {}, comercio = null) {
+  const { items, subtotal } = sanitizePedidoItemsForPersist(payload?.items || [], comercio);
+  const envio = payload?.envio && typeof payload.envio === "object"
+    ? { ...payload.envio, costo: roundMoney(payload?.envio?.costo) }
+    : {};
+  const total = roundMoney(subtotal + roundMoney(envio?.costo));
+  return {
+    ...payload,
+    items,
+    envio,
+    pago: payload?.pago && typeof payload.pago === "object" ? { ...payload.pago } : {},
+    total,
+  };
+}
+
 function parseLayoutJson(value) {
   const parsed = parseJsonSafe(value, []);
   if (Array.isArray(parsed)) {
@@ -592,22 +893,22 @@ async function findPanelUserByUsername(usuario) {
 
 async function findDeliveryUserByUsername(usuario) {
   const normalized = toLowerTrim(usuario);
-  if (!normalized) return null;
-  const row = await queryOne(
-    "SELECT * FROM delivery_users WHERE usuario = ? AND activo = 1 ORDER BY id ASC LIMIT 1",
+  if (!normalized) return [];
+  const rows = await query(
+    "SELECT * FROM delivery_users WHERE usuario = ? AND activo = 1 ORDER BY id ASC",
     [normalized],
   );
-  return row ? mapDeliveryUserDbRowToModel(row) : null;
+  return rows.map(mapDeliveryUserDbRowToModel);
 }
 
 async function findMozoUserByUsername(usuario) {
   const normalized = toLowerTrim(usuario);
-  if (!normalized) return null;
-  const row = await queryOne(
-    "SELECT * FROM mozo_users WHERE usuario = ? AND activo = 1 ORDER BY id ASC LIMIT 1",
+  if (!normalized) return [];
+  const rows = await query(
+    "SELECT * FROM mozo_users WHERE usuario = ? AND activo = 1 ORDER BY id ASC",
     [normalized],
   );
-  return row ? mapMozoUserDbRowToModel(row) : null;
+  return rows.map(mapMozoUserDbRowToModel);
 }
 
 async function resolveActor(auth, options = {}) {
@@ -627,18 +928,28 @@ async function resolveActor(auth, options = {}) {
   }
 
   if (allowDelivery) {
-    const deliveryUser = await findDeliveryUserByUsername(usuario);
-    if (deliveryUser && deliveryUser.activo !== false) {
+    const deliveryUsers = await findDeliveryUserByUsername(usuario);
+    const matches = deliveryUsers.filter((deliveryUser) => {
+      if (!deliveryUser || deliveryUser.activo === false) return false;
       const check = sha256Hex(`${deliveryUser.passwordSalt}:${password}`);
-      if (check === deliveryUser.passwordHash) return { actor: deliveryUser };
+      return check === deliveryUser.passwordHash;
+    });
+    if (matches.length === 1) return { actor: matches[0] };
+    if (matches.length > 1) {
+      return { error: "Usuario delivery ambiguo. Usa un usuario unico por comercio.", status: 409 };
     }
   }
 
   if (allowMozo) {
-    const mozoUser = await findMozoUserByUsername(usuario);
-    if (mozoUser && mozoUser.activo !== false) {
+    const mozoUsers = await findMozoUserByUsername(usuario);
+    const matches = mozoUsers.filter((mozoUser) => {
+      if (!mozoUser || mozoUser.activo === false) return false;
       const check = sha256Hex(`${mozoUser.passwordSalt}:${password}`);
-      if (check === mozoUser.passwordHash) return { actor: mozoUser };
+      return check === mozoUser.passwordHash;
+    });
+    if (matches.length === 1) return { actor: matches[0] };
+    if (matches.length > 1) {
+      return { error: "Usuario de mozo ambiguo. Usa un usuario unico por comercio.", status: 409 };
     }
   }
 
@@ -694,7 +1005,8 @@ async function handleCreateCheckout(payload, req) {
 
   const pedidoRow = await queryOne("SELECT * FROM pedidos WHERE id = ? AND comercio_id = ? LIMIT 1", [pedidoId, comercioId]);
   if (!pedidoRow) return { error: "Pedido no encontrado.", status: 404 };
-  const pedido = mapPedidoDbRowToModel(pedidoRow);
+  const trackingToken = await ensurePedidoTrackingToken(pedidoId, pedidoRow?.tracking_token);
+  const pedido = mapPedidoDbRowToModel({ ...pedidoRow, tracking_token: trackingToken });
   if (!isMercadoPagoMethod(pedido?.pago?.metodo)) {
     return { error: "El pedido no esta configurado para Mercado Pago.", status: 400 };
   }
@@ -715,11 +1027,11 @@ async function handleCreateCheckout(payload, req) {
   if (!baseUrl) return { error: "No se pudo determinar la URL base para redireccion.", status: 400 };
 
   const externalReference = String(pedido.id);
-  const encodedPedido = encodeURIComponent(externalReference);
+  const encodedTracking = encodeURIComponent(String(trackingToken));
   const encodedSlug = encodeURIComponent(String(comercio.slug || ""));
-  const backSuccess = `${baseUrl}/menu/${encodedSlug}?seguimiento=${encodedPedido}&mp=success`;
-  const backFailure = `${baseUrl}/menu/${encodedSlug}?seguimiento=${encodedPedido}&mp=failure`;
-  const backPending = `${baseUrl}/menu/${encodedSlug}?seguimiento=${encodedPedido}&mp=pending`;
+  const backSuccess = `${baseUrl}/menu/${encodedSlug}?seguimiento=${encodedTracking}&mp=success`;
+  const backFailure = `${baseUrl}/menu/${encodedSlug}?seguimiento=${encodedTracking}&mp=failure`;
+  const backPending = `${baseUrl}/menu/${encodedSlug}?seguimiento=${encodedTracking}&mp=pending`;
   const webhookBase = config.appBaseUrl || baseUrl;
   const notificationUrl = `${webhookBase}/api/mercadopago/webhook?comercio_id=${comercioId}`;
 
@@ -781,6 +1093,7 @@ async function handleCreateCheckout(payload, req) {
       initPoint: checkoutUrl,
       useSandbox: cfg.useSandbox,
       publicKey: cfg.publicKey,
+      trackingToken,
     },
   };
 }
@@ -793,15 +1106,6 @@ async function handlePushDispatch(comercioId, pedidoId) {
   const pedidoRow = await queryOne("SELECT * FROM pedidos WHERE id = ? AND comercio_id = ? LIMIT 1", [pedidoId, comercioId]);
   if (!pedidoRow) return { error: "Pedido no encontrado.", status: 404 };
   const pedido = mapPedidoDbRowToModel(pedidoRow);
-
-  try {
-    await query("INSERT INTO pedido_push_events (pedido_id) VALUES (?)", [pedidoId]);
-  } catch (error) {
-    if (String(error?.code || "") === "ER_DUP_ENTRY") {
-      return { data: { sent: 0, stale: 0, alreadyNotified: true } };
-    }
-    return { error: `No se pudo marcar evento push: ${error.message || error}`, status: 400 };
-  }
 
   const comercioRow = await queryOne("SELECT nombre FROM comercios WHERE id = ? LIMIT 1", [comercioId]);
   const subRows = await query(
@@ -820,6 +1124,11 @@ async function handlePushDispatch(comercioId, pedidoId) {
   }
   const subscriptions = [...scopedSubs, ...globalCandidates.filter((sub) => superAdminIds.has(String(sub.user_id || "").trim()))];
   if (subscriptions.length === 0) return { data: { sent: 0, stale: 0, alreadyNotified: false } };
+
+  const alreadyNotifiedRow = await queryOne("SELECT pedido_id FROM pedido_push_events WHERE pedido_id = ? LIMIT 1", [pedidoId]);
+  if (alreadyNotifiedRow) {
+    return { data: { sent: 0, stale: 0, alreadyNotified: true } };
+  }
 
   webpush.setVapidDetails(config.webPush.subject, config.webPush.publicKey, config.webPush.privateKey);
   const comercioNombre = String(comercioRow?.nombre || "Comercio");
@@ -848,6 +1157,17 @@ async function handlePushDispatch(comercioId, pedidoId) {
   if (staleEndpoints.length > 0) {
     const placeholders = staleEndpoints.map(() => "?").join(",");
     await query(`UPDATE push_subscriptions SET enabled = 0, updated_at = CURRENT_TIMESTAMP WHERE endpoint IN (${placeholders})`, staleEndpoints);
+  }
+
+  if (sent > 0) {
+    try {
+      await query("INSERT INTO pedido_push_events (pedido_id) VALUES (?)", [pedidoId]);
+    } catch (error) {
+      if (String(error?.code || "") === "ER_DUP_ENTRY") {
+        return { data: { sent: 0, stale: staleEndpoints.length, alreadyNotified: true, errors: errors.slice(0, 5) } };
+      }
+      return { error: `No se pudo marcar evento push: ${error.message || error}`, status: 400 };
+    }
   }
 
   return { data: { sent, stale: staleEndpoints.length, alreadyNotified: false, errors: errors.slice(0, 5) } };
@@ -906,22 +1226,24 @@ app.post("/api/auth/mozo/login", async (req, res) => {
 
 app.get("/api/pedidos", async (req, res) => {
   try {
-    const trackingPedidoId = String(req.headers["x-tracking-pedido-id"] || "").trim();
+    const trackingPedidoToken = normalizeTrackingToken(req.headers["x-tracking-pedido-token"]);
     const authUser = String(req.headers["x-panel-user"] || "").trim();
-    if (!authUser && trackingPedidoId) {
-      const row = await queryOne("SELECT * FROM pedidos WHERE id = ? LIMIT 1", [trackingPedidoId]);
-      return ok(res, row ? [mapPedidoDbRowToModel(row)] : []);
+    if (!authUser && trackingPedidoToken) {
+      const row = await queryOne("SELECT * FROM pedidos WHERE tracking_token = ? LIMIT 1", [trackingPedidoToken]);
+      const pedido = row ? await mapPedidoRowWithTracking(row) : null;
+      return ok(res, pedido ? [pedido] : []);
     }
 
     const actor = await requireActor(req, res);
     if (!actor) return;
+    if (actor.role === "mozo") return fail(res, 403, "No autorizado.");
     let rows;
     if (actor.role === "superadmin") {
       rows = await query("SELECT * FROM pedidos ORDER BY created_at DESC LIMIT 5000");
     } else {
       rows = await query("SELECT * FROM pedidos WHERE comercio_id = ? ORDER BY created_at DESC LIMIT 5000", [actor.comercioId]);
     }
-    return ok(res, rows.map(mapPedidoDbRowToModel));
+    return ok(res, await mapPedidoRowsWithTracking(rows));
   } catch (error) {
     return fail(res, 500, "No se pudieron cargar los pedidos.", error?.message || error);
   }
@@ -1222,13 +1544,36 @@ app.put("/api/comercios/:id", async (req, res) => {
 app.post("/api/pedidos", async (req, res) => {
   try {
     const pedido = req.body || {};
-    const row = mapPedidoModelToDbRow(pedido);
+    const comercioId = Number(pedido?.comercioId || 0);
+    if (!Number.isFinite(comercioId) || comercioId <= 0) return fail(res, 400, "comercioId invalido.");
+    const comercioRow = await queryOne("SELECT * FROM comercios WHERE id = ? LIMIT 1", [comercioId]);
+    if (!comercioRow) return fail(res, 404, "Comercio no encontrado.");
+    const comercio = mapComercioDbRowToModel(comercioRow);
+    const sanitizedPedido = sanitizePedidoPayloadForPersist({
+      ...pedido,
+      comercioId,
+      trackingToken: normalizeTrackingToken(pedido?.trackingToken) || generateTrackingToken(),
+    }, comercio);
+    const row = mapPedidoModelToDbRow(sanitizedPedido);
     await query(
-      `INSERT INTO pedidos (id,comercio_id,estado,hora,cliente_json,items_json,envio_json,pago_json,total,rechazado,urgente,delivery_at,delivery_user_id,created_at,updated_at,notas_internas,nota_interna,nota_interna_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-      [row.id,row.comercio_id,row.estado,row.hora,row.cliente_json,row.items_json,row.envio_json,row.pago_json,row.total,row.rechazado,row.urgente,row.delivery_at,row.delivery_user_id,row.created_at,row.updated_at || row.created_at,row.notas_internas,row.nota_interna,row.nota_interna_at],
+      `INSERT INTO pedidos (id,comercio_id,estado,hora,cliente_json,items_json,envio_json,pago_json,total,rechazado,urgente,delivery_at,delivery_user_id,tracking_token,created_at,updated_at,notas_internas,nota_interna,nota_interna_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      [row.id,row.comercio_id,row.estado,row.hora,row.cliente_json,row.items_json,row.envio_json,row.pago_json,row.total,row.rechazado,row.urgente,row.delivery_at,row.delivery_user_id,row.tracking_token,row.created_at,row.updated_at || row.created_at,row.notas_internas,row.nota_interna,row.nota_interna_at],
     );
-    return ok(res, { id: row.id, hora: row.hora, created_at: row.created_at, updated_at: row.updated_at || row.created_at });
+    let push = null;
+    try {
+      push = await handlePushDispatch(row.comercio_id, row.id);
+    } catch {
+      push = null;
+    }
+    return ok(res, {
+      id: row.id,
+      hora: row.hora,
+      created_at: row.created_at,
+      updated_at: row.updated_at || row.created_at,
+      trackingToken: row.tracking_token,
+      ...(push?.data ? { push: push.data } : {}),
+    });
   } catch (error) {
     return fail(res, 500, "No se pudo crear el pedido.", error?.message || error);
   }
@@ -1237,14 +1582,24 @@ app.post("/api/pedidos", async (req, res) => {
 app.put("/api/pedidos/:id/upsert", async (req, res) => {
   try {
     const pedido = { ...(req.body || {}), id: Number(req.params.id || req.body?.id || 0) };
-    const row = mapPedidoModelToDbRow(pedido);
+    const comercioId = Number(pedido?.comercioId || 0);
+    if (!Number.isFinite(comercioId) || comercioId <= 0) return fail(res, 400, "comercioId invalido.");
+    const comercioRow = await queryOne("SELECT * FROM comercios WHERE id = ? LIMIT 1", [comercioId]);
+    if (!comercioRow) return fail(res, 404, "Comercio no encontrado.");
+    const comercio = mapComercioDbRowToModel(comercioRow);
+    const currentRow = await queryOne("SELECT tracking_token FROM pedidos WHERE id = ? LIMIT 1", [pedido.id]);
+    const sanitizedPedido = sanitizePedidoPayloadForPersist({
+      ...pedido,
+      trackingToken: normalizeTrackingToken(pedido?.trackingToken) || normalizeTrackingToken(currentRow?.tracking_token) || generateTrackingToken(),
+    }, comercio);
+    const row = mapPedidoModelToDbRow(sanitizedPedido);
     await query(
-      `INSERT INTO pedidos (id,comercio_id,estado,hora,cliente_json,items_json,envio_json,pago_json,total,rechazado,urgente,delivery_at,delivery_user_id,created_at,updated_at,notas_internas,nota_interna,nota_interna_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-       ON DUPLICATE KEY UPDATE comercio_id=VALUES(comercio_id),estado=VALUES(estado),hora=VALUES(hora),cliente_json=VALUES(cliente_json),items_json=VALUES(items_json),envio_json=VALUES(envio_json),pago_json=VALUES(pago_json),total=VALUES(total),rechazado=VALUES(rechazado),urgente=VALUES(urgente),delivery_at=VALUES(delivery_at),delivery_user_id=VALUES(delivery_user_id),created_at=VALUES(created_at),updated_at=CURRENT_TIMESTAMP,notas_internas=VALUES(notas_internas),nota_interna=VALUES(nota_interna),nota_interna_at=VALUES(nota_interna_at)`,
-      [row.id,row.comercio_id,row.estado,row.hora,row.cliente_json,row.items_json,row.envio_json,row.pago_json,row.total,row.rechazado,row.urgente,row.delivery_at,row.delivery_user_id,row.created_at,row.updated_at || row.created_at,row.notas_internas,row.nota_interna,row.nota_interna_at],
+      `INSERT INTO pedidos (id,comercio_id,estado,hora,cliente_json,items_json,envio_json,pago_json,total,rechazado,urgente,delivery_at,delivery_user_id,tracking_token,created_at,updated_at,notas_internas,nota_interna,nota_interna_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+       ON DUPLICATE KEY UPDATE comercio_id=VALUES(comercio_id),estado=VALUES(estado),hora=VALUES(hora),cliente_json=VALUES(cliente_json),items_json=VALUES(items_json),envio_json=VALUES(envio_json),pago_json=VALUES(pago_json),total=VALUES(total),rechazado=VALUES(rechazado),urgente=VALUES(urgente),delivery_at=VALUES(delivery_at),delivery_user_id=VALUES(delivery_user_id),tracking_token=VALUES(tracking_token),created_at=VALUES(created_at),updated_at=CURRENT_TIMESTAMP,notas_internas=VALUES(notas_internas),nota_interna=VALUES(nota_interna),nota_interna_at=VALUES(nota_interna_at)`,
+      [row.id,row.comercio_id,row.estado,row.hora,row.cliente_json,row.items_json,row.envio_json,row.pago_json,row.total,row.rechazado,row.urgente,row.delivery_at,row.delivery_user_id,row.tracking_token,row.created_at,row.updated_at || row.created_at,row.notas_internas,row.nota_interna,row.nota_interna_at],
     );
-    return ok(res, { id: row.id });
+    return ok(res, { id: row.id, trackingToken: row.tracking_token });
   } catch (error) {
     return fail(res, 500, "No se pudo guardar el pedido.", error?.message || error);
   }
@@ -1254,18 +1609,27 @@ app.patch("/api/pedidos/:id", async (req, res) => {
   try {
     const actor = await requireActor(req, res);
     if (!actor) return;
+    if (actor.role === "mozo") return fail(res, 403, "No autorizado.");
     const pedidoId = Number(req.params.id || 0);
     const currentRow = await queryOne("SELECT * FROM pedidos WHERE id = ? LIMIT 1", [pedidoId]);
     if (!currentRow) return fail(res, 404, "Pedido no encontrado.");
     const current = mapPedidoDbRowToModel(currentRow);
     if (actor.role !== "superadmin" && Number(actor.comercioId) !== Number(current.comercioId)) return fail(res, 403, "No autorizado.");
-    const next = { ...current, ...(req.body || {}), id: pedidoId };
+    const comercioRow = await queryOne("SELECT * FROM comercios WHERE id = ? LIMIT 1", [current.comercioId]);
+    if (!comercioRow) return fail(res, 404, "Comercio no encontrado.");
+    const comercio = mapComercioDbRowToModel(comercioRow);
+    const next = sanitizePedidoPayloadForPersist({
+      ...current,
+      ...(req.body || {}),
+      id: pedidoId,
+      trackingToken: normalizeTrackingToken(req.body?.trackingToken) || normalizeTrackingToken(current.trackingToken) || generateTrackingToken(),
+    }, comercio);
     const row = mapPedidoModelToDbRow(next);
     await query(
-      `UPDATE pedidos SET comercio_id=?,estado=?,hora=?,cliente_json=?,items_json=?,envio_json=?,pago_json=?,total=?,rechazado=?,urgente=?,delivery_at=?,delivery_user_id=?,notas_internas=?,nota_interna=?,nota_interna_at=?,updated_at=CURRENT_TIMESTAMP WHERE id=?`,
-      [row.comercio_id,row.estado,row.hora,row.cliente_json,row.items_json,row.envio_json,row.pago_json,row.total,row.rechazado,row.urgente,row.delivery_at,row.delivery_user_id,row.notas_internas,row.nota_interna,row.nota_interna_at,pedidoId],
+      `UPDATE pedidos SET comercio_id=?,estado=?,hora=?,cliente_json=?,items_json=?,envio_json=?,pago_json=?,total=?,rechazado=?,urgente=?,delivery_at=?,delivery_user_id=?,tracking_token=?,notas_internas=?,nota_interna=?,nota_interna_at=?,updated_at=CURRENT_TIMESTAMP WHERE id=?`,
+      [row.comercio_id,row.estado,row.hora,row.cliente_json,row.items_json,row.envio_json,row.pago_json,row.total,row.rechazado,row.urgente,row.delivery_at,row.delivery_user_id,row.tracking_token,row.notas_internas,row.nota_interna,row.nota_interna_at,pedidoId],
     );
-    return ok(res, { id: pedidoId });
+    return ok(res, { id: pedidoId, trackingToken: row.tracking_token });
   } catch (error) {
     return fail(res, 500, "No se pudo actualizar el pedido.", error?.message || error);
   }
@@ -1331,6 +1695,11 @@ app.put("/api/users", async (req, res) => {
       const rawRow = mapDeliveryUserModelToDbRow(user);
       const row = await resolveDeliveryUserDbCredentialsForWrite(rawRow, user);
       if (!row) return fail(res, 400, "Faltan credenciales para guardar el usuario delivery.");
+      const duplicate = await queryOne(
+        "SELECT id FROM delivery_users WHERE usuario = ? AND id <> COALESCE(?, -1) LIMIT 1",
+        [row.usuario, row.id || null],
+      );
+      if (duplicate) return fail(res, 409, "Ese usuario de delivery ya existe en otro comercio.");
       if (row.id) {
         await query("UPDATE delivery_users SET comercio_id=?,nombre=?,usuario=?,password_hash=?,password_salt=?,activo=?,updated_at=CURRENT_TIMESTAMP WHERE id=?", [row.comercio_id,row.nombre,row.usuario,row.password_hash,row.password_salt,row.activo,row.id]);
         return ok(res, sanitizeUserForResponse({ ...user, id: `du:${row.id}` }));
@@ -1342,6 +1711,11 @@ app.put("/api/users", async (req, res) => {
       const rawRow = mapMozoUserModelToDbRow(user);
       const row = await resolveMozoUserDbCredentialsForWrite(rawRow, user);
       if (!row) return fail(res, 400, "Faltan credenciales para guardar el usuario mozo.");
+      const duplicate = await queryOne(
+        "SELECT id FROM mozo_users WHERE usuario = ? AND id <> COALESCE(?, -1) LIMIT 1",
+        [row.usuario, row.id || null],
+      );
+      if (duplicate) return fail(res, 409, "Ese usuario de mozo ya existe en otro comercio.");
       if (row.id) {
         await query("UPDATE mozo_users SET comercio_id=?,nombre=?,usuario=?,password_hash=?,password_salt=?,activo=?,updated_at=CURRENT_TIMESTAMP WHERE id=?", [row.comercio_id,row.nombre,row.usuario,row.password_hash,row.password_salt,row.activo,row.id]);
         return ok(res, sanitizeUserForResponse({ ...user, id: `mz:${row.id}` }));
@@ -1428,8 +1802,11 @@ app.post("/api/seed", async (req, res) => {
         await query(`INSERT INTO comercios (id,nombre,siglas,slug,color,text_color,activo,descripcion,soft_deleted,soft_deleted_at,mitad_item_requerido,forzar_cierre,tiempo_cancelacion,contacto_json,menu_json,envios_json,pagos_json,menu_tema,menu_fuente,banner_estilo,logo_url,color_primario,color_texto,color_fondo,color_card,color_texto_general,color_borde_btn) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, Object.values(row));
       }
       for (const pedido of pedidos) {
-        const row = mapPedidoModelToDbRow(pedido);
-        await query(`INSERT INTO pedidos (id,comercio_id,estado,hora,cliente_json,items_json,envio_json,pago_json,total,rechazado,urgente,delivery_at,delivery_user_id,created_at,updated_at,notas_internas,nota_interna,nota_interna_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [row.id,row.comercio_id,row.estado,row.hora,row.cliente_json,row.items_json,row.envio_json,row.pago_json,row.total,row.rechazado,row.urgente,row.delivery_at,row.delivery_user_id,row.created_at,row.updated_at || row.created_at,row.notas_internas,row.nota_interna,row.nota_interna_at]);
+        const row = mapPedidoModelToDbRow({
+          ...pedido,
+          trackingToken: normalizeTrackingToken(pedido?.trackingToken) || generateTrackingToken(),
+        });
+        await query(`INSERT INTO pedidos (id,comercio_id,estado,hora,cliente_json,items_json,envio_json,pago_json,total,rechazado,urgente,delivery_at,delivery_user_id,tracking_token,created_at,updated_at,notas_internas,nota_interna,nota_interna_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [row.id,row.comercio_id,row.estado,row.hora,row.cliente_json,row.items_json,row.envio_json,row.pago_json,row.total,row.rechazado,row.urgente,row.delivery_at,row.delivery_user_id,row.tracking_token,row.created_at,row.updated_at || row.created_at,row.notas_internas,row.nota_interna,row.nota_interna_at]);
       }
       seeded = true;
     }
@@ -1621,9 +1998,13 @@ app.all("/api/mercadopago/webhook", async (req, res) => {
 
 app.post("/api/push-dispatch", async (req, res) => {
   try {
+    const actor = await requireActor(req, res);
+    if (!actor) return;
+    if (actor.role === "mozo" || actor.role === "delivery") return fail(res, 403, "No autorizado.");
     const comercioId = Number(req.body?.comercioId || 0);
     const pedidoId = Number(req.body?.pedidoId || 0);
     if (comercioId <= 0 || pedidoId <= 0) return fail(res, 400, "comercioId/pedidoId invalidos.");
+    if (actor.role !== "superadmin" && Number(actor.comercioId) !== comercioId) return fail(res, 403, "No autorizado.");
     const result = await handlePushDispatch(comercioId, pedidoId);
     if (result.error) return fail(res, result.status || 400, result.error, result.details || null);
     return ok(res, result.data);

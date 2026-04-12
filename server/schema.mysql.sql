@@ -44,6 +44,7 @@ CREATE TABLE IF NOT EXISTS pedidos (
   urgente TINYINT(1) NOT NULL DEFAULT 0,
   delivery_at DATETIME NULL,
   delivery_user_id VARCHAR(255) NULL,
+  tracking_token VARCHAR(128) NULL,
   notas_internas TEXT NULL,
   nota_interna TEXT NULL,
   nota_interna_at DATETIME NULL,
@@ -143,6 +144,7 @@ CREATE INDEX idx_pedidos_comercio_id ON pedidos(comercio_id);
 CREATE INDEX idx_pedidos_estado ON pedidos(estado);
 CREATE INDEX idx_pedidos_hora ON pedidos(hora);
 CREATE INDEX idx_pedidos_comercio_estado ON pedidos(comercio_id, estado);
+CREATE UNIQUE INDEX uq_pedidos_tracking_token ON pedidos(tracking_token);
 CREATE INDEX idx_panel_users_comercio_id ON panel_users(comercio_id);
 CREATE INDEX idx_panel_users_usuario ON panel_users(usuario);
 CREATE INDEX idx_delivery_users_comercio_id ON delivery_users(comercio_id);

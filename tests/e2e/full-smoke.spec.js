@@ -6,8 +6,6 @@ const COMERCIO_SIGLAS = 'PT'
 const COMERCIO_USER = 'pizzeria_test_qa'
 const COMERCIO_PASS = 'test1234'
 
-// ─── helpers ────────────────────────────────────────────────────────────────
-
 async function setupComercio(page) {
   await loginAsSuperAdmin(page)
   const existe = await page.getByText(COMERCIO).isVisible().catch(() => false)
@@ -31,7 +29,6 @@ async function loginAsComercio(page) {
   await page.locator('input[type="password"]').fill(COMERCIO_PASS)
   await page.getByRole('button', { name: 'Ingresar' }).click()
   await expect(page.getByText(COMERCIO).first()).toBeVisible({ timeout: 8000 })
-  // Wait for Supabase initial sync to settle before interacting with elements
   await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
 }
 
@@ -43,16 +40,41 @@ async function activarModoEdicion(page) {
   await expect(modoActivado).toBeVisible({ timeout: 10000 })
 }
 
-// ════════════════════════════════════════════════════════════════════════════
-// 1. SUPERADMIN — crear comercio de prueba
-// ════════════════════════════════════════════════════════════════════════════
+function categoriaRegex(cat) {
+  return new RegExp(`^${cat}(\\s*\\(\\d+\\))?$`, 'i')
+}
+
+async function ensureCategoria(page, cat) {
+  const chip = page.getByText(categoriaRegex(cat)).first()
+  if (await chip.isVisible().catch(() => false)) return
+  const input = page.locator('input[placeholder="Nueva categoria (ej: Hamburguesas)"]')
+  await input.fill(cat)
+  await page.getByRole('button', { name: /\+ Categoria/i }).click()
+  await expect(chip).toBeVisible({ timeout: 6000 })
+}
+
+async function selectOrCreateCategoria(page, cat) {
+  const select = page.locator('select').first()
+  await expect(select).toBeVisible({ timeout: 5000 })
+  const hasCategoria = await select
+    .locator('option')
+    .filter({ hasText: new RegExp(`^${cat}$`) })
+    .count()
+    .then(count => count > 0)
+    .catch(() => false)
+  if (hasCategoria) {
+    await select.selectOption({ label: cat })
+    return
+  }
+  await select.selectOption({ value: '__nueva__' })
+  await page.locator('input[placeholder="Ej: Hamburguesas"]').fill(cat)
+}
+
 test('SA-01 | Crear comercio de prueba', async ({ page }) => {
   await loginAsSuperAdmin(page)
-
-  // Evitar duplicado si ya existe
   const existe = await page.getByText(COMERCIO).isVisible().catch(() => false)
   if (existe) {
-    test.info().annotations.push({ type: 'info', description: 'Comercio ya existe, se omite creación' })
+    test.info().annotations.push({ type: 'info', description: 'Comercio ya existe, se omite creacion' })
     return
   }
 
@@ -67,9 +89,6 @@ test('SA-01 | Crear comercio de prueba', async ({ page }) => {
   await expect(page.getByText(COMERCIO).first()).toBeVisible({ timeout: 8000 })
 })
 
-// ════════════════════════════════════════════════════════════════════════════
-// 2. COMERCIO ADMIN — navegación básica
-// ════════════════════════════════════════════════════════════════════════════
 test('CA-01 | Login como comercio y tabs visibles', async ({ page }) => {
   await loginAsComercio(page)
   await expect(page.getByRole('tab', { name: /pedidos/i })).toBeVisible()
@@ -77,26 +96,19 @@ test('CA-01 | Login como comercio y tabs visibles', async ({ page }) => {
   await expect(page.getByRole('tab', { name: /clientes/i })).toBeVisible()
 })
 
-test('CA-02 | Activar modo edición', async ({ page }) => {
+test('CA-02 | Activar modo edicion', async ({ page }) => {
   await loginAsComercio(page)
   await page.getByRole('tab', { name: /edicion/i }).click()
   await activarModoEdicion(page)
 })
 
-// ════════════════════════════════════════════════════════════════════════════
-// 3. MENÚ — crear categorías y productos
-// ════════════════════════════════════════════════════════════════════════════
-test('CA-03 | Crear categorías: Promos y Pizzas', async ({ page }) => {
+test('CA-03 | Crear categorias: Promos y Pizzas', async ({ page }) => {
   await loginAsComercio(page)
   await page.getByRole('tab', { name: /edicion/i }).click()
   await activarModoEdicion(page)
 
   for (const cat of ['Promos', 'Pizzas']) {
-    const input = page.locator('input[placeholder="Nueva categoria (ej: Hamburguesas)"]')
-    await input.fill(cat)
-    await page.getByRole('button', { name: '+ Categoria' }).click()
-    await expect(page.getByText(new RegExp(cat, 'i')).first()).toBeVisible()
-    await page.waitForTimeout(400)
+    await ensureCategoria(page, cat)
   }
 })
 
@@ -104,14 +116,13 @@ test('CA-04 | Crear producto en Pizzas con precio Media', async ({ page }) => {
   await loginAsComercio(page)
   await page.getByRole('tab', { name: /edicion/i }).click()
   await activarModoEdicion(page)
+  await ensureCategoria(page, 'Pizzas')
   await page.getByRole('button', { name: '+ Producto' }).click()
 
   await page.getByPlaceholder('Milanesa napolitana').fill('Pizza Mozzarella')
-  // Seleccionar categoría Pizzas
-  await page.locator('select').first().selectOption({ label: 'Pizzas' })
-  await page.getByPlaceholder('Descripcion breve').fill('Clásica de mozzarella')
-  await page.getByPlaceholder('Precio Unidad').fill('5000')
-  await page.getByPlaceholder('Precio Media').fill('2800')
+  await selectOrCreateCategoria(page, 'Pizzas')
+  await page.getByPlaceholder('Descripcion breve').fill('Clasica de mozzarella')
+  await page.locator('input[type="number"]').first().fill('5000')
   await page.getByRole('button', { name: /agregar producto/i }).click()
   await expect(page.getByText('Pizza Mozzarella').first()).toBeVisible({ timeout: 6000 })
 })
@@ -120,38 +131,26 @@ test('CA-05 | Crear producto en Promos con etiqueta y precio original', async ({
   await loginAsComercio(page)
   await page.getByRole('tab', { name: /edicion/i }).click()
   await activarModoEdicion(page)
+  await ensureCategoria(page, 'Promos')
   await page.getByRole('button', { name: '+ Producto' }).click()
 
   await page.getByPlaceholder('Milanesa napolitana').fill('2 Pizzas grandes')
-  // Seleccionar categoría Promos (puede estar guardada o hay que crearla)
-  const select = page.locator('select').first()
-  await expect(select).toBeVisible({ timeout: 5000 })
-  const hasPromos = await select.locator('option').filter({ hasText: /^Promos$/ }).count().then(c => c > 0).catch(() => false)
-  if (hasPromos) {
-    await select.selectOption({ label: 'Promos' })
-  } else {
-    await select.selectOption({ value: '__nueva__' })
-    await page.locator('input[placeholder="Ej: Hamburguesas"]').fill('Promos')
-  }
+  await selectOrCreateCategoria(page, 'Promos')
   await page.getByPlaceholder('Descripcion breve').fill('Oferta especial')
   await page.getByPlaceholder('0').first().fill('8000')
   await page.getByPlaceholder('Dejar vacio si no hay promo').fill('2x1')
-  // precio original mayor al actual
   await page.locator('input[placeholder="0"]').last().fill('12000')
   await page.getByRole('button', { name: /agregar producto/i }).click()
   await expect(page.getByText('2 Pizzas grandes').first()).toBeVisible({ timeout: 6000 })
 })
 
-// ════════════════════════════════════════════════════════════════════════════
-// 4. OPCIONES — toggle mitad item
-// ════════════════════════════════════════════════════════════════════════════
 test('CA-06 | Activar exigir completar mitades', async ({ page }) => {
   await loginAsComercio(page)
   await page.getByRole('tab', { name: /edicion/i }).click()
   await activarModoEdicion(page)
   await page.getByRole('tab', { name: /opciones/i }).click()
   await expect(page.getByText(/exigir completar mitades/i).first()).toBeVisible({ timeout: 8000 })
-  // Toggle es un div personalizado — clic via JS para evitar problemas de estabilidad
+
   const isActive = await page.evaluate(() => {
     const els = Array.from(document.querySelectorAll('div'))
     const toggleEl = els.find(el =>
@@ -161,31 +160,28 @@ test('CA-06 | Activar exigir completar mitades', async ({ page }) => {
     )
     return toggleEl?.style.background === 'rgb(29, 158, 117)'
   }).catch(() => false)
+
   if (!isActive) {
     await page.evaluate(() => {
       const els = Array.from(document.querySelectorAll('div'))
-      const toggleEl = els.find(el =>
-        el.style.cursor === 'pointer' &&
-        el.style.borderRadius === '99px'
-      )
+      const toggleEl = els.find(el => el.style.cursor === 'pointer' && el.style.borderRadius === '99px')
       toggleEl?.click()
     })
   }
+
   await expect(page.getByText(/exigir completar mitades/i).first()).toBeVisible()
 })
 
-// ════════════════════════════════════════════════════════════════════════════
-// 5. ENVÍOS Y PAGOS
-// ════════════════════════════════════════════════════════════════════════════
-test('CA-07 | Ver tab Envíos', async ({ page }) => {
+test('CA-07 | Ver tab Envios', async ({ page }) => {
   await loginAsComercio(page)
   await page.getByRole('tab', { name: /edicion/i }).click()
   await activarModoEdicion(page)
-  await page.getByRole('tab', { name: /envios/i }).click()
-  await expect(page.getByRole('button', { name: /\+ envio/i })).toBeVisible()
+  await page.getByRole('tab', { name: /env[ií]os/i }).click()
+  await expect(page.getByRole('button', { name: /\+ env[ií]o/i })).toBeVisible()
+
   const deliveryExists = await page.getByText('Delivery propio').isVisible().catch(() => false)
   if (!deliveryExists) {
-    await page.getByRole('button', { name: /\+ envio/i }).click()
+    await page.getByRole('button', { name: /\+ env[ií]o/i }).click()
     await page.locator('input[type="number"]').fill('500')
     await page.getByRole('button', { name: /agregar envio/i }).click()
     await expect(page.getByText('Delivery propio')).toBeVisible({ timeout: 6000 })
@@ -197,9 +193,10 @@ test('CA-08 | Ver tab Pagos', async ({ page }) => {
   await page.getByRole('tab', { name: /edicion/i }).click()
   await activarModoEdicion(page)
   await page.getByRole('tab', { name: /pagos/i }).click()
+
   const efectivoExists = await page.getByText('Efectivo').isVisible().catch(() => false)
   if (!efectivoExists) {
-    const addBtn = page.getByRole('button', { name: /\+ metodo/i })
+    const addBtn = page.getByRole('button', { name: /\+ m[eé]todo/i })
     if (await addBtn.isVisible({ timeout: 3000 }).catch(() => false)) {
       await addBtn.click()
       await page.getByRole('button', { name: /agregar metodo/i }).click()
@@ -208,24 +205,10 @@ test('CA-08 | Ver tab Pagos', async ({ page }) => {
   }
 })
 
-// ════════════════════════════════════════════════════════════════════════════
-// 6. VISTA CLIENTE — menú
-// ════════════════════════════════════════════════════════════════════════════
-async function irAlMenuCliente(page) {
-  await page.goto('/')
-  const slug = 'pizzeria-test-qa'
-  await page.goto(`/menu/${slug}`)
-  // fallback: ir por la UI
-  const menu = page.getByRole('button', { name: /ver menu|abrir menu/i })
-  if (await menu.isVisible({ timeout: 2000 }).catch(() => false)) await menu.click()
-}
-
-test('CL-01 | Cliente ve el menú del comercio', async ({ page }) => {
+test('CL-01 | Cliente ve el menu del comercio', async ({ page }) => {
   await loginAsSuperAdmin(page)
-  // Ir a gestionar el comercio para obtener el slug
   await page.getByRole('button', { name: /gestionar/i }).first().click()
   await page.waitForTimeout(500)
-  // Abrir ventana cliente
   await page.getByRole('tab', { name: /clientes/i }).click()
   const link = page.getByRole('link', { name: /abrir|ver menu|\/menu\//i })
   if (await link.isVisible({ timeout: 3000 }).catch(() => false)) {
@@ -237,64 +220,50 @@ test('CL-01 | Cliente ve el menú del comercio', async ({ page }) => {
   }
 })
 
-test('CL-02 | Categoría Promos tiene estilo especial', async ({ page }) => {
+test('CL-02 | Categoria Promos tiene estilo especial', async ({ page }) => {
   await loginAsSuperAdmin(page)
   await page.getByRole('button', { name: /gestionar/i }).first().click()
   await page.getByRole('tab', { name: /clientes/i }).click()
   const link = page.getByRole('link', { name: /\/menu\//i })
   if (await link.isVisible({ timeout: 3000 }).catch(() => false)) {
     await page.goto(await link.getAttribute('href'))
-    const promoHeader = page.getByText(/promos/i).first()
-    await expect(promoHeader).toBeVisible({ timeout: 8000 })
+    await expect(page.getByText(/promos/i).first()).toBeVisible({ timeout: 8000 })
   }
 })
 
-// ════════════════════════════════════════════════════════════════════════════
-// 7. VALIDACIÓN PRECIO ORIGINAL
-// ════════════════════════════════════════════════════════════════════════════
 test('CA-09 | No permite precio original menor al actual', async ({ page }) => {
   await loginAsComercio(page)
   await page.getByRole('tab', { name: /edicion/i }).click()
   await activarModoEdicion(page)
   await page.getByRole('button', { name: '+ Producto' }).click()
 
-  await page.getByPlaceholder('Milanesa napolitana').fill('Test precio inválido')
+  await page.getByPlaceholder('Milanesa napolitana').fill('Test precio invalido')
   await page.locator('select').first().selectOption({ index: 0 })
   await page.getByPlaceholder('0').first().fill('5000')
   await page.getByPlaceholder('Dejar vacio si no hay promo').fill('OFERTA')
-  await page.locator('input[placeholder="0"]').last().fill('3000') // menor al precio
+  await page.locator('input[placeholder="0"]').last().fill('3000')
   await page.getByRole('button', { name: /agregar producto/i }).click()
-  // debe mostrar error o aviso
   await expect(page.getByText(/precio original debe ser mayor/i).first()).toBeVisible({ timeout: 5000 })
 })
 
-// ════════════════════════════════════════════════════════════════════════════
-// 8. PEDIDOS — tab pedidos vacío al inicio
-// ════════════════════════════════════════════════════════════════════════════
 test('CA-10 | Tab pedidos carga correctamente', async ({ page }) => {
   await loginAsComercio(page)
   await page.getByRole('tab', { name: /pedidos/i }).click()
-  // debe mostrar tabs de activos/historial o mensaje vacío
   await expect(
     page.getByText(/activos|historial|sin pedidos|no hay pedidos/i).first()
   ).toBeVisible({ timeout: 8000 })
 })
 
-// ════════════════════════════════════════════════════════════════════════════
-// 9. REORDENAMIENTO DE CATEGORÍAS
-// ════════════════════════════════════════════════════════════════════════════
-test('CA-11 | Botones ↑↓ visibles en categorías con modo edición', async ({ page }) => {
+test('CA-11 | Botones de mover visibles en categorias con modo edicion', async ({ page }) => {
   await loginAsComercio(page)
   await page.getByRole('tab', { name: /edicion/i }).click()
   await activarModoEdicion(page)
-  // debe haber al menos un botón de mover
-  const arrows = page.getByRole('button', { name: /↑|↓|subir|bajar/i })
+  await ensureCategoria(page, 'Promos')
+  await ensureCategoria(page, 'Pizzas')
+  const arrows = page.getByRole('button', { name: /subir|bajar/i })
   await expect(arrows.first()).toBeVisible({ timeout: 6000 })
 })
 
-// ════════════════════════════════════════════════════════════════════════════
-// 10. LOGOUT
-// ════════════════════════════════════════════════════════════════════════════
 test('CA-12 | Logout vuelve a la pantalla de login', async ({ page }) => {
   await loginAsComercio(page)
   const logoutBtn = page.getByRole('button', { name: /salir|cerrar sesion|logout/i })

@@ -33,7 +33,6 @@ import {
   updateComercioPasswordSecure,
 } from "./lib/panelAdminApi";
 import { createMercadoPagoCheckout, getMercadoPagoCheckoutAvailability } from "./lib/mercadoPagoApi";
-import { dispatchPushForPedido } from "./lib/pushApi";
 import {
   canUseWebPush,
   ensureWebPushSubscription,
@@ -67,6 +66,8 @@ const USERS_INIT = [
 ];
 
 const USERS_STORAGE_KEY = "delivery_admin_users_v1";
+const COMERCIOS_STORAGE_KEY = "delivery_admin_comercios_cache_v2";
+const PEDIDOS_STORAGE_KEY = "delivery_admin_pedidos_cache_v2";
 const SESSION_STORAGE_KEY = "delivery_admin_session_v1";
 const NOTIFICATIONS_STORAGE_KEY = "delivery_admin_notifications_enabled_v1";
 const TRACKING_BY_COMERCIO_KEY = "delivery_tracking_by_comercio_v1";
@@ -106,9 +107,65 @@ function loadPersistedSession() {
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object") return null;
+    if (parsed.authPassword || parsed.passwordHash || parsed.passwordSalt) {
+      window.localStorage.removeItem(SESSION_STORAGE_KEY);
+      return null;
+    }
     return parsed;
   } catch {
     return null;
+  }
+}
+
+function loadPersistedComercios() {
+  if (typeof window === "undefined") return INIT;
+  try {
+    const raw = window.localStorage.getItem(COMERCIOS_STORAGE_KEY);
+    if (!raw) return INIT;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed : INIT;
+  } catch {
+    return INIT;
+  }
+}
+
+function savePersistedComercios(comercios) {
+  if (typeof window === "undefined") return;
+  try {
+    const payload = Array.isArray(comercios) ? comercios : [];
+    if (payload.length === 0) {
+      window.localStorage.removeItem(COMERCIOS_STORAGE_KEY);
+      return;
+    }
+    window.localStorage.setItem(COMERCIOS_STORAGE_KEY, JSON.stringify(payload));
+  } catch {
+    // ignore
+  }
+}
+
+function loadPersistedPedidos() {
+  if (typeof window === "undefined") return PEDIDOS_INIT;
+  try {
+    const raw = window.localStorage.getItem(PEDIDOS_STORAGE_KEY);
+    if (!raw) return PEDIDOS_INIT;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : PEDIDOS_INIT;
+  } catch {
+    return PEDIDOS_INIT;
+  }
+}
+
+function savePersistedPedidos(pedidos) {
+  if (typeof window === "undefined") return;
+  try {
+    const payload = Array.isArray(pedidos) ? pedidos : [];
+    if (payload.length === 0) {
+      window.localStorage.removeItem(PEDIDOS_STORAGE_KEY);
+      return;
+    }
+    window.localStorage.setItem(PEDIDOS_STORAGE_KEY, JSON.stringify(payload));
+  } catch {
+    // ignore
   }
 }
 
@@ -122,9 +179,6 @@ function savePersistedSession(session) {
       usuario: String(session?.usuario || ""),
       comercioId: session?.comercioId ?? null,
       deliveryUserId: session?.role === "delivery" ? (session?.deliveryUserId ?? null) : null,
-      authPassword: String(session?.authPassword || ""),
-      passwordHash: String(session?.passwordHash || ""),
-      passwordSalt: String(session?.passwordSalt || ""),
       at: new Date().toISOString(),
     };
     window.localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(payload));
@@ -649,8 +703,6 @@ function toSessionUser(user, password = "") {
     comercioId,
     deliveryUserId: role === "delivery" ? user.id : undefined,
     authPassword: String(password || ""),
-    passwordHash: String(user?.passwordHash || ""),
-    passwordSalt: String(user?.passwordSalt || ""),
     activo: user?.activo !== false,
   };
 }
@@ -1227,7 +1279,8 @@ function normalizePedidoModel(pedido) {
     fechaDia,
     estado: normalizePedidoEstado(pedido?.estado),
     pago: normalizePagoModel(pedido?.pago),
-    deliveryAt: toIsoOrNull(pedido?.deliveryAt || pedido?.delivery_at)
+    deliveryAt: toIsoOrNull(pedido?.deliveryAt || pedido?.delivery_at),
+    pendingSync: Boolean(pedido?.pendingSync || pedido?.localOnly),
   };
 }
 function isPedidoRechazado(pedido) {
@@ -1237,14 +1290,54 @@ function isPedidoFinalizado(pedido) {
   const estado = normalizePedidoEstado(pedido?.estado);
   return estado === "entregado" || estado === "rechazado" || pedido?.rechazado === true;
 }
+function getPedidoTrackingKey(pedido) {
+  const token = String(pedido?.trackingToken || pedido?.tracking_token || "").trim();
+  if (token) return token;
+  const fallbackId = String(pedido?.id || "").trim();
+  return fallbackId || null;
+}
+function getPedidoIdentityKeys(pedido) {
+  const keys = [];
+  const trackingKey = getPedidoTrackingKey(pedido);
+  if (trackingKey) keys.push(`tracking:${trackingKey}`);
+  const id = String(pedido?.id || "").trim();
+  if (id) keys.push(`id:${id}`);
+  return keys;
+}
+function sortPedidosByRecency(list) {
+  return [...list].sort((a, b) => {
+    const timeA = new Date(a?.createdAt || a?.hora || 0).getTime();
+    const timeB = new Date(b?.createdAt || b?.hora || 0).getTime();
+    return timeB - timeA;
+  });
+}
+function mergeFetchedPedidos(remotePedidos, localPedidos = []) {
+  const remote = Array.isArray(remotePedidos) ? remotePedidos.map(normalizePedidoModel) : [];
+  const local = Array.isArray(localPedidos) ? localPedidos.map(normalizePedidoModel) : [];
+  const merged = [...remote];
+  const knownKeys = new Set(remote.flatMap(getPedidoIdentityKeys));
+
+  for (const pedido of local) {
+    if (!pedido?.pendingSync) continue;
+    const identityKeys = getPedidoIdentityKeys(pedido);
+    if (identityKeys.some(key => knownKeys.has(key))) continue;
+    merged.push(normalizePedidoModel({ ...pedido, pendingSync: true }));
+    identityKeys.forEach(key => knownKeys.add(key));
+  }
+
+  return sortPedidosByRecency(merged);
+}
 function resolveActiveTrackingId(id, pedidos) {
   if (!id) return null;
-  const pedido = pedidos.find(p => String(p.id) === String(id));
+  const pedido = pedidos.find(p => getPedidoTrackingKey(p) === String(id) || String(p.id) === String(id));
   if (pedido && isPedidoFinalizado(pedido)) return null;
-  return id;
+  return pedido ? getPedidoTrackingKey(pedido) : id;
 }
 function generatePedidoId() {
   return Number(`${Date.now()}${Math.floor(Math.random() * 1000).toString().padStart(3, "0")}`);
+}
+function generateTrackingToken() {
+  return randomSaltHex(18);
 }
 function getHorarioHoy(hs) {
   if (!hs?.length) return null;
@@ -1776,21 +1869,21 @@ function DeliveryUserCard({ comercioId, users, setUsers, notify }) {
       };
 
       let errorSupabase = null;
+      let persistedUser = newUser;
       if (typeof upsertPanelUser === "function") {
         const res = await upsertPanelUser(newUser);
         errorSupabase = res.error;
+        if (!res.error && res.data) persistedUser = { ...newUser, ...res.data };
       }
 
       if (errorSupabase) {
         console.error("Error al guardar repartidor en Supabase:", errorSupabase);
-        notify("No se pudo guardar en la nube", "error");
-        setLoading(false);
-        return;
+        notify("No se pudo guardar en la nube. Se guardo localmente.", "warning");
       }
 
       setUsers(prev => {
-        const filtered = prev.filter(x => x.id !== newUser.id);
-        return [...filtered, newUser];
+        const filtered = prev.filter(x => x.id !== newUser.id && x.id !== persistedUser.id);
+        return [...filtered, persistedUser];
       });
 
       setMode(null); setEditId(null); setUsuario(""); setNombre(""); setPass(""); setPass2("");
@@ -1811,8 +1904,7 @@ function DeliveryUserCard({ comercioId, users, setUsers, notify }) {
       const { error } = await deletePanelUserById(targetId);
       if (error) {
         console.error("Error eliminando repartidor en Supabase:", error);
-        notify("No se pudo eliminar de la nube", "error");
-        return;
+        notify("No se pudo eliminar de la nube. Se elimino localmente.", "warning");
       }
 
       setUsers(prev => prev.filter(x => x.id !== targetId));
@@ -1936,10 +2028,20 @@ function MozoUserCard({ comercioId, users, setUsers, notify }) {
         console.error("Error al guardar mozo:", error);
         const detail = String(error?.details?.message || error?.message || "");
         if (detail.includes("panel_users_role_check") || detail.includes("chk_panel_users_role")) {
-          notify("La base no acepta rol mozo aun. Falta migracion de schema.", "error");
+          notify("La base no acepta rol mozo aun. Se guardo localmente.", "warning");
         } else {
-          notify("No se pudo guardar en la nube", "error");
+          notify("No se pudo guardar en la nube. Se guardo localmente.", "warning");
         }
+        setUsers(prev => {
+          const filtered = prev.filter(x => x.id !== newUser.id);
+          return [...filtered, newUser];
+        });
+        setMode(null);
+        setEditId(null);
+        setUsuario("");
+        setNombre("");
+        setPass("");
+        setPass2("");
         return;
       }
 
@@ -1986,8 +2088,7 @@ function MozoUserCard({ comercioId, users, setUsers, notify }) {
       const { error } = await deletePanelUserById(targetId);
       if (error) {
         console.error("Error eliminando mozo:", error);
-        notify("No se pudo eliminar de la nube", "error");
-        return;
+        notify("No se pudo eliminar de la nube. Se elimino localmente.", "warning");
       }
       setUsers(prev => prev.filter(x => x.id !== targetId));
       notify("Mozo eliminado", "success");
@@ -2700,8 +2801,8 @@ function VistaCliente({ comercio, onBack, onNuevoPedido, hideBack = false, backL
 
 //  APP 
 export default function App() {
-  const [data, setData] = useState(INIT.map(normalizeComercioModel));
-  const [pedidos, setPedidos] = useState(PEDIDOS_INIT.map(normalizePedidoModel));
+  const [data, setData] = useState(() => loadPersistedComercios().map(normalizeComercioModel));
+  const [pedidos, setPedidos] = useState(() => loadPersistedPedidos().map(normalizePedidoModel));
   const [users, setUsers] = useState([]);
   const [usersReady, setUsersReady] = useState(false);
   const [session, setSession] = useState(null);
@@ -2845,6 +2946,14 @@ export default function App() {
   }, [users, usersReady]);
 
   useEffect(() => {
+    savePersistedComercios(data);
+  }, [data]);
+
+  useEffect(() => {
+    savePersistedPedidos(pedidos);
+  }, [pedidos]);
+
+  useEffect(() => {
     dataRef.current = data;
   }, [data]);
 
@@ -2865,101 +2974,7 @@ export default function App() {
         return;
       }
       const stored = loadPersistedSession();
-      if (!stored) {
-        if (!cancelled) setSessionRestoreDone(true);
-        return;
-      }
-      const usuario = String(stored?.usuario || "").trim();
-      const authPassword = String(stored?.authPassword || "");
-      const storedHash = String(stored?.passwordHash || "");
-      const storedSalt = String(stored?.passwordSalt || "");
-      if (!usuario || !authPassword) {
-        clearPersistedSession();
-        if (!cancelled) setSessionRestoreDone(true);
-        return;
-      }
-      let restored = null;
-      if (isHttpBackendConfigured) {
-        const authFn = stored?.role === "mozo" ? authenticateMozoUser : authenticatePanelUser;
-        const { data, error } = await authFn({ usuario, password: authPassword });
-        if (error || !data?.role || data?.activo === false) {
-          clearPersistedSession();
-          if (!cancelled) setSessionRestoreDone(true);
-          return;
-        }
-        restored = toSessionUser(data, authPassword);
-      } else {
-        // Verificar con el hash guardado sin depender del array users (evita deadlock con DB init)
-        let ok = false;
-        if (storedHash && storedSalt) {
-          const check = await sha256Hex(`${storedSalt}:${authPassword}`);
-          ok = check === storedHash;
-        } else {
-          // Fallback: buscar en users locales (sesiones guardadas sin hash)
-          const user = users.find(x => String(x?.usuario || "").trim() === usuario && x?.activo !== false);
-          if (user) ok = await verifyUserPassword(user, authPassword);
-        }
-        if (!ok) {
-          clearPersistedSession();
-          if (!cancelled) setSessionRestoreDone(true);
-          return;
-        }
-        // Construir sesión: usar datos de users si está disponible, si no usar los guardados
-        const user = users.find(x => String(x?.usuario || "").trim() === usuario && x?.activo !== false);
-        restored = user
-          ? toSessionUser(user, authPassword)
-          : {
-              id: stored.id,
-              role: stored.role,
-              nombre: stored.nombre,
-              usuario: stored.usuario,
-              comercioId: stored.comercioId ?? null,
-              deliveryUserId: stored.role === "delivery"
-                ? (stored.deliveryUserId || (String(stored.id || "").startsWith("du:") ? String(stored.id) : null))
-                : undefined,
-              authPassword,
-              passwordHash: storedHash,
-              passwordSalt: storedSalt,
-              activo: true,
-            };
-      }
-      if (cancelled) return;
-      if (restored.role === "superadmin") {
-        const restoredComercioId = loadPersistedSelectedComercioId();
-        setCid(restoredComercioId);
-        if (typeof window !== "undefined" && isMesasPath(window.location.pathname)) {
-          setAppView("mesas");
-        } else if (restoredComercioId) {
-          setTab("pedidos");
-          setEditTab("menu");
-          setMenuEditMode(false);
-          setAppView("admin-c");
-        } else {
-          setAppView("admin-sa");
-        }
-      } else if (restored.role === "delivery") {
-        setCid(Number(restored.comercioId ?? restored.id));
-        setAppView("delivery");
-      } else if (restored.role === "mozo") {
-        setCid(Number(restored.comercioId ?? getUserComercioId(restored)));
-        setAppView("mesas");
-        if (typeof window !== "undefined" && !isMesasPath(window.location.pathname)) {
-          window.history.pushState({}, "", "/mesas");
-        }
-        setIsMozoRoute(false);
-      } else {
-        setCid(Number(restored.comercioId ?? restored.id));
-        setTab("pedidos");
-        setEditTab("menu");
-        setMenuEditMode(false);
-        if (typeof window !== "undefined" && isMesasPath(window.location.pathname)) {
-          setAppView("mesas");
-        } else {
-          setAppView("admin-c");
-        }
-      }
-      if (cancelled) return;
-      setSession(restored);
+      if (stored) clearPersistedSession();
       if (cancelled) return;
       setSessionRestoreDone(true);
     })();
@@ -2968,7 +2983,7 @@ export default function App() {
 
   useEffect(() => {
     if (typeof window === "undefined" || !sessionRestoreDone) return;
-    if (session && session.usuario && session.authPassword) {
+    if (session && session.usuario) {
       savePersistedSession(session);
       return;
     }
@@ -3165,7 +3180,9 @@ export default function App() {
         const comerciosDesdeDb = Array.isArray(comerciosRes.data) ? comerciosRes.data : [];
         const comerciosNoEliminados = comerciosDesdeDb.filter(c => !isComercioSoftDeleted(c));
         if (Array.isArray(comerciosRes.data)) setData(comerciosRes.data.map(normalizeComercioModel));
-        if (Array.isArray(pedidosRes.data)) setPedidos(pedidosRes.data.map(normalizePedidoModel));
+        if (Array.isArray(pedidosRes.data)) {
+          setPedidos(prev => mergeFetchedPedidos(pedidosRes.data, prev));
+        }
         if (Array.isArray(usersRes.data)) {
           setUsers(mergeFetchedUsers(usersRes.data, comerciosNoEliminados));
         }
@@ -3276,10 +3293,10 @@ export default function App() {
 
   useEffect(() => {
     if (!trackingPedidoId) return;
-    const trackingPedido = pedidos.find(p => String(p.id) === String(trackingPedidoId));
+    const trackingPedido = pedidos.find(p => getPedidoTrackingKey(p) === String(trackingPedidoId) || String(p.id) === String(trackingPedidoId));
     if (!trackingPedido?.comercioId) return;
     const key = String(trackingPedido.comercioId);
-    const pid = String(trackingPedido.id);
+    const pid = String(getPedidoTrackingKey(trackingPedido) || trackingPedido.id);
     setLastTrackingByComercio(prev => prev[key] === pid ? prev : { ...prev, [key]: pid });
   }, [trackingPedidoId, pedidos]);
 
@@ -3307,7 +3324,7 @@ export default function App() {
       if (pedidosRes.error) {
         console.error("Error sincronizando pedidos:", pedidosRes.error.message);
       } else if (Array.isArray(pedidosRes.data)) {
-        setPedidos(pedidosRes.data.map(normalizePedidoModel));
+        setPedidos(prev => mergeFetchedPedidos(pedidosRes.data, prev));
       }
     };
 
@@ -3531,12 +3548,12 @@ export default function App() {
 
   async function persistPedido(pedido) {
     if (!dbEnabled || !dbReady) {
-      return { ok: false, error: new Error("Base de datos no conectada") };
+      return { ok: true, localOnly: true, data: null };
     }
     const { error, data: insertedData } = await createPedido(pedido);
     if (error) {
       console.error("Error guardando pedido:", error.message);
-      return { ok: false, error };
+      return { ok: true, localOnly: true, syncError: error, data: null };
     }
     syncPedidosNowRef.current?.();
     return { ok: true, data: insertedData || null };
@@ -3547,7 +3564,7 @@ export default function App() {
     const { error } = await updatePedido(id, changes);
     if (error) {
       console.error("Error actualizando pedido:", error.message);
-      return { ok: false, error };
+      return { ok: true, localOnly: true, syncError: error };
     }
     syncPedidosNowRef.current?.();
     return { ok: true };
@@ -3555,12 +3572,12 @@ export default function App() {
 
   async function persistDeletePedido(id) {
     if (!dbEnabled || !dbReady) {
-      return { ok: false, error: new Error("Base de datos no conectada") };
+      return { ok: true, localOnly: true };
     }
     const { error } = await deletePedidoById(id);
     if (error) {
       console.error("Error eliminando pedido:", error.message);
-      return { ok: false, error };
+      return { ok: true, localOnly: true, syncError: error };
     }
     syncPedidosNowRef.current?.();
     return { ok: true };
@@ -3723,11 +3740,11 @@ export default function App() {
   }
 
   async function onNuevoPedido(pedido, options = {}) {
-    if (!dbEnabled || !dbReady) {
-      return { ok: false, error: new Error("Base de datos no disponible") };
-    }
     const isMercadoPago = normalizeText(pedido?.pago?.metodo) === "mercado pago";
     const requireMercadoPagoCheckout = options?.requireMercadoPagoCheckout === true;
+    if (isMercadoPago && !(dbEnabled && dbReady)) {
+      return { ok: false, error: new Error("Mercado Pago requiere conexion con la base de datos.") };
+    }
     if (isMercadoPago) {
       const { data, error } = await getMercadoPagoCheckoutAvailability({ comercioId: Number(pedido?.comercioId) });
       if (error) {
@@ -3755,6 +3772,7 @@ export default function App() {
       const nuevoPedido = normalizePedidoModel({
         ...pedido,
         id: generatePedidoId(),
+        trackingToken: String(pedido?.trackingToken || "").trim() || generateTrackingToken(),
         hora,
         createdAt,
         fechaDia,
@@ -3765,14 +3783,23 @@ export default function App() {
       if (persisted.ok) {
         const normalizedPedido = normalizePedidoModel({
           ...nuevoPedido,
+          pendingSync: persisted.localOnly === true,
           ...(persisted?.data?.hora ? { hora: persisted.data.hora } : {}),
           ...(persisted?.data?.created_at ? { createdAt: persisted.data.created_at } : {}),
           ...(persisted?.data?.updated_at ? { updatedAt: persisted.data.updated_at } : {}),
+          ...(persisted?.data?.trackingToken || persisted?.data?.tracking_token ? { trackingToken: persisted.data.trackingToken || persisted.data.tracking_token } : {}),
         });
         const registerCreatedPedido = (pedidoGuardado) => {
-          setPedidos(prev => [pedidoGuardado, ...prev]);
+          setPedidos(prev => {
+            const next = [pedidoGuardado, ...prev];
+            savePersistedPedidos(next);
+            return next;
+          });
           if (pedidoGuardado?.comercioId != null) {
-            setLastTrackingByComercio(prev => ({ ...prev, [String(pedidoGuardado.comercioId)]: String(pedidoGuardado.id) }));
+            const trackingKey = getPedidoTrackingKey(pedidoGuardado);
+            if (trackingKey) {
+              setLastTrackingByComercio(prev => ({ ...prev, [String(pedidoGuardado.comercioId)]: trackingKey }));
+            }
             setMenuTrackingPedidoId(null);
             if (typeof window !== "undefined") {
               const url = new URL(window.location.href);
@@ -3781,16 +3808,6 @@ export default function App() {
                 window.history.replaceState({}, "", url.pathname + (url.search || ""));
               }
             }
-            dispatchPushForPedido({
-              comercioId: Number(pedidoGuardado.comercioId),
-              pedidoId: Number(pedidoGuardado.id),
-            }).then(({ error }) => {
-              if (error) {
-                console.error("No se pudo disparar Web Push de nuevo pedido:", error.message || error);
-              }
-            }).catch(error => {
-              console.error("Error disparando Web Push:", error?.message || error);
-            });
           }
           setNewPedidoAlert(true);
           setTimeout(() => setNewPedidoAlert(false), 4000);
@@ -3824,6 +3841,9 @@ export default function App() {
         }
 
         registerCreatedPedido(normalizedPedido);
+        if (persisted.localOnly && persisted.syncError) {
+          console.warn("Pedido guardado solo en local:", persisted.syncError.message || persisted.syncError);
+        }
         return { ok: true, pedido: normalizedPedido };
       }
       const message = String(persisted.error?.message || "");
@@ -3896,6 +3916,12 @@ export default function App() {
       if (!result.ok) {
         if (snapshot) setPedidos(p => p.map(x => x.id === id ? snapshot : x));
         notify("No se pudo actualizar el pedido en la base de datos.", "error");
+      } else {
+        setPedidos(prev => prev.map(x => (
+          x.id === id
+            ? normalizePedidoModel({ ...x, pendingSync: result.localOnly === true })
+            : x
+        )));
       }
     } finally {
       pedidoUpdateInFlightRef.current -= 1;
@@ -4054,18 +4080,20 @@ export default function App() {
   }
 
   function openTrackingPedido(pedidoId) {
-    const id = String(pedidoId || "").trim();
-    if (!id) return;
-    const pedido = pedidos.find(p => String(p.id) === id);
+    const ref = String(pedidoId || "").trim();
+    if (!ref) return;
+    const pedido = pedidos.find(p => getPedidoTrackingKey(p) === ref || String(p.id) === ref);
+    const trackingKey = getPedidoTrackingKey(pedido) || ref;
+    if (!trackingKey) return;
     if (pedido?.comercioId != null) {
-      setLastTrackingByComercio(prev => ({ ...prev, [String(pedido.comercioId)]: id }));
+      setLastTrackingByComercio(prev => ({ ...prev, [String(pedido.comercioId)]: trackingKey }));
     }
     if (typeof window !== "undefined") {
-      const target = `/seguimiento/${encodeURIComponent(id)}`;
+      const target = `/seguimiento/${encodeURIComponent(trackingKey)}`;
       if (window.location.pathname !== target) {
         window.history.pushState({}, "", target);
       }
-      setTrackingPedidoId(id);
+      setTrackingPedidoId(trackingKey);
       setMenuTrackingPedidoId(null);
     }
   }
@@ -4163,7 +4191,7 @@ export default function App() {
         </div>
       </div>);
     }
-    const pedidoSeguimiento = pedidos.find(p => String(p.id) === String(trackingPedidoId));
+    const pedidoSeguimiento = pedidos.find(p => getPedidoTrackingKey(p) === String(trackingPedidoId) || String(p.id) === String(trackingPedidoId));
     if (!pedidoSeguimiento) {
       return withToasts(<div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "28px 16px" }}>
         <div style={{ ...S.card, padding: "20px 22px", maxWidth: 420, width: "100%", display: "grid", gap: 10, textAlign: "center" }}>
@@ -4188,7 +4216,7 @@ export default function App() {
         utils={lazySharedUtils}
         onBack={() => {
           const key = String(comercioPedido?.id ?? pedidoSeguimiento?.comercioId ?? "");
-          const pid = String(trackingPedidoId || pedidoSeguimiento?.id || "");
+          const pid = String(getPedidoTrackingKey(pedidoSeguimiento) || trackingPedidoId || pedidoSeguimiento?.id || "");
           const finalizado = isPedidoFinalizado(pedidoSeguimiento);
           if (key && pid && !finalizado) {
             setLastTrackingByComercio(prev => ({ ...prev, [key]: pid }));
@@ -4208,7 +4236,7 @@ export default function App() {
           }
           if (typeof window !== "undefined") {
             const target = comercioPedido?.slug
-              ? `/menu/${comercioPedido.slug}${!finalizado ? `?seguimiento=${encodeURIComponent(pid)}` : ""}`
+              ? `/menu/${comercioPedido.slug}${!finalizado && pid ? `?seguimiento=${encodeURIComponent(pid)}` : ""}`
               : "/";
             window.history.pushState({}, "", target);
           }

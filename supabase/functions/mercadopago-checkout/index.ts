@@ -40,6 +40,15 @@ function normalizeBaseUrl(value: unknown) {
   return raw.replace(/\/+$/, "");
 }
 
+function normalizeTrackingToken(value: unknown) {
+  const raw = String(value || "").trim();
+  return raw ? raw.slice(0, 128) : "";
+}
+
+function generateTrackingToken() {
+  return crypto.randomUUID().replace(/-/g, "");
+}
+
 type CreateCheckoutPayload = {
   pedidoId?: number;
   comercioId?: number;
@@ -98,7 +107,7 @@ async function handleCreateCheckout(
 
   const { data: pedido, error: pedidoError } = await admin
     .from("pedidos")
-    .select("id, comercio_id, total, pago, cliente")
+    .select("id, comercio_id, total, pago, cliente, tracking_token")
     .eq("id", pedidoId)
     .eq("comercio_id", comercioId)
     .maybeSingle();
@@ -112,6 +121,19 @@ async function handleCreateCheckout(
 
   const total = Number(pedido.total || 0);
   if (!Number.isFinite(total) || total <= 0) return { error: "Total de pedido invalido.", status: 400 };
+
+  let trackingToken = normalizeTrackingToken((pedido as Record<string, unknown>)?.tracking_token);
+  if (!trackingToken) {
+    trackingToken = generateTrackingToken();
+    const { error: trackingError } = await admin
+      .from("pedidos")
+      .update({ tracking_token: trackingToken })
+      .eq("id", pedidoId)
+      .eq("comercio_id", comercioId);
+    if (trackingError) {
+      return { error: trackingError.message, status: 400 };
+    }
+  }
 
   const { data: comercio, error: comercioError } = await admin
     .from("comercios")
@@ -142,10 +164,10 @@ async function handleCreateCheckout(
 
   const externalReference = String(pedido.id);
   const slug = String(comercio.slug || "");
-  const encodedPedido = encodeURIComponent(externalReference);
-  const backSuccess = `${baseUrl}/menu/${encodeURIComponent(slug)}?seguimiento=${encodedPedido}&mp=success`;
-  const backFailure = `${baseUrl}/menu/${encodeURIComponent(slug)}?seguimiento=${encodedPedido}&mp=failure`;
-  const backPending = `${baseUrl}/menu/${encodeURIComponent(slug)}?seguimiento=${encodedPedido}&mp=pending`;
+  const encodedTracking = encodeURIComponent(trackingToken);
+  const backSuccess = `${baseUrl}/menu/${encodeURIComponent(slug)}?seguimiento=${encodedTracking}&mp=success`;
+  const backFailure = `${baseUrl}/menu/${encodeURIComponent(slug)}?seguimiento=${encodedTracking}&mp=failure`;
+  const backPending = `${baseUrl}/menu/${encodeURIComponent(slug)}?seguimiento=${encodedTracking}&mp=pending`;
   const notificationUrl = `${supabaseUrl.replace(/\/+$/, "")}/functions/v1/mercadopago-webhook?comercio_id=${comercioId}`;
 
   const preferencePayload = {
@@ -219,6 +241,7 @@ async function handleCreateCheckout(
       initPoint: checkoutUrl,
       useSandbox,
       publicKey,
+      trackingToken,
     },
   };
 }

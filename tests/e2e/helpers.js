@@ -66,16 +66,16 @@ export async function setupPizzeriaTestQA(page) {
     } else {
       await select.selectOption({ label: 'Pizzas' })
     }
-    await page.getByPlaceholder('Precio Unidad').fill('5000')
+    await page.locator('input[type="number"]').first().fill('5000')
     await page.getByRole('button', { name: /agregar producto/i }).click()
     await expect(page.getByText('Pizza Mozzarella').first()).toBeVisible({ timeout: 6000 })
   }
 
   // 4. Asegurar método de envío
-  await page.getByRole('tab', { name: /envios/i }).click()
+  await page.getByRole('tab', { name: /env[ií]os/i }).click()
   const hayDelivery = await page.getByText('Delivery propio').isVisible().catch(() => false)
   if (!hayDelivery) {
-    await page.getByRole('button', { name: /\+ envio/i }).click()
+    await page.getByRole('button', { name: /\+ env[ií]o/i }).click()
     await page.locator('input[type="number"]').fill('500')
     await page.getByRole('button', { name: /agregar envio/i }).click()
     await expect(page.getByText('Delivery propio')).toBeVisible({ timeout: 6000 })
@@ -85,7 +85,7 @@ export async function setupPizzeriaTestQA(page) {
   await page.getByRole('tab', { name: /pagos/i }).click()
   const hayEfectivo = await page.getByText('Efectivo').isVisible().catch(() => false)
   if (!hayEfectivo) {
-    const addBtn = page.getByRole('button', { name: /\+ metodo/i })
+    const addBtn = page.getByRole('button', { name: /\+ m[eé]todo/i })
     if (await addBtn.isVisible({ timeout: 3000 }).catch(() => false)) {
       await addBtn.click()
       await page.getByRole('button', { name: /agregar metodo/i }).click()

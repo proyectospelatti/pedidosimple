@@ -8,12 +8,15 @@ test('flujo de pedidos: detalle e intercambio de estado', async ({ page }) => {
   await setupPizzeriaTestQA(page)
 
   // Crear un pedido de prueba como cliente (necesario porque ENABLE_DB_SEED=false)
-  await loginAsSuperAdmin(page)
   await page.goto(`/menu/${COMERCIO_SLUG}`)
 
-  await expect(page.getByRole('button', { name: '+' }).first()).toBeVisible({ timeout: 30000 })
-  await page.getByRole('button', { name: '+' }).first().click()
-  await page.getByRole('button', { name: /Agregar\s+\$/ }).click()
+  const addItemButton = page.getByRole('button', { name: /^Agregar (?!a favoritos)/i }).first()
+  await expect(addItemButton).toBeVisible({ timeout: 30000 })
+  await addItemButton.click()
+  const addModalButton = page.getByRole('button', { name: /Agregar .*\$/ })
+  if (await addModalButton.isVisible().catch(() => false)) {
+    await addModalButton.click()
+  }
   await page.getByRole('button', { name: /Ver pedido/ }).click()
 
   await page.getByRole('button', { name: 'Continuar' }).click({ force: true })
@@ -31,28 +34,17 @@ test('flujo de pedidos: detalle e intercambio de estado', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Ver seguimiento en vivo' })).toBeVisible({ timeout: 15000 })
 
   // Volver a la vista admin
-  await page.goto('/')
+  await loginAsSuperAdmin(page)
   await expect(page.getByRole('heading', { name: 'Comercios' })).toBeVisible({ timeout: 10000 })
   await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
-
-  // Buscar comercio con pedido activo
-  const gestionarCount = await page.getByRole('button', { name: 'Gestionar' }).count()
-  let comercioConPedidoActivo = false
-  for (let i = 0; i < gestionarCount; i += 1) {
-    await page.getByRole('button', { name: 'Gestionar' }).nth(i).click()
-    const hayAccionPedido = await page
-      .getByRole('button', { name: /Tomar pedido|Marcar listo|Despachar/ })
-      .first()
-      .waitFor({ state: 'visible', timeout: 7000 })
-      .then(() => true)
-      .catch(() => false)
-    if (hayAccionPedido) {
-      comercioConPedidoActivo = true
-      break
-    }
-    await page.getByRole('button', { name: 'Comercios' }).click()
+  const comerciosButton = page.getByRole('button', { name: 'Comercios' })
+  if (await comerciosButton.isVisible().catch(() => false)) {
+    await comerciosButton.click()
   }
-  expect(comercioConPedidoActivo).toBeTruthy()
+  const comercioCard = page.getByText('Pizzeria Test QA').locator('xpath=../..')
+  await expect(comercioCard).toBeVisible({ timeout: 10000 })
+  await comercioCard.getByRole('button', { name: 'Gestionar' }).click()
+  await expect(page.getByRole('button', { name: /Tomar pedido|Marcar listo|Despachar/ }).first()).toBeVisible({ timeout: 10000 })
 
   await page.getByRole('button', { name: 'Ver detalle' }).first().click()
   await expect(page.getByRole('button', { name: 'Imprimir ticket' })).toBeVisible()

@@ -31,6 +31,7 @@ export default function VistaCliente({
     if (extra <= 0) return nombre;
     return `${nombre} (+$ ${formatMoney(extra)})`;
   };
+  const getPedidoTrackingKey = (pedido) => String(pedido?.trackingToken || pedido?.tracking_token || pedido?.id || "").trim();
   const isMenuItemAvailableInApp = (item) => item?.disponibleEnApp !== false;
   const getItemUnidadesActivas = (item) => {
     const unidades = Array.isArray(item?.unidades) ? item.unidades : [];
@@ -271,7 +272,7 @@ export default function VistaCliente({
       return next;
     });
   };
-  const historialPedidos = useMemo(() => historialIds.map(id => pedidos.find(p => String(p.id) === String(id))).filter(Boolean), [historialIds, pedidos]);
+  const historialPedidos = useMemo(() => historialIds.map(id => pedidos.find(p => getPedidoTrackingKey(p) === String(id) || String(p.id) === String(id))).filter(Boolean), [historialIds, pedidos]);
   const catsScrollRef = useRef(null);
   const [showCatsFade, setShowCatsFade] = useState(true);
 
@@ -344,8 +345,11 @@ export default function VistaCliente({
 
   useEffect(() => {
     if (pedidoConfirmadoId && pedidos.length > 0) {
-      const pedidoActualizado = pedidos.find(p => p.id === pedidoConfirmadoId);
+      const pedidoActualizado = pedidos.find(p => getPedidoTrackingKey(p) === String(pedidoConfirmadoId) || String(p.id) === String(pedidoConfirmadoId));
       if (pedidoActualizado) {
+        if (String(pedidoConfirmadoId) !== String(pedidoActualizado.id)) {
+          setPedidoConfirmadoId(pedidoActualizado.id);
+        }
         setPedidoConfirmado(pedidoActualizado);
       }
     }
@@ -353,8 +357,9 @@ export default function VistaCliente({
 
   useEffect(() => {
     if (pedidoConfirmadoFromUrl && pedidos.length > 0) {
-      const pedidoFromUrl = pedidos.find(p => String(p.id) === pedidoConfirmadoFromUrl);
+      const pedidoFromUrl = pedidos.find(p => getPedidoTrackingKey(p) === String(pedidoConfirmadoFromUrl) || String(p.id) === String(pedidoConfirmadoFromUrl));
       if (pedidoFromUrl) {
+        setPedidoConfirmadoId(pedidoFromUrl.id);
         setPedidoConfirmado(pedidoFromUrl);
 
         // Reconstruir carrito desde items del pedido
@@ -973,7 +978,7 @@ export default function VistaCliente({
             </div>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
               <div style={{ fontSize: 18, fontWeight: 700, color: T.text }}>$ {formatMoney(p.total || 0)}</div>
-              {typeof onOpenTracking === "function" && <button onClick={() => onOpenTracking(String(p.id))} style={{ minHeight: 40, minWidth: 84, background: isDark ? "#111827" : "var(--color-background-secondary)", color: T.text, border: `1px solid ${T.border}`, borderRadius: isModern ? 10 : 0, padding: "8px 14px", cursor: "pointer", fontSize: 12, fontWeight: 700 }}>Ver detalle</button>}
+              {typeof onOpenTracking === "function" && <button onClick={() => onOpenTracking(getPedidoTrackingKey(p))} style={{ minHeight: 40, minWidth: 84, background: isDark ? "#111827" : "var(--color-background-secondary)", color: T.text, border: `1px solid ${T.border}`, borderRadius: isModern ? 10 : 0, padding: "8px 14px", cursor: "pointer", fontSize: 12, fontWeight: 700 }}>Ver detalle</button>}
             </div>
           </div>;
         })}
@@ -1245,7 +1250,23 @@ export default function VistaCliente({
         const comentario = String(comentarioPedido || "").trim();
         const result = await onNuevoPedido({ comercioId: comercio.id, estado: "pendiente", hora: new Date().toISOString(),
           cliente: { ...clienteForm, comentario },
-          items: carrito.map((c) => ({ nombre: c.nombre, qty: c.qty, precio: c.precio, precioBase: c.precioBase, precioExtras: c.precioExtras, ingredientes: c.ingredientes.map((g) => formatIngredienteTexto(g)).filter(Boolean) })),
+          items: carrito.map((c) => ({
+            itemId: c.itemId,
+            nombre: c.nombre,
+            qty: c.qty,
+            precio: c.precio,
+            precioBase: c.precioBase,
+            precioExtras: c.precioExtras,
+            ingredientes: c.ingredientes.map((g) => ({
+              ...(g?.id != null ? { id: g.id } : {}),
+              nombre: String(g?.nombre || "").trim(),
+              ...(Number(g?.extra || 0) > 0 ? { extra: Number(g.extra) } : {}),
+            })).filter((g) => g.nombre),
+            unidad: c.unidad ? { ...c.unidad } : null,
+            grupoCantidad: c.grupoCantidad,
+            grupoVolumen: c.grupoVolumen || null,
+            escalaVolumen: Array.isArray(c.escalaVolumen) ? c.escalaVolumen.map((escala) => ({ ...escala })) : [],
+          })),
           envio: envioSeleccionado, pago: pagoPedido, total }, { requireMercadoPagoCheckout: pagoEsMercadoPago });
         if (result?.ok) {
           // Limpiar carrito del estado y localStorage al confirmar (antes de cualquier redirect)
@@ -1265,13 +1286,14 @@ export default function VistaCliente({
             return;
           }
           const pedidoId = result?.pedido?.id ?? null;
-          guardarEnHistorial(pedidoId);
+          const pedidoTrackId = getPedidoTrackingKey(result?.pedido);
+          guardarEnHistorial(pedidoTrackId || pedidoId);
           setPedidoConfirmadoId(pedidoId);
           setPedidoConfirmado(result?.pedido ?? null);
           setStep("confirmado");
-          if (pedidoId && typeof window !== "undefined") {
+          if ((pedidoTrackId || pedidoId) && typeof window !== "undefined") {
             const url = new URL(window.location);
-            url.searchParams.set("pedidoConfirmado", pedidoId);
+            url.searchParams.set("pedidoConfirmado", pedidoTrackId || pedidoId);
             window.history.pushState({}, "", url.toString());
           }
         } else {
@@ -1350,7 +1372,7 @@ export default function VistaCliente({
         Pagar con Mercado Pago
       </Btn>
     )}
-    {pedidoConfirmadoId&&typeof onOpenTracking==="function"&&<Btn full primary onClick={() => onOpenTracking(pedidoConfirmadoId)}>Ver seguimiento en vivo</Btn>}
+    {pedidoConfirmadoId&&typeof onOpenTracking==="function"&&<Btn full primary onClick={() => onOpenTracking(getPedidoTrackingKey(pedidoConfirmado) || pedidoConfirmadoId)}>Ver seguimiento en vivo</Btn>}
     <Btn full onClick={() => {
       // Limpiar localStorage sincronicamente ANTES de todo
       if (carritoStorageKey) try { localStorage.removeItem(carritoStorageKey); } catch {}

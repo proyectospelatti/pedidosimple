@@ -83,18 +83,6 @@ Deno.serve(async (req) => {
   if (pedidoError) return fail(`No se pudo leer pedido: ${pedidoError.message}`, 400);
   if (!pedido) return fail("Pedido no encontrado.", 404);
 
-  const { error: markError } = await admin
-    .from("pedido_push_events")
-    .insert({ pedido_id: pedidoId });
-
-  if (markError) {
-    const code = String((markError as { code?: string })?.code || "");
-    if (code === "23505") {
-      return json({ ok: true, data: { sent: 0, stale: 0, alreadyNotified: true } });
-    }
-    return fail(`No se pudo marcar evento push: ${markError.message}`, 400);
-  }
-
   const { data: comercioRow } = await admin
     .from("comercios")
     .select("nombre")
@@ -152,6 +140,18 @@ Deno.serve(async (req) => {
     return json({ ok: true, data: { sent: 0, stale: 0, alreadyNotified: false } });
   }
 
+  const { data: existingEvent, error: existingEventError } = await admin
+    .from("pedido_push_events")
+    .select("pedido_id")
+    .eq("pedido_id", pedidoId)
+    .maybeSingle();
+  if (existingEventError) {
+    return fail(`No se pudo leer evento push: ${existingEventError.message}`, 400);
+  }
+  if (existingEvent) {
+    return json({ ok: true, data: { sent: 0, stale: 0, alreadyNotified: true } });
+  }
+
   webpush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
 
   const comercioNombre = String(comercioRow?.nombre || "Comercio");
@@ -203,6 +203,18 @@ Deno.serve(async (req) => {
       .from("push_subscriptions")
       .update({ enabled: false })
       .in("endpoint", staleEndpoints);
+  }
+
+  if (sent > 0) {
+    const { error: markError } = await admin
+      .from("pedido_push_events")
+      .insert({ pedido_id: pedidoId });
+    if (markError) {
+      const code = String((markError as { code?: string })?.code || "");
+      if (code !== "23505") {
+        return fail(`No se pudo marcar evento push: ${markError.message}`, 400);
+      }
+    }
   }
 
   return json({

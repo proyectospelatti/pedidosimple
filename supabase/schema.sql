@@ -35,6 +35,7 @@ create table if not exists public.pedidos (
   urgente boolean not null default false,
   delivery_at timestamptz,
   delivery_user_id text references public.panel_users(user_id) on delete set null,
+  tracking_token text unique,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -119,6 +120,7 @@ create index if not exists idx_pedidos_comercio_id on public.pedidos(comercio_id
 create index if not exists idx_pedidos_estado on public.pedidos(estado);
 create index if not exists idx_pedidos_hora on public.pedidos(hora desc);
 create index if not exists idx_pedidos_comercio_estado on public.pedidos(comercio_id, estado);
+create unique index if not exists idx_pedidos_tracking_token on public.pedidos(tracking_token) where tracking_token is not null;
 -- índices de panel_users
 create index if not exists idx_panel_users_comercio_id on public.panel_users(comercio_id);
 create index if not exists idx_panel_users_usuario on public.panel_users(usuario);

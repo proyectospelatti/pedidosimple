@@ -33,7 +33,7 @@ function getScopedHeaders(extraHeaders = {}) {
     headers["x-panel-password"] = panelRequestAuth.password;
   }
   if (!panelRequestAuth && publicTrackingPedidoId) {
-    headers["x-tracking-pedido-id"] = publicTrackingPedidoId;
+    headers["x-tracking-pedido-token"] = publicTrackingPedidoId;
   }
   return headers;
 }
@@ -212,6 +212,7 @@ function mapPedidoRowToModel(row) {
     urgente: Boolean(row.urgente),
     deliveryAt: row.delivery_at,
     deliveryUserId: row.delivery_user_id,
+    trackingToken: String(row.tracking_token || row.trackingToken || "").trim() || null,
     notasInternas: row.notas_internas || null,
     notaInterna: row.nota_interna || null,
     notaInternaAt: row.nota_interna_at || null
@@ -233,7 +234,8 @@ function mapPedidoModelToRow(pedido) {
     rechazado: Boolean(pedido.rechazado),
     urgente: Boolean(pedido.urgente),
     delivery_at: pedido.deliveryAt,
-    delivery_user_id: pedido.deliveryUserId
+    delivery_user_id: pedido.deliveryUserId,
+    tracking_token: String(pedido.trackingToken || "").trim() || null,
   };
   if (pedido.createdAt) row.created_at = pedido.createdAt;
   if (pedido.updatedAt) row.updated_at = pedido.updatedAt;
@@ -511,11 +513,16 @@ export async function fetchPedidos() {
   if (!canUseDb()) return { data: null, error: null };
   const client = getDbClient();
   if (!client) return { data: null, error: null };
-  const { data, error } = await client
+  let queryBuilder = client
     .from("pedidos")
     .select("*")
-    .order("created_at", { ascending: false })
-    .limit(5000);
+    .order("created_at", { ascending: false });
+  if (!panelRequestAuth && publicTrackingPedidoId) {
+    queryBuilder = queryBuilder.eq("tracking_token", publicTrackingPedidoId).limit(1);
+  } else {
+    queryBuilder = queryBuilder.limit(5000);
+  }
+  const { data, error } = await queryBuilder;
   if (error) return { data: null, error };
   return { data: (data || []).map(mapPedidoRowToModel), error: null };
 }
@@ -660,7 +667,7 @@ export async function createPedido(pedido) {
   const { data, error } = await client
     .from("pedidos")
     .insert(row)
-    .select("id, hora, created_at, updated_at")
+    .select("id, hora, created_at, updated_at, tracking_token")
     .single();
   return { data, error };
 }
