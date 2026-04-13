@@ -1,629 +1,1491 @@
-// Landing page de PedidoSimple — pedidosimple.online
-import { useState, useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
-export default function Landing() {
-  return (
-    <div style={{ fontFamily: FONT, color: TEXT, background: "#000", overflowX: "hidden" }}>
-      <Nav />
-      <Hero />
-      <LogoStrip />
-      <Features />
-      <HowItWorks />
-      <Stats />
-      <Benefits />
-      <CtaFinal />
-      <Footer />
-    </div>
-  );
-}
+const ACCESS_OPTIONS = [
+  { label: "Comercio", href: "/login", desc: "Panel principal para pedidos, menu, cobros y equipo." },
+  { label: "Delivery", href: "/delivery", desc: "Vista dedicada para repartidores y estado de entregas." },
+  { label: "Mozo", href: "/mozo", desc: "Acceso rapido para salon, mesas y comandas." },
+];
 
-// ─── TOKENS ──────────────────────────────────────────────────────────────────
+const FEATURE_BLOCKS = [
+  { title: "Pedidos sin intermediarios", desc: "Recibi cada orden en tu panel, cambia estados al instante y manten al cliente informado." },
+  { title: "Operacion para salon y delivery", desc: "Mesas, mozos, cocina y repartidores conviven en el mismo flujo, sin saltar entre sistemas." },
+  { title: "Listo para trabajar desde el celular", desc: "La experiencia esta pensada para pantallas chicas: botones grandes, lectura clara y accesos directos." },
+];
 
-const ACCENT = "#6C5CE7";
-const ACCENT_GLOW = "rgba(108,92,231,0.35)";
-const ACCENT_SOFT = "rgba(108,92,231,0.12)";
-const GRADIENT = "linear-gradient(135deg, #6C5CE7 0%, #A29BFE 100%)";
-const GRADIENT_TEXT = "linear-gradient(135deg, #A29BFE 0%, #6C5CE7 50%, #FD79A8 100%)";
-const TEXT = "#F5F5F0";
-const TEXT_SEC = "#A0A09A";
-const TEXT_DIM = "#6B6B65";
-const BG_DARK = "#0A0A0A";
-const BG_CARD = "#111111";
-const BG_CARD_HOVER = "#161616";
-const BORDER = "rgba(255,255,255,0.06)";
-const BORDER_HOVER = "rgba(255,255,255,0.12)";
-const FONT = "'Manrope', 'Inter', -apple-system, sans-serif";
-const R = 16;
+const WORKFLOW_STEPS = [
+  { step: "01", title: "Publica tu menu", desc: "Tu comercio comparte una URL simple y tus clientes piden desde cualquier telefono." },
+  { step: "02", title: "Coordina el equipo", desc: "Comercio, mozos y delivery entran con accesos distintos y ven solo lo que necesitan." },
+  { step: "03", title: "Despacha con claridad", desc: "Cada pedido avanza con estados claros, asignacion y seguimiento." },
+];
 
-// ─── ANIMATED GRADIENT BLOB ──────────────────────────────────────────────────
+const ROLE_PANELS = [
+  { title: "Comercio", kicker: "Control central", text: "Administra pedidos, cobros, catalogo y usuarios desde un solo panel.", accent: "terracotta" },
+  { title: "Delivery", kicker: "Salida ordenada", text: "Ve solo los pedidos asignados, la direccion y el siguiente paso para entregar.", accent: "teal" },
+  { title: "Mozo", kicker: "Salon en movimiento", text: "Carga mesas, comandas y cuentas abiertas sin depender del panel administrativo.", accent: "sand" },
+];
 
-function GradientBlob({ top, left, size = 600, color1 = "rgba(108,92,231,0.15)", color2 = "rgba(253,121,168,0.08)", delay = 0 }) {
-  return (
-    <div style={{
-      position: "absolute", top, left, width: size, height: size,
-      background: `radial-gradient(circle, ${color1} 0%, ${color2} 40%, transparent 70%)`,
-      borderRadius: "50%", filter: "blur(80px)", pointerEvents: "none",
-      animation: `blobFloat 8s ease-in-out ${delay}s infinite alternate`,
-    }} />
-  );
-}
+const PLANS = [
+  {
+    name: "Plan Pedidos",
+    price: "$20.000",
+    detail: "por mes",
+    description: "Pensado para comercios que quieren vender online y ordenar la operacion de pedidos.",
+    items: ["Menu digital", "Panel de pedidos", "Estados y seguimiento", "Accesos de comercio y delivery"],
+    accent: "terracotta",
+  },
+  {
+    name: "Plan Pedidos + Mesas",
+    price: "$40.000",
+    detail: "por mes",
+    description: "Para locales con salon que necesitan manejar comandas, mesas abiertas y pedidos en el mismo sistema.",
+    items: ["Todo lo del plan Pedidos", "Gestion de mesas", "Acceso para mozos", "Operacion unificada de salon y delivery"],
+    accent: "teal",
+  },
+];
 
-// ─── SECTION REVEAL ──────────────────────────────────────────────────────────
-
-function Reveal({ children, delay = 0 }) {
-  const ref = useRef(null);
-  const [visible, setVisible] = useState(false);
+function useRevealOnScroll() {
   useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const obs = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setVisible(true); obs.disconnect(); } }, { threshold: 0.15 });
-    obs.observe(el);
-    return () => obs.disconnect();
+    const elements = Array.from(document.querySelectorAll("[data-reveal]"));
+    if (!elements.length) return undefined;
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add("is-visible");
+          observer.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.14 });
+    elements.forEach((element) => observer.observe(element));
+    return () => observer.disconnect();
   }, []);
+}
+
+function AccessMenu({ className = "", primary = false, onNavigate }) {
+  const [open, setOpen] = useState(false);
+  const wrapperRef = useRef(null);
+
+  useEffect(() => {
+    function handlePointer(event) {
+      if (wrapperRef.current && !wrapperRef.current.contains(event.target)) setOpen(false);
+    }
+    function handleKey(event) {
+      if (event.key === "Escape") setOpen(false);
+    }
+    document.addEventListener("mousedown", handlePointer);
+    document.addEventListener("touchstart", handlePointer);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handlePointer);
+      document.removeEventListener("touchstart", handlePointer);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, []);
+
   return (
-    <div ref={ref} style={{
-      opacity: visible ? 1 : 0,
-      transform: visible ? "translateY(0)" : "translateY(32px)",
-      transition: `opacity 0.7s cubic-bezier(.16,1,.3,1) ${delay}s, transform 0.7s cubic-bezier(.16,1,.3,1) ${delay}s`,
-    }}>
-      {children}
+    <div ref={wrapperRef} className={`access-menu ${className}`.trim()}>
+      <button
+        type="button"
+        className={`access-trigger${primary ? " access-trigger-primary" : ""}${open ? " is-open" : ""}`}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((prev) => !prev)}
+      >
+        <span>Iniciar sesion</span>
+        <ChevronDown />
+      </button>
+      <div className={`access-popover${open ? " is-open" : ""}`} role="menu">
+        {ACCESS_OPTIONS.map((option) => (
+          <a
+            key={option.href}
+            href={option.href}
+            role="menuitem"
+            className="access-option"
+            onClick={() => {
+              setOpen(false);
+              onNavigate?.();
+            }}
+          >
+            <span className="access-option-title">{option.label}</span>
+            <span className="access-option-desc">{option.desc}</span>
+          </a>
+        ))}
+      </div>
     </div>
   );
 }
-
-// ─── NAV ─────────────────────────────────────────────────────────────────────
 
 function Nav() {
+  const [mobileOpen, setMobileOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+
   useEffect(() => {
-    const h = () => setScrolled(window.scrollY > 20);
-    window.addEventListener("scroll", h, { passive: true });
-    return () => window.removeEventListener("scroll", h);
+    function handleScroll() {
+      setScrolled(window.scrollY > 18);
+    }
+    function handleResize() {
+      if (window.innerWidth > 920) setMobileOpen(false);
+    }
+    handleScroll();
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    window.addEventListener("resize", handleResize);
+    return () => {
+      window.removeEventListener("scroll", handleScroll);
+      window.removeEventListener("resize", handleResize);
+    };
   }, []);
+
   return (
-    <header style={{
-      position: "fixed", top: 0, left: 0, right: 0, zIndex: 100,
-      background: scrolled ? "rgba(10,10,10,0.85)" : "transparent",
-      backdropFilter: scrolled ? "blur(20px) saturate(1.4)" : "none",
-      borderBottom: scrolled ? `1px solid ${BORDER}` : "1px solid transparent",
-      transition: "all 0.3s ease", padding: "0 24px",
-    }}>
-      <div style={{ maxWidth: 1200, margin: "0 auto", height: 64, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <a href="/" style={{ textDecoration: "none", display: "flex", alignItems: "center", gap: 10 }}>
-          <LogoMark size={32} />
-          <span style={{ fontWeight: 800, fontSize: 18, color: TEXT, letterSpacing: "-0.03em" }}>PedidoSimple</span>
+    <header className={`topbar${scrolled ? " is-scrolled" : ""}`}>
+      <div className="shell topbar-inner">
+        <a href="/" className="brand-mark" aria-label="PedidoSimple">
+          <LogoMark />
+          <span>PedidoSimple</span>
         </a>
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <a href="/menu/pizzeria-test-qa" style={{ fontSize: 14, fontWeight: 600, color: TEXT_SEC, textDecoration: "none", padding: "8px 16px", transition: "color 0.2s" }}
-            onMouseEnter={e => e.currentTarget.style.color = TEXT}
-            onMouseLeave={e => e.currentTarget.style.color = TEXT_SEC}>Ver demo</a>
-          <a href="/login" style={{
-            display: "inline-flex", alignItems: "center", gap: 6,
-            background: ACCENT, color: "#fff", fontWeight: 700, fontSize: 14,
-            padding: "10px 24px", borderRadius: R, border: "none", textDecoration: "none",
-            boxShadow: `0 0 20px ${ACCENT_GLOW}`, transition: "transform 0.15s, box-shadow 0.15s",
-          }}
-            onMouseEnter={e => { e.currentTarget.style.transform = "translateY(-1px)"; e.currentTarget.style.boxShadow = `0 4px 24px ${ACCENT_GLOW}`; }}
-            onMouseLeave={e => { e.currentTarget.style.transform = "translateY(0)"; e.currentTarget.style.boxShadow = `0 0 20px ${ACCENT_GLOW}`; }}>
-            Ingresar
-          </a>
+        <nav className="desktop-nav" aria-label="Principal">
+          <a href="#funciones">Funciones</a>
+          <a href="#roles">Accesos</a>
+          <a href="#flujo">Flujo</a>
+        </nav>
+        <div className="desktop-actions">
+          <a href="/menu/pizzeria-test-qa" className="ghost-link">Ver demo</a>
+          <AccessMenu />
+        </div>
+        <button
+          type="button"
+          className={`mobile-toggle${mobileOpen ? " is-open" : ""}`}
+          aria-label="Abrir navegacion"
+          aria-expanded={mobileOpen}
+          onClick={() => setMobileOpen((prev) => !prev)}
+        >
+          <span />
+          <span />
+        </button>
+      </div>
+      <div className={`mobile-drawer${mobileOpen ? " is-open" : ""}`}>
+        <div className="mobile-drawer-inner">
+          <a href="#funciones" onClick={() => setMobileOpen(false)}>Funciones</a>
+          <a href="#roles" onClick={() => setMobileOpen(false)}>Accesos</a>
+          <a href="#flujo" onClick={() => setMobileOpen(false)}>Flujo</a>
+          <a href="/menu/pizzeria-test-qa" onClick={() => setMobileOpen(false)}>Ver demo</a>
+          <AccessMenu className="mobile-access-menu" primary onNavigate={() => setMobileOpen(false)} />
         </div>
       </div>
     </header>
   );
 }
 
-// ─── HERO ────────────────────────────────────────────────────────────────────
-
 function Hero() {
   return (
-    <section style={{ position: "relative", minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "120px 24px 80px", overflow: "hidden" }}>
-      {/* Background effects */}
-      <GradientBlob top="-20%" left="-10%" size={800} />
-      <GradientBlob top="30%" left="60%" size={600} color1="rgba(253,121,168,0.12)" color2="rgba(108,92,231,0.06)" delay={2} />
-      <div style={{ position: "absolute", inset: 0, background: "radial-gradient(ellipse at 50% 0%, rgba(108,92,231,0.08) 0%, transparent 60%)", pointerEvents: "none" }} />
-
-      {/* Grid pattern overlay */}
-      <div style={{
-        position: "absolute", inset: 0, opacity: 0.03, pointerEvents: "none",
-        backgroundImage: "linear-gradient(rgba(255,255,255,0.5) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.5) 1px, transparent 1px)",
-        backgroundSize: "60px 60px",
-      }} />
-
-      <div style={{ position: "relative", maxWidth: 900, margin: "0 auto", textAlign: "center", zIndex: 1 }}>
-        {/* Badge */}
-        <Reveal>
-          <div style={{
-            display: "inline-flex", alignItems: "center", gap: 8,
-            background: ACCENT_SOFT, border: `1px solid rgba(108,92,231,0.25)`,
-            borderRadius: 99, padding: "8px 20px", marginBottom: 32,
-          }}>
-            <span style={{ width: 8, height: 8, borderRadius: "50%", background: ACCENT, boxShadow: `0 0 8px ${ACCENT_GLOW}`, animation: "pulse 2s ease-in-out infinite" }} />
-            <span style={{ fontSize: 13, fontWeight: 700, color: "#A29BFE", letterSpacing: "0.04em" }}>Sistema de gestion para gastronomicos</span>
-          </div>
-        </Reveal>
-
-        {/* Headline */}
-        <Reveal delay={0.1}>
-          <h1 style={{
-            fontSize: "clamp(2.6rem, 6vw, 4.2rem)", fontWeight: 900,
-            lineHeight: 1.05, letterSpacing: "-0.04em", margin: "0 auto 24px",
-          }}>
-            <span style={{ color: TEXT }}>Gestioná tus pedidos.</span>
-            <br />
-            <span style={{
-              background: GRADIENT_TEXT, WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent",
-              backgroundClip: "text",
-            }}>Sin complicaciones.</span>
+    <section className="hero-section">
+      <div className="hero-orb hero-orb-left" />
+      <div className="hero-orb hero-orb-right" />
+      <div className="hero-grid shell">
+        <div className="hero-copy" data-reveal>
+          <div className="eyebrow">Operacion digital para gastronomia</div>
+          <h1>
+            Vende, coordina y entrega
+            <span>desde una sola pantalla.</span>
           </h1>
-        </Reveal>
-
-        {/* Sub */}
-        <Reveal delay={0.2}>
-          <p style={{ fontSize: "clamp(1.05rem, 2vw, 1.25rem)", color: TEXT_SEC, lineHeight: 1.7, maxWidth: 560, margin: "0 auto 44px" }}>
-            Menú digital, pedidos en tiempo real, delivery y mesas.
-            Todo en un solo sistema pensado para tu comercio.
+          <p className="hero-text">
+            PedidoSimple concentra pedidos, salon, delivery y seguimiento en una experiencia clara para
+            tu equipo y comoda para tus clientes.
           </p>
-        </Reveal>
-
-        {/* CTAs */}
-        <Reveal delay={0.3}>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 14, justifyContent: "center" }}>
-            <a href="/login" style={{
-              display: "inline-flex", alignItems: "center", gap: 10,
-              background: GRADIENT, color: "#fff", fontWeight: 800, fontSize: 16,
-              padding: "16px 36px", borderRadius: R, border: "none", textDecoration: "none",
-              boxShadow: `0 4px 32px ${ACCENT_GLOW}`, transition: "transform 0.2s, box-shadow 0.2s",
-            }}
-              onMouseEnter={e => { e.currentTarget.style.transform = "translateY(-2px)"; e.currentTarget.style.boxShadow = `0 8px 40px rgba(108,92,231,0.5)`; }}
-              onMouseLeave={e => { e.currentTarget.style.transform = "translateY(0)"; e.currentTarget.style.boxShadow = `0 4px 32px ${ACCENT_GLOW}`; }}>
-              Empezá gratis
-              <ArrowRight />
-            </a>
-            <a href="/menu/pizzeria-test-qa" style={{
-              display: "inline-flex", alignItems: "center", gap: 10,
-              background: "rgba(255,255,255,0.05)", color: TEXT, fontWeight: 700, fontSize: 16,
-              padding: "16px 36px", borderRadius: R, border: `1.5px solid rgba(255,255,255,0.12)`,
-              textDecoration: "none", transition: "border-color 0.2s, background 0.2s",
-            }}
-              onMouseEnter={e => { e.currentTarget.style.borderColor = "rgba(255,255,255,0.25)"; e.currentTarget.style.background = "rgba(255,255,255,0.08)"; }}
-              onMouseLeave={e => { e.currentTarget.style.borderColor = "rgba(255,255,255,0.12)"; e.currentTarget.style.background = "rgba(255,255,255,0.05)"; }}>
-              <IconPlay />
-              Ver demo
-            </a>
+          <p className="hero-offer">Pedi una prueba gratis de 1 semana y probalo en tu comercio.</p>
+          <a href="https://wa.me/542352487435" target="_blank" rel="noreferrer" className="hero-whatsapp">
+            Hablar por WhatsApp ahora
+            <small>2352 487435</small>
+          </a>
+          <div className="hero-actions">
+            <AccessMenu primary />
+            <a href="/menu/pizzeria-test-qa" className="secondary-button">Recorrer demo</a>
           </div>
-        </Reveal>
+          <div className="hero-meta">
+            <span>Sin comisiones por pedido</span>
+            <span>Roles separados para cada equipo</span>
+            <span>Disenado para desktop y mobile</span>
+          </div>
+        </div>
 
-        {/* Trust line */}
-        <Reveal delay={0.4}>
-          <p style={{ marginTop: 40, fontSize: 13, color: TEXT_DIM, fontWeight: 500, letterSpacing: "0.02em" }}>
-            Sin costo de instalacion · Sin comisiones · Soporte incluido
-          </p>
-        </Reveal>
+        <div className="hero-stage" data-reveal>
+          <div className="hero-board">
+            <div className="board-topline">
+              <span className="board-label">Tablero en vivo</span>
+              <span className="board-status">Operando ahora</span>
+            </div>
+            <div className="board-metrics">
+              <div><strong>18</strong><span>pedidos activos</span></div>
+              <div><strong>06</strong><span>entregas en ruta</span></div>
+              <div><strong>04</strong><span>mesas abiertas</span></div>
+            </div>
+            <div className="order-ribbon">
+              <span className="dot terracotta" />
+              <div>
+                <strong>#2384 Pizza barbacoa</strong>
+                <span>Pago aprobado - Preparacion iniciada</span>
+              </div>
+              <b>14 min</b>
+            </div>
+            <div className="lane-list">
+              <article>
+                <header>Comercio</header>
+                <p>Toma el pedido, revisa pago y mueve el estado.</p>
+              </article>
+              <article>
+                <header>Mozo</header>
+                <p>Gestiona salon, comandas y cuentas abiertas.</p>
+              </article>
+              <article>
+                <header>Delivery</header>
+                <p>Recibe solo la entrega asignada y confirma al llegar.</p>
+              </article>
+            </div>
+          </div>
+          <div className="hero-ticket">
+            <span className="ticket-kicker">Seguimiento cliente</span>
+            <strong>Tu pedido ya esta saliendo</strong>
+            <p>Estado visible en tiempo real, sin mensajes cruzados ni llamadas.</p>
+          </div>
+        </div>
       </div>
-
-      {/* CSS Animations */}
-      <style>{`
-        @keyframes blobFloat { 0% { transform: translate(0, 0) scale(1); } 100% { transform: translate(30px, -20px) scale(1.1); } }
-        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
-      `}</style>
     </section>
   );
 }
 
-// ─── LOGO STRIP ──────────────────────────────────────────────────────────────
-
-function LogoStrip() {
-  const items = ["Pizzerias", "Restaurantes", "Dark Kitchens", "Hamburgueserias", "Heladerias", "Cafeterias", "Empanadas", "Sushi"];
+function SupportStrip() {
   return (
-    <Reveal>
-      <div style={{ padding: "40px 24px", borderTop: `1px solid ${BORDER}`, borderBottom: `1px solid ${BORDER}` }}>
-        <p style={{ textAlign: "center", fontSize: 13, color: TEXT_DIM, fontWeight: 600, letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: 24 }}>
-          Pensado para todo tipo de gastronomico
+    <section className="support-strip shell" id="funciones">
+      <div className="section-heading narrow" data-reveal>
+        <span className="section-kicker">Funciones clave</span>
+        <h2>Una base operativa simple para el dia a dia del local.</h2>
+      </div>
+      <div className="feature-lines">
+        {FEATURE_BLOCKS.map((feature) => (
+          <article key={feature.title} className="feature-line" data-reveal>
+            <h3>{feature.title}</h3>
+            <p>{feature.desc}</p>
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function RolesSection() {
+  return (
+    <section className="roles-section" id="roles">
+      <div className="shell">
+        <div className="section-heading" data-reveal>
+          <span className="section-kicker">Accesos separados</span>
+          <h2>Un inicio de sesion, tres recorridos pensados para cada rol.</h2>
+        </div>
+        <div className="roles-grid">
+          {ROLE_PANELS.map((role) => (
+            <article key={role.title} className={`role-panel accent-${role.accent}`} data-reveal>
+              <span className="role-kicker">{role.kicker}</span>
+              <h3>{role.title}</h3>
+              <p>{role.text}</p>
+            </article>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function WorkflowSection() {
+  return (
+    <section className="workflow-section" id="flujo">
+      <div className="shell workflow-grid">
+        <div className="workflow-copy" data-reveal>
+          <span className="section-kicker">Flujo de trabajo</span>
+          <h2>Del pedido al despacho, con menos ruido y mas claridad.</h2>
+          <p>
+            Cada paso tiene un responsable visible. Eso reduce errores, acelera la cocina y ordena la
+            experiencia del cliente en horarios de mucho movimiento.
+          </p>
+        </div>
+        <div className="workflow-steps">
+          {WORKFLOW_STEPS.map((item) => (
+            <article key={item.step} className="workflow-step" data-reveal>
+              <span className="workflow-index">{item.step}</span>
+              <div>
+                <h3>{item.title}</h3>
+                <p>{item.desc}</p>
+              </div>
+            </article>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function PricingSection() {
+  return (
+    <section className="pricing-section shell">
+      <div className="section-heading" data-reveal>
+        <span className="section-kicker">Planes</span>
+        <h2>Dos opciones simples, segun como trabaja tu local.</h2>
+        <p className="pricing-contact">
+          Para pedir una prueba gratis de 1 semana o contratar, escribime por WhatsApp al{" "}
+          <a href="https://wa.me/542352487435" target="_blank" rel="noreferrer">
+            2352 487435
+          </a>.
         </p>
-        <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: "12px 24px", maxWidth: 800, margin: "0 auto" }}>
-          {items.map(i => (
-            <span key={i} style={{
-              fontSize: 14, fontWeight: 600, color: TEXT_DIM, padding: "8px 20px",
-              border: `1px solid ${BORDER}`, borderRadius: 99, whiteSpace: "nowrap",
-            }}>{i}</span>
-          ))}
-        </div>
       </div>
-    </Reveal>
-  );
-}
-
-// ─── FEATURES ────────────────────────────────────────────────────────────────
-
-const FEATURES = [
-  { icon: <IconMenu />, title: "Menú digital compartible", desc: "Cada comercio tiene su propia URL publica. Tus clientes piden desde el celular sin descargar nada.", color: "#6C5CE7" },
-  { icon: <IconBell />, title: "Pedidos en tiempo real", desc: "Los pedidos llegan al instante con notificacion push. Segui cada estado hasta la entrega.", color: "#00B894" },
-  { icon: <IconScooter />, title: "Delivery propio", desc: "Gestiona tu flota de repartidores con panel dedicado. Tambien integra PedidosYa y Rappi.", color: "#0984E3" },
-  { icon: <IconTable />, title: "Sistema de mesas", desc: "Comandas por sector para mozos. Ideal para locales con salon: asignacion de mesas y seguimiento.", color: "#FDCB6E" },
-  { icon: <IconLocation />, title: "Seguimiento en vivo", desc: "El cliente recibe un link de tracking y ve en tiempo real el estado de su pedido.", color: "#FD79A8" },
-  { icon: <IconBuilding />, title: "Tu panel, tu equipo", desc: "Cada comercio tiene su propio panel con accesos separados para mozos y repartidores.", color: "#A29BFE" },
-];
-
-function Features() {
-  return (
-    <section style={{ padding: "100px 24px", position: "relative" }}>
-      <div style={{ maxWidth: 1200, margin: "0 auto" }}>
-        <Reveal>
-          <div style={{ marginBottom: 64, maxWidth: 560 }}>
-            <span style={{ display: "inline-block", fontSize: 12, fontWeight: 800, letterSpacing: "0.12em", textTransform: "uppercase", color: ACCENT, marginBottom: 16 }}>Funcionalidades</span>
-            <h2 style={{ fontSize: "clamp(1.8rem, 3.5vw, 2.6rem)", fontWeight: 900, lineHeight: 1.1, letterSpacing: "-0.035em", color: TEXT, margin: 0 }}>
-              Todo lo que necesita tu comercio en un solo lugar
-            </h2>
-          </div>
-        </Reveal>
-
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(340px, 1fr))", gap: 16 }}>
-          {FEATURES.map((f, i) => (
-            <Reveal key={f.title} delay={i * 0.08}>
-              <FeatureCard {...f} />
-            </Reveal>
-          ))}
-        </div>
+      <div className="pricing-grid">
+        {PLANS.map((plan) => (
+          <article key={plan.name} className={`pricing-card accent-${plan.accent}`} data-reveal>
+            <span className="pricing-name">{plan.name}</span>
+            <div className="pricing-value">
+              <strong>{plan.price}</strong>
+              <span>{plan.detail}</span>
+            </div>
+            <p>{plan.description}</p>
+            <div className="pricing-items">
+              {plan.items.map((item) => (
+                <div key={item} className="pricing-item">{item}</div>
+              ))}
+            </div>
+          </article>
+        ))}
       </div>
     </section>
   );
 }
 
-function FeatureCard({ icon, title, desc, color }) {
-  const [hov, setHov] = useState(false);
+function FinalCta() {
   return (
-    <div
-      onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
-      style={{
-        background: hov ? BG_CARD_HOVER : BG_CARD,
-        border: `1px solid ${hov ? BORDER_HOVER : BORDER}`,
-        borderRadius: R + 4, padding: "32px 28px",
-        display: "flex", flexDirection: "column", gap: 16,
-        transition: "all 0.25s ease", cursor: "default",
-        transform: hov ? "translateY(-2px)" : "translateY(0)",
-      }}
-    >
-      <div style={{
-        width: 48, height: 48, borderRadius: 12,
-        background: `${color}15`, border: `1px solid ${color}25`,
-        display: "flex", alignItems: "center", justifyContent: "center",
-        color: color, flexShrink: 0,
-      }}>
-        {icon}
-      </div>
-      <div>
-        <p style={{ fontWeight: 800, fontSize: 16, color: TEXT, marginBottom: 8, lineHeight: 1.3 }}>{title}</p>
-        <p style={{ fontSize: 14.5, color: TEXT_SEC, lineHeight: 1.7, margin: 0 }}>{desc}</p>
-      </div>
-    </div>
-  );
-}
-
-// ─── HOW IT WORKS ────────────────────────────────────────────────────────────
-
-const STEPS_DATA = [
-  { num: "01", title: "Creá tu comercio", desc: "Registra tu local en minutos. Configura nombre, horarios y metodos de envio.", icon: "🏪" },
-  { num: "02", title: "Armá tu menú", desc: "Carga categorias, productos, precios y fotos. Tu menu queda online al instante.", icon: "📋" },
-  { num: "03", title: "Recibí pedidos", desc: "Cada pedido llega con notificacion push. Acepta, prepara y envia con un clic.", icon: "🚀" },
-];
-
-function HowItWorks() {
-  return (
-    <section style={{ padding: "100px 24px", background: BG_DARK, borderTop: `1px solid ${BORDER}`, borderBottom: `1px solid ${BORDER}`, position: "relative", overflow: "hidden" }}>
-      <GradientBlob top="20%" left="70%" size={500} color1="rgba(108,92,231,0.08)" color2="transparent" />
-      <div style={{ maxWidth: 1200, margin: "0 auto", position: "relative", zIndex: 1 }}>
-        <Reveal>
-          <div style={{ textAlign: "center", marginBottom: 72, maxWidth: 560, margin: "0 auto 72px" }}>
-            <span style={{ display: "inline-block", fontSize: 12, fontWeight: 800, letterSpacing: "0.12em", textTransform: "uppercase", color: ACCENT, marginBottom: 16 }}>Como funciona</span>
-            <h2 style={{ fontSize: "clamp(1.8rem, 3.5vw, 2.6rem)", fontWeight: 900, lineHeight: 1.1, letterSpacing: "-0.035em", color: TEXT, margin: 0 }}>
-              Tres pasos para empezar
-            </h2>
-          </div>
-        </Reveal>
-
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: 24 }}>
-          {STEPS_DATA.map((step, i) => (
-            <Reveal key={step.num} delay={i * 0.12}>
-              <div style={{
-                background: BG_CARD, border: `1px solid ${BORDER}`, borderRadius: R + 4,
-                padding: "36px 28px", position: "relative", overflow: "hidden",
-              }}>
-                {/* Large bg number */}
-                <span style={{
-                  position: "absolute", top: -10, right: 12,
-                  fontSize: 120, fontWeight: 900, color: "rgba(255,255,255,0.02)",
-                  lineHeight: 1, letterSpacing: "-0.05em", pointerEvents: "none",
-                }}>{step.num}</span>
-
-                <div style={{ position: "relative", zIndex: 1 }}>
-                  <span style={{ fontSize: 36, display: "block", marginBottom: 20 }}>{step.icon}</span>
-                  <div style={{
-                    display: "inline-flex", alignItems: "center", gap: 8,
-                    background: ACCENT_SOFT, borderRadius: 8, padding: "4px 12px", marginBottom: 16,
-                  }}>
-                    <span style={{ fontSize: 12, fontWeight: 800, color: ACCENT, letterSpacing: "0.04em" }}>Paso {step.num}</span>
-                  </div>
-                  <p style={{ fontWeight: 800, fontSize: 20, color: TEXT, marginBottom: 10, lineHeight: 1.2 }}>{step.title}</p>
-                  <p style={{ fontSize: 14.5, color: TEXT_SEC, lineHeight: 1.7, margin: 0 }}>{step.desc}</p>
-                </div>
-              </div>
-            </Reveal>
-          ))}
-        </div>
-
-        <Reveal delay={0.4}>
-          <div style={{ textAlign: "center", marginTop: 56 }}>
-            <a href="/login" style={{
-              display: "inline-flex", alignItems: "center", gap: 10,
-              background: GRADIENT, color: "#fff", fontWeight: 800, fontSize: 16,
-              padding: "16px 40px", borderRadius: R, border: "none", textDecoration: "none",
-              boxShadow: `0 4px 32px ${ACCENT_GLOW}`, transition: "transform 0.2s",
-            }}
-              onMouseEnter={e => e.currentTarget.style.transform = "translateY(-2px)"}
-              onMouseLeave={e => e.currentTarget.style.transform = "translateY(0)"}>
-              Empezá ahora — es gratis
-              <ArrowRight />
-            </a>
-          </div>
-        </Reveal>
-      </div>
-    </section>
-  );
-}
-
-// ─── STATS ───────────────────────────────────────────────────────────────────
-
-function AnimatedNumber({ value, suffix = "" }) {
-  const ref = useRef(null);
-  const [display, setDisplay] = useState(0);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const obs = new IntersectionObserver(([e]) => {
-      if (e.isIntersecting) {
-        let start = 0;
-        const duration = 1500;
-        const t0 = performance.now();
-        const step = (now) => {
-          const p = Math.min((now - t0) / duration, 1);
-          const ease = 1 - Math.pow(1 - p, 3);
-          setDisplay(Math.round(ease * value));
-          if (p < 1) requestAnimationFrame(step);
-        };
-        requestAnimationFrame(step);
-        obs.disconnect();
-      }
-    }, { threshold: 0.3 });
-    obs.observe(el);
-    return () => obs.disconnect();
-  }, [value]);
-  return <span ref={ref}>{display.toLocaleString("es-AR")}{suffix}</span>;
-}
-
-function Stats() {
-  const stats = [
-    { value: 0, suffix: "%", label: "Comisiones por pedido" },
-    { value: 10, suffix: " min", label: "Configuracion inicial" },
-    { value: 24, suffix: "/7", label: "Sistema siempre online" },
-    { value: 100, suffix: "%", label: "Tuyo, sin intermediarios" },
-  ];
-  return (
-    <section style={{ padding: "80px 24px" }}>
-      <div style={{ maxWidth: 1200, margin: "0 auto" }}>
-        <div style={{
-          display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 16,
-        }}>
-          {stats.map((s, i) => (
-            <Reveal key={s.label} delay={i * 0.1}>
-              <div style={{
-                textAlign: "center", padding: "36px 20px",
-                background: BG_CARD, border: `1px solid ${BORDER}`, borderRadius: R + 4,
-              }}>
-                <div style={{
-                  fontSize: "clamp(2rem, 4vw, 2.8rem)", fontWeight: 900, letterSpacing: "-0.04em",
-                  background: GRADIENT_TEXT, WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", backgroundClip: "text",
-                  marginBottom: 8, lineHeight: 1.1,
-                }}>
-                  <AnimatedNumber value={s.value} suffix={s.suffix} />
-                </div>
-                <p style={{ fontSize: 14, color: TEXT_SEC, fontWeight: 600, margin: 0 }}>{s.label}</p>
-              </div>
-            </Reveal>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-// ─── BENEFITS ────────────────────────────────────────────────────────────────
-
-const BENEFITS = [
-  { icon: <IconShield />, title: "Sin comisiones por pedido", desc: "Precio fijo. Cada pedido que entre es 100% tuyo, sin porcentajes ni sorpresas.", color: "#00B894" },
-  { icon: <IconZap />, title: "Facil de usar desde el celular", desc: "Panel mobile-first. Administras todo desde el telefono, sin instalar aplicaciones.", color: "#FDCB6E" },
-  { icon: <IconCard />, title: "MercadoPago integrado", desc: "Acepta pagos con tarjeta y transferencia directo en el checkout del cliente.", color: "#0984E3" },
-  { icon: <IconHeadset />, title: "Soporte real incluido", desc: "No un bot. Soporte humano por WhatsApp. Te ayudamos a configurar todo desde el dia uno.", color: "#FD79A8" },
-];
-
-function Benefits() {
-  return (
-    <section style={{ padding: "100px 24px", background: BG_DARK, borderTop: `1px solid ${BORDER}` }}>
-      <div style={{ maxWidth: 1200, margin: "0 auto" }}>
-        <Reveal>
-          <div style={{ marginBottom: 64, maxWidth: 560 }}>
-            <span style={{ display: "inline-block", fontSize: 12, fontWeight: 800, letterSpacing: "0.12em", textTransform: "uppercase", color: ACCENT, marginBottom: 16 }}>Por qué PedidoSimple</span>
-            <h2 style={{ fontSize: "clamp(1.8rem, 3.5vw, 2.6rem)", fontWeight: 900, lineHeight: 1.1, letterSpacing: "-0.035em", color: TEXT, margin: 0 }}>
-              Pensado para comercios que quieren crecer
-            </h2>
-          </div>
-        </Reveal>
-
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: 16 }}>
-          {BENEFITS.map((b, i) => (
-            <Reveal key={b.title} delay={i * 0.08}>
-              <BenefitCard {...b} />
-            </Reveal>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function BenefitCard({ icon, title, desc, color }) {
-  const [hov, setHov] = useState(false);
-  return (
-    <div
-      onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
-      style={{
-        display: "flex", gap: 18, alignItems: "flex-start",
-        background: hov ? BG_CARD_HOVER : BG_CARD,
-        border: `1px solid ${hov ? BORDER_HOVER : BORDER}`,
-        borderRadius: R + 4, padding: "28px 24px",
-        transition: "all 0.25s ease", cursor: "default",
-      }}
-    >
-      <div style={{
-        width: 44, height: 44, borderRadius: 12,
-        background: `${color}15`, border: `1px solid ${color}25`,
-        display: "flex", alignItems: "center", justifyContent: "center",
-        flexShrink: 0, color: color, marginTop: 2,
-      }}>
-        {icon}
-      </div>
-      <div>
-        <p style={{ fontWeight: 800, fontSize: 15, color: TEXT, marginBottom: 6, lineHeight: 1.3 }}>{title}</p>
-        <p style={{ fontSize: 14, color: TEXT_SEC, lineHeight: 1.7, margin: 0 }}>{desc}</p>
-      </div>
-    </div>
-  );
-}
-
-// ─── CTA FINAL ───────────────────────────────────────────────────────────────
-
-function CtaFinal() {
-  return (
-    <section style={{ padding: "100px 24px", position: "relative", overflow: "hidden" }}>
-      <GradientBlob top="-30%" left="30%" size={700} color1="rgba(108,92,231,0.2)" color2="rgba(253,121,168,0.08)" />
-      <div style={{ position: "relative", zIndex: 1, maxWidth: 700, margin: "0 auto", textAlign: "center" }}>
-        <Reveal>
-          <h2 style={{
-            fontSize: "clamp(2rem, 4vw, 3rem)", fontWeight: 900, lineHeight: 1.1,
-            letterSpacing: "-0.04em", color: TEXT, marginBottom: 20,
-          }}>
-            Empezá a recibir pedidos
-            <br />
-            <span style={{ background: GRADIENT_TEXT, WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", backgroundClip: "text" }}>hoy mismo</span>
-          </h2>
-        </Reveal>
-        <Reveal delay={0.1}>
-          <p style={{ fontSize: 16, color: TEXT_SEC, lineHeight: 1.7, maxWidth: 460, margin: "0 auto 40px" }}>
-            Configuracion en menos de 10 minutos. Sin tarjeta de credito.
+    <section className="final-cta shell">
+      <div className="cta-band" data-reveal>
+        <div>
+          <span className="section-kicker">Listo para probar</span>
+          <h2>Activa el acceso que necesitas y empeza a operar mas ordenado.</h2>
+          <p className="cta-contact">
+            Pedi una prueba gratis de 1 semana o escribime para contratar por WhatsApp al{" "}
+            <a href="https://wa.me/542352487435" target="_blank" rel="noreferrer">
+              2352 487435
+            </a>.
           </p>
-        </Reveal>
-        <Reveal delay={0.2}>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 14, justifyContent: "center" }}>
-            <a href="/login" style={{
-              display: "inline-flex", alignItems: "center", gap: 10,
-              background: GRADIENT, color: "#fff", fontWeight: 800, fontSize: 17,
-              padding: "18px 44px", borderRadius: R, border: "none", textDecoration: "none",
-              boxShadow: `0 4px 40px ${ACCENT_GLOW}`, transition: "transform 0.2s, box-shadow 0.2s",
-            }}
-              onMouseEnter={e => { e.currentTarget.style.transform = "translateY(-2px)"; e.currentTarget.style.boxShadow = `0 8px 48px rgba(108,92,231,0.55)`; }}
-              onMouseLeave={e => { e.currentTarget.style.transform = "translateY(0)"; e.currentTarget.style.boxShadow = `0 4px 40px ${ACCENT_GLOW}`; }}>
-              Crear mi cuenta gratis
-              <ArrowRight />
-            </a>
-            <a href="/menu/pizzeria-test-qa" style={{
-              display: "inline-flex", alignItems: "center", gap: 8,
-              background: "rgba(255,255,255,0.05)", color: TEXT, fontWeight: 700, fontSize: 16,
-              padding: "17px 36px", borderRadius: R, border: `1.5px solid rgba(255,255,255,0.12)`,
-              textDecoration: "none", transition: "border-color 0.2s",
-            }}
-              onMouseEnter={e => e.currentTarget.style.borderColor = "rgba(255,255,255,0.3)"}
-              onMouseLeave={e => e.currentTarget.style.borderColor = "rgba(255,255,255,0.12)"}>
-              Ver menu de ejemplo
-            </a>
-          </div>
-        </Reveal>
+        </div>
+        <div className="cta-actions">
+          <AccessMenu primary />
+          <a href="/menu/pizzeria-test-qa" className="ghost-link strong-link">Ver ejemplo real</a>
+        </div>
       </div>
     </section>
   );
 }
 
-// ─── FOOTER ──────────────────────────────────────────────────────────────────
+function FloatingWhatsApp() {
+  return (
+    <a
+      href="https://wa.me/542352487435"
+      target="_blank"
+      rel="noreferrer"
+      className="floating-whatsapp"
+      aria-label="Contactar por WhatsApp"
+    >
+      <span className="floating-whatsapp-badge">WhatsApp</span>
+      <span className="floating-whatsapp-copy">
+        <strong>Contrata o pedi tu prueba</strong>
+        <small>2352 487435</small>
+      </span>
+      <WhatsAppIcon />
+    </a>
+  );
+}
 
 function Footer() {
   return (
-    <footer style={{ padding: "40px 24px", borderTop: `1px solid ${BORDER}` }}>
-      <div style={{ maxWidth: 1200, margin: "0 auto", display: "flex", flexWrap: "wrap", gap: 24, alignItems: "center", justifyContent: "space-between" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <LogoMark size={24} />
-          <span style={{ fontWeight: 800, fontSize: 15, color: TEXT, letterSpacing: "-0.03em" }}>PedidoSimple</span>
-          <span style={{ color: TEXT_DIM, fontSize: 13, marginLeft: 8 }}>© {new Date().getFullYear()}</span>
+    <footer className="landing-footer">
+      <div className="shell footer-inner">
+        <div className="footer-brand">
+          <LogoMark small />
+          <div>
+            <strong>PedidoSimple</strong>
+            <span>Pedidos, mesas y delivery en un mismo sistema.</span>
+          </div>
         </div>
-        <nav style={{ display: "flex", flexWrap: "wrap", gap: "12px 24px", alignItems: "center" }}>
-          {[
-            { label: "Ingresar", href: "/login" },
-            { label: "Ver demo", href: "/menu/pizzeria-test-qa" },
-          ].map(({ label, href }) => (
-            <a key={href} href={href} style={{ fontSize: 13, fontWeight: 600, color: TEXT_DIM, textDecoration: "none", transition: "color 0.2s" }}
-              onMouseEnter={e => e.currentTarget.style.color = TEXT}
-              onMouseLeave={e => e.currentTarget.style.color = TEXT_DIM}>
-              {label}
-            </a>
-          ))}
-        </nav>
+        <div className="footer-links">
+          <a href="/login">Comercio</a>
+          <a href="/delivery">Delivery</a>
+          <a href="/mozo">Mozo</a>
+        </div>
       </div>
     </footer>
   );
 }
 
-// ─── ICONS ───────────────────────────────────────────────────────────────────
+export default function Landing() {
+  useRevealOnScroll();
 
-function IconMenu() {
-  return <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 6h16M4 12h16M4 18h10" /></svg>;
-}
-function IconBell() {
-  return <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.73 21a2 2 0 0 1-3.46 0" /></svg>;
-}
-function IconScooter() {
-  return <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="5.5" cy="17.5" r="2.5" /><circle cx="18.5" cy="17.5" r="2.5" /><path d="M15 17.5H8M8 17.5V9l4-2 3 4h3" /><path d="M12 7V3" /></svg>;
-}
-function IconTable() {
-  return <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9h18M3 15h18M9 3v18M15 3v18" /><rect x="3" y="3" width="18" height="18" /></svg>;
-}
-function IconLocation() {
-  return <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" /><circle cx="12" cy="10" r="3" /></svg>;
-}
-function IconBuilding() {
-  return <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6" /></svg>;
-}
-function IconShield() {
-  return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /><path d="m9 12 2 2 4-4" /></svg>;
-}
-function IconZap() {
-  return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" /></svg>;
-}
-function IconCard() {
-  return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="1" y="4" width="22" height="16" rx="2" /><line x1="1" y1="10" x2="23" y2="10" /></svg>;
-}
-function IconHeadset() {
-  return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6" /><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3z" /><path d="M3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z" /></svg>;
-}
-function IconPlay() {
-  return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><polygon points="10 8 16 12 10 16 10 8" /></svg>;
-}
-function ArrowRight() {
-  return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="5" y1="12" x2="19" y2="12" /><polyline points="12 5 19 12 12 19" /></svg>;
-}
-function LogoMark({ size = 32 }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" fill="none">
-      <rect width="32" height="32" rx="8" fill="url(#lg)" />
-      <path d="M8 11h16M8 16h12M8 21h14" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" />
-      <defs><linearGradient id="lg" x1="0" y1="0" x2="32" y2="32"><stop stopColor="#6C5CE7" /><stop offset="1" stopColor="#A29BFE" /></linearGradient></defs>
+    <div className="landing-shell">
+      <style>{`
+        :root {
+          --landing-bg: #f6efe6;
+          --landing-surface: rgba(255, 250, 244, 0.72);
+          --landing-ink: #1f1813;
+          --landing-muted: #6e6258;
+          --landing-border: rgba(70, 52, 37, 0.12);
+          --landing-terracotta: #cf6337;
+          --landing-terracotta-deep: #a34928;
+          --landing-teal: #1d7c72;
+          --landing-shadow: 0 24px 80px rgba(75, 47, 30, 0.12);
+          --landing-font-display: "Sora", "Trebuchet MS", sans-serif;
+          --landing-font-body: "IBM Plex Sans", "Segoe UI", sans-serif;
+        }
+
+        html { scroll-behavior: smooth; }
+        body { background: var(--landing-bg); }
+
+        .landing-shell {
+          color: var(--landing-ink);
+          background:
+            radial-gradient(circle at top left, rgba(207, 99, 55, 0.14), transparent 30%),
+            radial-gradient(circle at right 18%, rgba(29, 124, 114, 0.12), transparent 24%),
+            linear-gradient(180deg, #fbf5ee 0%, #f6efe6 42%, #f3eadf 100%);
+          font-family: var(--landing-font-body);
+          overflow-x: clip;
+        }
+
+        .shell {
+          width: min(1180px, calc(100% - 32px));
+          margin: 0 auto;
+        }
+
+        [data-reveal] {
+          opacity: 0;
+          transform: translateY(26px);
+          transition: opacity 0.7s cubic-bezier(.2, .8, .2, 1), transform 0.7s cubic-bezier(.2, .8, .2, 1);
+        }
+
+        [data-reveal].is-visible {
+          opacity: 1;
+          transform: translateY(0);
+        }
+
+        .topbar {
+          position: sticky;
+          top: 0;
+          z-index: 50;
+          padding: 18px 0;
+          transition: padding 0.25s ease;
+        }
+
+        .topbar.is-scrolled { padding: 10px 0; }
+
+        .topbar-inner {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 20px;
+          padding: 14px 18px;
+          background: rgba(255, 248, 242, 0.76);
+          border: 1px solid var(--landing-border);
+          border-radius: 999px;
+          backdrop-filter: blur(18px);
+          box-shadow: 0 10px 30px rgba(92, 63, 41, 0.08);
+        }
+
+        .brand-mark {
+          display: inline-flex;
+          align-items: center;
+          gap: 12px;
+          color: var(--landing-ink);
+          text-decoration: none;
+          font-family: var(--landing-font-display);
+          font-weight: 700;
+          letter-spacing: -0.04em;
+        }
+
+        .desktop-nav,
+        .desktop-actions,
+        .footer-links,
+        .hero-actions,
+        .hero-meta,
+        .cta-actions,
+        .board-topline,
+        .board-metrics,
+        .order-ribbon,
+        .footer-inner,
+        .feature-line,
+        .workflow-step,
+        .mobile-drawer-inner {
+          display: flex;
+          align-items: center;
+        }
+
+        .desktop-nav { gap: 26px; }
+
+        .desktop-nav a,
+        .ghost-link,
+        .footer-links a,
+        .mobile-drawer-inner a {
+          color: var(--landing-muted);
+          text-decoration: none;
+          font-weight: 600;
+          transition: color 0.2s ease;
+        }
+
+        .desktop-nav a:hover,
+        .ghost-link:hover,
+        .footer-links a:hover,
+        .mobile-drawer-inner a:hover {
+          color: var(--landing-ink);
+        }
+
+        .desktop-actions { gap: 14px; }
+        .strong-link { font-weight: 700; }
+
+        .mobile-toggle {
+          display: none;
+          width: 48px;
+          height: 48px;
+          border: 1px solid var(--landing-border);
+          background: rgba(255, 255, 255, 0.64);
+          border-radius: 50%;
+          align-items: center;
+          justify-content: center;
+          gap: 5px;
+          flex-direction: column;
+          cursor: pointer;
+        }
+
+        .mobile-toggle span {
+          width: 18px;
+          height: 2px;
+          border-radius: 999px;
+          background: var(--landing-ink);
+          transition: transform 0.2s ease;
+        }
+
+        .mobile-toggle.is-open span:first-child { transform: translateY(3.5px) rotate(45deg); }
+        .mobile-toggle.is-open span:last-child { transform: translateY(-3.5px) rotate(-45deg); }
+
+        .mobile-drawer {
+          display: none;
+          width: min(1180px, calc(100% - 32px));
+          margin: 10px auto 0;
+          overflow: hidden;
+          max-height: 0;
+          transition: max-height 0.28s ease;
+        }
+
+        .mobile-drawer.is-open {
+          max-height: 920px;
+          overflow: visible;
+        }
+
+        .mobile-drawer-inner {
+          flex-direction: column;
+          align-items: stretch;
+          gap: 12px;
+          padding: 20px;
+          background: rgba(255, 248, 242, 0.96);
+          border: 1px solid var(--landing-border);
+          border-radius: 28px;
+          box-shadow: var(--landing-shadow);
+        }
+
+        .mobile-access-menu,
+        .mobile-access-menu .access-trigger,
+        .mobile-access-menu .access-popover {
+          width: 100%;
+        }
+
+        .mobile-access-menu .access-popover {
+          position: static;
+          margin-top: 10px;
+          min-width: 0;
+          max-height: 0;
+          padding: 0;
+          border-width: 0;
+          overflow: hidden;
+          opacity: 1;
+          pointer-events: none;
+          transform: none;
+          box-shadow: none;
+          background: transparent;
+          transition: max-height 0.22s ease, padding 0.22s ease, border-width 0.22s ease;
+        }
+
+        .mobile-access-menu .access-popover.is-open {
+          max-height: 320px;
+          padding: 10px;
+          border-width: 1px;
+          pointer-events: auto;
+          background: rgba(255, 251, 247, 0.98);
+          box-shadow: var(--landing-shadow);
+        }
+
+        .access-menu { position: relative; }
+
+        .access-trigger,
+        .secondary-button {
+          border: 0;
+          border-radius: 999px;
+          min-height: 52px;
+          padding: 0 22px;
+          font: inherit;
+          font-weight: 700;
+          cursor: pointer;
+          text-decoration: none;
+          transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease, color 0.18s ease;
+        }
+
+        .access-trigger {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 10px;
+          background: rgba(255, 255, 255, 0.78);
+          color: var(--landing-ink);
+          border: 1px solid rgba(90, 64, 47, 0.11);
+          box-shadow: 0 10px 24px rgba(91, 61, 38, 0.08);
+        }
+
+        .access-trigger:hover,
+        .secondary-button:hover {
+          transform: translateY(-1px);
+        }
+
+        .access-trigger-primary {
+          background: linear-gradient(135deg, var(--landing-terracotta) 0%, #da7f49 100%);
+          color: #fff8f1;
+          box-shadow: 0 18px 34px rgba(207, 99, 55, 0.28);
+        }
+
+        .access-trigger svg { transition: transform 0.2s ease; }
+        .access-trigger.is-open svg { transform: rotate(180deg); }
+
+        .access-popover {
+          position: absolute;
+          top: calc(100% + 12px);
+          right: 0;
+          min-width: 290px;
+          padding: 10px;
+          background: rgba(255, 251, 247, 0.98);
+          border: 1px solid rgba(89, 64, 46, 0.14);
+          border-radius: 22px;
+          box-shadow: var(--landing-shadow);
+          opacity: 0;
+          pointer-events: none;
+          transform: translateY(8px) scale(0.98);
+          transition: opacity 0.18s ease, transform 0.18s ease;
+        }
+
+        .access-popover.is-open {
+          opacity: 1;
+          pointer-events: auto;
+          transform: translateY(0) scale(1);
+        }
+
+        .access-option {
+          display: flex;
+          flex-direction: column;
+          gap: 4px;
+          padding: 14px 14px 14px 16px;
+          border-radius: 16px;
+          color: var(--landing-ink);
+          text-decoration: none;
+          transition: background 0.18s ease;
+        }
+
+        .access-option:hover { background: rgba(207, 99, 55, 0.08); }
+        .access-option-title { font-weight: 700; }
+        .access-option-desc { font-size: 0.93rem; line-height: 1.45; color: var(--landing-muted); }
+
+        .hero-section {
+          position: relative;
+          padding: calc(5.6rem + 4vw) 0 5.4rem;
+          min-height: calc(100svh - 72px);
+        }
+
+        .hero-grid {
+          display: grid;
+          grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+          gap: clamp(28px, 5vw, 72px);
+          align-items: center;
+        }
+
+        .hero-copy {
+          position: relative;
+          z-index: 1;
+        }
+
+        .eyebrow,
+        .section-kicker,
+        .ticket-kicker,
+        .role-kicker {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          font-size: 0.76rem;
+          font-weight: 800;
+          letter-spacing: 0.16em;
+          text-transform: uppercase;
+        }
+
+        .eyebrow,
+        .section-kicker {
+          color: var(--landing-terracotta-deep);
+        }
+
+        .hero-copy h1,
+        .section-heading h2,
+        .workflow-copy h2,
+        .cta-band h2 {
+          margin: 18px 0 0;
+          font-family: var(--landing-font-display);
+          font-size: clamp(2.75rem, 5.8vw, 5.4rem);
+          line-height: 0.98;
+          letter-spacing: -0.06em;
+        }
+
+        .hero-copy h1 span {
+          display: block;
+          margin-top: 12px;
+          color: var(--landing-terracotta);
+        }
+
+        .hero-text,
+        .hero-offer,
+        .workflow-copy p,
+        .feature-line p,
+        .workflow-step p,
+        .role-panel p,
+        .hero-ticket p {
+          color: var(--landing-muted);
+          line-height: 1.7;
+        }
+
+        .hero-text {
+          max-width: 560px;
+          font-size: 1.08rem;
+          margin: 24px 0 0;
+        }
+
+        .hero-offer {
+          margin: 14px 0 0;
+          font-weight: 700;
+          color: var(--landing-terracotta-deep);
+        }
+
+        .hero-whatsapp {
+          display: inline-flex;
+          flex-direction: column;
+          gap: 2px;
+          margin-top: 18px;
+          padding: 14px 18px;
+          border-radius: 20px;
+          text-decoration: none;
+          background: rgba(29, 124, 114, 0.1);
+          border: 1px solid rgba(29, 124, 114, 0.18);
+          color: var(--landing-teal);
+          box-shadow: 0 14px 28px rgba(29, 124, 114, 0.12);
+        }
+
+        .hero-whatsapp:hover {
+          transform: translateY(-1px);
+        }
+
+        .hero-whatsapp small {
+          color: var(--landing-muted);
+          font-size: 0.9rem;
+          font-weight: 700;
+        }
+
+        .hero-actions {
+          gap: 14px;
+          flex-wrap: wrap;
+          margin-top: 32px;
+        }
+
+        .secondary-button {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          background: rgba(255, 255, 255, 0.46);
+          color: var(--landing-ink);
+          border: 1px solid rgba(90, 64, 47, 0.11);
+          box-shadow: 0 10px 24px rgba(91, 61, 38, 0.05);
+        }
+
+        .hero-meta {
+          gap: 12px;
+          flex-wrap: wrap;
+          margin-top: 24px;
+        }
+
+        .hero-meta span {
+          padding: 8px 14px;
+          border-radius: 999px;
+          background: rgba(255, 255, 255, 0.52);
+          border: 1px solid rgba(90, 64, 47, 0.1);
+          color: var(--landing-muted);
+          font-size: 0.93rem;
+        }
+
+        .hero-stage {
+          position: relative;
+          min-height: 520px;
+        }
+
+        .hero-board,
+        .hero-ticket,
+        .feature-line,
+        .role-panel,
+        .workflow-step,
+        .cta-band {
+          background: var(--landing-surface);
+          border: 1px solid var(--landing-border);
+          backdrop-filter: blur(18px);
+          box-shadow: var(--landing-shadow);
+        }
+
+        .hero-board {
+          position: relative;
+          border-radius: 32px;
+          padding: 26px;
+          min-height: 420px;
+        }
+
+        .hero-ticket {
+          position: absolute;
+          left: -18px;
+          bottom: 12px;
+          width: min(280px, 72%);
+          border-radius: 26px;
+          padding: 20px 20px 22px;
+        }
+
+        .ticket-kicker { color: var(--landing-teal); }
+
+        .hero-ticket strong {
+          display: block;
+          margin-top: 12px;
+          font-size: 1.2rem;
+          font-family: var(--landing-font-display);
+        }
+
+        .board-topline,
+        .board-metrics,
+        .order-ribbon,
+        .footer-inner {
+          justify-content: space-between;
+        }
+
+        .board-label,
+        .board-status,
+        .board-metrics span,
+        .order-ribbon span {
+          color: var(--landing-muted);
+        }
+
+        .board-label,
+        .board-status {
+          font-size: 0.95rem;
+          font-weight: 700;
+        }
+
+        .board-status { color: var(--landing-teal); }
+
+        .board-metrics {
+          gap: 12px;
+          margin-top: 22px;
+        }
+
+        .board-metrics > div {
+          flex: 1;
+          padding: 18px;
+          border-radius: 24px;
+          background: rgba(255, 255, 255, 0.58);
+          border: 1px solid rgba(90, 64, 47, 0.09);
+        }
+
+        .board-metrics strong {
+          display: block;
+          font-family: var(--landing-font-display);
+          font-size: 2rem;
+          line-height: 1;
+        }
+
+        .board-metrics span {
+          display: block;
+          margin-top: 8px;
+          font-size: 0.9rem;
+        }
+
+        .order-ribbon {
+          gap: 14px;
+          margin-top: 18px;
+          padding: 16px 18px;
+          border-radius: 24px;
+          background: linear-gradient(135deg, rgba(207, 99, 55, 0.12), rgba(255, 255, 255, 0.4));
+          border: 1px solid rgba(207, 99, 55, 0.14);
+        }
+
+        .dot {
+          width: 12px;
+          height: 12px;
+          border-radius: 50%;
+          flex: 0 0 12px;
+        }
+
+        .dot.terracotta {
+          background: var(--landing-terracotta);
+          box-shadow: 0 0 0 6px rgba(207, 99, 55, 0.12);
+        }
+
+        .order-ribbon div { flex: 1; }
+
+        .order-ribbon strong,
+        .workflow-step h3,
+        .feature-line h3,
+        .role-panel h3 {
+          display: block;
+          font-size: 1.08rem;
+          line-height: 1.3;
+        }
+
+        .order-ribbon span {
+          display: block;
+          margin-top: 4px;
+          font-size: 0.92rem;
+        }
+
+        .order-ribbon b {
+          font-size: 1rem;
+          font-weight: 800;
+        }
+
+        .lane-list {
+          display: grid;
+          gap: 12px;
+          margin-top: 18px;
+        }
+
+        .lane-list article {
+          padding: 16px 18px;
+          border-radius: 22px;
+          background: rgba(255, 255, 255, 0.48);
+          border: 1px solid rgba(90, 64, 47, 0.08);
+        }
+
+        .lane-list header {
+          font-weight: 800;
+          margin-bottom: 6px;
+        }
+
+        .lane-list p {
+          margin: 0;
+          color: var(--landing-muted);
+          line-height: 1.6;
+        }
+
+        .hero-orb {
+          position: absolute;
+          border-radius: 999px;
+          pointer-events: none;
+          filter: blur(30px);
+          animation: floatOrb 7s ease-in-out infinite alternate;
+        }
+
+        .hero-orb-left {
+          top: 8%;
+          left: -120px;
+          width: 320px;
+          height: 320px;
+          background: rgba(207, 99, 55, 0.16);
+        }
+
+        .hero-orb-right {
+          right: -100px;
+          bottom: 8%;
+          width: 280px;
+          height: 280px;
+          background: rgba(29, 124, 114, 0.16);
+          animation-delay: 1.2s;
+        }
+
+        .support-strip,
+        .final-cta {
+          padding: 36px 0 90px;
+        }
+
+        .section-heading {
+          max-width: 740px;
+          margin-bottom: 34px;
+        }
+
+        .section-heading.narrow { max-width: 620px; }
+
+        .section-heading h2,
+        .workflow-copy h2,
+        .cta-band h2 {
+          font-size: clamp(2rem, 3.6vw, 3.4rem);
+        }
+
+        .pricing-contact,
+        .cta-contact {
+          margin: 18px 0 0;
+          color: var(--landing-muted);
+          line-height: 1.7;
+        }
+
+        .pricing-contact a,
+        .cta-contact a {
+          color: var(--landing-terracotta-deep);
+          font-weight: 700;
+          text-decoration: none;
+        }
+
+        .pricing-contact a:hover,
+        .cta-contact a:hover {
+          text-decoration: underline;
+        }
+
+        .feature-lines,
+        .workflow-steps {
+          display: grid;
+          gap: 14px;
+        }
+
+        .feature-line {
+          justify-content: space-between;
+          gap: 24px;
+          padding: 24px 26px;
+          border-radius: 26px;
+        }
+
+        .feature-line h3,
+        .role-panel h3,
+        .workflow-step h3 {
+          margin: 0;
+          font-family: var(--landing-font-display);
+          letter-spacing: -0.03em;
+        }
+
+        .feature-line p {
+          max-width: 520px;
+          margin: 0;
+        }
+
+        .roles-section,
+        .workflow-section,
+        .pricing-section {
+          padding: 90px 0;
+        }
+
+        .roles-section {
+          background: linear-gradient(180deg, rgba(255, 248, 242, 0.35) 0%, rgba(246, 238, 229, 0.82) 100%);
+          border-top: 1px solid rgba(70, 52, 37, 0.08);
+          border-bottom: 1px solid rgba(70, 52, 37, 0.08);
+        }
+
+        .roles-grid {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 16px;
+        }
+
+        .role-panel {
+          padding: 28px;
+          border-radius: 28px;
+          min-height: 240px;
+        }
+
+        .role-kicker { margin-bottom: 16px; }
+        .accent-terracotta .role-kicker { color: var(--landing-terracotta); }
+        .accent-teal .role-kicker { color: var(--landing-teal); }
+        .accent-sand .role-kicker { color: #9a6f1d; }
+        .role-panel p { margin: 18px 0 0; }
+
+        .workflow-grid {
+          display: grid;
+          grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+          gap: 30px;
+          align-items: start;
+        }
+
+        .workflow-copy p {
+          margin: 22px 0 0;
+          max-width: 520px;
+        }
+
+        .workflow-step {
+          gap: 20px;
+          align-items: flex-start;
+          padding: 22px 24px;
+          border-radius: 26px;
+        }
+
+        .workflow-index {
+          flex: 0 0 auto;
+          width: 56px;
+          height: 56px;
+          border-radius: 18px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          font-family: var(--landing-font-display);
+          font-size: 1.15rem;
+          font-weight: 800;
+          color: var(--landing-terracotta-deep);
+          background: rgba(207, 99, 55, 0.12);
+        }
+
+        .workflow-step p { margin: 10px 0 0; }
+
+        .pricing-grid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 18px;
+        }
+
+        .pricing-card {
+          padding: 30px;
+          border-radius: 30px;
+          background: var(--landing-surface);
+          border: 1px solid var(--landing-border);
+          box-shadow: var(--landing-shadow);
+        }
+
+        .pricing-name {
+          display: inline-flex;
+          align-items: center;
+          font-size: 0.82rem;
+          font-weight: 800;
+          letter-spacing: 0.14em;
+          text-transform: uppercase;
+        }
+
+        .pricing-card.accent-terracotta .pricing-name {
+          color: var(--landing-terracotta-deep);
+        }
+
+        .pricing-card.accent-teal .pricing-name {
+          color: var(--landing-teal);
+        }
+
+        .pricing-value {
+          display: flex;
+          align-items: flex-end;
+          gap: 10px;
+          margin-top: 20px;
+        }
+
+        .pricing-value strong {
+          font-family: var(--landing-font-display);
+          font-size: clamp(2.5rem, 4vw, 3.5rem);
+          line-height: 0.95;
+          letter-spacing: -0.06em;
+        }
+
+        .pricing-value span {
+          padding-bottom: 8px;
+          color: var(--landing-muted);
+          font-weight: 600;
+        }
+
+        .pricing-card p {
+          margin: 18px 0 0;
+          color: var(--landing-muted);
+          line-height: 1.7;
+        }
+
+        .pricing-items {
+          display: grid;
+          gap: 10px;
+          margin-top: 22px;
+        }
+
+        .pricing-item {
+          padding: 12px 14px;
+          border-radius: 18px;
+          background: rgba(255, 255, 255, 0.46);
+          border: 1px solid rgba(90, 64, 47, 0.09);
+          font-weight: 600;
+          color: var(--landing-ink);
+        }
+
+        .cta-band {
+          display: flex;
+          justify-content: space-between;
+          gap: 28px;
+          padding: 30px 34px;
+          border-radius: 34px;
+        }
+
+        .cta-actions {
+          gap: 14px;
+          flex-wrap: wrap;
+          justify-content: flex-end;
+        }
+
+        .landing-footer { padding: 0 0 42px; }
+
+        .floating-whatsapp {
+          position: fixed;
+          right: 18px;
+          bottom: 18px;
+          z-index: 70;
+          display: inline-flex;
+          align-items: center;
+          gap: 12px;
+          padding: 14px 16px 14px 14px;
+          border-radius: 22px;
+          background: linear-gradient(135deg, #1faa79 0%, #128c7e 100%);
+          color: #f6fffb;
+          text-decoration: none;
+          box-shadow: 0 24px 40px rgba(18, 140, 126, 0.28);
+          max-width: min(320px, calc(100vw - 28px));
+        }
+
+        .floating-whatsapp:hover {
+          transform: translateY(-1px);
+        }
+
+        .floating-whatsapp-badge {
+          position: absolute;
+          top: -10px;
+          left: 16px;
+          padding: 4px 10px;
+          border-radius: 999px;
+          background: #f4fff9;
+          color: #128c7e;
+          font-size: 0.72rem;
+          font-weight: 800;
+          letter-spacing: 0.08em;
+          text-transform: uppercase;
+        }
+
+        .floating-whatsapp-copy {
+          display: flex;
+          flex-direction: column;
+          gap: 2px;
+          padding-top: 6px;
+        }
+
+        .floating-whatsapp-copy strong {
+          font-size: 0.96rem;
+          line-height: 1.2;
+        }
+
+        .floating-whatsapp-copy small {
+          font-size: 0.86rem;
+          color: rgba(246, 255, 251, 0.88);
+        }
+
+        .footer-inner {
+          gap: 18px;
+          padding-top: 24px;
+          border-top: 1px solid rgba(70, 52, 37, 0.1);
+        }
+
+        .footer-brand {
+          display: flex;
+          align-items: center;
+          gap: 14px;
+        }
+
+        .footer-brand strong {
+          display: block;
+          font-family: var(--landing-font-display);
+        }
+
+        .footer-brand span {
+          display: block;
+          margin-top: 4px;
+          color: var(--landing-muted);
+        }
+
+        .footer-links {
+          gap: 20px;
+          flex-wrap: wrap;
+          justify-content: flex-end;
+        }
+
+        @keyframes floatOrb {
+          from { transform: translate3d(0, 0, 0) scale(1); }
+          to { transform: translate3d(18px, -22px, 0) scale(1.06); }
+        }
+
+        @media (max-width: 920px) {
+          .desktop-nav,
+          .desktop-actions {
+            display: none;
+          }
+
+          .mobile-toggle,
+          .mobile-drawer {
+            display: flex;
+          }
+
+          .topbar-inner { border-radius: 26px; }
+
+          .hero-grid,
+          .workflow-grid,
+          .roles-grid,
+          .pricing-grid {
+            grid-template-columns: 1fr;
+          }
+
+          .hero-stage {
+            min-height: auto;
+            padding-bottom: 148px;
+          }
+
+          .hero-ticket {
+            left: 12px;
+            bottom: 0;
+          }
+
+          .feature-line,
+          .cta-band {
+            flex-direction: column;
+            align-items: flex-start;
+          }
+
+          .cta-actions { justify-content: flex-start; }
+        }
+
+        @media (max-width: 640px) {
+          .shell { width: min(100% - 20px, 1180px); }
+          .topbar { padding-top: 12px; }
+          .topbar-inner { padding: 12px 14px; }
+          .brand-mark span { font-size: 1rem; }
+
+          .hero-section {
+            padding-top: 5rem;
+            padding-bottom: 4rem;
+          }
+
+          .hero-copy h1 { font-size: clamp(2.35rem, 12vw, 3.5rem); }
+
+          .hero-actions,
+          .cta-actions {
+            width: 100%;
+          }
+
+          .hero-actions > *,
+          .cta-actions > * {
+            width: 100%;
+          }
+
+          .hero-whatsapp {
+            display: flex;
+            width: 100%;
+            box-sizing: border-box;
+          }
+
+          .access-trigger,
+          .secondary-button {
+            width: 100%;
+          }
+
+          .access-popover {
+            left: 0;
+            right: 0;
+            min-width: 0;
+          }
+
+          .hero-board {
+            padding: 20px;
+            border-radius: 26px;
+          }
+
+          .board-metrics { display: grid; grid-template-columns: 1fr; }
+          .order-ribbon { align-items: flex-start; }
+
+          .hero-ticket {
+            position: static;
+            width: 100%;
+            margin-top: 14px;
+          }
+
+          .support-strip,
+          .roles-section,
+          .workflow-section,
+          .final-cta {
+            padding-top: 28px;
+            padding-bottom: 72px;
+          }
+
+          .feature-line,
+          .role-panel,
+          .workflow-step,
+          .cta-band {
+            border-radius: 24px;
+            padding: 22px;
+          }
+
+          .footer-inner {
+            flex-direction: column;
+            align-items: flex-start;
+          }
+
+          .footer-links { justify-content: flex-start; }
+
+          .floating-whatsapp {
+            right: 12px;
+            left: 12px;
+            bottom: 12px;
+            max-width: none;
+          }
+        }
+      `}</style>
+      <Nav />
+      <Hero />
+      <SupportStrip />
+      <RolesSection />
+      <WorkflowSection />
+      <PricingSection />
+      <FinalCta />
+      <FloatingWhatsApp />
+      <Footer />
+    </div>
+  );
+}
+
+function ChevronDown() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="m6 9 6 6 6-6" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function LogoMark({ small = false }) {
+  const size = small ? 28 : 34;
+  return (
+    <svg width={size} height={size} viewBox="0 0 34 34" fill="none" aria-hidden="true">
+      <rect width="34" height="34" rx="11" fill="url(#pedido-simple-gradient)" />
+      <path d="M10 11.5h14M10 17h11M10 22.5h9" stroke="#FFF7F2" strokeWidth="2.4" strokeLinecap="round" />
+      <defs>
+        <linearGradient id="pedido-simple-gradient" x1="3" y1="4" x2="31" y2="30" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#D96A38" />
+          <stop offset="1" stopColor="#1D7C72" />
+        </linearGradient>
+      </defs>
+    </svg>
+  );
+}
+
+function WhatsAppIcon() {
+  return (
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M20 11.7c0 4.6-3.7 8.3-8.3 8.3-1.5 0-2.9-.4-4.1-1.1L4 20l1.2-3.5A8.3 8.3 0 1 1 20 11.7Z"
+        fill="currentColor"
+        opacity="0.18"
+      />
+      <path
+        d="M17.4 14.3c-.2-.1-1.4-.7-1.6-.8-.2-.1-.4-.1-.5.1-.1.2-.6.8-.7 1-.1.1-.3.1-.5 0-.2-.1-.9-.3-1.7-1-.6-.5-1-1.1-1.2-1.3-.1-.2 0-.3.1-.5.1-.1.2-.3.4-.4.1-.1.1-.2.2-.4.1-.1 0-.3 0-.4 0-.1-.5-1.3-.7-1.7-.2-.4-.4-.4-.5-.4h-.5c-.2 0-.4.1-.6.3-.2.2-.8.8-.8 1.9s.8 2.2.9 2.3c.1.1 1.5 2.4 3.8 3.3 2.2.9 2.2.6 2.6.5.4-.1 1.4-.6 1.6-1.2.2-.6.2-1 .1-1.1-.1-.1-.2-.1-.5-.3Z"
+        fill="currentColor"
+      />
     </svg>
   );
 }
