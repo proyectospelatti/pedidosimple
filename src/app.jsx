@@ -1881,16 +1881,16 @@ function DeliveryUserCard({ comercioId, users, setUsers, notify }) {
         ...creds
       };
 
-      let errorSupabase = null;
+      let errorPersistencia = null;
       let persistedUser = newUser;
       if (typeof upsertPanelUser === "function") {
         const res = await upsertPanelUser(newUser);
-        errorSupabase = res.error;
+        errorPersistencia = res.error;
         if (!res.error && res.data) persistedUser = { ...newUser, ...res.data };
       }
 
-      if (errorSupabase) {
-        console.error("Error al guardar repartidor en Supabase:", errorSupabase);
+      if (errorPersistencia) {
+        console.error("Error al guardar repartidor en backend:", errorPersistencia);
         notify("No se pudo guardar en la nube. Se guardo localmente.", "warning");
       }
 
@@ -1916,7 +1916,7 @@ function DeliveryUserCard({ comercioId, users, setUsers, notify }) {
     try {
       const { error } = await deletePanelUserById(targetId);
       if (error) {
-        console.error("Error eliminando repartidor en Supabase:", error);
+        console.error("Error eliminando repartidor en backend:", error);
         notify("No se pudo eliminar de la nube. Se elimino localmente.", "warning");
       }
 
@@ -3182,7 +3182,7 @@ export default function App() {
 
         if (ENABLE_DB_SEED) {
           const seed = await seedIfEmpty({ comercios: INIT, pedidos: PEDIDOS_INIT, users });
-          if (seed.error) console.error("Error inicializando Supabase:", seed.error.message);
+          if (seed.error) console.error("Error inicializando la base de datos:", seed.error.message);
         }
 
         const canLoadPedidos = canUsePedidosPanel || Boolean(trackingPedidoId);
@@ -4070,7 +4070,7 @@ export default function App() {
           console.warn("Tabla panel_users no disponible. Se guarda la contrasena solo localmente.");
         } else {
           console.error("Error actualizando contrasena:", error.message);
-          notify("No se pudo guardar la contrasena en Supabase.", "error");
+          notify("No se pudo guardar la contrasena en la base de datos.", "error");
           return false;
         }
       }
@@ -4378,7 +4378,7 @@ export default function App() {
           <div style={{ width: 30, height: 30, borderRadius: 8, background: "#EEEDFE", display: "flex", alignItems: "center", justifyContent: "center" }}><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><rect x="3" y="11" width="18" height="11" rx="2" stroke="#3C3489" strokeWidth="2" /><path d="M7 11V7a5 5 0 0110 0v4" stroke="#3C3489" strokeWidth="2" strokeLinecap="round" /></svg></div>
           <span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>{session.nombre}</span>
           <Chip c={session.role === "superadmin" ? "purple" : session.role === "mozo" ? "amber" : "teal"} small>{session.role === "superadmin" ? "Super admin" : session.role === "mozo" ? "Mozo" : "Comercio"}</Chip>
-          <Chip c={dbEnabled ? "green" : "gray"} small>{dbEnabled ? "Supabase" : "Local"}</Chip>
+          <Chip c={dbEnabled ? "green" : "gray"} small>{dbEnabled ? "Online" : "Local"}</Chip>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {(session.role === "comercio" || session.role === "superadmin" || session.role === "mozo") && <Btn small full={isMobile} onClick={() => {
@@ -4615,7 +4615,7 @@ export default function App() {
                   console.warn("Tabla panel_users no disponible. Usuario guardado localmente.");
                 } else {
                   console.error("Error creando usuario del comercio:", error.message);
-                  notify("Comercio creado, pero no se pudo guardar el usuario en Supabase. Se guardo localmente.", "error");
+                  notify("Comercio creado, pero no se pudo guardar el usuario en la base de datos. Se guardo localmente.", "error");
                 }
               }
             }
