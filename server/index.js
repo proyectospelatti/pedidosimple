@@ -891,9 +891,16 @@ async function findPanelUserByUsername(usuario) {
   return row ? mapPanelUserDbRowToModel(row) : null;
 }
 
-async function findDeliveryUserByUsername(usuario) {
+async function findDeliveryUserByUsername(usuario, comercioId) {
   const normalized = toLowerTrim(usuario);
   if (!normalized) return [];
+  if (comercioId) {
+    const rows = await query(
+      "SELECT * FROM delivery_users WHERE usuario = ? AND activo = 1 AND comercio_id = ? ORDER BY id ASC",
+      [normalized, comercioId],
+    );
+    return rows.map(mapDeliveryUserDbRowToModel);
+  }
   const rows = await query(
     "SELECT * FROM delivery_users WHERE usuario = ? AND activo = 1 ORDER BY id ASC",
     [normalized],
@@ -901,14 +908,27 @@ async function findDeliveryUserByUsername(usuario) {
   return rows.map(mapDeliveryUserDbRowToModel);
 }
 
-async function findMozoUserByUsername(usuario) {
+async function findMozoUserByUsername(usuario, comercioId) {
   const normalized = toLowerTrim(usuario);
   if (!normalized) return [];
+  if (comercioId) {
+    const rows = await query(
+      "SELECT * FROM mozo_users WHERE usuario = ? AND activo = 1 AND comercio_id = ? ORDER BY id ASC",
+      [normalized, comercioId],
+    );
+    return rows.map(mapMozoUserDbRowToModel);
+  }
   const rows = await query(
     "SELECT * FROM mozo_users WHERE usuario = ? AND activo = 1 ORDER BY id ASC",
     [normalized],
   );
   return rows.map(mapMozoUserDbRowToModel);
+}
+
+async function resolveComercioIdBySlug(slug) {
+  if (!slug) return null;
+  const row = await queryOne("SELECT id FROM comercios WHERE slug = ? LIMIT 1", [toLowerTrim(slug)]);
+  return row?.id || null;
 }
 
 async function resolveActor(auth, options = {}) {
@@ -928,7 +948,7 @@ async function resolveActor(auth, options = {}) {
   }
 
   if (allowDelivery) {
-    const deliveryUsers = await findDeliveryUserByUsername(usuario);
+    const deliveryUsers = await findDeliveryUserByUsername(usuario, options.comercioId || null);
     const matches = deliveryUsers.filter((deliveryUser) => {
       if (!deliveryUser || deliveryUser.activo === false) return false;
       const check = sha256Hex(`${deliveryUser.passwordSalt}:${password}`);
@@ -941,7 +961,7 @@ async function resolveActor(auth, options = {}) {
   }
 
   if (allowMozo) {
-    const mozoUsers = await findMozoUserByUsername(usuario);
+    const mozoUsers = await findMozoUserByUsername(usuario, options.comercioId || null);
     const matches = mozoUsers.filter((mozoUser) => {
       if (!mozoUser || mozoUser.activo === false) return false;
       const check = sha256Hex(`${mozoUser.passwordSalt}:${password}`);
@@ -1194,11 +1214,12 @@ app.get("/api/comercios", async (_req, res) => {
 
 app.post("/api/auth/login", async (req, res) => {
   try {
+    const comercioId = req.body?.comercioSlug ? await resolveComercioIdBySlug(req.body.comercioSlug) : null;
     const auth = {
       usuario: req.body?.usuario,
       password: req.body?.password,
     };
-    const result = await resolveActor(auth, { allowMozo: false });
+    const result = await resolveActor(auth, { allowMozo: false, comercioId });
     if (result.error) {
       return fail(res, result.status || 401, result.error);
     }
@@ -1210,11 +1231,12 @@ app.post("/api/auth/login", async (req, res) => {
 
 app.post("/api/auth/mozo/login", async (req, res) => {
   try {
+    const comercioId = req.body?.comercioSlug ? await resolveComercioIdBySlug(req.body.comercioSlug) : null;
     const auth = {
       usuario: req.body?.usuario,
       password: req.body?.password,
     };
-    const result = await resolveActor(auth, { allowPanel: false, allowDelivery: false, allowMozo: true });
+    const result = await resolveActor(auth, { allowPanel: false, allowDelivery: false, allowMozo: true, comercioId });
     if (result.error) {
       return fail(res, result.status || 401, result.error);
     }

@@ -59,6 +59,7 @@ const LazyVistaPedidos = lazy(() => import("./views/VistaPedidos"));
 const LazyVistaCliente = lazy(() => import("./views/VistaCliente"));
 const LazyVistaSeguimiento = lazy(() => import("./views/VistaSeguimiento"));
 const LazyVistaMesas = lazy(() => import("./views/VistaMesas"));
+const LazyLanding = lazy(() => import("./Landing"));
 
 //  DATA 
 const USERS_INIT = [
@@ -1152,22 +1153,34 @@ function validateHorarioRows(rows) {
 function isDeliveryLoginPath(pathname) {
   const raw = String(pathname || "/");
   const clean = raw.length > 1 ? raw.replace(/\/+$/, "") : raw;
-  return /^\/delivery$/i.test(clean);
+  return /^\/delivery$/i.test(clean) || /^\/[^/]+\/delivery$/i.test(clean);
 }
 function isMozoLoginPath(pathname) {
   const raw = String(pathname || "/");
   const clean = raw.length > 1 ? raw.replace(/\/+$/, "") : raw;
-  return /^\/mozo$/i.test(clean);
+  return /^\/mozo$/i.test(clean) || /^\/[^/]+\/mozo$/i.test(clean);
+}
+function getStaffSlugFromPath(pathname) {
+  const raw = String(pathname || "/");
+  const clean = raw.length > 1 ? raw.replace(/\/+$/, "") : raw;
+  const match = clean.match(/^\/([^/]+)\/(mozo|delivery)$/i);
+  if (!match) return null;
+  try { return decodeURIComponent(match[1]); } catch { return match[1]; }
 }
 function isLoginPath(pathname) {
   const raw = String(pathname || "/");
   const clean = raw.length > 1 ? raw.replace(/\/+$/, "") : raw;
   return /^\/login$/i.test(clean);
 }
+function isLandingPath(pathname) {
+  const raw = String(pathname || "/");
+  const clean = raw.length > 1 ? raw.replace(/\/+$/, "") : raw;
+  return clean === "/";
+}
 function isAdminLoginPath(pathname) {
   const raw = String(pathname || "/");
   const clean = raw.length > 1 ? raw.replace(/\/+$/, "") : raw;
-  return /^(\/login)?$/i.test(clean);
+  return /^\/login$/i.test(clean);
 }
 function isMesasPath(pathname) {
   const raw = String(pathname || "/");
@@ -2342,7 +2355,7 @@ function LoginScreen({ onLogin, users }) {
 }
 
 //  DELIVERY LOGIN
-function DeliveryLoginScreen({ onLogin, users }) {
+function DeliveryLoginScreen({ onLogin, users, comercio }) {
   const deliveryUsers = users.filter(x => x.role === "delivery");
   const [u, setU] = useState(""); const [p, setP] = useState(""); const [err, setErr] = useState(""); const [show, setShow] = useState(false); const [loading, setLoading] = useState(false);
   async function go() {
@@ -2354,7 +2367,7 @@ function DeliveryLoginScreen({ onLogin, users }) {
     }
     setLoading(true);
     try {
-      const { data, error } = await authenticatePanelUser({ usuario: inputUser, password: p });
+      const { data, error } = await authenticatePanelUser({ usuario: inputUser, password: p, comercioSlug: comercio?.slug || undefined });
       if (data?.role === "delivery") {
         setErr("");
         onLogin(toSessionUser(data, p));
@@ -2384,6 +2397,7 @@ function DeliveryLoginScreen({ onLogin, users }) {
       <div style={{ textAlign: "center", marginBottom: 28 }}>
         <div style={{ width: 56, height: 56, borderRadius: 16, background: "linear-gradient(135deg, #0ea5e9, #06b6d4)", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 16px", fontSize: 28, boxShadow: "0 4px 20px rgba(14,165,233,0.35)" }}>🛵</div>
         <div style={{ fontSize: 22, fontWeight: 600, marginBottom: 4, color: "#f1f5f9" }}>Panel Repartidor</div>
+        {comercio && <div style={{ fontSize: 14, color: "#e2e8f0", marginBottom: 4 }}>{comercio.nombre}</div>}
         <div style={{ fontSize: 13, color: "#94a3b8" }}>Ingresá con tu usuario de delivery</div>
       </div>
       <div style={{ background: "rgba(30,41,59,0.8)", backdropFilter: "blur(16px)", borderRadius: R.xl, padding: "28px 24px", border: "1px solid rgba(148,163,184,0.15)", boxShadow: "0 8px 32px rgba(0,0,0,0.3), 0 2px 8px rgba(0,0,0,0.2)", display: "grid", gap: 14 }}>
@@ -2399,7 +2413,7 @@ function DeliveryLoginScreen({ onLogin, users }) {
   </div>;
 }
 
-function MozoLoginScreen({ onLogin, users }) {
+function MozoLoginScreen({ onLogin, users, comercio }) {
   const mozoUsers = users.filter(x => normalizePanelRole(x?.role) === "mozo");
   const [u, setU] = useState("");
   const [p, setP] = useState("");
@@ -2416,7 +2430,7 @@ function MozoLoginScreen({ onLogin, users }) {
     }
     setLoading(true);
     try {
-      const { data, error } = await authenticateMozoUser({ usuario: inputUser, password: p });
+      const { data, error } = await authenticateMozoUser({ usuario: inputUser, password: p, comercioSlug: comercio?.slug || undefined });
       if (data?.role === "mozo") {
         setErr("");
         onLogin(toSessionUser(data, p));
@@ -2447,6 +2461,7 @@ function MozoLoginScreen({ onLogin, users }) {
       <div style={{ textAlign: "center", marginBottom: 28 }}>
         <div style={{ width: 56, height: 56, borderRadius: 16, background: "linear-gradient(135deg, #f59e0b, #d97706)", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 16px", fontSize: 28, boxShadow: "0 4px 20px rgba(245,158,11,0.35)" }}>🍽️</div>
         <div style={{ fontSize: 22, fontWeight: 600, marginBottom: 4, color: "#fef3c7" }}>Panel Mozo</div>
+        {comercio && <div style={{ fontSize: 14, color: "#fef3c7", marginBottom: 4 }}>{comercio.nombre}</div>}
         <div style={{ fontSize: 13, color: "#fcd34d" }}>Ingresá con tu usuario de salón</div>
       </div>
       <div style={{ background: "rgba(68,47,12,0.82)", backdropFilter: "blur(12px)", borderRadius: R.xl, padding: "28px 24px", border: "1px solid rgba(252,211,77,0.22)", boxShadow: "0 8px 32px rgba(0,0,0,0.32)", display: "grid", gap: 14 }}>
@@ -2577,11 +2592,11 @@ function VistaCliente({ comercio, onBack, onNuevoPedido, hideBack = false, backL
   const minimoPersonalizacion = personalizando && Number.isFinite(Number(personalizando.minIngredientes)) && Number(personalizando.minIngredientes) > 0 ? Math.floor(Number(personalizando.minIngredientes)) : null;
   const seleccionadosPersonalizacion = personalizando ? personalizando.ingredientes.reduce((acc, g) => acc + (ingrTemp[g.id] !== false ? 1 : 0), 0) : 0;
 
-  const STEPS = ["menu", "carrito", "datos", "envio", "pago", "confirmado"];
+  const STEPS = ["menu", "carrito", "envio", "datos", "pago", "confirmado"];
   const si = STEPS.indexOf(step);
   function StepBar() {
     if (step === "menu" || step === "confirmado") return null;
-    const labels = ["Pedido", "Tus datos", "Envío", "Pago"];
+    const labels = ["Pedido", "Envío", "Tus datos", "Pago"];
     return <div style={{ display: "flex", alignItems: "center", gap: 4, marginBottom: 20 }}>
       {labels.map((l, i) => <div key={l} style={{ display: "flex", alignItems: "center", gap: 4 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
@@ -2701,23 +2716,25 @@ function VistaCliente({ comercio, onBack, onNuevoPedido, hideBack = false, backL
     </div>
     {carrito.length === 0 && <div style={{ ...S.card, padding: "14px 16px", marginBottom: 16, fontSize: 14, color: "var(--color-text-secondary)" }}>Tu carrito esta vacio. Agrega productos para continuar.</div>}
     <div style={{ display: "flex", justifyContent: "space-between", padding: "4px 4px 16px", fontSize: 15 }}><span style={{ color: "var(--color-text-secondary)" }}>Subtotal</span><span style={{ fontWeight: 500 }}>$ {subtotal.toLocaleString("es-AR")}</span></div>
-    <Btn primary full disabled={carrito.length === 0} onClick={() => setStep("datos")}>Continuar </Btn>
+    <Btn primary full disabled={carrito.length === 0} onClick={() => setStep("envio")}>Continuar </Btn>
   </div>;
+
+  const esRetiro = envioSeleccionado ? isRetiroEnLocalTipo(envioSeleccionado.tipo) : false;
 
   if (step === "datos") return <div style={{ maxWidth: 480, margin: "0 auto", padding: "24px 0" }}>
     <StepBar />
-    <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}><Btn ghost small onClick={() => setStep("carrito")}>Atras</Btn><div style={{ fontWeight: 500, fontSize: 18 }}>Tus datos</div></div>
+    <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}><Btn ghost small onClick={() => setStep("envio")}>Atras</Btn><div style={{ fontWeight: 500, fontSize: 18 }}>Tus datos</div></div>
     <div style={{ display: "grid", gap: 14, marginBottom: 20 }}>
       <Field label="Nombre completo"><input value={clienteForm.nombre} onChange={e => setClienteForm(f => ({ ...f, nombre: e.target.value }))} placeholder="Maria Garcia" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
       <Field label="Telefono"><input type="tel" value={clienteForm.telefono || ""} onChange={e => setClienteForm(f => ({ ...f, telefono: e.target.value }))} placeholder="11 4567-8901" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
-      <Field label="Direccion / referencia"><input value={clienteForm.direccion} onChange={e => setClienteForm(f => ({ ...f, direccion: e.target.value }))} placeholder="Av. Corrientes 1234, CABA" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
+      {!esRetiro && <Field label="Direccion / referencia"><input value={clienteForm.direccion} onChange={e => setClienteForm(f => ({ ...f, direccion: e.target.value }))} placeholder="Av. Corrientes 1234, CABA" style={{ width: "100%", boxSizing: "border-box" }} /></Field>}
     </div>
-    <Btn primary full disabled={!clienteForm.nombre.trim() || !clienteForm.telefono?.trim() || !clienteForm.direccion.trim()} onClick={() => setStep("envio")}>Continuar </Btn>
+    <Btn primary full disabled={!clienteForm.nombre.trim() || !clienteForm.telefono?.trim() || (!esRetiro && !clienteForm.direccion.trim())} onClick={() => setStep("pago")}>Continuar </Btn>
   </div>;
 
   if (step === "envio") return <div style={{ maxWidth: 480, margin: "0 auto", padding: "24px 0" }}>
     <StepBar />
-    <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}><Btn ghost small onClick={() => setStep("datos")}>Atras</Btn><div style={{ fontWeight: 500, fontSize: 18 }}>Tipo de envio</div></div>
+    <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}><Btn ghost small onClick={() => setStep("carrito")}>Atras</Btn><div style={{ fontWeight: 500, fontSize: 18 }}>Tipo de envio</div></div>
     <div style={{ display: "grid", gap: 8, marginBottom: 16 }}>
       {enviosActivos.map(e => {
         const estaCerrado = !e.abierto;
@@ -2748,12 +2765,12 @@ function VistaCliente({ comercio, onBack, onNuevoPedido, hideBack = false, backL
     </div>
     {enviosActivos.length === 0 && <div style={{ ...S.card, padding: "14px 16px", marginBottom: 16, fontSize: 14, color: "var(--color-text-secondary)" }}>No hay tipos de envio activos.</div>}
     {envioSelActual && <div style={{ background: "var(--color-background-secondary)", borderRadius: R.lg, padding: "12px 16px", marginBottom: 16, display: "flex", justifyContent: "space-between", fontSize: 14 }}><span style={{ color: "var(--color-text-secondary)" }}>Total estimado</span><span style={{ fontWeight: 500 }}>$ {(subtotal + envioSelActual.costo).toLocaleString("es-AR")}</span></div>}
-    <Btn primary full disabled={!envioSelActual} onClick={() => setStep("pago")}>Elegir pago </Btn>
+    <Btn primary full disabled={!envioSelActual} onClick={() => setStep("datos")}>Continuar </Btn>
   </div>;
 
   if (step === "pago") return <div style={{ maxWidth: 480, margin: "0 auto", padding: "24px 0" }}>
     <StepBar />
-    <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}><Btn ghost small onClick={() => setStep("envio")}>Atras</Btn><div style={{ fontWeight: 500, fontSize: 18 }}>Método de pago</div></div>
+    <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}><Btn ghost small onClick={() => setStep("datos")}>Atras</Btn><div style={{ fontWeight: 500, fontSize: 18 }}>Método de pago</div></div>
     <div style={{ display: "grid", gap: 8, marginBottom: 16 }}>{comercio.pagos.filter(p => p.on).map(p => <div key={p.id} onClick={() => { setPagoSel(p); if (normalizeText(p.metodo) !== "efectivo") setEfectivoCon(""); }} style={{ ...S.card, padding: "14px 16px", cursor: "pointer", display: "flex", alignItems: "center", gap: 14, border: pagoSel?.id === p.id ? "2px solid var(--color-text-primary)" : "0.5px solid var(--color-border-tertiary)" }}><div style={{ width: 20, height: 20, borderRadius: 99, border: `2px solid ${pagoSel?.id === p.id ? "var(--color-text-primary)" : "var(--color-border-secondary)"}`, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{pagoSel?.id === p.id && <div style={{ width: 8, height: 8, borderRadius: 99, background: "var(--color-text-primary)" }} />}</div><span style={{ flex: 1, fontSize: 15 }}>{p.metodo}</span>{pagoSel?.id === p.id && <Chip c="green">Seleccionado</Chip>}</div>)}</div>
     {!envioSeleccionado && <div style={{ ...S.card, padding: "14px 16px", marginBottom: 16, fontSize: 14, color: "var(--color-text-secondary)" }}>Selecciona un tipo de envio disponible para continuar.</div>}
     {!orderBackendReady && <div style={{ ...S.card, padding: "14px 16px", marginBottom: 16, fontSize: 14, color: "var(--color-text-danger)", background: "var(--color-background-danger)", border: "1px solid var(--color-border-danger)" }}>Conexion con base de datos no disponible. No se pueden enviar pedidos ahora.</div>}
@@ -2789,7 +2806,7 @@ function VistaCliente({ comercio, onBack, onNuevoPedido, hideBack = false, backL
     <div style={{ fontSize: 14, color: "var(--color-text-secondary)", marginBottom: 4 }}>Tu pedido en {comercio.nombre} fue recibido.</div>
     <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 28 }}>El comercio lo esta revisando.</div>
     <div style={{ ...S.card, padding: "18px 20px", marginBottom: 20, textAlign: "left" }}>
-      <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 8 }}>Para: {clienteForm.nombre}  Tel: {clienteForm.telefono}  {clienteForm.direccion}</div>
+      <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 8 }}>Para: {clienteForm.nombre}  Tel: {clienteForm.telefono}{clienteForm.direccion ? `  ${clienteForm.direccion}` : ""}</div>
       {carrito.map(c => <div key={c.key} style={{ display: "flex", justifyContent: "space-between", fontSize: 14, padding: "4px 0" }}><span>{c.nombre} {c.qty}</span><span style={{ color: "var(--color-text-secondary)" }}>$ {(c.precio * c.qty).toLocaleString("es-AR")}</span></div>)}
       <Divider m="10px 0" />
       <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, padding: "3px 0" }}><span style={{ color: "var(--color-text-secondary)" }}>{envioSeleccionado?.tipo}</span><span>{envioSeleccionado?.costo === 0 ? "Gratis" : `$ ${envioSeleccionado?.costo?.toLocaleString("es-AR")}`}</span></div>
@@ -2831,10 +2848,12 @@ export default function App() {
   const [publicMenuSlug, setPublicMenuSlug] = useState(() => typeof window !== "undefined" ? getMenuSlugFromPath(window.location.pathname) : null);
   const [trackingPedidoId, setTrackingPedidoId] = useState(() => typeof window !== "undefined" ? getTrackingPedidoIdFromPath(window.location.pathname) : null);
   const [menuTrackingPedidoId, setMenuTrackingPedidoId] = useState(() => typeof window !== "undefined" ? getTrackingFromSearch(window.location.search) : null);
+  const [staffSlug, setStaffSlug] = useState(() => typeof window !== "undefined" ? getStaffSlugFromPath(window.location.pathname) : null);
   const [isDeliveryRoute, setIsDeliveryRoute] = useState(() => typeof window !== "undefined" ? isDeliveryLoginPath(window.location.pathname) : false);
   const [isMozoRoute, setIsMozoRoute] = useState(() => typeof window !== "undefined" ? isMozoLoginPath(window.location.pathname) : false);
   const [isLoginRoute, setIsLoginRoute] = useState(() => typeof window !== "undefined" ? isAdminLoginPath(window.location.pathname) : false);
   const [isMesasRoute, setIsMesasRoute] = useState(() => typeof window !== "undefined" ? isMesasPath(window.location.pathname) : false);
+  const [isLandingRoute, setIsLandingRoute] = useState(() => typeof window !== "undefined" ? isLandingPath(window.location.pathname) : false);
   const [lastTrackingByComercio, setLastTrackingByComercio] = useState(() => {
     if (typeof window === "undefined") return {};
     try {
@@ -3226,10 +3245,12 @@ export default function App() {
       setPublicMenuSlug(getMenuSlugFromPath(path));
       setTrackingPedidoId(getTrackingPedidoIdFromPath(path));
       setMenuTrackingPedidoId(getTrackingFromSearch(window.location.search));
+      setStaffSlug(getStaffSlugFromPath(path));
       setIsDeliveryRoute(isDeliveryLoginPath(path));
       setIsMozoRoute(isMozoLoginPath(path));
       setIsLoginRoute(isAdminLoginPath(path));
       setIsMesasRoute(isMesasPath(path));
+      setIsLandingRoute(isLandingPath(path));
     };
     syncPath();
     window.addEventListener("popstate", syncPath);
@@ -3250,7 +3271,7 @@ export default function App() {
       setIsMesasRoute(false);
       return;
     }
-    if (!session && path !== "/login" && path !== "/delivery" && path !== "/mozo" && !isPublicPath) {
+    if (!session && path !== "/" && path !== "/login" && path !== "/delivery" && path !== "/mozo" && !isPublicPath) {
       window.history.pushState({}, "", "/login");
       setIsLoginRoute(true);
       setIsDeliveryRoute(false);
@@ -3271,9 +3292,10 @@ export default function App() {
         if (!hasSelectedComercio) {
           setAppView("admin-sa");
           setIsMesasRoute(false);
-          if (path !== "/") {
-            window.history.pushState({}, "", "/");
-            setIsLoginRoute(false);
+          if (path !== "/login") {
+            window.history.pushState({}, "", "/login");
+            setIsLoginRoute(true);
+            setIsLandingRoute(false);
             setIsDeliveryRoute(false);
           }
           return;
@@ -3283,9 +3305,10 @@ export default function App() {
       setIsMesasRoute(true);
       return;
     }
-    if (session && !isDeliveryRoute && !isMozoRoute && path !== "/" && !isPublicPath && !isMesas) {
-      window.history.pushState({}, "", "/");
+    if (session && !isDeliveryRoute && !isMozoRoute && !isPublicPath && !isMesas && path !== "/panel") {
+      window.history.pushState({}, "", "/panel");
       setIsLoginRoute(false);
+      setIsLandingRoute(false);
       setIsDeliveryRoute(false);
       setIsMozoRoute(false);
     }
@@ -4294,12 +4317,18 @@ export default function App() {
     </div>);
   }
 
+  if (isLandingRoute && !session) {
+    return <Suspense fallback={null}><LazyLanding /></Suspense>;
+  }
+
   if (!session || (isDeliveryRoute && session.role !== "delivery") || (isMozoRoute && session.role !== "mozo")) {
     if (isDeliveryRoute) {
-      return withToasts(<DeliveryLoginScreen users={users} onLogin={user => { setSession(user); setCid(Number(user.comercioId ?? user.id)); setAppView("delivery"); }} />);
+      const staffComercio = staffSlug ? data.find(c => c.slug === staffSlug) : null;
+      return withToasts(<DeliveryLoginScreen users={users} comercio={staffComercio} onLogin={user => { setSession(user); setCid(Number(user.comercioId ?? user.id)); setAppView("delivery"); }} />);
     }
     if (isMozoRoute) {
-      return withToasts(<MozoLoginScreen users={users} onLogin={user => {
+      const staffComercio = staffSlug ? data.find(c => c.slug === staffSlug) : null;
+      return withToasts(<MozoLoginScreen users={users} comercio={staffComercio} onLogin={user => {
         setSession(user);
         setCid(Number(user.comercioId ?? getUserComercioId(user)));
         setAppView("mesas");
@@ -5116,8 +5145,8 @@ export default function App() {
         <Btn onClick={() => {
           const backTo = session?.role === "superadmin" ? "admin-sa" : session?.role === "mozo" ? "home" : "admin-c";
           setAppView(backTo);
-          if (typeof window !== "undefined" && window.location.pathname !== "/") {
-            window.history.pushState({}, "", "/");
+          if (typeof window !== "undefined" && window.location.pathname !== "/panel") {
+            window.history.pushState({}, "", "/panel");
           }
           setIsMesasRoute(false);
         }}>
@@ -5135,7 +5164,7 @@ export default function App() {
         onBack={() => {
           const nextView = session?.role === "mozo" ? "home" : "admin-c";
           setAppView(nextView);
-          window.history.pushState({}, "", "/");
+          window.history.pushState({}, "", "/panel");
           setIsMesasRoute(false);
         }}
         ui={lazySharedUi}
@@ -5153,8 +5182,8 @@ export default function App() {
         <Btn onClick={() => {
           const backTo = session?.role === "superadmin" ? "admin-sa" : session?.role === "mozo" ? "home" : "admin-c";
           setAppView(backTo);
-          if (typeof window !== "undefined" && window.location.pathname !== "/") {
-            window.history.pushState({}, "", "/");
+          if (typeof window !== "undefined" && window.location.pathname !== "/panel") {
+            window.history.pushState({}, "", "/panel");
           }
           setIsMesasRoute(false);
         }}>
@@ -5307,8 +5336,8 @@ export default function App() {
         <Btn onClick={() => {
           const targetView = session?.role === "superadmin" ? "admin-sa" : "home";
           setAppView(targetView);
-          if (typeof window !== "undefined" && window.location.pathname !== "/") {
-            window.history.pushState({}, "", "/");
+          if (typeof window !== "undefined" && window.location.pathname !== "/panel") {
+            window.history.pushState({}, "", "/panel");
           }
         }}>
           Volver
