@@ -21,6 +21,7 @@ import {
   mapPedidoModelToDbRow,
   normalizeBaseUrl,
   normalizePaymentState,
+  normalizeText,
   randomHex,
   sha256Hex,
   toLowerTrim,

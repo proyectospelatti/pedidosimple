@@ -12,7 +12,6 @@ export default defineConfig({
         manualChunks(id) {
           if (!id.includes('node_modules')) return null
           if (id.includes('@mui') || id.includes('@emotion')) return 'mui-vendor'
-          if (id.includes('@supabase')) return 'supabase-vendor'
           if (id.includes('react')) return 'react-vendor'
           return 'vendor'
         },
