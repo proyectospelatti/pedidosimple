@@ -675,8 +675,8 @@ export default function VistaPedidos({
     const canSave = manualItems.length > 0 && total > 0 && !invalidEfectivoVisible && !missingDeliveryUser && !creatingManualPedido;
 
     return (
-      <Modal title="Pedido manual (presencial)" onClose={() => setShowManualPedido(false)} size={900}>
-        <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1.05fr .8fr .95fr", gap: 14 }}>
+      <Modal title="Pedido manual (presencial)" onClose={() => setShowManualPedido(false)} size={1140}>
+        <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1.02fr .98fr .92fr", gap: isMobile ? 14 : 18 }}>
           <div style={{ display: "grid", gap: 10 }}>
             <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Buscá productos y tocá <strong>+ Agregar</strong>.</div>
             <input
@@ -726,7 +726,7 @@ export default function VistaPedidos({
             <div style={{ fontSize: 14, fontWeight: 700 }}>Datos del pedido</div>
             <input value={manualCliente} onChange={(e) => setManualCliente(e.target.value)} placeholder="Cliente (ej: Mostrador)" style={{ width: "100%", boxSizing: "border-box" }} />
             <input value={manualComentario} onChange={(e) => setManualComentario(e.target.value)} placeholder="Comentario (opcional)" style={{ width: "100%", boxSizing: "border-box" }} />
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 120px", gap: 8 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 132px", gap: 10 }}>
               <select
                 value={manualEnvioTipo}
                 onChange={(e) => {
