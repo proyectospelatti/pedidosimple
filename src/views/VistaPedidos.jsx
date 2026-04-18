@@ -1111,11 +1111,14 @@ export default function VistaPedidos({
     const totalItems = (pedido.items || []).reduce((acc, it) => acc + Number(it.qty || 0), 0);
     const itemsHtml = (pedido.items || []).map((it) => {
       const subtotal = Number(it.precio || 0) * Number(it.qty || 0);
+      const ingredientesResumen = Array.isArray(it.ingredientes)
+        ? it.ingredientes.map((g) => displayValue(g, "")).filter(Boolean).join(", ")
+        : "";
       return `
         <div class="item">
           <div class="row strong"><span>${esc(it.nombre)} x${esc(it.qty)}</span><span>$ ${fmtMoney(subtotal)}</span></div>
           <div class="row muted"><span>Unitario</span><span>$ ${fmtMoney(it.precio)}</span></div>
-          ${(it.ingredientes || []).length > 0 ? `<div class="ing">${esc(it.ingredientes.join(", "))}</div>` : ""}
+          ${ingredientesResumen ? `<div class="ing">${esc(ingredientesResumen)}</div>` : ""}
         </div>
       `;
     }).join("");
