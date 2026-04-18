@@ -273,7 +273,22 @@ export default function VistaPedidos({
   );
   const isRejected = (p) => String(p?.estado || "").toLowerCase() === "rechazado" || p?.rechazado === true;
   const isClosed = (p) => String(p?.estado || "").toLowerCase() === "entregado" || isRejected(p);
-  const isTransferenciaPago = (pago) => String(pago?.metodo || "").toLowerCase().includes("transfer");
+  const displayValue = (value, fallback = "") => {
+    if (value == null) return fallback;
+    if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+      return String(value);
+    }
+    if (Array.isArray(value)) {
+      const mapped = value.map((entry) => displayValue(entry, "")).filter(Boolean);
+      return mapped.length > 0 ? mapped.join(", ") : fallback;
+    }
+    if (typeof value === "object") {
+      const preferred = value.nombre ?? value.label ?? value.metodo ?? value.tipo ?? value.descripcion ?? value.id;
+      return preferred != null ? String(preferred) : fallback;
+    }
+    return fallback;
+  };
+  const isTransferenciaPago = (pago) => displayValue(pago?.metodo, "").toLowerCase().includes("transfer");
   const transferenciaComprobanteValidado = (pago) => {
     const estado = String(pago?.estado || "").toLowerCase().replace(/\s+/g, "_");
     return pago?.comprobanteTransferenciaRecibido === true || estado === "acreditado";
@@ -448,7 +463,7 @@ export default function VistaPedidos({
     }
 
     const isDespacho = est.id === "listo" && est.next === "en_camino";
-    const isDelivery = String(pedido.envio?.tipo || "").toLowerCase().includes("delivery");
+    const isDelivery = displayValue(pedido.envio?.tipo, "").toLowerCase().includes("delivery");
 
     if (isDespacho && isDelivery && deliveryUsers.length > 0) {
       setAssignDelivery({ pedidoId: pedido.id });
@@ -670,7 +685,7 @@ export default function VistaPedidos({
     if (!showManualPedido) return null;
     const q = manualBusq.trim().toLowerCase();
     const menuFiltrado = q
-      ? menuActivos.filter((i) => String(i?.nombre || "").toLowerCase().includes(q) || String(i?.cat || "").toLowerCase().includes(q))
+      ? menuActivos.filter((i) => displayValue(i?.nombre, "").toLowerCase().includes(q) || displayValue(i?.cat, "").toLowerCase().includes(q))
       : menuActivos;
     const subtotal = manualItems.reduce((acc, it) => acc + Number(it.precio || 0) * Number(it.qty || 0), 0);
     const pagoEsEfectivo = String(manualPagoMetodo || "").toLowerCase().includes("efectivo");
@@ -722,8 +737,8 @@ export default function VistaPedidos({
               {menuFiltrado.map((item) => (
                 <div key={item.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 10px", borderBottom: "1px solid var(--color-border-tertiary)" }}>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 13, fontWeight: 600 }}>{item.nombre}</div>
-                    <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>{item.cat || "Sin categoría"} · $ {Number(item.precio || 0).toLocaleString("es-AR")}</div>
+                  <div style={{ fontSize: 13, fontWeight: 600 }}>{displayValue(item.nombre, "Producto")}</div>
+                  <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>{displayValue(item.cat, "Sin categoría")} · $ {Number(item.precio || 0).toLocaleString("es-AR")}</div>
                   </div>
                   <Btn small onClick={() => addManualItem(item)}>+ Agregar</Btn>
                 </div>
@@ -816,7 +831,7 @@ export default function VistaPedidos({
                 <div key={it.itemId} style={{ display: "grid", gridTemplateColumns: "1fr auto", alignItems: "center", gap: 8, padding: "8px 10px", borderBottom: "1px solid var(--color-border-tertiary)" }}>
                   <div>
                     <div style={{ fontSize: 13, fontWeight: 600, display: "flex", alignItems: "center", gap: 6 }}>
-                      <span>{it.nombre}</span>
+                  <span>{displayValue(it.nombre, "Producto")}</span>
                       {it.esTemporario && <span style={{ fontSize: 10, background: "#DBEAFE", color: "#1D4ED8", padding: "1px 6px", borderRadius: 4, fontWeight: 700 }}>temp</span>}
                     </div>
                     <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>$ {Number(it.precio || 0).toLocaleString("es-AR")} c/u</div>
@@ -1345,20 +1360,20 @@ export default function VistaPedidos({
 
           {/* ── Cliente ── */}
           <div style={{ fontSize: 16, fontWeight: 700, color: "var(--color-text-primary)", marginBottom: 6, lineHeight: 1.3, letterSpacing: -0.2 }}>
-            {ped.cliente.nombre}
+            {displayValue(ped.cliente?.nombre, "Cliente")}
           </div>
 
           <div style={{ display: "grid", gap: 4, marginBottom: 10 }}>
-            {ped.cliente.direccion && (
+            {displayValue(ped.cliente?.direccion, "") && (
               <div style={{ display: "flex", alignItems: "flex-start", gap: 6, fontSize: 12.5, color: "var(--color-text-secondary)" }}>
                 <span style={{ marginTop: 2, flexShrink: 0 }}><IconLocation size={12} color="var(--color-text-tertiary)" /></span>
-                <span style={{ lineHeight: 1.45 }}>{ped.cliente.direccion}</span>
+                <span style={{ lineHeight: 1.45 }}>{displayValue(ped.cliente?.direccion, "")}</span>
               </div>
             )}
-            {ped.cliente.telefono && (
+            {displayValue(ped.cliente?.telefono, "") && (
               <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, color: "var(--color-text-secondary)" }}>
                 <IconPhone size={12} color="var(--color-text-tertiary)" />
-                <span>{ped.cliente.telefono}</span>
+                <span>{displayValue(ped.cliente?.telefono, "")}</span>
               </div>
             )}
           </div>
@@ -1380,7 +1395,7 @@ export default function VistaPedidos({
             </div>
             {ped.items.map((it, idx) => (
               <div key={idx} style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", padding: "3px 0", fontSize: 13, borderTop: idx > 0 ? "1px solid var(--color-border-tertiary)" : "none" }}>
-                <span style={{ color: "var(--color-text-secondary)" }}>{it.nombre} <span style={{ fontWeight: 600, color: "var(--color-text-primary)" }}>×{it.qty}</span></span>
+                <span style={{ color: "var(--color-text-secondary)" }}>{displayValue(it.nombre, "Producto")} <span style={{ fontWeight: 600, color: "var(--color-text-primary)" }}>×{it.qty}</span></span>
                 <span style={{ fontWeight: 600, fontVariantNumeric: "tabular-nums", color: "var(--color-text-primary)", fontSize: 12.5 }}>$ {(Number(it.precio || 0) * Number(it.qty || 0)).toLocaleString("es-AR")}</span>
               </div>
             ))}
@@ -2039,18 +2054,18 @@ export default function VistaPedidos({
             {estadoChip(detalle)}
             <span style={{ fontSize: 12, color: "var(--color-text-tertiary)", fontVariantNumeric: "tabular-nums" }}>{timeAgo(detalle.hora)}</span>
           </div>
-          <div style={{ fontSize: 19, fontWeight: 700, color: "var(--color-text-primary)", lineHeight: 1.2 }}>{detalle.cliente.nombre}</div>
+          <div style={{ fontSize: 19, fontWeight: 700, color: "var(--color-text-primary)", lineHeight: 1.2 }}>{displayValue(detalle.cliente?.nombre, "Cliente")}</div>
         </div>
 
         {/* ── Card Cliente ── */}
         <div style={{ background: "var(--color-background-secondary)", borderRadius: R, padding: "12px 14px", display: "grid", gap: 8, border: "1px solid var(--color-border-tertiary)" }}>
           <div style={{ fontSize: 11, fontWeight: 600, color: "var(--color-text-tertiary)", textTransform: "uppercase", letterSpacing: 1 }}>Cliente</div>
-          <div style={{ fontSize: 16, fontWeight: 600, color: "var(--color-text-primary)" }}>{detalle.cliente.nombre}</div>
-          {detalle.cliente?.telefono && (
+          <div style={{ fontSize: 16, fontWeight: 600, color: "var(--color-text-primary)" }}>{displayValue(detalle.cliente?.nombre, "Cliente")}</div>
+          {displayValue(detalle.cliente?.telefono, "") && (
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
               <span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>
                 <span style={{ color: "var(--color-text-tertiary)", fontSize: 11, fontWeight: 500, textTransform: "uppercase", letterSpacing: .6, marginRight: 6 }}>Tel</span>
-                {detalle.cliente.telefono}
+                {displayValue(detalle.cliente?.telefono, "")}
               </span>
               {(() => {
                 const telefono = String(detalle.cliente?.telefono || "").trim();
@@ -2084,10 +2099,10 @@ export default function VistaPedidos({
               })()}
             </div>
           )}
-          {detalle.cliente.direccion && (
+          {displayValue(detalle.cliente?.direccion, "") && (
             <div style={{ fontSize: 13, color: "var(--color-text-secondary)", display: "flex", alignItems: "flex-start", gap: 5 }}>
               <span style={{ color: "var(--color-text-tertiary)", fontSize: 11, fontWeight: 500, textTransform: "uppercase", letterSpacing: .6, marginTop: 1, flexShrink: 0 }}>Dir</span>
-              <span>{detalle.cliente.direccion}</span>
+              <span>{displayValue(detalle.cliente?.direccion, "")}</span>
             </div>
           )}
           {String(detalle.cliente?.comentario || "").trim() && (
@@ -2106,13 +2121,13 @@ export default function VistaPedidos({
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
                   <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", background: "var(--color-background-secondary)", border: "1px solid var(--color-border-tertiary)", borderRadius: R, fontSize: 12, fontWeight: 700, color: "var(--color-text-primary)", minWidth: 26, height: 22, padding: "0 6px", flexShrink: 0 }}>{it.qty}x</span>
-                  <span style={{ fontSize: 14, fontWeight: 500, color: "var(--color-text-primary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{it.nombre}</span>
+                  <span style={{ fontSize: 14, fontWeight: 500, color: "var(--color-text-primary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{displayValue(it.nombre, "Producto")}</span>
                 </div>
                 <span style={{ fontSize: 14, fontWeight: 600, color: "var(--color-text-primary)", fontVariantNumeric: "tabular-nums", flexShrink: 0 }}>$ {(it.precio * it.qty).toLocaleString("es-AR")}</span>
               </div>
               {it.ingredientes?.length > 0 && (
                 <div style={{ display: "flex", gap: 4, flexWrap: "wrap", paddingLeft: 34 }}>
-                  {it.ingredientes.map((g, j) => <Chip key={j} c="gray" small>{g}</Chip>)}
+                  {it.ingredientes.map((g, j) => <Chip key={j} c="gray" small>{displayValue(g, "Extra")}</Chip>)}
                 </div>
               )}
             </div>
@@ -2125,12 +2140,12 @@ export default function VistaPedidos({
             <div style={{ padding: "10px 14px", display: "grid", gap: 7 }}>
               <div style={{ fontSize: 11, fontWeight: 600, color: "var(--color-text-tertiary)", textTransform: "uppercase", letterSpacing: 1 }}>Resumen</div>
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}>
-                <span style={{ color: "var(--color-text-secondary)" }}>Envio · {detalle.envio.tipo}</span>
+                <span style={{ color: "var(--color-text-secondary)" }}>Envio · {displayValue(detalle.envio?.tipo, "-")}</span>
                 <span style={{ color: "var(--color-text-primary)", fontWeight: 500, fontVariantNumeric: "tabular-nums" }}>{detalle.envio.costo === 0 ? "Gratis" : `$ ${detalle.envio.costo.toLocaleString("es-AR")}`}</span>
               </div>
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}>
                 <span style={{ color: "var(--color-text-secondary)" }}>Metodo de pago</span>
-                <span style={{ color: "var(--color-text-primary)", fontWeight: 500 }}>{detalle.pago.metodo}</span>
+                <span style={{ color: "var(--color-text-primary)", fontWeight: 500 }}>{displayValue(detalle.pago?.metodo, "-")}</span>
               </div>
               {(() => {
                 const pagoInfo = typeof getPagoEstadoInfo === "function" ? getPagoEstadoInfo(detalle.pago?.estado, detalle.pago?.metodo) : null;
