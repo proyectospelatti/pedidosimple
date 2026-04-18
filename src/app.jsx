@@ -4067,13 +4067,18 @@ export default function App() {
   async function onChangeUserPassword(userId, newPassword) {
     const current = users.find(u => u.id === userId && u.role === "comercio");
     if (!current) return false;
+    const comercioId = Number(getUserComercioId(current) || parseComercioScopedId(userId) || userId || 0);
+    if (!Number.isFinite(comercioId) || comercioId <= 0) {
+      notify("No se pudo identificar el comercio para actualizar la contrasena.", "error");
+      return false;
+    }
     let creds = null;
     let edgePasswordUpdated = false;
 
     if (dbEnabled && dbReady && panelAdminAuth) {
       const { data, error } = await updateComercioPasswordSecure({
         auth: panelAdminAuth,
-        comercioId: userId,
+        comercioId,
         newPassword,
         usuario: current.usuario,
       });
@@ -4105,14 +4110,14 @@ export default function App() {
     setData(prev => {
       let changed = null;
       const next = prev.map(c => {
-        if (Number(c.id) !== Number(userId)) return c;
+        if (Number(c.id) !== comercioId) return c;
         changed = withComercioAdminAuth(c, updated);
         return changed;
       });
       if (changed) persistComercio(changed);
       return next;
     });
-    setUsers(prev => prev.map(u => u.id === userId ? updated : u));
+    setUsers(prev => prev.map(u => (u.role === "comercio" && Number(getUserComercioId(u)) === comercioId) ? { ...u, ...updated, comercioId } : u));
     notify("Contrasena actualizada correctamente.", "success");
     return true;
   }
@@ -5053,7 +5058,8 @@ export default function App() {
     }
 
     if (modal === "editPassword") {
-      const user = users.find(u => u.id === editId && u.role === "comercio");
+      const editComercioId = Number(parseComercioScopedId(editId) || editId || 0);
+      const user = users.find(u => u.role === "comercio" && Number(getUserComercioId(u)) === editComercioId);
       if (!user) {
         return <Modal title="Cambiar contrasena" onClose={() => setModal(null)}>
           <p style={{ fontSize: 13, color: "var(--color-text-secondary)", margin: 0 }}>No se encontro la cuenta de este comercio.</p>
