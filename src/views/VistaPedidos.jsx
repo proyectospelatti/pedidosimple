@@ -151,6 +151,7 @@ export default function VistaPedidos({
   pedidos,
   onUpdatePedido,
   onDeletePedido,
+  onOpenMesas,
   isMobile,
   estados,
   deliveryUsers = [],
@@ -1355,6 +1356,15 @@ export default function VistaPedidos({
           sx={{ mb: 0 }}
         />
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          {typeof onOpenMesas === "function" && (
+            <SecondaryButton
+              small
+              onClick={() => onOpenMesas()}
+              sx={{ ...pedidoActionSecondarySx }}
+            >
+              Venta presencial
+            </SecondaryButton>
+          )}
           {filtro === "activos" && (
             <div
               role="group"

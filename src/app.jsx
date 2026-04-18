@@ -5472,6 +5472,18 @@ export default function App() {
         pedidos={pedidos}
         onUpdatePedido={onUpdatePedido}
         onDeletePedido={onDeletePedido}
+        onOpenMesas={() => {
+          if (!isMesasFeatureEnabled(comercio)) {
+            notify("El sistema de mesas no esta habilitado para este comercio.", "warning");
+            return;
+          }
+          setAppView("mesas");
+          if (typeof window !== "undefined" && window.location.pathname !== "/mesas") {
+            window.history.pushState({}, "", "/mesas");
+          }
+          setIsMozoRoute(false);
+          setIsMesasRoute(true);
+        }}
         isMobile={isMobile}
         estados={ESTADOS}
         deliveryUsers={users.filter(u => Number(u.comercioId) === Number(cid) && u.role === "delivery")}
