@@ -569,7 +569,7 @@ export default function VistaPedidos({
         tipo: String(manualEnvioTipo || "Retiro en local"),
         costo: envioCostoNum,
       },
-      deliveryUserId: envioEsDelivery ? Number(manualDeliveryUserId) || null : null,
+      deliveryUserId: envioEsDelivery ? (String(manualDeliveryUserId || "").trim() || null) : null,
       pago: {
         metodo: pagoMetodo,
         estado: pagoEstadoInicial,
