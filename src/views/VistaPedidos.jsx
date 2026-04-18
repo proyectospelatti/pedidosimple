@@ -526,6 +526,7 @@ export default function VistaPedidos({
     const envioCostoNum = Math.max(0, Number(manualEnvioCosto || 0) || 0);
     const total = subtotal + envioCostoNum;
     const envioEsDelivery = String(manualEnvioTipo || "").toLowerCase().includes("delivery");
+    const envioEsRetiro = String(manualEnvioTipo || "").toLowerCase().includes("retiro");
     if (manualItems.length === 0 || total <= 0) {
       if (typeof notify === "function") notify("Agregá al menos un producto al pedido.", "warning");
       return;
@@ -537,7 +538,7 @@ export default function VistaPedidos({
     const pagoMetodo = String(manualPagoMetodo || "Efectivo");
     const pagoEsEfectivo = pagoMetodo.toLowerCase().includes("efectivo");
     const montoConNum = pagoEsEfectivo ? Number(manualMontoCon || 0) : 0;
-    if (pagoEsEfectivo && (!Number.isFinite(montoConNum) || montoConNum < total)) {
+    if (pagoEsEfectivo && !envioEsRetiro && (!Number.isFinite(montoConNum) || montoConNum < total)) {
       if (typeof notify === "function") notify("El monto con el que paga debe ser mayor o igual al total.", "warning");
       return;
     }
@@ -568,8 +569,8 @@ export default function VistaPedidos({
       pago: {
         metodo: pagoMetodo,
         estado: "acreditado",
-        montoCon: pagoEsEfectivo ? montoConNum : 0,
-        cambio: pagoEsEfectivo ? Math.max(0, montoConNum - total) : 0,
+        montoCon: pagoEsEfectivo ? (envioEsRetiro ? total : montoConNum) : 0,
+        cambio: pagoEsEfectivo ? (envioEsRetiro ? 0 : Math.max(0, montoConNum - total)) : 0,
       },
       total,
       fechaDia: new Date().toISOString().slice(0, 10),
@@ -666,14 +667,16 @@ export default function VistaPedidos({
     const total = subtotal + envioCostoNum;
     const pagoEsEfectivo = String(manualPagoMetodo || "").toLowerCase().includes("efectivo");
     const montoConNum = pagoEsEfectivo ? Number(manualMontoCon || 0) : 0;
+    const envioEsRetiro = String(manualEnvioTipo || "").toLowerCase().includes("retiro");
     const envioEsDelivery = String(manualEnvioTipo || "").toLowerCase().includes("delivery");
     const invalidEfectivo = pagoEsEfectivo && (manualMontoCon !== "" && (!Number.isFinite(montoConNum) || montoConNum < total));
+    const invalidEfectivoVisible = !envioEsRetiro && invalidEfectivo;
     const missingDeliveryUser = envioEsDelivery && !String(manualDeliveryUserId || "").trim();
-    const canSave = manualItems.length > 0 && total > 0 && !invalidEfectivo && !missingDeliveryUser && !creatingManualPedido;
+    const canSave = manualItems.length > 0 && total > 0 && !invalidEfectivoVisible && !missingDeliveryUser && !creatingManualPedido;
 
     return (
       <Modal title="Pedido manual (presencial)" onClose={() => setShowManualPedido(false)} size={900}>
-        <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1.15fr .85fr", gap: 14 }}>
+        <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1.05fr .8fr .95fr", gap: 14 }}>
           <div style={{ display: "grid", gap: 10 }}>
             <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Buscá productos y tocá <strong>+ Agregar</strong>.</div>
             <input
@@ -720,7 +723,7 @@ export default function VistaPedidos({
           </div>
 
           <div style={{ display: "grid", gap: 10 }}>
-            <div style={{ fontSize: 14, fontWeight: 700 }}>Detalle del pedido</div>
+            <div style={{ fontSize: 14, fontWeight: 700 }}>Datos del pedido</div>
             <input value={manualCliente} onChange={(e) => setManualCliente(e.target.value)} placeholder="Cliente (ej: Mostrador)" style={{ width: "100%", boxSizing: "border-box" }} />
             <input value={manualComentario} onChange={(e) => setManualComentario(e.target.value)} placeholder="Comentario (opcional)" style={{ width: "100%", boxSizing: "border-box" }} />
             <div style={{ display: "grid", gridTemplateColumns: "1fr 120px", gap: 8 }}>
@@ -763,7 +766,7 @@ export default function VistaPedidos({
                 ? pagosActivos.map((p) => <option key={p.id} value={p.metodo}>{p.metodo}</option>)
                 : <option value="Efectivo">Efectivo</option>}
             </select>
-            {pagoEsEfectivo && (
+            {pagoEsEfectivo && !envioEsRetiro && (
               <input
                 type="number"
                 min="0"
@@ -774,8 +777,11 @@ export default function VistaPedidos({
                 style={{ width: "100%", boxSizing: "border-box" }}
               />
             )}
+          </div>
 
-            <div style={{ border: "1px solid var(--color-border-secondary)", borderRadius: R, maxHeight: 220, overflowY: "auto" }}>
+          <div style={{ display: "grid", gap: 10, alignContent: "start" }}>
+            <div style={{ fontSize: 14, fontWeight: 700 }}>Items seleccionados</div>
+            <div style={{ border: "1px solid var(--color-border-secondary)", borderRadius: R, maxHeight: isMobile ? 240 : 410, overflowY: "auto" }}>
               {manualItems.length === 0 && <div style={{ padding: "10px", fontSize: 13, color: "var(--color-text-secondary)" }}>Sin productos cargados.</div>}
               {manualItems.map((it) => (
                 <div key={it.itemId} style={{ display: "grid", gridTemplateColumns: "1fr auto", alignItems: "center", gap: 8, padding: "8px 10px", borderBottom: "1px solid var(--color-border-tertiary)" }}>
@@ -795,11 +801,11 @@ export default function VistaPedidos({
               ))}
             </div>
 
-            <div style={{ borderTop: "1px solid var(--color-border-tertiary)", paddingTop: 8, display: "grid", gap: 4 }}>
+            <div style={{ border: "1px solid var(--color-border-secondary)", borderRadius: R, padding: "9px 10px", display: "grid", gap: 4 }}>
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}><span>Subtotal</span><strong>$ {subtotal.toLocaleString("es-AR")}</strong></div>
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}><span>Envío</span><strong>$ {envioCostoNum.toLocaleString("es-AR")}</strong></div>
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 15 }}><span>Total</span><strong>$ {total.toLocaleString("es-AR")}</strong></div>
-              {invalidEfectivo && <div style={{ fontSize: 12, color: "var(--color-text-danger)" }}>El monto con el que paga debe cubrir el total.</div>}
+              {invalidEfectivoVisible && <div style={{ fontSize: 12, color: "var(--color-text-danger)" }}>El monto con el que paga debe cubrir el total.</div>}
               {missingDeliveryUser && <div style={{ fontSize: 12, color: "var(--color-text-danger)" }}>Seleccioná un repartidor para continuar con delivery.</div>}
             </div>
 
