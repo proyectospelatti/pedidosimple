@@ -483,12 +483,20 @@ function normalizeComercioContacto(contacto) {
 
 function normalizeComercioModel(comercio) {
   if (!comercio) return comercio;
+  const forzarAperturaModoBase = String(comercio?.forzarAperturaModo || "").trim().toLowerCase();
+  const forzarAperturaModo = (
+    forzarAperturaModoBase === "solo_retiro" || forzarAperturaModoBase === "solo_delivery" || forzarAperturaModoBase === "ambos"
+      ? forzarAperturaModoBase
+      : (Boolean(comercio?.forzarAperturaSoloRetiro) ? "solo_retiro" : "ambos")
+  );
   return {
     ...comercio,
     mesasHabilitadas: comercio?.mesasHabilitadas !== false && comercio?.contacto?.mesasHabilitadas !== false,
     mitadItemRequerido: Boolean(comercio?.mitadItemRequerido),
     forzarCierre: Boolean(comercio?.forzarCierre),
     forzarApertura: Boolean(comercio?.forzarApertura),
+    forzarAperturaModo,
+    forzarAperturaSoloRetiro: forzarAperturaModo === "solo_retiro",
     avisoDemora: Boolean(comercio?.avisoDemora),
     deliverySuspendido: Boolean(comercio?.deliverySuspendido),
     menu: normalizeMenuModel(comercio.menu),
@@ -2517,7 +2525,23 @@ function VistaCliente({ comercio, onBack, onNuevoPedido, hideBack = false, backL
   const subtotal = carrito.reduce((a, i) => a + i.precio * i.qty, 0);
   const forzarCierre = Boolean(comercio?.forzarCierre);
   const forzarApertura = Boolean(comercio?.forzarApertura);
-  const enviosActivos = (comercio.envios || []).filter(e => e.on).map(e => {
+  const forzarAperturaModoRaw = String(comercio?.forzarAperturaModo || "").trim().toLowerCase();
+  const forzarAperturaModo = (forzarAperturaModoRaw === "solo_retiro" || forzarAperturaModoRaw === "solo_delivery" || forzarAperturaModoRaw === "ambos")
+    ? forzarAperturaModoRaw
+    : (Boolean(comercio?.forzarAperturaSoloRetiro) ? "solo_retiro" : "ambos");
+  const limitarDeliveryPorApertura = forzarApertura && forzarAperturaModo === "solo_retiro";
+  const limitarRetiroPorApertura = forzarApertura && forzarAperturaModo === "solo_delivery";
+  const enviosActivos = (comercio.envios || []).filter(e => {
+    if (!e.on) return false;
+    const isRetiro = normalizeText(e.tipo).includes("retiro");
+    if (forzarApertura) {
+      if (limitarDeliveryPorApertura && !isRetiro) return false;
+      if (limitarRetiroPorApertura && isRetiro) return false;
+      return true;
+    }
+    if (comercio.deliverySuspendido && !isRetiro) return false;
+    return true;
+  }).map(e => {
     const horarios = sanitizeHorarios(e.horarios);
     const usaHorarioPropio = horarios.length > 0;
     const abierto = forzarApertura || (usaHorarioPropio ? isAbierto(horarios) : true);
@@ -5417,7 +5441,7 @@ export default function App() {
     {tab === "pedidos" && (() => {
       const alertas = [
         comercio?.forzarCierre && { color: STATUS.error.urgent, bg: ALERTS.closed.bg, border: ALERTS.closed.border, icon: "🔴", texto: "Comercio cerrado temporalmente", sub: "Los clientes no pueden hacer pedidos." },
-        comercio?.forzarApertura && !comercio?.forzarCierre && { color: STATUS.success.main, bg: "#EAF9EE", border: "#B7E6C5", icon: "🟢", texto: "Forzar apertura activo", sub: "Se aceptan pedidos aunque esté fuera de horario." },
+        comercio?.forzarApertura && !comercio?.forzarCierre && { color: STATUS.success.main, bg: "#EAF9EE", border: "#B7E6C5", icon: "🟢", texto: "Forzar apertura activo", sub: comercio?.forzarAperturaModo === "solo_retiro" ? "Se aceptan pedidos fuera de horario, solo con retiro en local." : comercio?.forzarAperturaModo === "solo_delivery" ? "Se aceptan pedidos fuera de horario, solo con delivery." : "Se aceptan pedidos aunque esté fuera de horario, con delivery y retiro." },
         comercio?.deliverySuspendido && { color: STATUS.info.lighter, bg: ALERTS.deliverySuspended.bg, border: ALERTS.deliverySuspended.border, icon: "🛵", texto: "Delivery suspendido", sub: "Solo está disponible el retiro en local." },
         comercio?.avisoDemora && { color: STATUS.warning.main, bg: ALERTS.delay.bg, border: ALERTS.delay.border, icon: "⚠️", texto: "Aviso de demora activo", sub: "Los clientes ven un aviso por condiciones climáticas." },
       ].filter(Boolean);
@@ -5623,7 +5647,7 @@ export default function App() {
             </div>
             <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3 }}>Cuando está activado, los clientes no pueden hacer pedidos. Útil para cuando no podés atender.</div>
           </div>
-          <Toggle val={Boolean(comercio?.forzarCierre)} onChange={v => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } upd(cid, c => ({ ...c, forzarCierre: v, forzarApertura: v ? false : Boolean(c?.forzarApertura) })); }} />
+          <Toggle val={Boolean(comercio?.forzarCierre)} onChange={v => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } upd(cid, c => ({ ...c, forzarCierre: v, forzarApertura: v ? false : Boolean(c?.forzarApertura), forzarAperturaModo: v ? "ambos" : String(c?.forzarAperturaModo || "ambos"), forzarAperturaSoloRetiro: false })); }} />
         </div>
       </AppCard>
       <AppCard sx={{ p: "16px 18px", border: comercio?.forzarApertura && !comercio?.forzarCierre ? "2px solid #2D8A43" : undefined }}>
@@ -5633,7 +5657,63 @@ export default function App() {
               {comercio?.forzarApertura && !comercio?.forzarCierre && <span style={{ background: "#2D8A43", color: "#fff", fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 99 }}>ACTIVO</span>}
               Forzar apertura fuera de horario
             </div>
-            <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3 }}>Permite recibir pedidos online aunque el horario diga cerrado. Si activás cierre temporal, esta opción se desactiva.</div>
+            <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3 }}>Permite recibir pedidos online aunque el horario diga cerrado. Podés elegir entre ambos, solo delivery o solo retiro en local.</div>
+            {Boolean(comercio?.forzarApertura) && !Boolean(comercio?.forzarCierre) && <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
+              <button
+                onClick={() => {
+                  if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
+                  upd(cid, c => ({ ...c, forzarAperturaModo: "ambos", forzarAperturaSoloRetiro: false }));
+                }}
+                style={{
+                  fontSize: 12,
+                  fontWeight: 600,
+                  padding: "5px 10px",
+                  borderRadius: 999,
+                  border: `1px solid ${String(comercio?.forzarAperturaModo || "ambos") === "ambos" ? "#2D8A43" : "#9CA3AF"}`,
+                  background: String(comercio?.forzarAperturaModo || "ambos") === "ambos" ? "#2D8A43" : "transparent",
+                  color: String(comercio?.forzarAperturaModo || "ambos") === "ambos" ? "#fff" : "var(--color-text-secondary)",
+                  cursor: "pointer",
+                }}
+              >
+                Ambos
+              </button>
+              <button
+                onClick={() => {
+                  if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
+                  upd(cid, c => ({ ...c, forzarAperturaModo: "solo_delivery", forzarAperturaSoloRetiro: false }));
+                }}
+                style={{
+                  fontSize: 12,
+                  fontWeight: 600,
+                  padding: "5px 10px",
+                  borderRadius: 999,
+                  border: `1px solid ${String(comercio?.forzarAperturaModo || "ambos") === "solo_delivery" ? "#2D8A43" : "#9CA3AF"}`,
+                  background: String(comercio?.forzarAperturaModo || "ambos") === "solo_delivery" ? "#2D8A43" : "transparent",
+                  color: String(comercio?.forzarAperturaModo || "ambos") === "solo_delivery" ? "#fff" : "var(--color-text-secondary)",
+                  cursor: "pointer",
+                }}
+              >
+                Solo delivery
+              </button>
+              <button
+                onClick={() => {
+                  if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
+                  upd(cid, c => ({ ...c, forzarAperturaModo: "solo_retiro", forzarAperturaSoloRetiro: true }));
+                }}
+                style={{
+                  fontSize: 12,
+                  fontWeight: 600,
+                  padding: "5px 10px",
+                  borderRadius: 999,
+                  border: `1px solid ${String(comercio?.forzarAperturaModo || "ambos") === "solo_retiro" ? "#2D8A43" : "#9CA3AF"}`,
+                  background: String(comercio?.forzarAperturaModo || "ambos") === "solo_retiro" ? "#2D8A43" : "transparent",
+                  color: String(comercio?.forzarAperturaModo || "ambos") === "solo_retiro" ? "#fff" : "var(--color-text-secondary)",
+                  cursor: "pointer",
+                }}
+              >
+                Solo retiro
+              </button>
+            </div>}
           </div>
           <Btn
             small
@@ -5648,6 +5728,8 @@ export default function App() {
                 return {
                   ...c,
                   forzarApertura: nextForzarApertura,
+                  forzarAperturaModo: nextForzarApertura ? String(c?.forzarAperturaModo || "ambos") : "ambos",
+                  forzarAperturaSoloRetiro: false,
                   forzarCierre: nextForzarApertura ? false : Boolean(c?.forzarCierre),
                 };
               });

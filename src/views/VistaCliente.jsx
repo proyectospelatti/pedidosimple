@@ -464,12 +464,24 @@ export default function VistaCliente({
   const comercioTieneHorario = horariosComercio.length > 0;
   const forzarCierre = Boolean(comercio?.forzarCierre);
   const forzarApertura = Boolean(comercio?.forzarApertura);
+  const forzarAperturaModoRaw = String(comercio?.forzarAperturaModo || "").trim().toLowerCase();
+  const forzarAperturaModo = (forzarAperturaModoRaw === "solo_retiro" || forzarAperturaModoRaw === "solo_delivery" || forzarAperturaModoRaw === "ambos")
+    ? forzarAperturaModoRaw
+    : (Boolean(comercio?.forzarAperturaSoloRetiro) ? "solo_retiro" : "ambos");
+  const limitarDeliveryPorApertura = forzarApertura && forzarAperturaModo === "solo_retiro";
+  const limitarRetiroPorApertura = forzarApertura && forzarAperturaModo === "solo_delivery";
   const comercioAbierto = !forzarCierre && (forzarApertura || !comercioTieneHorario || isAbierto(horariosComercio));
   const cerrado = !comercioAbierto;
   const hoy = comercioTieneHorario ? getHorarioHoy(horariosComercio) : null;
   const enviosActivos = (comercio.envios || []).filter((e) => {
     if (!e.on) return false;
-    if (comercio.deliverySuspendido && !normalizeText(e.tipo).includes("retiro")) return false;
+    const isRetiro = normalizeText(e.tipo).includes("retiro");
+    if (forzarApertura) {
+      if (limitarDeliveryPorApertura && !isRetiro) return false;
+      if (limitarRetiroPorApertura && isRetiro) return false;
+      return true;
+    }
+    if (comercio.deliverySuspendido && !isRetiro) return false;
     return true;
   }).map((e) => {
     const horarios = sanitizeHorarios(e.horarios);
@@ -487,7 +499,7 @@ export default function VistaCliente({
   const deliveryMensaje = !comercioAbierto
     ? (hoy?.franja?.hora ? `Fuera de horario de pedidos. Hoy: ${formatHorarioDisplay(hoy.franja.hora)}` : "Fuera de horario de pedidos.")
     : enviosDeliveryActivos.length === 0
-      ? "Este comercio no tiene un metodo de delivery activo."
+      ? (limitarDeliveryPorApertura ? "Apertura forzada activa: solo retiro en local." : limitarRetiroPorApertura ? "Apertura forzada activa: solo delivery." : "Este comercio no tiene un metodo de delivery activo.")
       : deliveryDisponible
         ? "Hay envio disponible en este momento."
         : "Ahora mismo no hay delivery disponible por horario.";
@@ -906,11 +918,11 @@ export default function VistaCliente({
     {bannerUrl && showBanner && bannerEstilo !== "sin_banner" && <div style={{ marginBottom: isModern ? 18 : 14, borderRadius: isModern ? 14 : 0, overflow: "hidden", border: isDark ? "none" : `0.5px solid ${T.border}`, background: T.bgCard }}>
       <img src={bannerUrl} alt={`Banner ${comercio.nombre}`} onError={() => setShowBanner(false)} style={{ display: "block", width: "100%", height: bannerEstilo === "compacto" ? 100 : 150, objectFit: "cover" }} />
     </div>}
-    {comercio.deliverySuspendido && <div style={{ marginBottom: 14, borderRadius: 0, border: "1px solid #BFDBFE", background: "#EFF6FF", padding: "14px 18px", display: "flex", alignItems: "flex-start", gap: 12 }}>
+    {(comercio.deliverySuspendido || limitarDeliveryPorApertura || limitarRetiroPorApertura) && <div style={{ marginBottom: 14, borderRadius: 0, border: "1px solid #BFDBFE", background: "#EFF6FF", padding: "14px 18px", display: "flex", alignItems: "flex-start", gap: 12 }}>
       <span style={{ fontSize: 20, flexShrink: 0, lineHeight: 1 }}>🛵</span>
       <div>
-        <div style={{ fontSize: 14, fontWeight: 600, color: "#1D4ED8" }}>Delivery no disponible hoy</div>
-        <div style={{ fontSize: 13, color: "#1E40AF", marginTop: 3, lineHeight: 1.5 }}>Por el momento no contamos con servicio de delivery. Podés pasar a retirar tu pedido por el local.</div>
+        <div style={{ fontSize: 14, fontWeight: 600, color: "#1D4ED8" }}>{limitarRetiroPorApertura ? "Solo delivery habilitado" : "Delivery no disponible hoy"}</div>
+        <div style={{ fontSize: 13, color: "#1E40AF", marginTop: 3, lineHeight: 1.5 }}>{limitarDeliveryPorApertura ? "La apertura forzada está configurada en modo solo retiro. Podés pedir para retirar en el local." : limitarRetiroPorApertura ? "La apertura forzada está configurada en modo solo delivery para este horario." : "Por el momento no contamos con servicio de delivery. Podés pasar a retirar tu pedido por el local."}</div>
       </div>
     </div>}
     {comercio.avisoDemora && <div style={{ marginBottom: 14, borderRadius: 0, border: "1px solid #E8C87A", background: "#FFFBEA", padding: "14px 18px", display: "flex", alignItems: "flex-start", gap: 12 }}>

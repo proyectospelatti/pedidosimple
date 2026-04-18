@@ -32,6 +32,12 @@ export function parseJson(value, fallback) {
   }
 }
 
+function normalizeForzarAperturaModo(value, fallback = "ambos") {
+  const key = String(value || "").trim().toLowerCase();
+  if (key === "solo_retiro" || key === "solo_delivery" || key === "ambos") return key;
+  return fallback;
+}
+
 function normalizePanelRoleValue(role) {
   const value = String(role || "").trim().toLowerCase();
   if (value === "delivery") return "delivery";
@@ -85,6 +91,10 @@ export function normalizeComercioContacto(contacto) {
 export function mapComercioDbRowToModel(row) {
   const contacto = parseJson(row.contacto_json, {});
   const tiempoCancelacion = row.tiempo_cancelacion ?? contacto?.tiempoCancelacion ?? 0;
+  const forzarAperturaModo = normalizeForzarAperturaModo(
+    contacto?.forzarAperturaModo,
+    contacto?.forzarAperturaSoloRetiro ? "solo_retiro" : "ambos",
+  );
   return {
     id: toNumber(row.id),
     nombre: row.nombre,
@@ -105,6 +115,8 @@ export function mapComercioDbRowToModel(row) {
     mitadItemRequerido: Boolean(row.mitad_item_requerido ?? contacto?.mitadItemRequerido ?? contacto?.mitadPizzaRequerida),
     forzarCierre: Boolean(row.forzar_cierre ?? contacto?.forzarCierre),
     forzarApertura: Boolean(contacto?.forzarApertura),
+    forzarAperturaModo,
+    forzarAperturaSoloRetiro: forzarAperturaModo === "solo_retiro",
     avisoDemora: Boolean(contacto?.avisoDemora),
     deliverySuspendido: Boolean(contacto?.deliverySuspendido),
     softDeleted: Boolean(row.soft_deleted ?? contacto?._deleted),
@@ -124,6 +136,10 @@ export function mapComercioDbRowToModel(row) {
 
 export function mapComercioModelToDbRow(comercio) {
   const contacto = normalizeComercioContacto(comercio.contacto);
+  const forzarAperturaModo = normalizeForzarAperturaModo(
+    comercio?.forzarAperturaModo,
+    comercio?.forzarAperturaSoloRetiro ? "solo_retiro" : "ambos",
+  );
   return {
     id: Number(comercio.id),
     nombre: String(comercio.nombre || ""),
@@ -144,6 +160,8 @@ export function mapComercioModelToDbRow(comercio) {
       ...(comercio.mitadItemRequerido ? { mitadItemRequerido: true } : {}),
       ...(comercio.forzarCierre ? { forzarCierre: true } : {}),
       ...(comercio.forzarApertura ? { forzarApertura: true } : {}),
+      ...(comercio.forzarApertura ? { forzarAperturaModo } : {}),
+      ...(forzarAperturaModo === "solo_retiro" ? { forzarAperturaSoloRetiro: true } : {}),
       ...(comercio.avisoDemora ? { avisoDemora: true } : {}),
       ...(comercio.deliverySuspendido ? { deliverySuspendido: true } : {}),
     }, {}),
