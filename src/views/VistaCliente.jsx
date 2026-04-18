@@ -474,7 +474,7 @@ export default function VistaCliente({
   }).map((e) => {
     const horarios = sanitizeHorarios(e.horarios);
     const usaHorarioPropio = horarios.length > 0;
-    const abiertoPorEnvio = usaHorarioPropio ? isAbierto(horarios) : true;
+    const abiertoPorEnvio = forzarApertura || (usaHorarioPropio ? isAbierto(horarios) : true);
     const cerradoPorPedidos = !comercioAbierto;
     const cerradoPorHorarioEnvio = usaHorarioPropio && !abiertoPorEnvio;
     const abierto = !cerradoPorPedidos && !cerradoPorHorarioEnvio;
@@ -592,10 +592,10 @@ export default function VistaCliente({
       return;
     }
     const horarios = sanitizeHorarios(vigente.horarios);
-    if (horarios.length > 0 && !isAbierto(horarios)) {
+    if (!forzarApertura && horarios.length > 0 && !isAbierto(horarios)) {
       setEnvioSel(null);
     }
-  }, [comercio.envios, envioSel?.id, sanitizeHorarios, isAbierto, comercioAbierto]);
+  }, [comercio.envios, envioSel?.id, sanitizeHorarios, isAbierto, comercioAbierto, forzarApertura]);
 
   useEffect(() => {
     if (!pagoSel) return;
@@ -926,7 +926,7 @@ export default function VistaCliente({
       <div>
         <div style={{ fontWeight: isModern ? 700 : 500, fontSize: isModern ? 22 : 18, fontFamily: T.headerFont, color: T.text }}>{comercio.nombre}</div>
         {comercio.descripcion && <div style={{ fontSize: 13, color: T.textSec, marginTop: 2, marginBottom: 4 }}>{comercio.descripcion}</div>}
-        {comercio.contacto?.horarios?.length > 0 && <HorarioStatus horarios={comercio.contacto.horarios} />}
+        {comercio.contacto?.horarios?.length > 0 && <HorarioStatus horarios={comercio.contacto.horarios} forzarApertura={forzarApertura} forzarCierre={forzarCierre} />}
       </div>
     </div>
     {(comercio.contacto?.instagram || comercio.contacto?.telefono || comercio.contacto?.direccion || comercio.contacto?.horarios?.length > 0) && <ContactoClientePanel contacto={comercio.contacto} />}

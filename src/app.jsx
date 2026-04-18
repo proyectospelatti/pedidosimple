@@ -1486,8 +1486,8 @@ function ToastStack({ toasts, onClose }) {
 }
 
 //  HORARIO STATUS 
-function HorarioStatus({ horarios }) {
-  const a = isAbierto(horarios);
+function HorarioStatus({ horarios, forzarApertura = false, forzarCierre = false }) {
+  const a = forzarCierre ? false : (forzarApertura || isAbierto(horarios));
   const h = getHorarioHoy(horarios);
   return <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
     <Dot color={a ? "#1D9E75" : "#E24B4A"} />
@@ -2515,10 +2515,12 @@ function VistaCliente({ comercio, onBack, onNuevoPedido, hideBack = false, backL
   });
   const totalItems = carrito.reduce((a, i) => a + i.qty, 0);
   const subtotal = carrito.reduce((a, i) => a + i.precio * i.qty, 0);
+  const forzarCierre = Boolean(comercio?.forzarCierre);
+  const forzarApertura = Boolean(comercio?.forzarApertura);
   const enviosActivos = (comercio.envios || []).filter(e => e.on).map(e => {
     const horarios = sanitizeHorarios(e.horarios);
     const usaHorarioPropio = horarios.length > 0;
-    const abierto = usaHorarioPropio ? isAbierto(horarios) : true;
+    const abierto = forzarApertura || (usaHorarioPropio ? isAbierto(horarios) : true);
     const hoyHorario = usaHorarioPropio ? getHorarioHoy(horarios) : null;
     return { ...e, horarios, usaHorarioPropio, abierto, hoyHorario };
   });
@@ -2528,7 +2530,7 @@ function VistaCliente({ comercio, onBack, onNuevoPedido, hideBack = false, backL
   const pagoEsEfectivo = normalizeText(pagoSel?.metodo) === "efectivo";
   const montoEfectivo = Number(efectivoCon || 0);
   const montoEfectivoValido = !pagoEsEfectivo || (Number.isFinite(montoEfectivo) && montoEfectivo >= total);
-  const cerrado = comercio.contacto?.horarios?.length > 0 && !isAbierto(comercio.contacto.horarios);
+  const cerrado = forzarCierre ? true : (forzarApertura ? false : (comercio.contacto?.horarios?.length > 0 && !isAbierto(comercio.contacto.horarios)));
   const hoy = getHorarioHoy(comercio.contacto?.horarios || []);
   const bannerUrl = String(comercio.contacto?.banner || "").trim();
   const [showBanner, setShowBanner] = useState(Boolean(bannerUrl));
@@ -2541,10 +2543,10 @@ function VistaCliente({ comercio, onBack, onNuevoPedido, hideBack = false, backL
       return;
     }
     const horarios = sanitizeHorarios(vigente.horarios);
-    if (horarios.length > 0 && !isAbierto(horarios)) {
+    if (!forzarApertura && horarios.length > 0 && !isAbierto(horarios)) {
       setEnvioSel(null);
     }
-  }, [comercio.envios, envioSel?.id]);
+  }, [comercio.envios, envioSel?.id, forzarApertura]);
 
   useEffect(() => {
     setShowBanner(Boolean(bannerUrl));
@@ -2663,7 +2665,7 @@ function VistaCliente({ comercio, onBack, onNuevoPedido, hideBack = false, backL
     </div>}
     <div style={{ padding: "22px 0 16px", display: "flex", alignItems: "center", gap: 14 }}>
       {!hideBack && <Btn ghost small onClick={onBack}>{backLabel}</Btn>}
-      <div><div style={{ fontWeight: 500, fontSize: 18 }}>{comercio.nombre}</div>{comercio.descripcion && <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 2, marginBottom: 4 }}>{comercio.descripcion}</div>}{comercio.contacto?.horarios?.length > 0 && <HorarioStatus horarios={comercio.contacto.horarios} />}</div>
+      <div><div style={{ fontWeight: 500, fontSize: 18 }}>{comercio.nombre}</div>{comercio.descripcion && <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 2, marginBottom: 4 }}>{comercio.descripcion}</div>}{comercio.contacto?.horarios?.length > 0 && <HorarioStatus horarios={comercio.contacto.horarios} forzarApertura={forzarApertura} forzarCierre={forzarCierre} />}</div>
     </div>
     {(comercio.contacto?.instagram || comercio.contacto?.telefono || comercio.contacto?.direccion || comercio.contacto?.horarios?.length > 0) && <ContactoClientePanel contacto={comercio.contacto} />}
     <div style={{ marginBottom: 12 }}>
