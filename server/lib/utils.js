@@ -38,6 +38,13 @@ function normalizeForzarAperturaModo(value, fallback = "ambos") {
   return fallback;
 }
 
+function normalizeTicketAnchoMm(value, fallback = 80) {
+  const parsed = Number(value);
+  if (parsed === 58) return 58;
+  if (parsed === 80) return 80;
+  return Number(fallback) === 58 ? 58 : 80;
+}
+
 function normalizePanelRoleValue(role) {
   const value = String(role || "").trim().toLowerCase();
   if (value === "delivery") return "delivery";
@@ -90,6 +97,10 @@ export function normalizeComercioContacto(contacto) {
 
 export function mapComercioDbRowToModel(row) {
   const contacto = parseJson(row.contacto_json, {});
+  const ticketAnchoMm = normalizeTicketAnchoMm(
+    row.ticket_ancho_mm ?? contacto?.ticketAnchoMm ?? contacto?.ticketWidthMm ?? 80,
+    80,
+  );
   const tiempoCancelacion = row.tiempo_cancelacion ?? contacto?.tiempoCancelacion ?? 0;
   const forzarAperturaModo = normalizeForzarAperturaModo(
     contacto?.forzarAperturaModo,
@@ -131,11 +142,16 @@ export function mapComercioDbRowToModel(row) {
     colorCard: row.color_card || null,
     colorTextoGeneral: row.color_texto_general || null,
     colorBordeBtn: row.color_borde_btn || null,
+    ticketAnchoMm,
   };
 }
 
 export function mapComercioModelToDbRow(comercio) {
   const contacto = normalizeComercioContacto(comercio.contacto);
+  const ticketAnchoMm = normalizeTicketAnchoMm(
+    comercio?.ticketAnchoMm ?? comercio?.ticketWidthMm ?? comercio?.contacto?.ticketAnchoMm ?? comercio?.contacto?.ticketWidthMm ?? 80,
+    80,
+  );
   const forzarAperturaModo = normalizeForzarAperturaModo(
     comercio?.forzarAperturaModo,
     comercio?.forzarAperturaSoloRetiro ? "solo_retiro" : "ambos",
@@ -164,6 +180,7 @@ export function mapComercioModelToDbRow(comercio) {
       ...(forzarAperturaModo === "solo_retiro" ? { forzarAperturaSoloRetiro: true } : {}),
       ...(comercio.avisoDemora ? { avisoDemora: true } : {}),
       ...(comercio.deliverySuspendido ? { deliverySuspendido: true } : {}),
+      ticketAnchoMm,
     }, {}),
     menu_json: serializeJson(comercio.menu || [], []),
     envios_json: serializeJson(comercio.envios || [], []),

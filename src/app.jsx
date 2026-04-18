@@ -489,7 +489,13 @@ function normalizeComercioModel(comercio) {
       ? forzarAperturaModoBase
       : (Boolean(comercio?.forzarAperturaSoloRetiro) ? "solo_retiro" : "ambos")
   );
-  const ticketAnchoRaw = Number(comercio?.ticketAnchoMm || comercio?.ticketWidthMm || 80);
+  const ticketAnchoRaw = Number(
+    comercio?.ticketAnchoMm
+    || comercio?.ticketWidthMm
+    || comercio?.contacto?.ticketAnchoMm
+    || comercio?.contacto?.ticketWidthMm
+    || 80,
+  );
   const ticketAnchoMm = ticketAnchoRaw === 58 ? 58 : 80;
   return {
     ...comercio,
