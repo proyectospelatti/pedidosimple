@@ -148,6 +148,7 @@ function SkeletonCard() {
 export default function VistaPedidos({
   comercioId,
   comercioNombre,
+  comercioTicketAnchoMm = 80,
   pedidos,
   comercioMenu = [],
   comercioEnvios = [],
@@ -1159,7 +1160,14 @@ export default function VistaPedidos({
   }
   function imprimirTicket(pedido) {
     if (typeof window === "undefined") return;
-    const win = window.open("", "_blank", "width=420,height=760");
+    const ticketAnchoMm = Number(comercioTicketAnchoMm) === 58 ? 58 : 80;
+    const pageMarginMm = ticketAnchoMm === 58 ? 2.2 : 3;
+    const bodyWidthMm = ticketAnchoMm === 58 ? 52 : 74;
+    const fontSizePx = ticketAnchoMm === 58 ? 11 : 12;
+    const detailFontSizePx = ticketAnchoMm === 58 ? 10 : 11;
+    const totalFontSizePx = ticketAnchoMm === 58 ? 13 : 15;
+    const windowWidthPx = ticketAnchoMm === 58 ? 360 : 420;
+    const win = window.open("", "_blank", `width=${windowWidthPx},height=760`);
     if (!win) {
       if (typeof notify === "function") {
         notify("No se pudo abrir la ventana de impresion. Habilita popups para esta pagina.", "error");
@@ -1193,13 +1201,13 @@ export default function VistaPedidos({
     <meta charset="utf-8" />
     <title>Ticket Pedido #${String(pedido.id).padStart(4, "0")}</title>
     <style>
-      @page { size: 80mm auto; margin: 3mm; }
+      @page { size: ${ticketAnchoMm}mm auto; margin: ${pageMarginMm}mm; }
       * { box-sizing: border-box; }
       body {
         margin: 0;
-        width: 74mm;
+        width: ${bodyWidthMm}mm;
         font-family: "Courier New", monospace;
-        font-size: 12px;
+        font-size: ${fontSizePx}px;
         color: #111;
       }
       .t { text-align: center; }
@@ -1208,9 +1216,9 @@ export default function VistaPedidos({
       .sep { border-top: 1px dashed #000; margin: 8px 0; }
       .row { display: flex; justify-content: space-between; gap: 8px; }
       .item { margin-bottom: 7px; }
-      .ing { font-size: 11px; color: #333; margin-top: 2px; }
-      .total { font-size: 15px; font-weight: 700; margin-top: 4px; }
-      .foot { margin-top: 10px; text-align: center; font-size: 11px; }
+      .ing { font-size: ${detailFontSizePx}px; color: #333; margin-top: 2px; }
+      .total { font-size: ${totalFontSizePx}px; font-weight: 700; margin-top: 4px; }
+      .foot { margin-top: 10px; text-align: center; font-size: ${detailFontSizePx}px; }
     </style>
   </head>
   <body>

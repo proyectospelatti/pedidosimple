@@ -489,6 +489,8 @@ function normalizeComercioModel(comercio) {
       ? forzarAperturaModoBase
       : (Boolean(comercio?.forzarAperturaSoloRetiro) ? "solo_retiro" : "ambos")
   );
+  const ticketAnchoRaw = Number(comercio?.ticketAnchoMm || comercio?.ticketWidthMm || 80);
+  const ticketAnchoMm = ticketAnchoRaw === 58 ? 58 : 80;
   return {
     ...comercio,
     mesasHabilitadas: comercio?.mesasHabilitadas !== false && comercio?.contacto?.mesasHabilitadas !== false,
@@ -513,6 +515,7 @@ function normalizeComercioModel(comercio) {
     colorCard: comercio?.colorCard || null,
     colorTextoGeneral: comercio?.colorTextoGeneral || null,
     colorBordeBtn: comercio?.colorBordeBtn || null,
+    ticketAnchoMm,
   };
 }
 
@@ -5474,6 +5477,7 @@ export default function App() {
       <LazyVistaPedidos
         comercioId={cid}
         comercioNombre={comercio?.nombre}
+        comercioTicketAnchoMm={comercio?.ticketAnchoMm || 80}
         pedidos={pedidos}
         comercioMenu={comercio?.menu || []}
         comercioEnvios={comercio?.envios || []}
@@ -5788,6 +5792,54 @@ export default function App() {
             <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3 }}>Si el cliente pide una mitad, debe agregar otra mitad para completar la pizza antes de confirmar el pedido.</div>
           </div>
           <Toggle val={Boolean(comercio?.mitadItemRequerido)} onChange={v => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } upd(cid, c => ({ ...c, mitadItemRequerido: v })); }} />
+        </div>
+      </AppCard>
+      <AppCard sx={{ p: "16px 18px" }}>
+        <div style={{ display: "grid", gap: 8 }}>
+          <div style={{ fontSize: 14, fontWeight: 500 }}>Tamaño de ticket</div>
+          <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>
+            Define el ancho del ticket para impresión térmica desde este comercio.
+          </div>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button
+              type="button"
+              onClick={() => {
+                if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
+                upd(cid, c => ({ ...c, ticketAnchoMm: 58 }));
+              }}
+              style={{
+                fontSize: 12,
+                fontWeight: 600,
+                padding: "5px 10px",
+                borderRadius: 999,
+                border: `1px solid ${Number(comercio?.ticketAnchoMm || 80) === 58 ? "#2D8A43" : "#9CA3AF"}`,
+                background: Number(comercio?.ticketAnchoMm || 80) === 58 ? "#2D8A43" : "transparent",
+                color: Number(comercio?.ticketAnchoMm || 80) === 58 ? "#fff" : "var(--color-text-secondary)",
+                cursor: "pointer",
+              }}
+            >
+              58 mm
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
+                upd(cid, c => ({ ...c, ticketAnchoMm: 80 }));
+              }}
+              style={{
+                fontSize: 12,
+                fontWeight: 600,
+                padding: "5px 10px",
+                borderRadius: 999,
+                border: `1px solid ${Number(comercio?.ticketAnchoMm || 80) === 80 ? "#2D8A43" : "#9CA3AF"}`,
+                background: Number(comercio?.ticketAnchoMm || 80) === 80 ? "#2D8A43" : "transparent",
+                color: Number(comercio?.ticketAnchoMm || 80) === 80 ? "#fff" : "var(--color-text-secondary)",
+                cursor: "pointer",
+              }}
+            >
+              80 mm
+            </button>
+          </div>
         </div>
       </AppCard>
       <MozoUserCard comercioId={cid} users={users} setUsers={setUsers} notify={notify} />
