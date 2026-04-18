@@ -3796,6 +3796,7 @@ export default function App() {
   async function onNuevoPedido(pedido, options = {}) {
     const isMercadoPago = normalizeText(pedido?.pago?.metodo) === "mercado pago";
     const requireMercadoPagoCheckout = options?.requireMercadoPagoCheckout === true;
+    const skipTransferenciaValidation = options?.skipTransferenciaValidation === true;
     if (isMercadoPago && !(dbEnabled && dbReady)) {
       return { ok: false, error: new Error("Mercado Pago requiere conexion con la base de datos.") };
     }
@@ -3809,7 +3810,7 @@ export default function App() {
         return { ok: false, error: new Error(reason) };
       }
     }
-    if (isTransferenciaMetodo(pedido?.pago?.metodo)) {
+    if (!skipTransferenciaValidation && isTransferenciaMetodo(pedido?.pago?.metodo)) {
       const comercioPedido = data.find(c => Number(c.id) === Number(pedido?.comercioId));
       const comercioConTransferencia = hasTransferenciaDatosValidos(comercioPedido?.contacto?.transferencia);
       const payloadConTransferencia = hasTransferenciaDatosValidos(pedido?.pago?.transferencia);

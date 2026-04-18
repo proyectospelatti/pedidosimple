@@ -195,6 +195,7 @@ export default function VistaPedidos({
   const [manualMontoCon, setManualMontoCon] = useState("");
   const [manualEnvioTipo, setManualEnvioTipo] = useState("Retiro en local");
   const [manualEnvioCosto, setManualEnvioCosto] = useState("0");
+  const [manualDeliveryUserId, setManualDeliveryUserId] = useState("");
   const [manualTempNombre, setManualTempNombre] = useState("");
   const [manualTempPrecio, setManualTempPrecio] = useState("");
   const [creatingManualPedido, setCreatingManualPedido] = useState(false);
@@ -461,7 +462,8 @@ export default function VistaPedidos({
   function openManualPedidoModal() {
     const envioRetiro = enviosActivos.find((e) => String(e?.tipo || "").toLowerCase().includes("retiro"));
     const envioDefault = envioRetiro || enviosActivos[0] || { tipo: "Retiro en local", costo: 0 };
-    const pagoDefault = pagosActivos[0]?.metodo || "Efectivo";
+    const pagoEfectivo = pagosActivos.find((p) => String(p?.metodo || "").toLowerCase().includes("efectivo"));
+    const pagoDefault = pagoEfectivo?.metodo || pagosActivos[0]?.metodo || "Efectivo";
     setManualBusq("");
     setManualItems([]);
     setManualCliente("Mostrador");
@@ -470,6 +472,7 @@ export default function VistaPedidos({
     setManualMontoCon("");
     setManualEnvioTipo(String(envioDefault?.tipo || "Retiro en local"));
     setManualEnvioCosto(String(Number(envioDefault?.costo || 0)));
+    setManualDeliveryUserId("");
     setManualTempNombre("");
     setManualTempPrecio("");
     setShowManualPedido(true);
@@ -522,8 +525,13 @@ export default function VistaPedidos({
     const subtotal = manualItems.reduce((acc, it) => acc + Number(it.precio || 0) * Number(it.qty || 0), 0);
     const envioCostoNum = Math.max(0, Number(manualEnvioCosto || 0) || 0);
     const total = subtotal + envioCostoNum;
+    const envioEsDelivery = String(manualEnvioTipo || "").toLowerCase().includes("delivery");
     if (manualItems.length === 0 || total <= 0) {
       if (typeof notify === "function") notify("Agregá al menos un producto al pedido.", "warning");
+      return;
+    }
+    if (envioEsDelivery && !String(manualDeliveryUserId || "").trim()) {
+      if (typeof notify === "function") notify("Seleccioná un repartidor para pedidos con delivery.", "warning");
       return;
     }
     const pagoMetodo = String(manualPagoMetodo || "Efectivo");
@@ -537,6 +545,8 @@ export default function VistaPedidos({
     const pedidoPayload = {
       comercioId,
       estado: "entregado",
+      esPedidoManual: true,
+      origenPedido: "manual_panel",
       cliente: {
         nombre: String(manualCliente || "Mostrador").trim() || "Mostrador",
         telefono: "",
@@ -554,6 +564,7 @@ export default function VistaPedidos({
         tipo: String(manualEnvioTipo || "Retiro en local"),
         costo: envioCostoNum,
       },
+      deliveryUserId: envioEsDelivery ? Number(manualDeliveryUserId) || null : null,
       pago: {
         metodo: pagoMetodo,
         estado: "acreditado",
@@ -566,12 +577,18 @@ export default function VistaPedidos({
 
     setCreatingManualPedido(true);
     try {
-      const result = await onCreateManualPedido(pedidoPayload);
+      const result = await onCreateManualPedido(pedidoPayload, { skipTransferenciaValidation: true });
       if (!result?.ok || !result?.pedido) {
         if (typeof notify === "function") notify(result?.error?.message || "No se pudo crear el pedido manual.", "error");
         return;
       }
-      if (typeof notify === "function") notify("Pedido presencial creado y guardado en historial.", "success");
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, "0");
+      const d = String(now.getDate()).padStart(2, "0");
+      setFiltro("historial");
+      setHistorialFecha(`${y}-${m}-${d}`);
+      if (typeof notify === "function") notify("Pedido manual guardado en historial.", "success");
       if (printAfterCreate) {
         imprimirTicket(result.pedido);
       }
@@ -649,8 +666,10 @@ export default function VistaPedidos({
     const total = subtotal + envioCostoNum;
     const pagoEsEfectivo = String(manualPagoMetodo || "").toLowerCase().includes("efectivo");
     const montoConNum = pagoEsEfectivo ? Number(manualMontoCon || 0) : 0;
+    const envioEsDelivery = String(manualEnvioTipo || "").toLowerCase().includes("delivery");
     const invalidEfectivo = pagoEsEfectivo && (manualMontoCon !== "" && (!Number.isFinite(montoConNum) || montoConNum < total));
-    const canSave = manualItems.length > 0 && total > 0 && !invalidEfectivo && !creatingManualPedido;
+    const missingDeliveryUser = envioEsDelivery && !String(manualDeliveryUserId || "").trim();
+    const canSave = manualItems.length > 0 && total > 0 && !invalidEfectivo && !missingDeliveryUser && !creatingManualPedido;
 
     return (
       <Modal title="Pedido manual (presencial)" onClose={() => setShowManualPedido(false)} size={900}>
@@ -705,13 +724,40 @@ export default function VistaPedidos({
             <input value={manualCliente} onChange={(e) => setManualCliente(e.target.value)} placeholder="Cliente (ej: Mostrador)" style={{ width: "100%", boxSizing: "border-box" }} />
             <input value={manualComentario} onChange={(e) => setManualComentario(e.target.value)} placeholder="Comentario (opcional)" style={{ width: "100%", boxSizing: "border-box" }} />
             <div style={{ display: "grid", gridTemplateColumns: "1fr 120px", gap: 8 }}>
-              <select value={manualEnvioTipo} onChange={(e) => setManualEnvioTipo(e.target.value)} style={{ width: "100%", boxSizing: "border-box" }}>
+              <select
+                value={manualEnvioTipo}
+                onChange={(e) => {
+                  const nextTipo = e.target.value;
+                  setManualEnvioTipo(nextTipo);
+                  const envioSelected = enviosActivos.find((env) => String(env?.tipo || "") === String(nextTipo));
+                  if (envioSelected) setManualEnvioCosto(String(Number(envioSelected?.costo || 0)));
+                  if (!String(nextTipo || "").toLowerCase().includes("delivery")) setManualDeliveryUserId("");
+                }}
+                style={{ width: "100%", boxSizing: "border-box" }}
+              >
                 {enviosActivos.length > 0
                   ? enviosActivos.map((e) => <option key={e.id} value={e.tipo}>{e.tipo}</option>)
                   : <option value="Retiro en local">Retiro en local</option>}
               </select>
               <input type="number" min="0" step="1" value={manualEnvioCosto} onChange={(e) => setManualEnvioCosto(e.target.value)} placeholder="Envío" style={{ width: "100%", boxSizing: "border-box" }} />
             </div>
+            {envioEsDelivery && (
+              <select
+                value={manualDeliveryUserId}
+                onChange={(e) => setManualDeliveryUserId(e.target.value)}
+                style={{ width: "100%", boxSizing: "border-box" }}
+              >
+                <option value="">Seleccionar repartidor...</option>
+                {(deliveryUsers || []).map((u) => (
+                  <option key={u.id} value={u.id}>{u.nombre}</option>
+                ))}
+              </select>
+            )}
+            {envioEsDelivery && (deliveryUsers || []).length === 0 && (
+              <div style={{ fontSize: 12, color: "var(--color-text-danger)" }}>
+                No hay repartidores configurados para asignar este pedido.
+              </div>
+            )}
             <select value={manualPagoMetodo} onChange={(e) => setManualPagoMetodo(e.target.value)} style={{ width: "100%", boxSizing: "border-box" }}>
               {pagosActivos.length > 0
                 ? pagosActivos.map((p) => <option key={p.id} value={p.metodo}>{p.metodo}</option>)
@@ -754,6 +800,7 @@ export default function VistaPedidos({
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}><span>Envío</span><strong>$ {envioCostoNum.toLocaleString("es-AR")}</strong></div>
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 15 }}><span>Total</span><strong>$ {total.toLocaleString("es-AR")}</strong></div>
               {invalidEfectivo && <div style={{ fontSize: 12, color: "var(--color-text-danger)" }}>El monto con el que paga debe cubrir el total.</div>}
+              {missingDeliveryUser && <div style={{ fontSize: 12, color: "var(--color-text-danger)" }}>Seleccioná un repartidor para continuar con delivery.</div>}
             </div>
 
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -1251,6 +1298,11 @@ export default function VistaPedidos({
             {esUrgente && !closedInfo && (
               <span style={{ display: "inline-flex", alignItems: "center", gap: 3, background: STATUS.error.urgent, color: "#fff", fontSize: 11, fontWeight: 700, padding: "3px 10px", borderRadius: R, letterSpacing: 0.4, animation: "urgentePulse 1.8s ease-in-out infinite" }}>
                 <IconUrgent size={11} color="#fff" /> URGENTE
+              </span>
+            )}
+            {ped?.esPedidoManual === true && (
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 4, background: "#DBEAFE", color: "#1D4ED8", fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: R }}>
+                Pedido manual
               </span>
             )}
             <span style={{ fontSize: 11, color: "var(--color-text-tertiary)", marginLeft: "auto", flexShrink: 0, fontVariantNumeric: "tabular-nums" }}>{timeAgo(ped.hora)}</span>
