@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test'
 
 export async function loginAsSuperAdmin(page) {
-  await page.goto('/')
+  await page.goto('/login')
   await page.getByPlaceholder('Ej: parrilla').fill('admin')
   await page.locator('input[type="password"]').fill('admin123')
   await page.getByRole('button', { name: 'Ingresar' }).click()
@@ -44,6 +44,7 @@ export async function setupPizzeriaTestQA(page) {
   await page.getByRole('button', { name: /cerrar sesion/i }).click()
 
   // 2. Login como comercio
+  await page.goto('/login')
   await page.getByPlaceholder('Ej: parrilla').fill(PIZZERIA.usuario)
   await page.locator('input[type="password"]').fill(PIZZERIA.password)
   await page.getByRole('button', { name: 'Ingresar' }).click()

@@ -2900,6 +2900,7 @@ export default function App() {
   const dataRef = useRef(data);
   const pedidoUpdateInFlightRef = useRef(0);
   const comercioUpdateInFlightRef = useRef(0);
+  const lastLocalComercioMutationAtRef = useRef(0);
   const pedidosSeenRef = useRef(new Set());
   const pedidosSeenReadyRef = useRef(false);
   const pedidosPanelScopeKeyRef = useRef("");
@@ -3381,11 +3382,13 @@ export default function App() {
     const syncComercios = async () => {
       if (syncingComercios) return;
       if (comercioUpdateInFlightRef.current > 0) return;
+      if (Date.now() - lastLocalComercioMutationAtRef.current < 1200) return;
       syncingComercios = true;
       const comerciosRes = await fetchComercios();
       syncingComercios = false;
       if (cancelled) return;
       if (comercioUpdateInFlightRef.current > 0) return;
+      if (Date.now() - lastLocalComercioMutationAtRef.current < 1200) return;
       if (comerciosRes.error) {
         console.error("Error sincronizando comercios:", comerciosRes.error.message);
       } else if (Array.isArray(comerciosRes.data)) {
@@ -3585,11 +3588,11 @@ export default function App() {
   function persistComercio(comercio) {
     if (!dbEnabled || !dbReady) return;
     const normalized = normalizeComercioModel(comercio);
+    lastLocalComercioMutationAtRef.current = Date.now();
     comercioUpdateInFlightRef.current += 1;
     upsertComercio(normalized)
       .then(({ error }) => {
         if (error) console.error("Error guardando comercio:", error.message);
-        else syncComerciosNowRef.current?.();
       })
       .finally(() => {
         comercioUpdateInFlightRef.current = Math.max(0, comercioUpdateInFlightRef.current - 1);
@@ -3670,6 +3673,7 @@ export default function App() {
   }, []);
 
   const upd = (id, fn) => setData(prev => {
+    lastLocalComercioMutationAtRef.current = Date.now();
     let updated = null;
     const next = prev.map(c => {
       if (c.id !== id) return c;
@@ -5470,20 +5474,12 @@ export default function App() {
         comercioId={cid}
         comercioNombre={comercio?.nombre}
         pedidos={pedidos}
+        comercioMenu={comercio?.menu || []}
+        comercioEnvios={comercio?.envios || []}
+        comercioPagos={comercio?.pagos || []}
+        onCreateManualPedido={onNuevoPedido}
         onUpdatePedido={onUpdatePedido}
         onDeletePedido={onDeletePedido}
-        onOpenMesas={() => {
-          if (!isMesasFeatureEnabled(comercio)) {
-            notify("El sistema de mesas no esta habilitado para este comercio.", "warning");
-            return;
-          }
-          setAppView("mesas");
-          if (typeof window !== "undefined" && window.location.pathname !== "/mesas") {
-            window.history.pushState({}, "", "/mesas");
-          }
-          setIsMozoRoute(false);
-          setIsMesasRoute(true);
-        }}
         isMobile={isMobile}
         estados={ESTADOS}
         deliveryUsers={users.filter(u => Number(u.comercioId) === Number(cid) && u.role === "delivery")}

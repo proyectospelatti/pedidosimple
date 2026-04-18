@@ -149,9 +149,12 @@ export default function VistaPedidos({
   comercioId,
   comercioNombre,
   pedidos,
+  comercioMenu = [],
+  comercioEnvios = [],
+  comercioPagos = [],
+  onCreateManualPedido,
   onUpdatePedido,
   onDeletePedido,
-  onOpenMesas,
   isMobile,
   estados,
   deliveryUsers = [],
@@ -183,6 +186,18 @@ export default function VistaPedidos({
   const dataStableTimerRef = useRef(null);
   const [assignDelivery, setAssignDelivery] = useState(null); // { pedidoId: string }
   const [showInforme, setShowInforme] = useState(false);
+  const [showManualPedido, setShowManualPedido] = useState(false);
+  const [manualBusq, setManualBusq] = useState("");
+  const [manualItems, setManualItems] = useState([]);
+  const [manualCliente, setManualCliente] = useState("Mostrador");
+  const [manualComentario, setManualComentario] = useState("");
+  const [manualPagoMetodo, setManualPagoMetodo] = useState("Efectivo");
+  const [manualMontoCon, setManualMontoCon] = useState("");
+  const [manualEnvioTipo, setManualEnvioTipo] = useState("Retiro en local");
+  const [manualEnvioCosto, setManualEnvioCosto] = useState("0");
+  const [manualTempNombre, setManualTempNombre] = useState("");
+  const [manualTempPrecio, setManualTempPrecio] = useState("");
+  const [creatingManualPedido, setCreatingManualPedido] = useState(false);
   const [busquedaFocus, setBusquedaFocus] = useState(false);
   const [editNotaInterna, setEditNotaInterna] = useState(null); // { pedidoId, notaId?, texto }
   const [deletingId, setDeletingId] = useState(null); // ID del pedido que se está eliminando
@@ -243,6 +258,18 @@ export default function VistaPedidos({
   const ESTADOS = estados || [];
   const { Avatar, Btn, Chip, Divider, Modal, notify, askConfirm } = ui;
   const { timeAgo, getPagoEstadoInfo, getWhatsAppUrl } = utils;
+  const menuActivos = useMemo(
+    () => (Array.isArray(comercioMenu) ? comercioMenu : []).filter((i) => i?.on !== false),
+    [comercioMenu],
+  );
+  const enviosActivos = useMemo(
+    () => (Array.isArray(comercioEnvios) ? comercioEnvios : []).filter((e) => e?.on !== false),
+    [comercioEnvios],
+  );
+  const pagosActivos = useMemo(
+    () => (Array.isArray(comercioPagos) ? comercioPagos : []).filter((p) => p?.on !== false),
+    [comercioPagos],
+  );
   const isRejected = (p) => String(p?.estado || "").toLowerCase() === "rechazado" || p?.rechazado === true;
   const isClosed = (p) => String(p?.estado || "").toLowerCase() === "entregado" || isRejected(p);
   const isTransferenciaPago = (pago) => String(pago?.metodo || "").toLowerCase().includes("transfer");
@@ -431,6 +458,129 @@ export default function VistaPedidos({
     return true;
   }
 
+  function openManualPedidoModal() {
+    const envioRetiro = enviosActivos.find((e) => String(e?.tipo || "").toLowerCase().includes("retiro"));
+    const envioDefault = envioRetiro || enviosActivos[0] || { tipo: "Retiro en local", costo: 0 };
+    const pagoDefault = pagosActivos[0]?.metodo || "Efectivo";
+    setManualBusq("");
+    setManualItems([]);
+    setManualCliente("Mostrador");
+    setManualComentario("");
+    setManualPagoMetodo(String(pagoDefault));
+    setManualMontoCon("");
+    setManualEnvioTipo(String(envioDefault?.tipo || "Retiro en local"));
+    setManualEnvioCosto(String(Number(envioDefault?.costo || 0)));
+    setManualTempNombre("");
+    setManualTempPrecio("");
+    setShowManualPedido(true);
+  }
+
+  function addManualItem(item) {
+    if (!item) return;
+    const itemId = String(item.id || "");
+    if (!itemId) return;
+    const precio = Number(item.precio || 0);
+    if (!Number.isFinite(precio) || precio < 0) return;
+    setManualItems((prev) => {
+      const idx = prev.findIndex((x) => String(x.itemId) === itemId);
+      if (idx < 0) return [...prev, { itemId, nombre: String(item.nombre || "Producto"), precio, qty: 1, esTemporario: false }];
+      return prev.map((x, i) => (i === idx ? { ...x, qty: x.qty + 1 } : x));
+    });
+  }
+
+  function addManualTempItem() {
+    const nombre = String(manualTempNombre || "").trim();
+    const precio = Number(manualTempPrecio || 0);
+    if (!nombre) {
+      if (typeof notify === "function") notify("Escribí el nombre del item temporario.", "warning");
+      return;
+    }
+    if (!Number.isFinite(precio) || precio <= 0) {
+      if (typeof notify === "function") notify("Ingresá un precio válido para el item temporario.", "warning");
+      return;
+    }
+    const itemId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    setManualItems((prev) => [...prev, { itemId, nombre, precio, qty: 1, esTemporario: true }]);
+    setManualTempNombre("");
+    setManualTempPrecio("");
+    if (typeof notify === "function") notify("Item temporario agregado al pedido.", "success");
+  }
+
+  function updateManualItemQty(itemId, delta) {
+    setManualItems((prev) =>
+      prev
+        .map((x) => (String(x.itemId) === String(itemId) ? { ...x, qty: Math.max(0, Number(x.qty || 0) + delta) } : x))
+        .filter((x) => Number(x.qty || 0) > 0),
+    );
+  }
+
+  async function createManualPedido({ printAfterCreate }) {
+    if (typeof onCreateManualPedido !== "function") {
+      if (typeof notify === "function") notify("No se pudo crear el pedido manual en este panel.", "error");
+      return;
+    }
+    const subtotal = manualItems.reduce((acc, it) => acc + Number(it.precio || 0) * Number(it.qty || 0), 0);
+    const envioCostoNum = Math.max(0, Number(manualEnvioCosto || 0) || 0);
+    const total = subtotal + envioCostoNum;
+    if (manualItems.length === 0 || total <= 0) {
+      if (typeof notify === "function") notify("Agregá al menos un producto al pedido.", "warning");
+      return;
+    }
+    const pagoMetodo = String(manualPagoMetodo || "Efectivo");
+    const pagoEsEfectivo = pagoMetodo.toLowerCase().includes("efectivo");
+    const montoConNum = pagoEsEfectivo ? Number(manualMontoCon || 0) : 0;
+    if (pagoEsEfectivo && (!Number.isFinite(montoConNum) || montoConNum < total)) {
+      if (typeof notify === "function") notify("El monto con el que paga debe ser mayor o igual al total.", "warning");
+      return;
+    }
+
+    const pedidoPayload = {
+      comercioId,
+      estado: "entregado",
+      cliente: {
+        nombre: String(manualCliente || "Mostrador").trim() || "Mostrador",
+        telefono: "",
+        direccion: "Compra presencial",
+        comentario: String(manualComentario || "").trim(),
+      },
+      items: manualItems.map((it) => ({
+        itemId: Number.isFinite(Number(it.itemId)) ? Number(it.itemId) : null,
+        nombre: String(it.nombre || "Producto"),
+        precio: Number(it.precio || 0),
+        qty: Number(it.qty || 1),
+        esTemporario: it.esTemporario === true,
+      })),
+      envio: {
+        tipo: String(manualEnvioTipo || "Retiro en local"),
+        costo: envioCostoNum,
+      },
+      pago: {
+        metodo: pagoMetodo,
+        estado: "acreditado",
+        montoCon: pagoEsEfectivo ? montoConNum : 0,
+        cambio: pagoEsEfectivo ? Math.max(0, montoConNum - total) : 0,
+      },
+      total,
+      fechaDia: new Date().toISOString().slice(0, 10),
+    };
+
+    setCreatingManualPedido(true);
+    try {
+      const result = await onCreateManualPedido(pedidoPayload);
+      if (!result?.ok || !result?.pedido) {
+        if (typeof notify === "function") notify(result?.error?.message || "No se pudo crear el pedido manual.", "error");
+        return;
+      }
+      if (typeof notify === "function") notify("Pedido presencial creado y guardado en historial.", "success");
+      if (printAfterCreate) {
+        imprimirTicket(result.pedido);
+      }
+      setShowManualPedido(false);
+    } finally {
+      setCreatingManualPedido(false);
+    }
+  }
+
   function renderDeliveryAssignmentModal() {
     if (!assignDelivery) return null;
     return (
@@ -483,6 +633,135 @@ export default function VistaPedidos({
               </svg>
             </button>
           ))}
+        </div>
+      </Modal>
+    );
+  }
+
+  function renderManualPedidoModal() {
+    if (!showManualPedido) return null;
+    const q = manualBusq.trim().toLowerCase();
+    const menuFiltrado = q
+      ? menuActivos.filter((i) => String(i?.nombre || "").toLowerCase().includes(q) || String(i?.cat || "").toLowerCase().includes(q))
+      : menuActivos;
+    const subtotal = manualItems.reduce((acc, it) => acc + Number(it.precio || 0) * Number(it.qty || 0), 0);
+    const envioCostoNum = Math.max(0, Number(manualEnvioCosto || 0) || 0);
+    const total = subtotal + envioCostoNum;
+    const pagoEsEfectivo = String(manualPagoMetodo || "").toLowerCase().includes("efectivo");
+    const montoConNum = pagoEsEfectivo ? Number(manualMontoCon || 0) : 0;
+    const invalidEfectivo = pagoEsEfectivo && (manualMontoCon !== "" && (!Number.isFinite(montoConNum) || montoConNum < total));
+    const canSave = manualItems.length > 0 && total > 0 && !invalidEfectivo && !creatingManualPedido;
+
+    return (
+      <Modal title="Pedido manual (presencial)" onClose={() => setShowManualPedido(false)} size={900}>
+        <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1.15fr .85fr", gap: 14 }}>
+          <div style={{ display: "grid", gap: 10 }}>
+            <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Buscá productos y tocá <strong>+ Agregar</strong>.</div>
+            <input
+              value={manualBusq}
+              onChange={(e) => setManualBusq(e.target.value)}
+              placeholder="Buscar por nombre o categoría..."
+              style={{ width: "100%", boxSizing: "border-box" }}
+            />
+            <div style={{ border: "1px solid var(--color-border-secondary)", borderRadius: R, padding: "10px 10px", display: "grid", gap: 8 }}>
+              <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Item temporario (fuera de menú)</div>
+              <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "minmax(0, 1fr) 120px auto", gap: 8 }}>
+                <input
+                  value={manualTempNombre}
+                  onChange={(e) => setManualTempNombre(e.target.value)}
+                  placeholder="Nombre (ej: Promo especial)"
+                  style={{ width: "100%", boxSizing: "border-box" }}
+                />
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={manualTempPrecio}
+                  onChange={(e) => setManualTempPrecio(e.target.value)}
+                  placeholder="Precio"
+                  style={{ width: "100%", boxSizing: "border-box" }}
+                />
+                <Btn small primary disabled={!manualTempNombre.trim() || !manualTempPrecio} onClick={addManualTempItem}>
+                  Agregar
+                </Btn>
+              </div>
+            </div>
+            <div style={{ border: "1px solid var(--color-border-secondary)", borderRadius: R, maxHeight: 360, overflowY: "auto" }}>
+              {menuFiltrado.map((item) => (
+                <div key={item.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 10px", borderBottom: "1px solid var(--color-border-tertiary)" }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 13, fontWeight: 600 }}>{item.nombre}</div>
+                    <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>{item.cat || "Sin categoría"} · $ {Number(item.precio || 0).toLocaleString("es-AR")}</div>
+                  </div>
+                  <Btn small onClick={() => addManualItem(item)}>+ Agregar</Btn>
+                </div>
+              ))}
+              {menuFiltrado.length === 0 && <div style={{ padding: "12px 10px", fontSize: 13, color: "var(--color-text-secondary)" }}>No hay productos para esa búsqueda.</div>}
+            </div>
+          </div>
+
+          <div style={{ display: "grid", gap: 10 }}>
+            <div style={{ fontSize: 14, fontWeight: 700 }}>Detalle del pedido</div>
+            <input value={manualCliente} onChange={(e) => setManualCliente(e.target.value)} placeholder="Cliente (ej: Mostrador)" style={{ width: "100%", boxSizing: "border-box" }} />
+            <input value={manualComentario} onChange={(e) => setManualComentario(e.target.value)} placeholder="Comentario (opcional)" style={{ width: "100%", boxSizing: "border-box" }} />
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 120px", gap: 8 }}>
+              <select value={manualEnvioTipo} onChange={(e) => setManualEnvioTipo(e.target.value)} style={{ width: "100%", boxSizing: "border-box" }}>
+                {enviosActivos.length > 0
+                  ? enviosActivos.map((e) => <option key={e.id} value={e.tipo}>{e.tipo}</option>)
+                  : <option value="Retiro en local">Retiro en local</option>}
+              </select>
+              <input type="number" min="0" step="1" value={manualEnvioCosto} onChange={(e) => setManualEnvioCosto(e.target.value)} placeholder="Envío" style={{ width: "100%", boxSizing: "border-box" }} />
+            </div>
+            <select value={manualPagoMetodo} onChange={(e) => setManualPagoMetodo(e.target.value)} style={{ width: "100%", boxSizing: "border-box" }}>
+              {pagosActivos.length > 0
+                ? pagosActivos.map((p) => <option key={p.id} value={p.metodo}>{p.metodo}</option>)
+                : <option value="Efectivo">Efectivo</option>}
+            </select>
+            {pagoEsEfectivo && (
+              <input
+                type="number"
+                min="0"
+                step="1"
+                value={manualMontoCon}
+                onChange={(e) => setManualMontoCon(e.target.value)}
+                placeholder="Paga con..."
+                style={{ width: "100%", boxSizing: "border-box" }}
+              />
+            )}
+
+            <div style={{ border: "1px solid var(--color-border-secondary)", borderRadius: R, maxHeight: 220, overflowY: "auto" }}>
+              {manualItems.length === 0 && <div style={{ padding: "10px", fontSize: 13, color: "var(--color-text-secondary)" }}>Sin productos cargados.</div>}
+              {manualItems.map((it) => (
+                <div key={it.itemId} style={{ display: "grid", gridTemplateColumns: "1fr auto", alignItems: "center", gap: 8, padding: "8px 10px", borderBottom: "1px solid var(--color-border-tertiary)" }}>
+                  <div>
+                    <div style={{ fontSize: 13, fontWeight: 600, display: "flex", alignItems: "center", gap: 6 }}>
+                      <span>{it.nombre}</span>
+                      {it.esTemporario && <span style={{ fontSize: 10, background: "#DBEAFE", color: "#1D4ED8", padding: "1px 6px", borderRadius: 4, fontWeight: 700 }}>temp</span>}
+                    </div>
+                    <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>$ {Number(it.precio || 0).toLocaleString("es-AR")} c/u</div>
+                  </div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                    <button type="button" onClick={() => updateManualItemQty(it.itemId, -1)} style={{ minWidth: 28, height: 28, borderRadius: R, border: "1px solid var(--color-border-secondary)", background: "transparent", cursor: "pointer" }}>-</button>
+                    <span style={{ minWidth: 18, textAlign: "center", fontSize: 13 }}>{it.qty}</span>
+                    <button type="button" onClick={() => updateManualItemQty(it.itemId, 1)} style={{ minWidth: 28, height: 28, borderRadius: R, border: "1px solid var(--color-border-secondary)", background: "transparent", cursor: "pointer" }}>+</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div style={{ borderTop: "1px solid var(--color-border-tertiary)", paddingTop: 8, display: "grid", gap: 4 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}><span>Subtotal</span><strong>$ {subtotal.toLocaleString("es-AR")}</strong></div>
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}><span>Envío</span><strong>$ {envioCostoNum.toLocaleString("es-AR")}</strong></div>
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 15 }}><span>Total</span><strong>$ {total.toLocaleString("es-AR")}</strong></div>
+              {invalidEfectivo && <div style={{ fontSize: 12, color: "var(--color-text-danger)" }}>El monto con el que paga debe cubrir el total.</div>}
+            </div>
+
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <Btn onClick={() => setShowManualPedido(false)}>Cancelar</Btn>
+              <Btn primary disabled={!canSave} onClick={() => createManualPedido({ printAfterCreate: false })}>Guardar en historial</Btn>
+              <Btn primary disabled={!canSave} onClick={() => createManualPedido({ printAfterCreate: true })}>Cobrar e imprimir</Btn>
+            </div>
+          </div>
         </div>
       </Modal>
     );
@@ -1335,6 +1614,7 @@ export default function VistaPedidos({
       }
     `}</style>
     {renderDeliveryAssignmentModal()}
+    {renderManualPedidoModal()}
 
     {/* ── Page header + tabs ── */}
     <AppCard
@@ -1356,13 +1636,9 @@ export default function VistaPedidos({
           sx={{ mb: 0 }}
         />
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-          {typeof onOpenMesas === "function" && (
-            <SecondaryButton
-              small
-              onClick={() => onOpenMesas()}
-              sx={{ ...pedidoActionSecondarySx }}
-            >
-              Venta presencial
+          {typeof onCreateManualPedido === "function" && (
+            <SecondaryButton small onClick={openManualPedidoModal}>
+              Pedido manual
             </SecondaryButton>
           )}
           {filtro === "activos" && (
