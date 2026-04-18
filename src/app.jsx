@@ -488,6 +488,7 @@ function normalizeComercioModel(comercio) {
     mesasHabilitadas: comercio?.mesasHabilitadas !== false && comercio?.contacto?.mesasHabilitadas !== false,
     mitadItemRequerido: Boolean(comercio?.mitadItemRequerido),
     forzarCierre: Boolean(comercio?.forzarCierre),
+    forzarApertura: Boolean(comercio?.forzarApertura),
     avisoDemora: Boolean(comercio?.avisoDemora),
     deliverySuspendido: Boolean(comercio?.deliverySuspendido),
     menu: normalizeMenuModel(comercio.menu),
@@ -5414,6 +5415,7 @@ export default function App() {
     {tab === "pedidos" && (() => {
       const alertas = [
         comercio?.forzarCierre && { color: STATUS.error.urgent, bg: ALERTS.closed.bg, border: ALERTS.closed.border, icon: "🔴", texto: "Comercio cerrado temporalmente", sub: "Los clientes no pueden hacer pedidos." },
+        comercio?.forzarApertura && !comercio?.forzarCierre && { color: STATUS.success.main, bg: "#EAF9EE", border: "#B7E6C5", icon: "🟢", texto: "Forzar apertura activo", sub: "Se aceptan pedidos aunque esté fuera de horario." },
         comercio?.deliverySuspendido && { color: STATUS.info.lighter, bg: ALERTS.deliverySuspended.bg, border: ALERTS.deliverySuspended.border, icon: "🛵", texto: "Delivery suspendido", sub: "Solo está disponible el retiro en local." },
         comercio?.avisoDemora && { color: STATUS.warning.main, bg: ALERTS.delay.bg, border: ALERTS.delay.border, icon: "⚠️", texto: "Aviso de demora activo", sub: "Los clientes ven un aviso por condiciones climáticas." },
       ].filter(Boolean);
@@ -5619,7 +5621,38 @@ export default function App() {
             </div>
             <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3 }}>Cuando está activado, los clientes no pueden hacer pedidos. Útil para cuando no podés atender.</div>
           </div>
-          <Toggle val={Boolean(comercio?.forzarCierre)} onChange={v => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } upd(cid, c => ({ ...c, forzarCierre: v })); }} />
+          <Toggle val={Boolean(comercio?.forzarCierre)} onChange={v => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } upd(cid, c => ({ ...c, forzarCierre: v, forzarApertura: v ? false : Boolean(c?.forzarApertura) })); }} />
+        </div>
+      </AppCard>
+      <AppCard sx={{ p: "16px 18px", border: comercio?.forzarApertura && !comercio?.forzarCierre ? "2px solid #2D8A43" : undefined }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: isMobile ? "wrap" : "nowrap" }}>
+          <div style={{ flex: 1 }}>
+            <div style={{ fontSize: 14, fontWeight: 500, display: "flex", alignItems: "center", gap: 8 }}>
+              {comercio?.forzarApertura && !comercio?.forzarCierre && <span style={{ background: "#2D8A43", color: "#fff", fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 99 }}>ACTIVO</span>}
+              Forzar apertura fuera de horario
+            </div>
+            <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3 }}>Permite recibir pedidos online aunque el horario diga cerrado. Si activás cierre temporal, esta opción se desactiva.</div>
+          </div>
+          <Btn
+            small
+            primary={!Boolean(comercio?.forzarApertura) || Boolean(comercio?.forzarCierre)}
+            onClick={() => {
+              if (!menuEditMode) {
+                notify("Activá el modo edición para realizar cambios", "warning");
+                return;
+              }
+              upd(cid, c => {
+                const nextForzarApertura = !Boolean(c?.forzarApertura);
+                return {
+                  ...c,
+                  forzarApertura: nextForzarApertura,
+                  forzarCierre: nextForzarApertura ? false : Boolean(c?.forzarCierre),
+                };
+              });
+            }}
+          >
+            {Boolean(comercio?.forzarApertura) ? "Quitar Forzar Apertura" : "Forzar Apertura"}
+          </Btn>
         </div>
       </AppCard>
       <AppCard sx={{ p: "16px 18px", border: comercio?.avisoDemora ? "2px solid #C97B00" : undefined }}>
