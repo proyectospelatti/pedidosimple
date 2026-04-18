@@ -1245,7 +1245,7 @@ function hasTransferenciaDatosValidos(raw) {
 }
 function normalizePagoEstado(estado, metodo) {
   const key = normalizeText(estado).replace(/\s+/g, "_");
-  if (key === "acreditado" || key === "pendiente_acreditacion" || key === "pendiente_comprobante" || key === "pendiente_entrega" || key === "rechazado") {
+  if (key === "acreditado" || key === "cobrado" || key === "pendiente_acreditacion" || key === "pendiente_comprobante" || key === "pendiente_entrega" || key === "rechazado") {
     return key;
   }
   const metodoKey = normalizeText(metodo);
@@ -5252,7 +5252,7 @@ export default function App() {
         // Si el pago es en efectivo, se marca como pagado al entregar
         const metodoLower = String(p?.pago?.metodo || "").toLowerCase();
         if (metodoLower === "efectivo") {
-          updates.pago = { ...(p?.pago || {}), status: "paid" };
+          updates.pago = { ...(p?.pago || {}), estado: "cobrado" };
         }
         onUpdatePedido(id, updates);
       }}

@@ -6,7 +6,6 @@ export async function loginAsSuperAdmin(page) {
   await page.locator('input[type="password"]').fill('admin123')
   await page.getByRole('button', { name: 'Ingresar' }).click()
   await expect(page.getByRole('heading', { name: 'Comercios' })).toBeVisible()
-  // Wait for initial data sync to settle before interacting with elements
   await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
 }
 
@@ -25,9 +24,20 @@ async function activarModoEdicion(page) {
   await expect(modoActivado).toBeVisible({ timeout: 10000 })
 }
 
-/** Garantiza que el comercio Pizzeria Test QA exista con menú, envío y pago listos. */
+async function asegurarEnvio(page, tipo, costo = '0') {
+  const yaExiste = await page.getByText(tipo).isVisible().catch(() => false)
+  if (yaExiste) return
+  await page.getByRole('button', { name: /\+ env[ií]o/i }).click()
+  await page.locator('select').first().selectOption({ label: tipo })
+  if (tipo !== 'Retiro en local') {
+    await page.locator('input[type="number"]').fill(costo)
+  }
+  await page.getByRole('button', { name: /agregar envio/i }).click()
+  await expect(page.getByText(tipo)).toBeVisible({ timeout: 6000 })
+}
+
+/** Garantiza que el comercio Pizzeria Test QA exista con menu, envios y pago listos. */
 export async function setupPizzeriaTestQA(page) {
-  // 1. Crear comercio si no existe
   await loginAsSuperAdmin(page)
   const existe = await page.getByText(PIZZERIA.nombre).isVisible().catch(() => false)
   if (!existe) {
@@ -43,7 +53,6 @@ export async function setupPizzeriaTestQA(page) {
   }
   await page.getByRole('button', { name: /cerrar sesion/i }).click()
 
-  // 2. Login como comercio
   await page.goto('/login')
   await page.getByPlaceholder('Ej: parrilla').fill(PIZZERIA.usuario)
   await page.locator('input[type="password"]').fill(PIZZERIA.password)
@@ -51,7 +60,6 @@ export async function setupPizzeriaTestQA(page) {
   await expect(page.getByText(PIZZERIA.nombre).first()).toBeVisible({ timeout: 8000 })
   await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
 
-  // 3. Asegurar al menos un producto activo
   await page.getByRole('tab', { name: /edicion/i }).click()
   await activarModoEdicion(page)
   const hayProducto = await page.getByText('Pizza Mozzarella').isVisible().catch(() => false)
@@ -60,7 +68,12 @@ export async function setupPizzeriaTestQA(page) {
     await page.getByPlaceholder('Milanesa napolitana').fill('Pizza Mozzarella')
     const select = page.locator('select').first()
     await expect(select).toBeVisible({ timeout: 5000 })
-    const hasPizzas = await select.locator('option').filter({ hasText: /^Pizzas$/ }).count().then(c => c > 0).catch(() => false)
+    const hasPizzas = await select
+      .locator('option')
+      .filter({ hasText: /^Pizzas$/ })
+      .count()
+      .then((c) => c > 0)
+      .catch(() => false)
     if (!hasPizzas) {
       await select.selectOption({ value: '__nueva__' })
       await page.locator('input[placeholder="Ej: Hamburguesas"]').fill('Pizzas')
@@ -72,17 +85,10 @@ export async function setupPizzeriaTestQA(page) {
     await expect(page.getByText('Pizza Mozzarella').first()).toBeVisible({ timeout: 6000 })
   }
 
-  // 4. Asegurar método de envío
   await page.getByRole('tab', { name: /env[ií]os/i }).click()
-  const hayDelivery = await page.getByText('Delivery propio').isVisible().catch(() => false)
-  if (!hayDelivery) {
-    await page.getByRole('button', { name: /\+ env[ií]o/i }).click()
-    await page.locator('input[type="number"]').fill('500')
-    await page.getByRole('button', { name: /agregar envio/i }).click()
-    await expect(page.getByText('Delivery propio')).toBeVisible({ timeout: 6000 })
-  }
+  await asegurarEnvio(page, 'Delivery propio', '500')
+  await asegurarEnvio(page, 'Retiro en local')
 
-  // 5. Asegurar método de pago Efectivo
   await page.getByRole('tab', { name: /pagos/i }).click()
   const hayEfectivo = await page.getByText('Efectivo').isVisible().catch(() => false)
   if (!hayEfectivo) {
@@ -94,6 +100,5 @@ export async function setupPizzeriaTestQA(page) {
     }
   }
 
-  // 6. Volver al inicio para dejar la sesión limpia (la descarta)
   await page.getByRole('button', { name: /cerrar sesion/i }).click()
 }

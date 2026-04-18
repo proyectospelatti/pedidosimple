@@ -523,10 +523,10 @@ export default function VistaPedidos({
       return;
     }
     const subtotal = manualItems.reduce((acc, it) => acc + Number(it.precio || 0) * Number(it.qty || 0), 0);
-    const envioCostoNum = Math.max(0, Number(manualEnvioCosto || 0) || 0);
-    const total = subtotal + envioCostoNum;
     const envioEsDelivery = String(manualEnvioTipo || "").toLowerCase().includes("delivery");
     const envioEsRetiro = String(manualEnvioTipo || "").toLowerCase().includes("retiro");
+    const envioCostoNum = envioEsRetiro ? 0 : Math.max(0, Number(manualEnvioCosto || 0) || 0);
+    const total = subtotal + envioCostoNum;
     if (manualItems.length === 0 || total <= 0) {
       if (typeof notify === "function") notify("Agregá al menos un producto al pedido.", "warning");
       return;
@@ -538,6 +538,10 @@ export default function VistaPedidos({
     const pagoMetodo = String(manualPagoMetodo || "Efectivo");
     const pagoEsEfectivo = pagoMetodo.toLowerCase().includes("efectivo");
     const montoConNum = pagoEsEfectivo ? Number(manualMontoCon || 0) : 0;
+    const estadoInicial = envioEsDelivery ? "en_camino" : "entregado";
+    const pagoEstadoInicial = pagoEsEfectivo
+      ? (envioEsDelivery ? "pendiente_entrega" : "acreditado")
+      : "acreditado";
     if (pagoEsEfectivo && !envioEsRetiro && (!Number.isFinite(montoConNum) || montoConNum < total)) {
       if (typeof notify === "function") notify("El monto con el que paga debe ser mayor o igual al total.", "warning");
       return;
@@ -545,7 +549,7 @@ export default function VistaPedidos({
 
     const pedidoPayload = {
       comercioId,
-      estado: "entregado",
+      estado: estadoInicial,
       esPedidoManual: true,
       origenPedido: "manual_panel",
       cliente: {
@@ -568,7 +572,7 @@ export default function VistaPedidos({
       deliveryUserId: envioEsDelivery ? Number(manualDeliveryUserId) || null : null,
       pago: {
         metodo: pagoMetodo,
-        estado: "acreditado",
+        estado: pagoEstadoInicial,
         montoCon: pagoEsEfectivo ? (envioEsRetiro ? total : montoConNum) : 0,
         cambio: pagoEsEfectivo ? (envioEsRetiro ? 0 : Math.max(0, montoConNum - total)) : 0,
       },
@@ -587,9 +591,15 @@ export default function VistaPedidos({
       const y = now.getFullYear();
       const m = String(now.getMonth() + 1).padStart(2, "0");
       const d = String(now.getDate()).padStart(2, "0");
-      setFiltro("historial");
-      setHistorialFecha(`${y}-${m}-${d}`);
-      if (typeof notify === "function") notify("Pedido manual guardado en historial.", "success");
+      if (envioEsDelivery) {
+        setFiltro("activos");
+        setFiltroEstado("todos");
+        if (typeof notify === "function") notify("Pedido manual creado en activos y asignado al delivery.", "success");
+      } else {
+        setFiltro("historial");
+        setHistorialFecha(`${y}-${m}-${d}`);
+        if (typeof notify === "function") notify("Pedido manual guardado en historial.", "success");
+      }
       if (printAfterCreate) {
         imprimirTicket(result.pedido);
       }
@@ -663,12 +673,12 @@ export default function VistaPedidos({
       ? menuActivos.filter((i) => String(i?.nombre || "").toLowerCase().includes(q) || String(i?.cat || "").toLowerCase().includes(q))
       : menuActivos;
     const subtotal = manualItems.reduce((acc, it) => acc + Number(it.precio || 0) * Number(it.qty || 0), 0);
-    const envioCostoNum = Math.max(0, Number(manualEnvioCosto || 0) || 0);
-    const total = subtotal + envioCostoNum;
     const pagoEsEfectivo = String(manualPagoMetodo || "").toLowerCase().includes("efectivo");
     const montoConNum = pagoEsEfectivo ? Number(manualMontoCon || 0) : 0;
     const envioEsRetiro = String(manualEnvioTipo || "").toLowerCase().includes("retiro");
     const envioEsDelivery = String(manualEnvioTipo || "").toLowerCase().includes("delivery");
+    const envioCostoNum = envioEsRetiro ? 0 : Math.max(0, Number(manualEnvioCosto || 0) || 0);
+    const total = subtotal + envioCostoNum;
     const invalidEfectivo = pagoEsEfectivo && (manualMontoCon !== "" && (!Number.isFinite(montoConNum) || montoConNum < total));
     const invalidEfectivoVisible = !envioEsRetiro && invalidEfectivo;
     const missingDeliveryUser = envioEsDelivery && !String(manualDeliveryUserId || "").trim();
@@ -733,7 +743,12 @@ export default function VistaPedidos({
                   const nextTipo = e.target.value;
                   setManualEnvioTipo(nextTipo);
                   const envioSelected = enviosActivos.find((env) => String(env?.tipo || "") === String(nextTipo));
-                  if (envioSelected) setManualEnvioCosto(String(Number(envioSelected?.costo || 0)));
+                  const isRetiro = String(nextTipo || "").toLowerCase().includes("retiro");
+                  if (isRetiro) {
+                    setManualEnvioCosto("0");
+                  } else if (envioSelected) {
+                    setManualEnvioCosto(String(Number(envioSelected?.costo || 0)));
+                  }
                   if (!String(nextTipo || "").toLowerCase().includes("delivery")) setManualDeliveryUserId("");
                 }}
                 style={{ width: "100%", boxSizing: "border-box" }}
@@ -742,7 +757,21 @@ export default function VistaPedidos({
                   ? enviosActivos.map((e) => <option key={e.id} value={e.tipo}>{e.tipo}</option>)
                   : <option value="Retiro en local">Retiro en local</option>}
               </select>
-              <input type="number" min="0" step="1" value={manualEnvioCosto} onChange={(e) => setManualEnvioCosto(e.target.value)} placeholder="Envío" style={{ width: "100%", boxSizing: "border-box" }} />
+              <input
+                type="number"
+                min="0"
+                step="1"
+                value={envioEsRetiro ? "0" : manualEnvioCosto}
+                onChange={(e) => setManualEnvioCosto(e.target.value)}
+                placeholder="Envío"
+                disabled={envioEsRetiro}
+                style={{
+                  width: "100%",
+                  boxSizing: "border-box",
+                  opacity: envioEsRetiro ? 0.55 : 1,
+                  cursor: envioEsRetiro ? "not-allowed" : "text",
+                }}
+              />
             </div>
             {envioEsDelivery && (
               <select
