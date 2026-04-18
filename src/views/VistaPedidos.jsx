@@ -497,11 +497,53 @@ export default function VistaPedidos({
     if (!item) return;
     const itemId = String(item.id || "");
     if (!itemId) return;
-    const precio = Number(item.precio || 0);
+    const unidadesActivas = Array.isArray(item.unidades)
+      ? item.unidades
+        .filter((u) => u?.on !== false)
+        .map((u, idx) => ({
+          id: Number(u?.id) || idx + 1,
+          nombre: String(u?.nombre || "").trim(),
+          precio: Number(u?.precio || 0),
+        }))
+        .filter((u) => u.nombre && Number.isFinite(u.precio) && u.precio > 0)
+      : [];
+    const unidadDefault = unidadesActivas[0] || null;
+    const ingredientesActivos = Array.isArray(item.ingredientes)
+      ? item.ingredientes
+        .filter((g) => g && (g.removable === false || g.on !== false))
+        .map((g, idx) => ({
+          id: g?.id ?? idx + 1,
+          nombre: String(g?.nombre || "").trim(),
+          extra: Number(g?.extra || 0) || 0,
+        }))
+        .filter((g) => g.nombre)
+      : [];
+    const ingredientesDefault = ingredientesActivos.length > 0 ? [ingredientesActivos[0]] : [];
+    const extrasIngredientes = ingredientesDefault.reduce((acc, g) => acc + Number(g.extra || 0), 0);
+    const precioBase = unidadDefault ? Number(unidadDefault.precio || 0) : Number(item.precio || 0);
+    const precio = precioBase + extrasIngredientes;
     if (!Number.isFinite(precio) || precio < 0) return;
+    const mergeKey = [
+      itemId,
+      unidadDefault ? `u:${String(unidadDefault.id)}` : "u:-",
+      ingredientesDefault.length > 0 ? `i:${ingredientesDefault.map((g) => String(g.id)).join("|")}` : "i:-",
+    ].join("_");
     setManualItems((prev) => {
-      const idx = prev.findIndex((x) => String(x.itemId) === itemId);
-      if (idx < 0) return [...prev, { itemId, nombre: String(item.nombre || "Producto"), precio, qty: 1, esTemporario: false }];
+      const idx = prev.findIndex((x) => String(x.mergeKey || x.itemId) === mergeKey);
+      if (idx < 0) {
+        return [...prev, {
+          itemId,
+          mergeKey,
+          nombre: String(item.nombre || "Producto"),
+          precio,
+          qty: 1,
+          esTemporario: false,
+          unidad: unidadDefault
+            ? { id: unidadDefault.id, nombre: unidadDefault.nombre, precio: Number(unidadDefault.precio || 0) }
+            : null,
+          ingredientes: ingredientesDefault,
+        }];
+      }
       return prev.map((x, i) => (i === idx ? { ...x, qty: x.qty + 1 } : x));
     });
   }
@@ -518,7 +560,7 @@ export default function VistaPedidos({
       return;
     }
     const itemId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    setManualItems((prev) => [...prev, { itemId, nombre, precio, qty: 1, esTemporario: true }]);
+    setManualItems((prev) => [...prev, { itemId, mergeKey: itemId, nombre, precio, qty: 1, esTemporario: true, unidad: null, ingredientes: [] }]);
     setManualTempNombre("");
     setManualTempPrecio("");
     if (typeof notify === "function") notify("Item temporario agregado al pedido.", "success");
@@ -579,6 +621,22 @@ export default function VistaPedidos({
         precio: Number(it.precio || 0),
         qty: Number(it.qty || 1),
         esTemporario: it.esTemporario === true,
+        unidad: it?.unidad
+          ? {
+            id: Number.isFinite(Number(it.unidad.id)) ? Number(it.unidad.id) : null,
+            nombre: String(it.unidad.nombre || "").trim(),
+            precio: Number(it.unidad.precio || 0) || 0,
+          }
+          : null,
+        ingredientes: Array.isArray(it?.ingredientes)
+          ? it.ingredientes
+            .map((g, idx) => ({
+              id: g?.id ?? idx + 1,
+              nombre: String(g?.nombre || "").trim(),
+              extra: Number(g?.extra || 0) || 0,
+            }))
+            .filter((g) => g.nombre)
+          : [],
       })),
       envio: {
         tipo: String(manualEnvioTipo || "Retiro en local"),
@@ -834,6 +892,12 @@ export default function VistaPedidos({
                   <span>{displayValue(it.nombre, "Producto")}</span>
                       {it.esTemporario && <span style={{ fontSize: 10, background: "#DBEAFE", color: "#1D4ED8", padding: "1px 6px", borderRadius: 4, fontWeight: 700 }}>temp</span>}
                     </div>
+                    {it?.unidad?.nombre && <div style={{ fontSize: 11, color: "var(--color-text-secondary)" }}>Variante: {displayValue(it.unidad.nombre, "-")}</div>}
+                    {Array.isArray(it?.ingredientes) && it.ingredientes.length > 0 && (
+                      <div style={{ fontSize: 11, color: "var(--color-text-secondary)" }}>
+                        Ingredientes: {it.ingredientes.map((g) => displayValue(g, "")).filter(Boolean).join(", ")}
+                      </div>
+                    )}
                     <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>$ {Number(it.precio || 0).toLocaleString("es-AR")} c/u</div>
                   </div>
                   <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
