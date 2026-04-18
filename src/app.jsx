@@ -5660,6 +5660,7 @@ export default function App() {
             <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3 }}>Permite recibir pedidos online aunque el horario diga cerrado. Podés elegir entre ambos, solo delivery o solo retiro en local.</div>
             {Boolean(comercio?.forzarApertura) && !Boolean(comercio?.forzarCierre) && <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
               <button
+                type="button"
                 onClick={() => {
                   if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
                   upd(cid, c => ({ ...c, forzarAperturaModo: "ambos", forzarAperturaSoloRetiro: false }));
@@ -5678,6 +5679,7 @@ export default function App() {
                 Ambos
               </button>
               <button
+                type="button"
                 onClick={() => {
                   if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
                   upd(cid, c => ({ ...c, forzarAperturaModo: "solo_delivery", forzarAperturaSoloRetiro: false }));
@@ -5696,6 +5698,7 @@ export default function App() {
                 Solo delivery
               </button>
               <button
+                type="button"
                 onClick={() => {
                   if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
                   upd(cid, c => ({ ...c, forzarAperturaModo: "solo_retiro", forzarAperturaSoloRetiro: true }));

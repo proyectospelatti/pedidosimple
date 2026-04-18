@@ -499,7 +499,7 @@ export default function VistaCliente({
   const deliveryMensaje = !comercioAbierto
     ? (hoy?.franja?.hora ? `Fuera de horario de pedidos. Hoy: ${formatHorarioDisplay(hoy.franja.hora)}` : "Fuera de horario de pedidos.")
     : enviosDeliveryActivos.length === 0
-      ? (limitarDeliveryPorApertura ? "Apertura forzada activa: solo retiro en local." : limitarRetiroPorApertura ? "Apertura forzada activa: solo delivery." : "Este comercio no tiene un metodo de delivery activo.")
+      ? (limitarDeliveryPorApertura ? "En este horario solo está disponible el retiro en local." : limitarRetiroPorApertura ? "En este horario solo está disponible el delivery." : "Este comercio no tiene un metodo de delivery activo.")
       : deliveryDisponible
         ? "Hay envio disponible en este momento."
         : "Ahora mismo no hay delivery disponible por horario.";
@@ -922,7 +922,7 @@ export default function VistaCliente({
       <span style={{ fontSize: 20, flexShrink: 0, lineHeight: 1 }}>🛵</span>
       <div>
         <div style={{ fontSize: 14, fontWeight: 600, color: "#1D4ED8" }}>{limitarRetiroPorApertura ? "Solo delivery habilitado" : "Delivery no disponible hoy"}</div>
-        <div style={{ fontSize: 13, color: "#1E40AF", marginTop: 3, lineHeight: 1.5 }}>{limitarDeliveryPorApertura ? "La apertura forzada está configurada en modo solo retiro. Podés pedir para retirar en el local." : limitarRetiroPorApertura ? "La apertura forzada está configurada en modo solo delivery para este horario." : "Por el momento no contamos con servicio de delivery. Podés pasar a retirar tu pedido por el local."}</div>
+        <div style={{ fontSize: 13, color: "#1E40AF", marginTop: 3, lineHeight: 1.5 }}>{limitarDeliveryPorApertura ? "En este horario solo podés pedir para retirar en el local." : limitarRetiroPorApertura ? "En este horario solo está disponible el servicio de delivery." : "Por el momento no contamos con servicio de delivery. Podés pasar a retirar tu pedido por el local."}</div>
       </div>
     </div>}
     {comercio.avisoDemora && <div style={{ marginBottom: 14, borderRadius: 0, border: "1px solid #E8C87A", background: "#FFFBEA", padding: "14px 18px", display: "flex", alignItems: "flex-start", gap: 12 }}>
