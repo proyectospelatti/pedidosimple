@@ -301,6 +301,14 @@ function getHistorialCobradoPor(entry) {
   return String(entry?.cobradoPor || entry?.cajero || "").trim();
 }
 
+function isHistorialCancelado(entry) {
+  return entry?.cancelada === true || String(entry?.estadoCierre || "").trim().toLowerCase() === "cancelada";
+}
+
+function getHistorialCanceladoPor(entry) {
+  return String(entry?.canceladaPor || "").trim();
+}
+
 function getItemAuthorMergeKey(item) {
   return JSON.stringify({
     id: Number(item?.id || 0),
@@ -1972,6 +1980,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         mozoUsuario: cuenta.mozoUsuario || "",
         cobradoPor: actorOwnerLabel,
         cobradoPorUsuario: actorUsuarioKey,
+        estadoCierre: "cerrada",
         cierreNota: cierre?.cierreNota || "",
         reserva: mesaActual?.reserva || cuenta?.reserva || null,
       }, ...(currentState.historial || [])].slice(0, 5000);
@@ -2016,9 +2025,33 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     const tieneItems = Array.isArray(cuenta?.items) && cuenta.items.length > 0;
     const mesaNumero = (currentState.mesas || []).find((mesa) => mesa.id === mesaId)?.numero || mesaId;
     const confirmMessage = tieneItems
-      ? `Vas a cancelar la mesa ${mesaNumero}. Se borran los items cargados y no se genera historial.`
-      : `Vas a cerrar la mesa ${mesaNumero} sin generar historial.`;
+      ? `Vas a cancelar la mesa ${mesaNumero}. Se guardará en historial como cancelada y con el usuario que la canceló.`
+      : `Vas a cancelar la mesa ${mesaNumero}. Se guardará en historial como cancelada.`;
     if (typeof window !== "undefined" && !window.confirm(confirmMessage)) return;
+
+    const totalMesa = (cuenta?.items || []).reduce((acc, item) => acc + (Number(item.precio || 0) * Number(item.qty || 0)), 0);
+    const nextHistorial = [{
+      mesaId,
+      numero: mesaNumero,
+      cerradaEn: new Date().toISOString(),
+      abiertaEn: cuenta?.abiertaEn || null,
+      items: Array.isArray(cuenta?.items) ? cuenta.items : [],
+      total: 0,
+      totalCobrado: 0,
+      totalOriginalCancelado: totalMesa,
+      descuento: 0,
+      pagos: {},
+      cliente: cuenta?.cliente || "",
+      notas: cuenta?.notas || "",
+      mozo: cuenta?.mozo || "",
+      mozoUsuario: cuenta?.mozoUsuario || "",
+      estadoCierre: "cancelada",
+      cancelada: true,
+      canceladaPor: actorOwnerLabel,
+      canceladaPorUsuario: actorUsuarioKey,
+      cierreNota: "",
+      reserva: (currentState.mesas || []).find((mesa) => mesa.id === mesaId)?.reserva || cuenta?.reserva || null,
+    }, ...(currentState.historial || [])].slice(0, 5000);
 
     const nextCuentas = { ...(currentState.cuentas || {}) };
     delete nextCuentas[mesaId];
@@ -2030,13 +2063,14 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     const nextState = normalizeMesasStatePayload({
       mesas: nextMesas,
       cuentas: nextCuentas,
-      historial: currentState.historial || [],
+      historial: nextHistorial,
       objetos: currentState.objetos || [],
       plano: currentState.plano || { width: planoWidth, height: planoHeight },
     });
     markLocalMesasMutation();
     setMesas(nextMesas);
     setCuentas(nextCuentas);
+    setHistorial(nextHistorial);
     setMesaActiva((prev) => (prev === mesaId ? null : prev));
     setShowResumen(false);
     setShowDividir(false);
@@ -2048,7 +2082,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       return;
     }
     unlockMesa(mesaId, { applyState: false });
-    if (typeof notify === "function") notify("Mesa cancelada sin ticket ni historial.", "success");
+    if (typeof notify === "function") notify("Mesa cancelada y registrada en historial.", "success");
   };
 
   const handleCambiarEstado = (mesaId, nuevoEstado) => {
@@ -2296,7 +2330,8 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   };
 
   const imprimirTicketHistorial = (entry) => {
-    if (!entry || !Array.isArray(entry.items) || entry.items.length === 0) return;
+    if (!entry) return;
+    const cancelada = isHistorialCancelado(entry);
     const esc = (value) => String(value ?? "")
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
@@ -2343,9 +2378,11 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     <div class="t muted">${esc(formatFechaHora(entry.cerradaEn))}</div>
     <div class="sep"></div>
     <div class="row"><span class="strong">Mesa</span><span>${esc(entry.numero)}</span></div>
+    ${cancelada ? `<div class="row"><span>Estado</span><span>Cancelada</span></div>` : ""}
     ${entry.cliente ? `<div class="row"><span>Cliente</span><span>${esc(entry.cliente)}</span></div>` : ""}
     ${entry.mozo ? `<div class="row"><span>Mozo</span><span>${esc(entry.mozo)}</span></div>` : ""}
     ${getHistorialCobradoPor(entry) ? `<div class="row"><span>Cobro</span><span>${esc(getHistorialCobradoPor(entry))}</span></div>` : ""}
+    ${cancelada && getHistorialCanceladoPor(entry) ? `<div class="row"><span>Cancelada por</span><span>${esc(getHistorialCanceladoPor(entry))}</span></div>` : ""}
     <div class="row"><span>Apertura</span><span>${esc(formatFechaHora(entry.abiertaEn))}</span></div>
     <div class="row"><span>Cierre</span><span>${esc(formatFechaHora(entry.cerradaEn))}</span></div>
     ${entry.notas ? `<div class="sep"></div><div><span class="strong">Notas:</span> ${esc(entry.notas)}</div>` : ""}
@@ -2353,8 +2390,8 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     ${itemsHtml}
     <div class="sep"></div>
     ${Number(entry.descuento || 0) > 0 ? `<div class="row"><span>Descuento</span><span>$ ${formatMoney(entry.descuento)}</span></div>` : ""}
-    <div class="row total"><span>TOTAL</span><span>$ ${formatMoney(entry.total)}</span></div>
-    ${entry.totalCobrado != null ? `<div class="row"><span>Cobrado</span><span>$ ${formatMoney(entry.totalCobrado)}</span></div>` : ""}
+    <div class="row total"><span>TOTAL</span><span>$ ${formatMoney(cancelada ? (entry.totalOriginalCancelado ?? entry.total ?? 0) : entry.total)}</span></div>
+    ${!cancelada && entry.totalCobrado != null ? `<div class="row"><span>Cobrado</span><span>$ ${formatMoney(entry.totalCobrado)}</span></div>` : ""}
   </body>
 </html>`);
     win.document.close();
@@ -2752,6 +2789,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   const mesasLibres = mesas.filter(m => getMesaEstado(m) === "libre").length;
   const mesasSucias = mesas.filter(m => getMesaEstado(m) === "sucia").length;
   const historialHoy = historial.filter(h => {
+    if (isHistorialCancelado(h)) return false;
     const d = new Date(h.cerradaEn);
     const hoy = new Date();
     return d.getDate() === hoy.getDate() && d.getMonth() === hoy.getMonth() && d.getFullYear() === hoy.getFullYear();
@@ -2775,15 +2813,19 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       return matchFecha && matchMesa;
     });
   }, [historial, historialFechaFiltro, historialMesaFiltro]);
-  const historialTotal = historialFiltrado.reduce((acc, entry) => acc + Number(entry?.total || 0), 0);
-  const historialCobrado = historialFiltrado.reduce((acc, entry) => acc + Number((entry?.totalCobrado ?? entry?.total) || 0), 0);
-  const historialDescuentos = historialFiltrado.reduce((acc, entry) => acc + Number(entry?.descuento || 0), 0);
-  const historialItemsVendidos = historialFiltrado.reduce((acc, entry) => acc + (entry?.items || []).reduce((sum, item) => sum + Number(item?.qty || 0), 0), 0);
-  const historialTicketPromedio = historialFiltrado.length ? Math.round(historialTotal / historialFiltrado.length) : 0;
+  const historialNoCancelado = useMemo(
+    () => historialFiltrado.filter((entry) => !isHistorialCancelado(entry)),
+    [historialFiltrado],
+  );
+  const historialTotal = historialNoCancelado.reduce((acc, entry) => acc + Number(entry?.total || 0), 0);
+  const historialCobrado = historialNoCancelado.reduce((acc, entry) => acc + Number((entry?.totalCobrado ?? entry?.total) || 0), 0);
+  const historialDescuentos = historialNoCancelado.reduce((acc, entry) => acc + Number(entry?.descuento || 0), 0);
+  const historialItemsVendidos = historialNoCancelado.reduce((acc, entry) => acc + (entry?.items || []).reduce((sum, item) => sum + Number(item?.qty || 0), 0), 0);
+  const historialTicketPromedio = historialNoCancelado.length ? Math.round(historialTotal / historialNoCancelado.length) : 0;
   const historialPagosResumen = useMemo(() => PAYMENT_METHODS.reduce((acc, method) => {
-    acc[method.id] = historialFiltrado.reduce((sum, entry) => sum + Number(entry?.pagos?.[method.id] || 0), 0);
+    acc[method.id] = historialNoCancelado.reduce((sum, entry) => sum + Number(entry?.pagos?.[method.id] || 0), 0);
     return acc;
-  }, {}), [historialFiltrado]);
+  }, {}), [historialNoCancelado]);
 
   // Render
   const mesaActivaObj = mesas.find(m => m.id === mesaActiva);
@@ -4085,15 +4127,18 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       {historialFiltrado.map((h) => {
         const detailId = getHistorialEntryKey(h);
         const expanded = historialDetalleId === detailId;
+        const cancelada = isHistorialCancelado(h);
         const resumenItems = (h.items || []).map(it => `${it.nombre} x${it.qty}`).join(", ");
         return <div key={detailId} style={{ ...S.card, padding: "14px 16px" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap", marginBottom: 8 }}>
             <div style={{ display: "grid", gap: 4 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                 <span style={{ fontWeight: 700 }}>Mesa {h.numero}</span>
+                {cancelada && <Chip c="red" small>Cancelada</Chip>}
                 {h.cliente && <span style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>{h.cliente}</span>}
                 {h.mozo && <span style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Mozo: {h.mozo}</span>}
                 {getHistorialCobradoPor(h) && <span style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Cobro: {getHistorialCobradoPor(h)}</span>}
+                {cancelada && getHistorialCanceladoPor(h) && <span style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Canceló: {getHistorialCanceladoPor(h)}</span>}
               </div>
               <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>
                 <div>Apertura: {formatFechaHora(h.abiertaEn)}</div>
@@ -4102,9 +4147,9 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
             </div>
             <div style={{ display: "grid", justifyItems: "end", gap: 8 }}>
               <div style={{ display: "grid", justifyItems: "end", gap: 2 }}>
-                <span style={{ fontWeight: 700 }}>$ {formatMoney(h.total)}</span>
+                <span style={{ fontWeight: 700 }}>$ {formatMoney(cancelada ? (h.totalOriginalCancelado ?? h.total ?? 0) : h.total)}</span>
                 {Number(h.descuento || 0) > 0 && <span style={{ fontSize: 11, color: "var(--color-text-secondary)" }}>Desc. $ {formatMoney(h.descuento)}</span>}
-                {h.totalCobrado != null && <span style={{ fontSize: 11, color: "var(--color-text-secondary)" }}>Cobrado $ {formatMoney(h.totalCobrado)}</span>}
+                {!cancelada && h.totalCobrado != null && <span style={{ fontSize: 11, color: "var(--color-text-secondary)" }}>Cobrado $ {formatMoney(h.totalCobrado)}</span>}
               </div>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
                 <Btn small onClick={() => setHistorialDetalleId(expanded ? null : detailId)}>{expanded ? "Ocultar" : "Ver detalle"}</Btn>
@@ -4133,6 +4178,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
             </div>
             {h.notas && <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}><strong style={{ color: "var(--color-text-primary)" }}>Notas:</strong> {h.notas}</div>}
             {getHistorialCobradoPor(h) && <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}><strong style={{ color: "var(--color-text-primary)" }}>Cobro:</strong> {getHistorialCobradoPor(h)}</div>}
+            {cancelada && getHistorialCanceladoPor(h) && <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}><strong style={{ color: "var(--color-text-primary)" }}>Cancelada por:</strong> {getHistorialCanceladoPor(h)}</div>}
             {PAYMENT_METHODS.some((method) => Number(h?.pagos?.[method.id] || 0) > 0) && (
               <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>
                 <strong style={{ color: "var(--color-text-primary)" }}>Pagos:</strong>{" "}
