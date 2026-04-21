@@ -1400,6 +1400,23 @@ function getHorarioHoy(hs) {
     parsedFranjas: candidatas.map(({ parsed }) => parsed),
   };
 }
+
+function buildComercioSyncSignature(comercio) {
+  const normalized = normalizeComercioModel(comercio);
+  if (!normalized || typeof normalized !== "object") return "";
+  const contacto = normalizeComercioContacto(normalized.contacto || {});
+  if (Object.prototype.hasOwnProperty.call(contacto, "adminAuth")) {
+    delete contacto.adminAuth;
+  }
+  const payload = {
+    ...normalized,
+    contacto,
+  };
+  if (Object.prototype.hasOwnProperty.call(payload, "forzarAperturaSoloRetiro")) {
+    delete payload.forzarAperturaSoloRetiro;
+  }
+  return JSON.stringify(payload);
+}
 function getHorarioHoyDisplay(hoy) {
   if (!hoy) return "";
   const franjas = Array.isArray(hoy?.franjas) && hoy.franjas.length > 0
@@ -2956,6 +2973,8 @@ export default function App() {
   const pedidoUpdateInFlightRef = useRef(0);
   const comercioUpdateInFlightRef = useRef(0);
   const lastPersistComercioErrorAtRef = useRef(0);
+  const dirtyComercioIdsRef = useRef(new Set());
+  const dirtyComercioStateRef = useRef(new Map());
   const lastLocalComercioMutationAtRef = useRef(0);
   const pedidosSeenRef = useRef(new Set());
   const pedidosSeenReadyRef = useRef(false);
@@ -3589,7 +3608,47 @@ export default function App() {
         queueComerciosSync({ force: true, delayMs: getRetryDelayMs(comerciosErrorStreak) });
       } else if (Array.isArray(comerciosRes.data)) {
         comerciosErrorStreak = 0;
-        setData(comerciosRes.data.map(normalizeComercioModel));
+        const remoteComercios = comerciosRes.data.map(normalizeComercioModel);
+        if (dirtyComercioIdsRef.current.size > 0) {
+          const localComercios = Array.isArray(dataRef.current) ? dataRef.current : [];
+          const localById = new Map(localComercios.map((c) => [Number(c?.id), normalizeComercioModel(c)]));
+          const merged = remoteComercios.map((remote) => {
+            const id = Number(remote?.id);
+            if (!Number.isFinite(id) || !dirtyComercioIdsRef.current.has(id)) return remote;
+            const local = localById.get(id);
+            const expectedState = dirtyComercioStateRef.current.get(id);
+            const expectedSignature = String(expectedState?.signature || "").trim();
+            const remoteSignature = buildComercioSyncSignature(remote);
+            if (expectedSignature && remoteSignature === expectedSignature) {
+              dirtyComercioIdsRef.current.delete(id);
+              dirtyComercioStateRef.current.delete(id);
+              return remote;
+            }
+            if (expectedState) {
+              const mismatchCount = Number(expectedState.mismatchCount || 0) + 1;
+              const nextState = {
+                ...expectedState,
+                mismatchCount,
+              };
+              const shouldWarn = expectedState.lastSaveOk === true && mismatchCount >= 3 && expectedState.warned !== true;
+              if (shouldWarn) {
+                notify("No pudimos confirmar la imagen en el servidor todavia. Si al recargar se pierde, revisa el tamano de la imagen o la columna menu_json (LONGTEXT).", "warning");
+                nextState.warned = true;
+              }
+              dirtyComercioStateRef.current.set(id, nextState);
+            }
+            return local || remote;
+          });
+          for (const [localId, localComercio] of localById.entries()) {
+            if (!Number.isFinite(localId)) continue;
+            if (!dirtyComercioIdsRef.current.has(localId)) continue;
+            if (merged.some((c) => Number(c?.id) === localId)) continue;
+            merged.push(localComercio);
+          }
+          setData(merged);
+        } else {
+          setData(remoteComercios);
+        }
       }
     };
 
@@ -3814,9 +3873,21 @@ export default function App() {
   function persistComercio(comercio) {
     if (!dbEnabled || !dbReady) return;
     const normalized = normalizeComercioModel(comercio);
+    const comercioId = Number(normalized?.id);
+    const signature = buildComercioSyncSignature(normalized);
     lastLocalComercioMutationAtRef.current = Date.now();
+    if (Number.isFinite(comercioId) && comercioId > 0) {
+      dirtyComercioIdsRef.current.add(comercioId);
+      dirtyComercioStateRef.current.set(comercioId, {
+        signature,
+        mismatchCount: 0,
+        warned: false,
+        lastSaveOk: false,
+      });
+    }
     comercioUpdateInFlightRef.current += 1;
-    let syncDelayMs = 900;
+    let syncDelayMs = 1400;
+    let forceSync = false;
     upsertComercio(normalized)
       .then(({ error }) => {
         if (error) {
@@ -3831,11 +3902,29 @@ export default function App() {
             lastPersistComercioErrorAtRef.current = now;
           }
           syncDelayMs = 220;
+          forceSync = true;
+          if (Number.isFinite(comercioId) && comercioId > 0) {
+            const currentState = dirtyComercioStateRef.current.get(comercioId) || {};
+            dirtyComercioStateRef.current.set(comercioId, {
+              ...currentState,
+              signature,
+              lastSaveOk: false,
+            });
+          }
+        } else if (Number.isFinite(comercioId) && comercioId > 0) {
+          const currentState = dirtyComercioStateRef.current.get(comercioId) || {};
+          dirtyComercioStateRef.current.set(comercioId, {
+            ...currentState,
+            signature,
+            mismatchCount: 0,
+            warned: false,
+            lastSaveOk: true,
+          });
         }
       })
       .finally(() => {
         comercioUpdateInFlightRef.current = Math.max(0, comercioUpdateInFlightRef.current - 1);
-        syncComerciosNowRef.current?.({ force: true, delayMs: syncDelayMs });
+        syncComerciosNowRef.current?.({ force: forceSync, delayMs: syncDelayMs });
       });
   }
 
