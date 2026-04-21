@@ -18,7 +18,12 @@ export default function VistaCliente({
   utils,
 }) {
   const { Btn, Chip, Dot, Divider, Checkbox, Field, ContactoClientePanel, HorarioStatus, notify, S, R } = ui;
-  const { normalizeText, sanitizeHorarios, formatHorarioDisplay, isAbierto, getHorarioHoy, parsePositiveInt, getWhatsAppComprobanteUrl } = utils;
+  const { normalizeText, sanitizeHorarios, formatHorarioDisplay, isAbierto, getHorarioHoy, getHorarioHoyDisplay, parsePositiveInt, getWhatsAppComprobanteUrl } = utils;
+  const formatHorarioHoy = (hoyValue) => {
+    if (typeof getHorarioHoyDisplay === "function") return getHorarioHoyDisplay(hoyValue);
+    if (hoyValue?.franja?.hora) return formatHorarioDisplay(hoyValue.franja.hora);
+    return "";
+  };
   const getIngredienteExtra = (ing) => {
     const parsed = Number(ing?.extra || 0);
     if (!Number.isFinite(parsed) || parsed <= 0) return 0;
@@ -501,7 +506,7 @@ export default function VistaCliente({
   const enviosDeliveryActivos = enviosActivos.filter((e) => !isRetiroTipo(e.tipo));
   const deliveryDisponible = enviosDeliveryActivos.some((e) => e.abierto);
   const deliveryMensaje = !comercioAbierto
-    ? (hoy?.franja?.hora ? `Fuera de horario de pedidos. Hoy: ${formatHorarioDisplay(hoy.franja.hora)}` : "Fuera de horario de pedidos.")
+    ? (formatHorarioHoy(hoy) ? `Fuera de horario de pedidos. Hoy: ${formatHorarioHoy(hoy)}` : "Fuera de horario de pedidos.")
     : carritoTieneSoloRetiro
       ? "Tu carrito incluye productos solo para retiro en local."
     : enviosDeliveryActivos.length === 0
@@ -1070,7 +1075,7 @@ export default function VistaCliente({
         })}
       </div>
     </div>; })}
-    {cerrado && totalItems === 0 ? <div className={(isDark || hasCustom) ? undefined : "glass-panel"} style={{ position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 50, borderTop: `1px solid ${STATUS.error.border}`, background: (isDark || hasCustom) ? T.bg : undefined }}><div style={{ maxWidth: 480, margin: "0 auto", padding: "16px 20px 32px", display: "flex", alignItems: "center", gap: 12 }}><Dot color={STATUS.error.main} /><div><div style={{ fontSize: 14, fontWeight: 500, color: STATUS.error.darkText }}>No estamos tomando pedidos ahora</div><div style={{ fontSize: 12, color: STATUS.error.text, marginTop: 1 }}>{forzarCierre ? "Volvemos pronto. Gracias por tu paciencia!" : hoy?.franja?.hora ? `Horario de pedidos hoy: ${formatHorarioDisplay(hoy.franja.hora)}` : "Sin horario de pedidos para hoy"}</div></div></div></div>
+    {cerrado && totalItems === 0 ? <div className={(isDark || hasCustom) ? undefined : "glass-panel"} style={{ position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 50, borderTop: `1px solid ${STATUS.error.border}`, background: (isDark || hasCustom) ? T.bg : undefined }}><div style={{ maxWidth: 480, margin: "0 auto", padding: "16px 20px 32px", display: "flex", alignItems: "center", gap: 12 }}><Dot color={STATUS.error.main} /><div><div style={{ fontSize: 14, fontWeight: 500, color: STATUS.error.darkText }}>No estamos tomando pedidos ahora</div><div style={{ fontSize: 12, color: STATUS.error.text, marginTop: 1 }}>{forzarCierre ? "Volvemos pronto. Gracias por tu paciencia!" : formatHorarioHoy(hoy) ? `Horario de pedidos hoy: ${formatHorarioHoy(hoy)}` : "Sin horario de pedidos para hoy"}</div></div></div></div>
       : totalItems > 0 && <div className={(isDark || hasCustom) ? undefined : "glass-panel"} style={{ position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 50, borderTop: isDark ? "1px solid #334155" : `0.5px solid ${T.border}`, background: T.stickyBg || T.bg }}><div style={{ maxWidth: 480, margin: "0 auto", padding: "16px 16px 28px" }}><button className="anim-card-hover" onClick={() => setStep("carrito")} style={{ width: "100%", background: T.btnBg, color: T.btnText, border: T.btnBorder, borderRadius: isModern ? 14 : 0, padding: "16px 20px", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 16, fontWeight: 600, boxShadow: "0 10px 30px rgba(0,0,0,0.25)" }}><span style={{ border: "1px solid rgba(255,255,255,.3)", borderRadius: isModern ? 8 : 0, padding: "4px 12px", fontSize: 13, fontWeight: 500 }}>{totalItems} {totalItems === 1 ? "item" : "items"}</span><span>Ver pedido</span><span>$ {subtotal.toLocaleString("es-AR")}</span></button></div></div>}
   </div>;
 
@@ -1170,8 +1175,8 @@ export default function VistaCliente({
           <div style={{ flex: 1 }}>
             <div style={{ fontSize: 15 }}>{e.tipo}</div>
             <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 2 }}>{e.costo === 0 ? "Sin costo adicional" : `+ $ ${e.costo.toLocaleString("es-AR")}`}</div>
-            {e.cerradoPorPedidos && <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 4 }}>No disponible fuera del horario de pedidos{hoy?.franja?.hora ? `  Hoy: ${formatHorarioDisplay(hoy.franja.hora)}` : ""}</div>}
-            {!e.cerradoPorPedidos && e.usaHorarioPropio && <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 4 }}>{e.abierto ? "Disponible ahora" : "Cerrado ahora"}{e.hoyHorario?.franja?.hora ? `  Hoy: ${formatHorarioDisplay(e.hoyHorario.franja.hora)}` : ""}</div>}
+            {e.cerradoPorPedidos && <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 4 }}>No disponible fuera del horario de pedidos{formatHorarioHoy(hoy) ? `  Hoy: ${formatHorarioHoy(hoy)}` : ""}</div>}
+            {!e.cerradoPorPedidos && e.usaHorarioPropio && <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 4 }}>{e.abierto ? "Disponible ahora" : "Cerrado ahora"}{formatHorarioHoy(e.hoyHorario) ? `  Hoy: ${formatHorarioHoy(e.hoyHorario)}` : ""}</div>}
           </div>
           {envioSelActual?.id === e.id && <Chip c="green">Seleccionado</Chip>}
           {estaCerrado && <Chip c="red">Cerrado</Chip>}

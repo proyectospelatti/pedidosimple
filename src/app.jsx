@@ -1393,9 +1393,33 @@ function getHorarioHoy(hs) {
   }
   if (candidatas.length === 0) return null;
   const abierta = candidatas.find(({ parsed }) => isMinutesWithinRange(mins, parsed.open, parsed.close));
-  return abierta || candidatas[0];
+  const seleccionada = abierta || candidatas[0];
+  return {
+    ...seleccionada,
+    franjas: candidatas.map(({ franja }) => franja),
+    parsedFranjas: candidatas.map(({ parsed }) => parsed),
+  };
 }
-function isAbierto(hs) { const hoy = getHorarioHoy(hs); if (!hoy?.parsed) return false; const now = new Date(), mins = now.getHours() * 60 + now.getMinutes(), { open, close } = hoy.parsed; return isMinutesWithinRange(mins, open, close); }
+function getHorarioHoyDisplay(hoy) {
+  if (!hoy) return "";
+  const franjas = Array.isArray(hoy?.franjas) && hoy.franjas.length > 0
+    ? hoy.franjas
+    : (hoy?.franja ? [hoy.franja] : []);
+  const labels = franjas
+    .map((franja) => formatHorarioDisplay(franja?.hora))
+    .filter(Boolean);
+  return labels.join("  |  ");
+}
+function isAbierto(hs) {
+  const hoy = getHorarioHoy(hs);
+  const parsedFranjas = Array.isArray(hoy?.parsedFranjas) && hoy.parsedFranjas.length > 0
+    ? hoy.parsedFranjas
+    : (hoy?.parsed ? [hoy.parsed] : []);
+  if (parsedFranjas.length === 0) return false;
+  const now = new Date();
+  const mins = now.getHours() * 60 + now.getMinutes();
+  return parsedFranjas.some(({ open, close }) => isMinutesWithinRange(mins, open, close));
+}
 function timeAgo(iso) { const diff = Math.floor((Date.now() - new Date(iso)) / 1000); if (diff < 60) return `hace ${diff}s`; if (diff < 3600) return `hace ${Math.floor(diff / 60)}min`; return `hace ${Math.floor(diff / 3600)}h`; }
 function normalizeInstagramHandle(value) {
   return String(value || "").trim().replace(/^@+/, "").replace(/\s+/g, "");
@@ -1520,12 +1544,13 @@ function ToastStack({ toasts, onClose }) {
 function HorarioStatus({ horarios, forzarApertura = false, forzarCierre = false }) {
   const a = forzarCierre ? false : (forzarApertura || isAbierto(horarios));
   const h = getHorarioHoy(horarios);
+  const hoyLabel = getHorarioHoyDisplay(h);
   return <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
     <Dot color={a ? "#1D9E75" : "#E24B4A"} />
     <span style={{ fontSize: 13, color: a ? "#27500A" : "#791F1F", fontWeight: 500 }}>
       {a ? "Tomando pedidos ahora" : "Fuera de horario de pedidos"}
     </span>
-    {h?.franja?.hora && <span style={{ fontSize: 12, color: "var(--color-text-secondary)" }}> Hoy {formatHorarioDisplay(h.franja.hora)}</span>}
+    {hoyLabel && <span style={{ fontSize: 12, color: "var(--color-text-secondary)" }}> Hoy {hoyLabel}</span>}
   </div>;
 }
 
@@ -2739,7 +2764,7 @@ function VistaCliente({ comercio, onBack, onNuevoPedido, hideBack = false, backL
         })}
       </div>
     </div>)}
-    {cerrado ? <div style={{ position: "fixed", bottom: 20, left: "50%", transform: "translateX(-50%)", width: "calc(100% - 32px)", maxWidth: 440, zIndex: 50 }}><div style={{ background: "#FCEBEB", border: "0.5px solid #F09595", borderRadius: 14, padding: "14px 18px", display: "flex", alignItems: "center", gap: 12 }}><Dot color="#E24B4A" /><div><div style={{ fontSize: 14, fontWeight: 500, color: "#791F1F" }}>Cerrado en este momento</div><div style={{ fontSize: 12, color: "#A32D2D", marginTop: 1 }}>{hoy?.franja?.hora ? `Hoy: ${formatHorarioDisplay(hoy.franja.hora)}` : "Sin horario para hoy"}</div></div></div></div>
+    {cerrado ? <div style={{ position: "fixed", bottom: 20, left: "50%", transform: "translateX(-50%)", width: "calc(100% - 32px)", maxWidth: 440, zIndex: 50 }}><div style={{ background: "#FCEBEB", border: "0.5px solid #F09595", borderRadius: 14, padding: "14px 18px", display: "flex", alignItems: "center", gap: 12 }}><Dot color="#E24B4A" /><div><div style={{ fontSize: 14, fontWeight: 500, color: "#791F1F" }}>Cerrado en este momento</div><div style={{ fontSize: 12, color: "#A32D2D", marginTop: 1 }}>{getHorarioHoyDisplay(hoy) ? `Hoy: ${getHorarioHoyDisplay(hoy)}` : "Sin horario para hoy"}</div></div></div></div>
       : totalItems > 0 && <div style={{ position: "fixed", bottom: 20, left: "50%", transform: "translateX(-50%)", width: "calc(100% - 32px)", maxWidth: 440, zIndex: 50 }}><button onClick={() => setStep("carrito")} style={{ width: "100%", background: "var(--color-text-primary)", color: "var(--color-background-primary)", border: "none", borderRadius: 16, padding: "15px 20px", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 15, fontWeight: 500, boxShadow: "0 8px 32px rgba(0,0,0,0.22), 0 2px 8px rgba(0,0,0,0.12)" }}><span style={{ background: "rgba(255,255,255,.2)", borderRadius: 99, padding: "3px 11px", fontSize: 13, fontWeight: 400 }}>{totalItems} {totalItems === 1 ? "item" : "items"}</span><span>Ver pedido</span><span>$ {subtotal.toLocaleString("es-AR")}</span></button></div>}
   </div>;
 
@@ -2806,7 +2831,7 @@ function VistaCliente({ comercio, onBack, onNuevoPedido, hideBack = false, backL
           <div style={{ flex: 1 }}>
             <div style={{ fontSize: 15 }}>{e.tipo}</div>
             <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 2 }}>{e.costo === 0 ? "Sin costo adicional" : `+ $ ${e.costo.toLocaleString("es-AR")}`}</div>
-            {e.usaHorarioPropio && <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 4 }}>{e.abierto ? "Disponible ahora" : "Cerrado ahora"}{e.hoyHorario?.franja?.hora ? `  Hoy: ${formatHorarioDisplay(e.hoyHorario.franja.hora)}` : ""}</div>}
+            {e.usaHorarioPropio && <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 4 }}>{e.abierto ? "Disponible ahora" : "Cerrado ahora"}{getHorarioHoyDisplay(e.hoyHorario) ? `  Hoy: ${getHorarioHoyDisplay(e.hoyHorario)}` : ""}</div>}
           </div>
           {envioSelActual?.id === e.id && <Chip c="green">Seleccionado</Chip>}
           {estaCerrado && <Chip c="red">Cerrado</Chip>}
@@ -3054,6 +3079,7 @@ export default function App() {
     formatHorarioDisplay,
     isAbierto,
     getHorarioHoy,
+    getHorarioHoyDisplay,
     parsePositiveInt,
     getWhatsAppUrl,
     getWhatsAppComprobanteUrl,
