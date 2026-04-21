@@ -46,17 +46,26 @@ export function sanitizeHorarios(horarios) {
     .filter((h) => h.dia && h.hora);
 }
 
+function isMinutesWithinRange(mins, open, close) {
+  return close < open ? mins >= open || mins < close : mins >= open && mins < close;
+}
+
 function getHorarioHoy(horarios, now = new Date()) {
   const dow = now.getDay();
   const dayLabel = DIAS[dow];
+  const mins = now.getHours() * 60 + now.getMinutes();
+  const candidatas = [];
   for (const horario of sanitizeHorarios(horarios)) {
     const dia = normalizeText(horario.dia);
     if (!dia) continue;
-    if (dia === dayLabel) return parseHorario(horario.hora);
-    if (DIAS_RANGO[dia]?.includes(dow)) return parseHorario(horario.hora);
-    if (dia.includes(dayLabel)) return parseHorario(horario.hora);
+    const aplica = dia === dayLabel || DIAS_RANGO[dia]?.includes(dow) || dia.includes(dayLabel);
+    if (!aplica) continue;
+    const parsed = parseHorario(horario.hora);
+    if (!parsed) continue;
+    candidatas.push(parsed);
   }
-  return null;
+  if (candidatas.length === 0) return null;
+  return candidatas.find((parsed) => isMinutesWithinRange(mins, parsed.open, parsed.close)) || candidatas[0];
 }
 
 export function isAbiertoAhora(horarios, now = new Date()) {
@@ -64,7 +73,7 @@ export function isAbiertoAhora(horarios, now = new Date()) {
   if (!parsed) return false;
   const mins = now.getHours() * 60 + now.getMinutes();
   const { open, close } = parsed;
-  return close < open ? mins >= open || mins < close : mins >= open && mins < close;
+  return isMinutesWithinRange(mins, open, close);
 }
 
 export function isMenuItemAvailableNow(item, { requireOnline = false, now = new Date() } = {}) {

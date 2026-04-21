@@ -1374,18 +1374,28 @@ function generatePedidoId() {
 function generateTrackingToken() {
   return randomSaltHex(18);
 }
+function isMinutesWithinRange(mins, open, close) {
+  return close < open ? mins >= open || mins < close : mins >= open && mins < close;
+}
 function getHorarioHoy(hs) {
   if (!hs?.length) return null;
-  const dow = new Date().getDay(), dh = DIAS_ES[dow];
+  const now = new Date();
+  const dow = now.getDay(), dh = DIAS_ES[dow];
+  const mins = now.getHours() * 60 + now.getMinutes();
+  const candidatas = [];
   for (const h of hs) {
-    const dl = normalizeText(h.dia);
-    if (dl === dh) return { franja: h, parsed: parseHorario(h.hora) };
-    if (DIAS_RANGO[dl]?.includes(dow)) return { franja: h, parsed: parseHorario(h.hora) };
-    if (dl.includes(dh)) return { franja: h, parsed: parseHorario(h.hora) };
+    const dl = normalizeText(h?.dia);
+    const aplica = dl === dh || DIAS_RANGO[dl]?.includes(dow) || dl.includes(dh);
+    if (!aplica) continue;
+    const parsed = parseHorario(h?.hora);
+    if (!parsed) continue;
+    candidatas.push({ franja: h, parsed });
   }
-  return null;
+  if (candidatas.length === 0) return null;
+  const abierta = candidatas.find(({ parsed }) => isMinutesWithinRange(mins, parsed.open, parsed.close));
+  return abierta || candidatas[0];
 }
-function isAbierto(hs) { const hoy = getHorarioHoy(hs); if (!hoy?.parsed) return false; const now = new Date(), mins = now.getHours() * 60 + now.getMinutes(), { open, close } = hoy.parsed; return close < open ? mins >= open || mins < close : mins >= open && mins < close; }
+function isAbierto(hs) { const hoy = getHorarioHoy(hs); if (!hoy?.parsed) return false; const now = new Date(), mins = now.getHours() * 60 + now.getMinutes(), { open, close } = hoy.parsed; return isMinutesWithinRange(mins, open, close); }
 function timeAgo(iso) { const diff = Math.floor((Date.now() - new Date(iso)) / 1000); if (diff < 60) return `hace ${diff}s`; if (diff < 3600) return `hace ${Math.floor(diff / 60)}min`; return `hace ${Math.floor(diff / 3600)}h`; }
 function normalizeInstagramHandle(value) {
   return String(value || "").trim().replace(/^@+/, "").replace(/\s+/g, "");
