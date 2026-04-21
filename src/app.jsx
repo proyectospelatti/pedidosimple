@@ -3462,43 +3462,59 @@ export default function App() {
     let syncingPedidos = false;
     let syncingComercios = false;
     let syncingUsers = false;
+    let pedidosErrorStreak = 0;
+    let comerciosErrorStreak = 0;
+    let usersErrorStreak = 0;
+    let pedidosForcePending = false;
+    let comerciosForcePending = false;
+    let usersForcePending = false;
     const allowPedidosSync = canUsePedidosPanel || Boolean(trackingPedidoId);
     const allowUsersSync = canUseUsersPanel;
+    const getRetryDelayMs = (streak) => Math.min(15000, 700 * (2 ** Math.min(5, Math.max(0, streak))));
 
-    const syncPedidos = async () => {
+    const syncPedidos = async (force = false) => {
       if (!allowPedidosSync) return;
       if (syncingPedidos) return;
-      if (pedidoUpdateInFlightRef.current > 0) return;
+      if (pedidoUpdateInFlightRef.current > 0) {
+        if (force) queuePedidosSync({ force: true, delayMs: 220 });
+        return;
+      }
       syncingPedidos = true;
       const pedidosRes = await fetchPedidos();
       syncingPedidos = false;
       if (cancelled) return;
       if (pedidoUpdateInFlightRef.current > 0) return;
       if (pedidosRes.error) {
+        pedidosErrorStreak += 1;
         console.error("Error sincronizando pedidos:", pedidosRes.error.message);
+        queuePedidosSync({ force: true, delayMs: getRetryDelayMs(pedidosErrorStreak) });
       } else if (Array.isArray(pedidosRes.data)) {
+        pedidosErrorStreak = 0;
         setPedidos(prev => mergeFetchedPedidos(pedidosRes.data, prev));
       }
     };
 
-    const syncComercios = async () => {
+    const syncComercios = async (force = false) => {
       if (syncingComercios) return;
       if (comercioUpdateInFlightRef.current > 0) return;
-      if (Date.now() - lastLocalComercioMutationAtRef.current < 1200) return;
+      if (!force && Date.now() - lastLocalComercioMutationAtRef.current < 1200) return;
       syncingComercios = true;
       const comerciosRes = await fetchComercios();
       syncingComercios = false;
       if (cancelled) return;
       if (comercioUpdateInFlightRef.current > 0) return;
-      if (Date.now() - lastLocalComercioMutationAtRef.current < 1200) return;
+      if (!force && Date.now() - lastLocalComercioMutationAtRef.current < 1200) return;
       if (comerciosRes.error) {
+        comerciosErrorStreak += 1;
         console.error("Error sincronizando comercios:", comerciosRes.error.message);
+        queueComerciosSync({ force: true, delayMs: getRetryDelayMs(comerciosErrorStreak) });
       } else if (Array.isArray(comerciosRes.data)) {
+        comerciosErrorStreak = 0;
         setData(comerciosRes.data.map(normalizeComercioModel));
       }
     };
 
-    const syncUsers = async () => {
+    const syncUsers = async (force = false) => {
       if (!allowUsersSync) return;
       if (syncingUsers) return;
       syncingUsers = true;
@@ -3506,46 +3522,73 @@ export default function App() {
       syncingUsers = false;
       if (cancelled) return;
       if (usersRes.error) {
+        usersErrorStreak += 1;
         console.error("Error sincronizando usuarios:", usersRes.error.message);
+        queueUsersSync({ force: true, delayMs: getRetryDelayMs(usersErrorStreak) });
         return;
       }
       if (!Array.isArray(usersRes.data)) return;
+      usersErrorStreak = 0;
 
       const comerciosNoEliminados = (dataRef.current || []).filter(c => !isComercioSoftDeleted(c));
       setUsers(mergeFetchedUsers(usersRes.data, comerciosNoEliminados));
     };
 
-    const queuePedidosSync = () => {
-      if (pedidosSyncTimer) return;
+    const queuePedidosSync = (options = {}) => {
+      const force = options?.force === true;
+      const delayMs = Number.isFinite(Number(options?.delayMs)) ? Math.max(0, Number(options.delayMs)) : 180;
+      if (pedidosSyncTimer) {
+        if (force) pedidosForcePending = true;
+        return;
+      }
+      pedidosForcePending = force;
       pedidosSyncTimer = setTimeout(() => {
+        const shouldForce = pedidosForcePending === true;
+        pedidosForcePending = false;
         pedidosSyncTimer = null;
-        syncPedidos();
-      }, 180);
+        syncPedidos(shouldForce);
+      }, delayMs);
     };
-    const queueComerciosSync = () => {
-      if (comerciosSyncTimer) return;
+    const queueComerciosSync = (options = {}) => {
+      const force = options?.force === true;
+      const delayMs = Number.isFinite(Number(options?.delayMs)) ? Math.max(0, Number(options.delayMs)) : 180;
+      if (comerciosSyncTimer) {
+        if (force) comerciosForcePending = true;
+        return;
+      }
+      comerciosForcePending = force;
       comerciosSyncTimer = setTimeout(() => {
+        const shouldForce = comerciosForcePending === true;
+        comerciosForcePending = false;
         comerciosSyncTimer = null;
-        syncComercios();
-      }, 180);
+        syncComercios(shouldForce);
+      }, delayMs);
     };
-    const queueUsersSync = () => {
-      if (usersSyncTimer) return;
+    const queueUsersSync = (options = {}) => {
+      const force = options?.force === true;
+      const delayMs = Number.isFinite(Number(options?.delayMs)) ? Math.max(0, Number(options.delayMs)) : 180;
+      if (usersSyncTimer) {
+        if (force) usersForcePending = true;
+        return;
+      }
+      usersForcePending = force;
       usersSyncTimer = setTimeout(() => {
+        const shouldForce = usersForcePending === true;
+        usersForcePending = false;
         usersSyncTimer = null;
-        syncUsers();
-      }, 180);
+        syncUsers(shouldForce);
+      }, delayMs);
     };
 
     const pedidosSub = allowPedidosSync ? subscribePedidos(() => queuePedidosSync()) : null;
     const comerciosSub = subscribeComercios(() => queueComerciosSync());
-    const pedidosPoll = allowPedidosSync ? setInterval(() => queuePedidosSync(), 2000) : null;
-    const comerciosPoll = setInterval(() => queueComerciosSync(), 7000);
-    const usersPoll = allowUsersSync ? setInterval(() => queueUsersSync(), 7000) : null;
+    const pedidosPoll = allowPedidosSync ? setInterval(() => queuePedidosSync(), 1700) : null;
+    const comerciosPoll = setInterval(() => queueComerciosSync(), 3500);
+    const usersPoll = allowUsersSync ? setInterval(() => queueUsersSync(), 4500) : null;
 
-    syncPedidosNowRef.current = queuePedidosSync;
-    syncComerciosNowRef.current = queueComerciosSync;
-    syncUsersNowRef.current = queueUsersSync;
+    syncPedidosNowRef.current = (options = {}) => queuePedidosSync(options);
+    syncComerciosNowRef.current = (options = {}) => queueComerciosSync(options);
+    syncUsersNowRef.current = (options = {}) => queueUsersSync(options);
 
     const onWake = () => {
       if (allowPedidosSync) queuePedidosSync();
@@ -3557,6 +3600,7 @@ export default function App() {
     };
     if (typeof window !== "undefined") {
       window.addEventListener("focus", onWake);
+      window.addEventListener("online", onWake);
     }
     if (typeof document !== "undefined") {
       document.addEventListener("visibilitychange", onVisibility);
@@ -3573,6 +3617,7 @@ export default function App() {
       if (usersPoll) clearInterval(usersPoll);
       if (typeof window !== "undefined") {
         window.removeEventListener("focus", onWake);
+        window.removeEventListener("online", onWake);
       }
       if (typeof document !== "undefined") {
         document.removeEventListener("visibilitychange", onVisibility);
@@ -3692,12 +3737,17 @@ export default function App() {
     const normalized = normalizeComercioModel(comercio);
     lastLocalComercioMutationAtRef.current = Date.now();
     comercioUpdateInFlightRef.current += 1;
+    let syncDelayMs = 900;
     upsertComercio(normalized)
       .then(({ error }) => {
-        if (error) console.error("Error guardando comercio:", error.message);
+        if (error) {
+          console.error("Error guardando comercio:", error.message);
+          syncDelayMs = 220;
+        }
       })
       .finally(() => {
         comercioUpdateInFlightRef.current = Math.max(0, comercioUpdateInFlightRef.current - 1);
+        syncComerciosNowRef.current?.({ force: true, delayMs: syncDelayMs });
       });
   }
 
@@ -4155,6 +4205,7 @@ export default function App() {
       }
     } finally {
       pedidoUpdateInFlightRef.current -= 1;
+      syncPedidosNowRef.current?.({ force: true, delayMs: 120 });
     }
   }
 
