@@ -787,6 +787,8 @@ export default function VistaCliente({
     ? personalizando.ingredientes.reduce((acc, g) => acc + (ingrTemp[g.id] !== false ? getIngredienteExtra(g) : 0), 0)
     : 0;
   const unidadesPersonalizacion = personalizando ? getItemUnidadesActivas(personalizando) : [];
+  const personalizandoImageUrl = personalizando ? getVersionedImageSrc(personalizando?.imagen, personalizando?.imagenVersion) : "";
+  const showPersonalizandoImage = Boolean(personalizandoImageUrl && !(personalizando?.id != null && itemImageErrorMap[personalizando.id]));
   const unidadSeleccionadaPersonalizacion = unidadesPersonalizacion.length > 0
     ? (unidadesPersonalizacion.find((u) => Number(u.id) === Number(unidadTemp?.id)) || unidadesPersonalizacion[0])
     : null;
@@ -881,6 +883,17 @@ export default function VistaCliente({
   if (step === "menu") return <div style={{ maxWidth: 480, margin: "0 auto", paddingBottom: 100, background: T.bg, color: T.text, fontFamily: fuente.family, minHeight: (isDark || hasCustom) ? "100vh" : undefined }}>
     {personalizando && <div style={{ position: "fixed", inset: 0, zIndex: 100, display: "flex", alignItems: "flex-end", justifyContent: "center", background: "rgba(0,0,0,.4)" }}>
       <div style={{ background: "var(--color-background-primary)", borderRadius: 0, width: "100%", maxWidth: 480, maxHeight: "80vh", display: "flex", flexDirection: "column" }}><div style={{ width: 36, height: 4, borderRadius: 0, background: "var(--color-border-secondary)", margin: "12px auto 0" }} />
+        {showPersonalizandoImage && <div style={{ padding: "10px 20px 0" }}>
+          <img
+            src={personalizandoImageUrl}
+            alt={personalizando.nombre || "Producto"}
+            onError={() => {
+              if (personalizando?.id == null) return;
+              setItemImageErrorMap((prev) => ({ ...prev, [personalizando.id]: true }));
+            }}
+            style={{ display: "block", width: "100%", maxHeight: 220, objectFit: "cover", borderRadius: isModern ? 12 : 0, border: `0.5px solid ${T.border}` }}
+          />
+        </div>}
         <div style={{ padding: "14px 20px 0", display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}><div><div style={{ fontWeight: 500, fontSize: 17 }}>{personalizando.nombre}</div>{personalizando.descripcion && <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 2 }}>{personalizando.descripcion}</div>}</div><button aria-label="Cerrar" onClick={() => setPersonalizando(null)} style={{ background: "var(--color-background-secondary)", border: "none", width: 28, height: 28, borderRadius: 0, cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--color-text-secondary)" }}>x</button></div>
         {unidadesPersonalizacion.length > 0 && <div style={{ padding: "10px 20px 6px", display: "grid", gap: 8 }}>
           <div style={{ fontSize: 11, fontWeight: 500, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: .9 }}>Tamaño</div>
