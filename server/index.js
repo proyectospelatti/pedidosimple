@@ -37,7 +37,7 @@ app.use(cors({
   origin: true,
   credentials: true,
 }));
-app.use(express.json({ limit: "2mb" }));
+app.use(express.json({ limit: "12mb" }));
 
 function ok(res, data) {
   return res.json({ ok: true, data });

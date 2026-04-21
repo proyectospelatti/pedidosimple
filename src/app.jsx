@@ -2955,6 +2955,7 @@ export default function App() {
   const dataRef = useRef(data);
   const pedidoUpdateInFlightRef = useRef(0);
   const comercioUpdateInFlightRef = useRef(0);
+  const lastPersistComercioErrorAtRef = useRef(0);
   const lastLocalComercioMutationAtRef = useRef(0);
   const pedidosSeenRef = useRef(new Set());
   const pedidosSeenReadyRef = useRef(false);
@@ -3008,6 +3009,14 @@ export default function App() {
       reader.readAsDataURL(file);
     });
   }
+  function getDataUrlApproxBytes(dataUrl) {
+    const raw = String(dataUrl || "");
+    const commaIdx = raw.indexOf(",");
+    if (commaIdx < 0) return raw.length;
+    const base64 = raw.slice(commaIdx + 1);
+    const padding = base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0;
+    return Math.max(0, Math.floor((base64.length * 3) / 4) - padding);
+  }
   async function optimizeMenuItemImage(file, onProgress) {
     if (typeof onProgress === "function") onProgress(8);
     const base = await fileToDataUrl(file, (filePercent) => {
@@ -3026,20 +3035,34 @@ export default function App() {
     if (typeof onProgress === "function") onProgress(84);
     const maxWidth = 900;
     const maxHeight = 900;
-    const scale = Math.min(1, maxWidth / img.naturalWidth, maxHeight / img.naturalHeight);
-    const width = Math.max(1, Math.round(img.naturalWidth * scale));
-    const height = Math.max(1, Math.round(img.naturalHeight * scale));
     const canvas = document.createElement("canvas");
-    canvas.width = width;
-    canvas.height = height;
     const ctx = canvas.getContext("2d");
     if (!ctx) return base;
-    ctx.drawImage(img, 0, 0, width, height);
+
+    const maxBytes = 420 * 1024;
+    let scale = Math.min(1, maxWidth / img.naturalWidth, maxHeight / img.naturalHeight);
+    let quality = 0.86;
+    let output = "";
+
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      const width = Math.max(1, Math.round(img.naturalWidth * scale));
+      const height = Math.max(1, Math.round(img.naturalHeight * scale));
+      canvas.width = width;
+      canvas.height = height;
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, width, height);
+      ctx.drawImage(img, 0, 0, width, height);
+      output = canvas.toDataURL("image/jpeg", quality);
+      const approxBytes = getDataUrlApproxBytes(output);
+      if (approxBytes <= maxBytes) break;
+      if (quality > 0.58) {
+        quality = Math.max(0.58, quality - 0.08);
+      } else {
+        scale *= 0.84;
+      }
+    }
     if (typeof onProgress === "function") onProgress(95);
-    const format = file.type === "image/png" ? "image/png" : "image/jpeg";
-    return format === "image/png"
-      ? canvas.toDataURL(format)
-      : canvas.toDataURL(format, 0.88);
+    return output || base;
   }
   async function onMenuItemImageFileChange(e) {
     const file = e.target.files?.[0];
@@ -3067,9 +3090,9 @@ export default function App() {
       setItemImageProgress(100);
       setItemImageMsg("Imagen cargada correctamente.");
       setItemImageMsgTone("success");
-    } catch {
+    } catch (error) {
       setItemImageProgress(0);
-      setItemImageMsg("No se pudo cargar la imagen.");
+      setItemImageMsg(String(error?.message || "No se pudo cargar la imagen."));
       setItemImageMsgTone("error");
     } finally {
       setItemImageBusy(false);
@@ -3798,6 +3821,15 @@ export default function App() {
       .then(({ error }) => {
         if (error) {
           console.error("Error guardando comercio:", error.message);
+          const now = Date.now();
+          if (now - lastPersistComercioErrorAtRef.current > 3500) {
+            if (Number(error?.status) === 413) {
+              notify("No se pudo guardar: la imagen es demasiado pesada para el servidor. Probá con una más liviana.", "error");
+            } else {
+              notify(`No se pudo guardar en servidor: ${error.message || "error de sincronización"}`, "error");
+            }
+            lastPersistComercioErrorAtRef.current = now;
+          }
           syncDelayMs = 220;
         }
       })
