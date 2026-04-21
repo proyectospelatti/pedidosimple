@@ -2879,6 +2879,9 @@ export default function App() {
   const [tab, setTab] = useState("pedidos");
   const [editTab, setEditTab] = useState("menu");
   const [menuEditMode, setMenuEditMode] = useState(false);
+  const [menuSortMode, setMenuSortMode] = useState(false);
+  const [menuDragData, setMenuDragData] = useState(null);
+  const [menuDropTarget, setMenuDropTarget] = useState(null);
   const [modal, setModal] = useState(null);
   const [form, setForm] = useState({});
   const [itemImageMsg, setItemImageMsg] = useState("");
@@ -3083,6 +3086,13 @@ export default function App() {
     setItemImageBusy(false);
     setItemImageMsg("");
   }, [modal]);
+
+  useEffect(() => {
+    if (menuEditMode && tab === "edicion" && editTab === "menu") return;
+    setMenuSortMode(false);
+    setMenuDragData(null);
+    setMenuDropTarget(null);
+  }, [menuEditMode, tab, editTab]);
 
   useEffect(() => {
     savePersistedComercios(data);
@@ -3883,6 +3893,79 @@ export default function App() {
       [menu[fromIdx], menu[toIdx]] = [menu[toIdx], menu[fromIdx]];
       return { ...c, menu };
     });
+  }
+  function moveMenuCategoriaTo(sourceCategoria, targetCategoria) {
+    if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
+    if (!sourceCategoria || !targetCategoria || sourceCategoria === targetCategoria) return;
+    upd(cid, c => {
+      const arr = getMenuCategorias(c);
+      const from = arr.indexOf(sourceCategoria);
+      const to = arr.indexOf(targetCategoria);
+      if (from < 0 || to < 0 || from === to) return c;
+      const next = [...arr];
+      const [moved] = next.splice(from, 1);
+      next.splice(to, 0, moved);
+      return { ...c, contacto: { ...(c.contacto || {}), menuCategorias: next } };
+    });
+  }
+  function moveMenuItemTo(itemId, targetCategoria, targetItemId = null) {
+    if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
+    if (!targetCategoria) return;
+    upd(cid, c => {
+      const menu = [...(c.menu || [])];
+      const fromIdx = menu.findIndex(i => Number(i?.id) === Number(itemId));
+      if (fromIdx < 0) return c;
+      const [rawDragged] = menu.splice(fromIdx, 1);
+      const dragged = rawDragged?.cat === targetCategoria ? rawDragged : { ...rawDragged, cat: targetCategoria };
+      let insertIdx = menu.length;
+      if (targetItemId != null) {
+        const idx = menu.findIndex(i => Number(i?.id) === Number(targetItemId));
+        if (idx >= 0) {
+          insertIdx = idx;
+        } else {
+          let lastTarget = -1;
+          for (let i = 0; i < menu.length; i += 1) {
+            if (menu[i]?.cat === targetCategoria) lastTarget = i;
+          }
+          insertIdx = lastTarget >= 0 ? lastTarget + 1 : menu.length;
+        }
+      } else {
+        let lastTarget = -1;
+        for (let i = 0; i < menu.length; i += 1) {
+          if (menu[i]?.cat === targetCategoria) lastTarget = i;
+        }
+        insertIdx = lastTarget >= 0 ? lastTarget + 1 : menu.length;
+      }
+      menu.splice(insertIdx, 0, dragged);
+      return { ...c, menu };
+    });
+  }
+  function onMenuDragStart(event, payload) {
+    if (!menuEditMode || !menuSortMode) return;
+    if (!payload || !payload.type) return;
+    setMenuDragData(payload);
+    setMenuDropTarget(null);
+    if (event?.dataTransfer) {
+      event.dataTransfer.effectAllowed = "move";
+      try {
+        event.dataTransfer.setData("text/plain", JSON.stringify(payload));
+      } catch { }
+    }
+  }
+  function readMenuDragPayload(event) {
+    if (menuDragData?.type) return menuDragData;
+    const raw = event?.dataTransfer?.getData?.("text/plain");
+    if (!raw) return null;
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed?.type ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+  function resetMenuDragState() {
+    setMenuDragData(null);
+    setMenuDropTarget(null);
   }
 
   async function onNuevoPedido(pedido, options = {}) {
@@ -5676,7 +5759,18 @@ export default function App() {
         <div style={{ marginBottom: 14, display: "grid", gap: 8 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: isMobile ? "wrap" : "nowrap", gap: isMobile ? 8 : 0 }}>
             <span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Categorias del menu ({cats.length})</span>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, width: isMobile ? "100%" : "auto" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, width: isMobile ? "100%" : "auto", flexWrap: isMobile ? "wrap" : "nowrap", justifyContent: isMobile ? "flex-end" : "flex-start" }}>
+              <Btn
+                small
+                disabled={!menuEditMode}
+                onClick={() => {
+                  if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
+                  setMenuSortMode(v => !v);
+                  setMenuDropTarget(null);
+                }}
+              >
+                {menuSortMode ? "Finalizar orden" : "Modo ordenar"}
+              </Btn>
               <input
                 value={newCatName}
                 onChange={e => setNewCatName(e.target.value)}
@@ -5691,7 +5785,40 @@ export default function App() {
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
             {cats.map((cat, idx) => {
               const count = (comercio.menu || []).filter(item => normalizeText(item?.cat) === normalizeText(cat)).length;
-              return <div key={cat} style={{ display: "inline-flex", alignItems: "center", gap: 2 }}>
+              const isCatDropTarget = menuDropTarget?.type === "category" && menuDropTarget?.categoria === cat;
+              return <div
+                key={cat}
+                draggable={menuEditMode && menuSortMode}
+                onDragStart={event => onMenuDragStart(event, { type: "category", categoria: cat })}
+                onDragEnd={resetMenuDragState}
+                onDragOver={event => {
+                  const payload = readMenuDragPayload(event);
+                  if (!menuEditMode || !menuSortMode || payload?.type !== "category" || payload?.categoria === cat) return;
+                  event.preventDefault();
+                  if (!isCatDropTarget) setMenuDropTarget({ type: "category", categoria: cat });
+                }}
+                onDragLeave={() => {
+                  if (isCatDropTarget) setMenuDropTarget(null);
+                }}
+                onDrop={event => {
+                  const payload = readMenuDragPayload(event);
+                  event.preventDefault();
+                  if (payload?.type === "category" && payload?.categoria && payload?.categoria !== cat) {
+                    moveMenuCategoriaTo(payload.categoria, cat);
+                  }
+                  resetMenuDragState();
+                }}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 2,
+                  border: isCatDropTarget ? "1px dashed #1D9E75" : "1px solid transparent",
+                  borderRadius: R.sm,
+                  padding: "2px 3px",
+                  background: isCatDropTarget ? "rgba(29,158,117,0.08)" : "transparent",
+                  cursor: menuEditMode && menuSortMode ? "grab" : "default",
+                }}
+              >
                 <Chip c="gray" small>{count > 0 ? `${cat} (${count})` : cat}</Chip>
                 {menuEditMode && idx > 0 && <IconBtn title={`Subir ${cat}`} onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } upd(cid, c => { const arr = getMenuCategorias(c); const i = arr.indexOf(cat); if (i <= 0) return c; const next = [...arr];[next[i - 1], next[i]] = [next[i], next[i - 1]]; return { ...c, contacto: { ...(c.contacto || {}), menuCategorias: next } }; }); }}>↑</IconBtn>}
                 {menuEditMode && idx < cats.length - 1 && <IconBtn title={`Bajar ${cat}`} onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } upd(cid, c => { const arr = getMenuCategorias(c); const i = arr.indexOf(cat); if (i >= arr.length - 1) return c; const next = [...arr];[next[i], next[i + 1]] = [next[i + 1], next[i]]; return { ...c, contacto: { ...(c.contacto || {}), menuCategorias: next } }; }); }}>↓</IconBtn>}
@@ -5699,19 +5826,103 @@ export default function App() {
               </div>;
             })}
           </div>
+          {menuEditMode && menuSortMode && <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Arrastra una categoria sobre otra para cambiar su posición. También podes arrastrar productos entre categorias.</div>}
         </div>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: isMobile ? "wrap" : "nowrap", gap: isMobile ? 8 : 0, marginBottom: 16 }}><span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>{comercio.menu.length} productos  {comercio.menu.filter(i => i.on).length} activos  {comercio.menu.filter(i => i.on && isMenuItemAvailableInApp(i)).length} visibles en app</span><Btn small disabled={!menuEditMode} onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } setItemImageMsg(""); setItemImageBusy(false); setForm({ nombre: "", cat: cats[0] || "", catCustom: cats.length === 0, descripcion: "", imagen: "", precio: "", variantes: [], minIngredientes: "", maxIngredientes: "", grupoVolumen: "", escalaVolumen: [], disponibleEnApp: true, disponibleParaDelivery: true, sector: "cocina", horarios: [] }); setModal("addItem"); }}>+ Producto</Btn></div>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: isMobile ? "wrap" : "nowrap", gap: isMobile ? 8 : 0, marginBottom: 16 }}>
+          <span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>{comercio.menu.length} productos  {comercio.menu.filter(i => i.on).length} activos  {comercio.menu.filter(i => i.on && isMenuItemAvailableInApp(i)).length} visibles en app</span>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, width: isMobile ? "100%" : "auto", justifyContent: isMobile ? "flex-end" : "flex-start", flexWrap: "wrap" }}>
+            <Btn small disabled={!menuEditMode} onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } setItemImageMsg(""); setItemImageBusy(false); setForm({ nombre: "", cat: cats[0] || "", catCustom: cats.length === 0, descripcion: "", imagen: "", precio: "", variantes: [], minIngredientes: "", maxIngredientes: "", grupoVolumen: "", escalaVolumen: [], disponibleEnApp: true, disponibleParaDelivery: true, sector: "cocina", horarios: [] }); setModal("addItem"); }}>+ Producto</Btn>
+          </div>
+        </div>
         {cats.length === 0 && <div style={{ textAlign: "center", padding: "40px 0", color: "var(--color-text-secondary)" }}><div style={{ fontSize: 28, marginBottom: 8, opacity: .3 }}></div><div style={{ fontSize: 13 }}>Sin productos.</div></div>}
         {cats.map(cat => <div key={cat} style={{ marginBottom: 22 }}>
           {(() => {
             const itemsCat = comercio.menu.filter(i => i.cat === cat);
+            const isCategoryEndDropTarget = menuDropTarget?.type === "category-end" && menuDropTarget?.categoria === cat;
             return <>
-              <div style={{ fontSize: 11, fontWeight: 500, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: 1, marginBottom: 8, paddingLeft: 2 }}>{cat}</div>
+              <div
+                onDragOver={event => {
+                  const payload = readMenuDragPayload(event);
+                  if (!menuEditMode || !menuSortMode || payload?.type !== "item") return;
+                  event.preventDefault();
+                  if (!isCategoryEndDropTarget) setMenuDropTarget({ type: "category-end", categoria: cat });
+                }}
+                onDragLeave={() => {
+                  if (isCategoryEndDropTarget) setMenuDropTarget(null);
+                }}
+                onDrop={event => {
+                  const payload = readMenuDragPayload(event);
+                  event.preventDefault();
+                  if (payload?.type === "item" && payload?.itemId != null) {
+                    moveMenuItemTo(payload.itemId, cat, null);
+                  }
+                  resetMenuDragState();
+                }}
+                style={{
+                  fontSize: 11,
+                  fontWeight: 500,
+                  color: "var(--color-text-secondary)",
+                  textTransform: "uppercase",
+                  letterSpacing: 1,
+                  marginBottom: 8,
+                  paddingLeft: 2,
+                  border: isCategoryEndDropTarget ? "1px dashed #1D9E75" : "1px solid transparent",
+                  borderRadius: R.sm,
+                  paddingTop: isCategoryEndDropTarget ? 6 : 0,
+                  paddingBottom: isCategoryEndDropTarget ? 6 : 0,
+                  background: isCategoryEndDropTarget ? "rgba(29,158,117,0.08)" : "transparent",
+                }}
+              >
+                {cat}
+              </div>
               <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                {itemsCat.length === 0 && <AppCard sx={{ overflow: "hidden" }}><div style={{ padding: "14px 16px", fontSize: 13, color: "var(--color-text-secondary)" }}>Sin productos en esta categoria.</div></AppCard>}
+                {itemsCat.length === 0 && <AppCard
+                  sx={{
+                    overflow: "hidden",
+                    borderColor: isCategoryEndDropTarget ? "#1D9E75" : "divider",
+                    backgroundColor: isCategoryEndDropTarget ? "rgba(29,158,117,0.08)" : "background.paper",
+                  }}
+                >
+                  <div style={{ padding: "14px 16px", fontSize: 13, color: "var(--color-text-secondary)" }}>
+                    {menuEditMode && menuSortMode ? "Solta un producto aca para agregarlo en esta categoria." : "Sin productos en esta categoria."}
+                  </div>
+                </AppCard>}
                 {itemsCat.map((item, idx, arr) => {
                   const expanded = expandedItem === item.id;
-                  return <AppCard key={item.id} sx={{ overflow: "hidden" }}>
+                  const isItemDropTarget = menuDropTarget?.type === "item" && Number(menuDropTarget?.itemId) === Number(item.id);
+                  const isDraggedItem = menuDragData?.type === "item" && Number(menuDragData?.itemId) === Number(item.id);
+                  return <AppCard
+                    key={item.id}
+                    draggable={menuEditMode && menuSortMode}
+                    onDragStart={event => onMenuDragStart(event, { type: "item", itemId: item.id, categoria: item.cat })}
+                    onDragEnd={resetMenuDragState}
+                    onDragOver={event => {
+                      const payload = readMenuDragPayload(event);
+                      if (!menuEditMode || !menuSortMode || payload?.type !== "item") return;
+                      if (Number(payload.itemId) === Number(item.id)) return;
+                      event.preventDefault();
+                      event.stopPropagation();
+                      if (!isItemDropTarget) setMenuDropTarget({ type: "item", itemId: item.id, categoria: cat });
+                    }}
+                    onDragLeave={() => {
+                      if (isItemDropTarget) setMenuDropTarget(null);
+                    }}
+                    onDrop={event => {
+                      const payload = readMenuDragPayload(event);
+                      event.preventDefault();
+                      event.stopPropagation();
+                      if (payload?.type === "item" && payload?.itemId != null && Number(payload.itemId) !== Number(item.id)) {
+                        moveMenuItemTo(payload.itemId, cat, item.id);
+                      }
+                      resetMenuDragState();
+                    }}
+                    sx={{
+                      overflow: "hidden",
+                      borderColor: isItemDropTarget ? "#1D9E75" : "divider",
+                      backgroundColor: isItemDropTarget ? "rgba(29,158,117,0.08)" : "background.paper",
+                      opacity: isDraggedItem ? 0.66 : 1,
+                    }}
+                  >
                     <div style={{ display: "flex", alignItems: isMobile ? "flex-start" : "center", flexDirection: isMobile ? "column" : "row", gap: 12, padding: "14px 16px" }}>
                       <div style={{ flex: 1, width: "100%", minWidth: 0 }}>
                         <div style={{ fontSize: 14, color: item.on ? "var(--color-text-primary)" : "var(--color-text-secondary)" }}>{item.nombre}</div>
@@ -5743,6 +5954,35 @@ export default function App() {
                     </div>}
                   </AppCard>;
                 })}
+                {itemsCat.length > 0 && menuEditMode && menuSortMode && <div
+                  onDragOver={event => {
+                    const payload = readMenuDragPayload(event);
+                    if (payload?.type !== "item") return;
+                    event.preventDefault();
+                    if (!isCategoryEndDropTarget) setMenuDropTarget({ type: "category-end", categoria: cat });
+                  }}
+                  onDragLeave={() => {
+                    if (isCategoryEndDropTarget) setMenuDropTarget(null);
+                  }}
+                  onDrop={event => {
+                    const payload = readMenuDragPayload(event);
+                    event.preventDefault();
+                    if (payload?.type === "item" && payload?.itemId != null) {
+                      moveMenuItemTo(payload.itemId, cat, null);
+                    }
+                    resetMenuDragState();
+                  }}
+                  style={{
+                    padding: "8px 10px",
+                    borderRadius: R.sm,
+                    border: "1px dashed #1D9E75",
+                    fontSize: 12,
+                    color: "var(--color-text-secondary)",
+                    background: isCategoryEndDropTarget ? "rgba(29,158,117,0.12)" : "transparent",
+                  }}
+                >
+                  Soltar aca para enviar al final de {cat}.
+                </div>}
               </div>
             </>;
           })()}
