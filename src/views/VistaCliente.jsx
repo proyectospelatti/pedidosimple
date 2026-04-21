@@ -505,6 +505,14 @@ export default function VistaCliente({
   const isRetiroTipo = (tipo) => normalizeText(tipo).includes("retiro");
   const enviosDeliveryActivos = enviosActivos.filter((e) => !isRetiroTipo(e.tipo));
   const deliveryDisponible = enviosDeliveryActivos.some((e) => e.abierto);
+  const deliveryHorariosHoyLabel = enviosDeliveryActivos
+    .map((e) => {
+      const label = e.usaHorarioPropio ? formatHorarioHoy(e.hoyHorario) : "";
+      if (!label) return "";
+      return enviosDeliveryActivos.length > 1 ? `${e.tipo}: ${label}` : label;
+    })
+    .filter(Boolean)
+    .join("  |  ");
   const deliveryMensaje = !comercioAbierto
     ? (formatHorarioHoy(hoy) ? `Fuera de horario de pedidos. Hoy: ${formatHorarioHoy(hoy)}` : "Fuera de horario de pedidos.")
     : carritoTieneSoloRetiro
@@ -513,7 +521,7 @@ export default function VistaCliente({
       ? (limitarDeliveryPorApertura ? "En este horario solo está disponible el retiro en local." : limitarRetiroPorApertura ? "En este horario solo está disponible el delivery." : "Este comercio no tiene un metodo de delivery activo.")
       : deliveryDisponible
         ? "Hay envio disponible en este momento."
-        : "Ahora mismo no hay delivery disponible por horario.";
+        : (deliveryHorariosHoyLabel ? `Ahora mismo no hay delivery disponible por horario. Hoy: ${deliveryHorariosHoyLabel}` : "Ahora mismo no hay delivery disponible por horario.");
   const envioSelActual = envioSel ? enviosActivos.find((e) => e.id === envioSel.id) || null : null;
   const envioSeleccionado = envioSelActual || envioSel || null;
   const total = subtotal + Number(envioSeleccionado?.costo ?? 0);
