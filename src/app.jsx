@@ -2910,7 +2910,9 @@ export default function App() {
   const [modal, setModal] = useState(null);
   const [form, setForm] = useState({});
   const [itemImageMsg, setItemImageMsg] = useState("");
+  const [itemImageMsgTone, setItemImageMsgTone] = useState("info");
   const [itemImageBusy, setItemImageBusy] = useState(false);
+  const [itemImageProgress, setItemImageProgress] = useState(0);
   const [editId, setEditId] = useState(null);
   const [expandedItem, setExpandedItem] = useState(null);
   const [newIngr, setNewIngr] = useState({});
@@ -2992,23 +2994,36 @@ export default function App() {
       setConfirmAction(null);
     }
   }
-  function fileToDataUrl(file) {
+  function fileToDataUrl(file, onProgress) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
+      reader.onprogress = (event) => {
+        if (!event?.lengthComputable || typeof onProgress !== "function") return;
+        const ratio = event.total > 0 ? event.loaded / event.total : 0;
+        const percent = Math.max(0, Math.min(100, Math.round(ratio * 100)));
+        onProgress(percent);
+      };
       reader.onload = () => resolve(String(reader.result || ""));
       reader.onerror = () => reject(new Error("No se pudo leer el archivo"));
       reader.readAsDataURL(file);
     });
   }
-  async function optimizeMenuItemImage(file) {
-    const base = await fileToDataUrl(file);
+  async function optimizeMenuItemImage(file, onProgress) {
+    if (typeof onProgress === "function") onProgress(8);
+    const base = await fileToDataUrl(file, (filePercent) => {
+      if (typeof onProgress !== "function") return;
+      const mapped = 8 + Math.round((Math.max(0, Math.min(100, filePercent)) * 54) / 100);
+      onProgress(mapped);
+    });
     if (typeof window === "undefined") return base;
+    if (typeof onProgress === "function") onProgress(70);
     const img = await new Promise((resolve, reject) => {
       const i = new Image();
       i.onload = () => resolve(i);
       i.onerror = () => reject(new Error("No se pudo cargar la imagen"));
       i.src = base;
     });
+    if (typeof onProgress === "function") onProgress(84);
     const maxWidth = 900;
     const maxHeight = 900;
     const scale = Math.min(1, maxWidth / img.naturalWidth, maxHeight / img.naturalHeight);
@@ -3020,6 +3035,7 @@ export default function App() {
     const ctx = canvas.getContext("2d");
     if (!ctx) return base;
     ctx.drawImage(img, 0, 0, width, height);
+    if (typeof onProgress === "function") onProgress(95);
     const format = file.type === "image/png" ? "image/png" : "image/jpeg";
     return format === "image/png"
       ? canvas.toDataURL(format)
@@ -3031,20 +3047,30 @@ export default function App() {
     if (!file) return;
     if (!String(file.type || "").startsWith("image/")) {
       setItemImageMsg("El archivo debe ser una imagen.");
+      setItemImageMsgTone("error");
+      setItemImageProgress(0);
       return;
     }
     if (file.size > 8 * 1024 * 1024) {
       setItemImageMsg("La imagen es muy pesada (max. 8MB).");
+      setItemImageMsgTone("error");
+      setItemImageProgress(0);
       return;
     }
     setItemImageBusy(true);
-    setItemImageMsg("");
+    setItemImageProgress(4);
+    setItemImageMsg("Cargando imagen...");
+    setItemImageMsgTone("info");
     try {
-      const data = await optimizeMenuItemImage(file);
+      const data = await optimizeMenuItemImage(file, (progress) => setItemImageProgress(Math.max(4, Math.min(99, Number(progress) || 0))));
       setForm((f) => ({ ...f, imagen: data }));
-      setItemImageMsg("Imagen cargada.");
+      setItemImageProgress(100);
+      setItemImageMsg("Imagen cargada correctamente.");
+      setItemImageMsgTone("success");
     } catch {
+      setItemImageProgress(0);
       setItemImageMsg("No se pudo cargar la imagen.");
+      setItemImageMsgTone("error");
     } finally {
       setItemImageBusy(false);
     }
@@ -3052,6 +3078,8 @@ export default function App() {
   function clearMenuItemImage() {
     setForm((f) => ({ ...f, imagen: "" }));
     setItemImageMsg("Imagen eliminada.");
+    setItemImageMsgTone("info");
+    setItemImageProgress(0);
   }
   function withToasts(node) {
     return <>{node}<ToastStack toasts={toasts} onClose={closeToast} /></>;
@@ -3111,6 +3139,8 @@ export default function App() {
     if (modal === "addItem" || modal === "editItem") return;
     setItemImageBusy(false);
     setItemImageMsg("");
+    setItemImageMsgTone("info");
+    setItemImageProgress(0);
   }, [modal]);
 
   useEffect(() => {
@@ -4953,11 +4983,17 @@ export default function App() {
         <Field label="Imagen del producto (opcional)" hint="JPG / PNG / WebP">
           <div style={{ display: "grid", gap: 8 }}>
             <input type="file" accept="image/png,image/jpeg,image/webp" onChange={onMenuItemImageFileChange} style={{ width: "100%", boxSizing: "border-box" }} />
-            <input value={form.imagen || ""} onChange={e => setForm(f => ({ ...f, imagen: e.target.value }))} placeholder="o pega una URL de imagen (https://...)" style={{ width: "100%", boxSizing: "border-box" }} />
+            {(itemImageBusy || itemImageProgress > 0) && <div style={{ display: "grid", gap: 5 }}>
+              <div style={{ height: 8, borderRadius: 999, overflow: "hidden", border: "0.5px solid var(--color-border-secondary)", background: "var(--color-background-secondary)" }}>
+                <div style={{ width: `${Math.max(0, Math.min(100, Number(itemImageProgress) || 0))}%`, height: "100%", background: "#1D9E75", transition: "width .18s ease" }} />
+              </div>
+              <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>
+                {itemImageBusy ? `Procesando imagen... ${Math.max(1, Math.min(99, Number(itemImageProgress) || 0))}%` : `${Math.max(0, Math.min(100, Number(itemImageProgress) || 0))}%`}
+              </div>
+            </div>}
             <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
               <Btn small onClick={clearMenuItemImage} disabled={!form.imagen || itemImageBusy}>Quitar imagen</Btn>
-              {itemImageBusy && <span style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Procesando imagen...</span>}
-              {!itemImageBusy && itemImageMsg && <span style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>{itemImageMsg}</span>}
+              {itemImageMsg && <span style={{ fontSize: 12, color: itemImageMsgTone === "error" ? "var(--color-text-danger)" : itemImageMsgTone === "success" ? "#1D9E75" : "var(--color-text-secondary)" }}>{itemImageMsg}</span>}
             </div>
             {form.imagen && <div style={{ border: "0.5px solid var(--color-border-tertiary)", borderRadius: R.md, overflow: "hidden", background: "var(--color-background-primary)" }}>
               <img src={form.imagen} alt="Preview del producto" style={{ display: "block", width: "100%", maxHeight: 210, objectFit: "cover" }} />
@@ -5913,7 +5949,7 @@ export default function App() {
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: isMobile ? "wrap" : "nowrap", gap: isMobile ? 8 : 0, marginBottom: 16 }}>
           <span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>{comercio.menu.length} productos  {comercio.menu.filter(i => i.on).length} activos  {comercio.menu.filter(i => i.on && isMenuItemAvailableInApp(i)).length} visibles en app</span>
           <div style={{ display: "flex", alignItems: "center", gap: 8, width: isMobile ? "100%" : "auto", justifyContent: isMobile ? "flex-end" : "flex-start", flexWrap: "wrap" }}>
-            <Btn small disabled={!menuEditMode} onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } setItemImageMsg(""); setItemImageBusy(false); setForm({ nombre: "", cat: cats[0] || "", catCustom: cats.length === 0, descripcion: "", imagen: "", precio: "", variantes: [], minIngredientes: "", maxIngredientes: "", grupoVolumen: "", escalaVolumen: [], disponibleEnApp: true, disponibleParaDelivery: true, sector: "cocina", horarios: [] }); setModal("addItem"); }}>+ Producto</Btn>
+            <Btn small disabled={!menuEditMode} onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } setItemImageMsg(""); setItemImageMsgTone("info"); setItemImageBusy(false); setItemImageProgress(0); setForm({ nombre: "", cat: cats[0] || "", catCustom: cats.length === 0, descripcion: "", imagen: "", precio: "", variantes: [], minIngredientes: "", maxIngredientes: "", grupoVolumen: "", escalaVolumen: [], disponibleEnApp: true, disponibleParaDelivery: true, sector: "cocina", horarios: [] }); setModal("addItem"); }}>+ Producto</Btn>
           </div>
         </div>
         {cats.length === 0 && <div style={{ textAlign: "center", padding: "40px 0", color: "var(--color-text-secondary)" }}><div style={{ fontSize: 28, marginBottom: 8, opacity: .3 }}></div><div style={{ fontSize: 13 }}>Sin productos.</div></div>}
@@ -6020,7 +6056,7 @@ export default function App() {
                         <Toggle val={item.on} onChange={v => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } updItem(item.id, i => ({ ...i, on: v })); }} size={20} />
                         {idx > 0 && <IconBtn title="Subir producto" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } moveMenuItem(item.id, cat, -1); }}>{"\u2191"}</IconBtn>}
                         {idx < arr.length - 1 && <IconBtn title="Bajar producto" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } moveMenuItem(item.id, cat, 1); }}>{"\u2193"}</IconBtn>}
-                        <IconBtn title="Editar producto" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } const variantesDraft = getItemUnidadesActivas(item).map(u => ({ nombre: u.nombre, precio: String(u.precio), grupoCantidad: u.grupoCantidad ? String(u.grupoCantidad) : "", ...(Object.prototype.hasOwnProperty.call(u, "esMitad") ? { esMitad: u.esMitad === true } : {}) })); const variantesConSugerencias = item.grupoVolumen ? completarGrupoCantidadVariantes(variantesDraft) : variantesDraft; setItemImageMsg(""); setItemImageBusy(false); setForm({ nombre: item.nombre, cat: item.cat, descripcion: item.descripcion || "", imagen: item.imagen || "", precio: item.precio, variantes: comercio?.mitadItemRequerido ? completarEsMitadVariantes(variantesConSugerencias) : variantesConSugerencias, minIngredientes: item.minIngredientes || "", maxIngredientes: item.maxIngredientes || "", etiqueta: item.etiqueta || "", precioOriginal: item.precioOriginal || "", grupoVolumen: item.grupoVolumen || "", escalaVolumen: (item.escalaVolumen || []).map(e => ({ desde: String(e.desde), precioPorUnidad: e.precioPorUnidad ? String(e.precioPorUnidad) : "", precioTotal: e.precioTotal ? String(e.precioTotal) : "" })), disponibleEnApp: item.disponibleEnApp !== false, disponibleParaDelivery: item.disponibleParaDelivery !== false, sector: normalizeMenuSector(item.sector), horarios: normalizeHorarioRowsForEditor(item.horarios || []) }); setEditId(item.id); setModal("editItem"); }}><svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></IconBtn>
+                        <IconBtn title="Editar producto" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } const variantesDraft = getItemUnidadesActivas(item).map(u => ({ nombre: u.nombre, precio: String(u.precio), grupoCantidad: u.grupoCantidad ? String(u.grupoCantidad) : "", ...(Object.prototype.hasOwnProperty.call(u, "esMitad") ? { esMitad: u.esMitad === true } : {}) })); const variantesConSugerencias = item.grupoVolumen ? completarGrupoCantidadVariantes(variantesDraft) : variantesDraft; setItemImageMsg(""); setItemImageMsgTone("info"); setItemImageBusy(false); setItemImageProgress(0); setForm({ nombre: item.nombre, cat: item.cat, descripcion: item.descripcion || "", imagen: item.imagen || "", precio: item.precio, variantes: comercio?.mitadItemRequerido ? completarEsMitadVariantes(variantesConSugerencias) : variantesConSugerencias, minIngredientes: item.minIngredientes || "", maxIngredientes: item.maxIngredientes || "", etiqueta: item.etiqueta || "", precioOriginal: item.precioOriginal || "", grupoVolumen: item.grupoVolumen || "", escalaVolumen: (item.escalaVolumen || []).map(e => ({ desde: String(e.desde), precioPorUnidad: e.precioPorUnidad ? String(e.precioPorUnidad) : "", precioTotal: e.precioTotal ? String(e.precioTotal) : "" })), disponibleEnApp: item.disponibleEnApp !== false, disponibleParaDelivery: item.disponibleParaDelivery !== false, sector: normalizeMenuSector(item.sector), horarios: normalizeHorarioRowsForEditor(item.horarios || []) }); setEditId(item.id); setModal("editItem"); }}><svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></IconBtn>
                         <IconBtn danger title="Eliminar producto" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } askConfirm({ title: "Eliminar producto", message: `Se eliminará \"${item.nombre}\" del menu. Esta accion no se puede deshacer.`, confirmLabel: "Eliminar producto", onConfirm: () => upd(cid, c => ({ ...c, menu: c.menu.filter(i => i.id !== item.id) })), danger: true }); }}>x</IconBtn>
                       </div>
                     </div>
