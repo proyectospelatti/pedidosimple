@@ -2,8 +2,13 @@ const DIAS = ["domingo", "lunes", "martes", "miercoles", "jueves", "viernes", "s
 
 const DIAS_RANGO = {
   "lunes a viernes": [1, 2, 3, 4, 5],
+  "lunes a sabado": [1, 2, 3, 4, 5, 6],
   "lunes a sabados": [1, 2, 3, 4, 5, 6],
+  "lunes a domingo": [0, 1, 2, 3, 4, 5, 6],
   "martes a domingo": [2, 3, 4, 5, 6, 0],
+  "martes a sabado": [2, 3, 4, 5, 6],
+  "sabados y domingos": [6, 0],
+  "fines de semana": [6, 0],
   "todos los dias": [0, 1, 2, 3, 4, 5, 6],
 };
 
