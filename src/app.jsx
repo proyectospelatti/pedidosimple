@@ -5114,6 +5114,8 @@ export default function App() {
           const unidades = buildUnidadesFromForm(form);
           const precioBase = normalizeMoney(form.precio);
           const precioFinal = precioBase > 0 ? precioBase : (unidades[0]?.precio || 0);
+          const imagenFinal = String(form.imagen || "").trim();
+          const imagenVersionNueva = Date.now();
           if (!form.nombre || precioFinal <= 0) return;
           const precioOriginalFinal = normalizeMoney(form.precioOriginal);
           if (precioOriginalFinal > 0 && precioOriginalFinal <= precioFinal) { notify("El precio original debe ser mayor al precio actual.", "error"); return; }
@@ -5139,7 +5141,10 @@ export default function App() {
                   nombre: form.nombre,
                   cat: categoriaSeleccionada || i.cat,
                   descripcion: form.descripcion || "",
-                  imagen: String(form.imagen || "").trim(),
+                  imagen: imagenFinal,
+                  imagenVersion: imagenFinal
+                    ? (String(i.imagen || "").trim() === imagenFinal ? (i.imagenVersion || imagenVersionNueva) : imagenVersionNueva)
+                    : null,
                   precio: precioFinal,
                   unidades,
                   minIngredientes,
@@ -5161,7 +5166,7 @@ export default function App() {
               const updated = withMenuCategoria(c, categoriaSeleccionada);
               return {
                 ...updated,
-                menu: [...updated.menu, { id, cat: categoriaSeleccionada, nombre: form.nombre, descripcion: form.descripcion || "", imagen: String(form.imagen || "").trim(), precio: precioFinal, unidades, minIngredientes, maxIngredientes, on: true, ingredientes: [], disponibleEnApp: form.disponibleEnApp !== false, disponibleParaDelivery: form.disponibleParaDelivery !== false, sector: normalizeMenuSector(form.sector), etiqueta: String(form.etiqueta || "").trim(), precioOriginal: normalizeMoney(form.precioOriginal), grupoVolumen: String(form.grupoVolumen || "").trim().toLowerCase() || null, escalaVolumen: escalasVolumen, horarios }],
+                menu: [...updated.menu, { id, cat: categoriaSeleccionada, nombre: form.nombre, descripcion: form.descripcion || "", imagen: imagenFinal, imagenVersion: imagenFinal ? imagenVersionNueva : null, precio: precioFinal, unidades, minIngredientes, maxIngredientes, on: true, ingredientes: [], disponibleEnApp: form.disponibleEnApp !== false, disponibleParaDelivery: form.disponibleParaDelivery !== false, sector: normalizeMenuSector(form.sector), etiqueta: String(form.etiqueta || "").trim(), precioOriginal: normalizeMoney(form.precioOriginal), grupoVolumen: String(form.grupoVolumen || "").trim().toLowerCase() || null, escalaVolumen: escalasVolumen, horarios }],
               };
             });
           }

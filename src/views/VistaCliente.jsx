@@ -24,6 +24,13 @@ export default function VistaCliente({
     if (hoyValue?.franja?.hora) return formatHorarioDisplay(hoyValue.franja.hora);
     return "";
   };
+  const getVersionedImageSrc = (url, version) => {
+    const raw = String(url || "").trim();
+    if (!raw) return "";
+    if (raw.startsWith("data:")) return raw;
+    if (version == null || version === "") return raw;
+    return `${raw}${raw.includes("?") ? "&" : "?"}v=${encodeURIComponent(String(version))}`;
+  };
   const getIngredienteExtra = (ing) => {
     const parsed = Number(ing?.extra || 0);
     if (!Number.isFinite(parsed) || parsed <= 0) return 0;
@@ -763,7 +770,7 @@ export default function VistaCliente({
       const ex = p.find((c) => c.key === key);
       return ex
         ? p.map((c) => c.key === key ? { ...c, qty: c.qty + addQty } : c)
-        : [...p, { key, itemId: item.id, nombre: nombreCarrito, imagen: String(item.imagen || "").trim(), disponibleParaDelivery: item.disponibleParaDelivery !== false, precio: precioUnitario, precioBase, precioExtras: extrasSeleccionados, qty: addQty, ingredientes: ingActivos, unidad: unidadSel ? { id: unidadSel.id, nombre: unidadSel.nombre, precio: unidadSel.precio, ...(unidadSel.grupoCantidad ? { grupoCantidad: unidadSel.grupoCantidad } : {}), ...(unidadSel.esMitad ? { esMitad: true } : {}) } : null, grupoCantidad: unidadSel ? getCantidadGrupoPorItem({ unidad: unidadSel }) : 1, grupoVolumen: item.grupoVolumen || null, escalaVolumen: normalizeEscalasVolumen(item.escalaVolumen || []) }];
+        : [...p, { key, itemId: item.id, nombre: nombreCarrito, imagen: String(item.imagen || "").trim(), imagenVersion: item?.imagenVersion ?? null, disponibleParaDelivery: item.disponibleParaDelivery !== false, precio: precioUnitario, precioBase, precioExtras: extrasSeleccionados, qty: addQty, ingredientes: ingActivos, unidad: unidadSel ? { id: unidadSel.id, nombre: unidadSel.nombre, precio: unidadSel.precio, ...(unidadSel.grupoCantidad ? { grupoCantidad: unidadSel.grupoCantidad } : {}), ...(unidadSel.esMitad ? { esMitad: true } : {}) } : null, grupoCantidad: unidadSel ? getCantidadGrupoPorItem({ unidad: unidadSel }) : 1, grupoVolumen: item.grupoVolumen || null, escalaVolumen: normalizeEscalasVolumen(item.escalaVolumen || []) }];
     });
     if (comercio?.mitadItemRequerido && unidadSel && esVarianteMitad(unidadSel)) {
       if (typeof notify === "function") notify("Recordá elegir la otra mitad para completar la pizza.", "info");
@@ -1058,7 +1065,7 @@ export default function VistaCliente({
         {menuFiltrado.filter((i) => i.cat === cat).map((item) => {
           const enC = carrito.filter((c) => c.itemId === item.id).reduce((a, c) => a + c.qty, 0);
           const isFav = Boolean(favoritos[item.id]);
-          const imageUrl = String(item?.imagen || "").trim();
+          const imageUrl = getVersionedImageSrc(item?.imagen, item?.imagenVersion);
           const showImage = imageUrl && !itemImageErrorMap[item.id];
           return <div key={item.id} className="anim-card-hover" style={{ ...S.card, padding: "14px 16px", display: "flex", alignItems: "center", gap: 14, opacity: cerrado ? .55 : 1, position: "relative", overflow: "hidden", background: T.bgCard, border: T.cardBorder, borderRadius: T.cardRadius, boxShadow: T.cardShadow, color: T.text, ...(esPromo ? { borderColor: "rgba(255,107,0,0.55)", background: isDark ? "rgba(255,107,0,0.12)" : "rgba(255,107,0,0.08)", borderLeft: `3px solid #FF6B00` } : {}) }}>
             {item.etiqueta && <div style={{ position: "absolute", top: 0, right: 0, background: STATUS.error.urgent, color: "#fff", fontSize: 11, fontWeight: 700, padding: "3px 10px", borderBottomLeftRadius: isModern ? 10 : 0, letterSpacing: 0.3 }}>{item.etiqueta}</div>}
@@ -1093,7 +1100,7 @@ export default function VistaCliente({
     <div style={{ ...S.card, overflow: "hidden", marginBottom: 16 }}>
       {carrito.map((c, idx, arr) => <div key={c.key}>
         <div style={{ display: "flex", alignItems: "center", gap: 14, padding: "13px 16px" }}>
-          {c.imagen && <img src={c.imagen} alt={c.nombre || "Producto"} style={{ width: 56, height: 56, objectFit: "cover", borderRadius: isModern ? 10 : 0, border: `0.5px solid ${T.border}`, flexShrink: 0 }} />}
+          {c.imagen && <img src={getVersionedImageSrc(c.imagen, c.imagenVersion)} alt={c.nombre || "Producto"} style={{ width: 56, height: 56, objectFit: "cover", borderRadius: isModern ? 10 : 0, border: `0.5px solid ${T.border}`, flexShrink: 0 }} />}
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: 15 }}>{c.nombre}</div>
             <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 3 }}>{c.ingredientes.map((g) => formatIngredienteTexto(g)).filter(Boolean).join(", ")}</div>
