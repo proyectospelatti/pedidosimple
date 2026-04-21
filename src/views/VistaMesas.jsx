@@ -8,6 +8,7 @@ import {
   unregisterMesasPresence,
   upsertMesasState,
 } from "../lib/db";
+import { isMenuItemAvailableNow } from "../lib/itemAvailability";
 
 const ESTADOS_MESA = {
   libre: { label: "Libre", color: "#16A34A", bg: "#E8F5E9" },
@@ -1209,7 +1210,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   }, [dragObjeto, resizeObjeto, planoWidth, planoHeight, snapEnabled, mesas, applyCenterAlignmentGuides, clearAlignGuides]);
 
   // Menu del comercio
-  const menuActivos = (comercio?.menu || []).filter(i => i.on);
+  const menuActivos = (comercio?.menu || []).filter((i) => isMenuItemAvailableNow(i, { requireOnline: false }));
   const cats = [...new Set(menuActivos.map(i => i.cat))];
   const menuFiltrado = menuActivos.filter(item => {
     if (catActiva && item.cat !== catActiva) return false;

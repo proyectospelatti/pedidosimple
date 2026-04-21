@@ -6,6 +6,7 @@ import {
   SectionHeader,
 } from "../ui/designSystem";
 import { STATUS, SOCIAL } from "../ui/colors";
+import { isMenuItemAvailableNow } from "../lib/itemAvailability";
 
 /** Esquinas poco redondeadas: cajas más cuadradas y formales */
 const R = "0px";
@@ -261,7 +262,7 @@ export default function VistaPedidos({
   const { Avatar, Btn, Chip, Divider, Modal, notify, askConfirm } = ui;
   const { timeAgo, getPagoEstadoInfo, getWhatsAppUrl } = utils;
   const menuActivos = useMemo(
-    () => (Array.isArray(comercioMenu) ? comercioMenu : []).filter((i) => i?.on !== false),
+    () => (Array.isArray(comercioMenu) ? comercioMenu : []).filter((i) => isMenuItemAvailableNow(i, { requireOnline: false })),
     [comercioMenu],
   );
   const enviosActivos = useMemo(

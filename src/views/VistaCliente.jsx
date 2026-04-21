@@ -1,5 +1,6 @@
 ﻿import { useEffect, useRef, useState, useMemo } from "react";
 import { STATUS, SOCIAL, GRADIENTS, MENU_FONTS } from "../ui/colors";
+import { isMenuItemAvailableNow } from "../lib/itemAvailability";
 
 export default function VistaCliente({
   comercio,
@@ -32,7 +33,7 @@ export default function VistaCliente({
     return `${nombre} (+$ ${formatMoney(extra)})`;
   };
   const getPedidoTrackingKey = (pedido) => String(pedido?.trackingToken || pedido?.tracking_token || pedido?.id || "").trim();
-  const isMenuItemAvailableInApp = (item) => item?.disponibleEnApp !== false;
+  const isMenuItemAvailableInApp = (item) => isMenuItemAvailableNow(item, { requireOnline: true });
   const getItemUnidadesActivas = (item) => {
     const unidades = Array.isArray(item?.unidades) ? item.unidades : [];
     return unidades
@@ -549,6 +550,7 @@ export default function VistaCliente({
   const mercadoPagoBloqueado = pagoEsMercadoPago && !mercadoPagoConfigurado;
   const bannerUrl = String(comercio.contacto?.banner || "").trim();
   const [showBanner, setShowBanner] = useState(Boolean(bannerUrl));
+  const [itemImageErrorMap, setItemImageErrorMap] = useState({});
 
   // -- Personalizacion del menu --
   const tema = comercio.menuTema || "clasico";
@@ -680,6 +682,10 @@ export default function VistaCliente({
     setShowBanner(Boolean(bannerUrl));
   }, [bannerUrl]);
 
+  useEffect(() => {
+    setItemImageErrorMap({});
+  }, [comercio?.id, comercio?.menu]);
+
   function abrirPersonalizar(item) {
     const limite = parsePositiveInt(item.maxIngredientes);
     const minimo = parsePositiveInt(item.minIngredientes);
@@ -734,7 +740,7 @@ export default function VistaCliente({
       const ex = p.find((c) => c.key === key);
       return ex
         ? p.map((c) => c.key === key ? { ...c, qty: c.qty + addQty } : c)
-        : [...p, { key, itemId: item.id, nombre: nombreCarrito, precio: precioUnitario, precioBase, precioExtras: extrasSeleccionados, qty: addQty, ingredientes: ingActivos, unidad: unidadSel ? { id: unidadSel.id, nombre: unidadSel.nombre, precio: unidadSel.precio, ...(unidadSel.grupoCantidad ? { grupoCantidad: unidadSel.grupoCantidad } : {}), ...(unidadSel.esMitad ? { esMitad: true } : {}) } : null, grupoCantidad: unidadSel ? getCantidadGrupoPorItem({ unidad: unidadSel }) : 1, grupoVolumen: item.grupoVolumen || null, escalaVolumen: normalizeEscalasVolumen(item.escalaVolumen || []) }];
+        : [...p, { key, itemId: item.id, nombre: nombreCarrito, imagen: String(item.imagen || "").trim(), precio: precioUnitario, precioBase, precioExtras: extrasSeleccionados, qty: addQty, ingredientes: ingActivos, unidad: unidadSel ? { id: unidadSel.id, nombre: unidadSel.nombre, precio: unidadSel.precio, ...(unidadSel.grupoCantidad ? { grupoCantidad: unidadSel.grupoCantidad } : {}), ...(unidadSel.esMitad ? { esMitad: true } : {}) } : null, grupoCantidad: unidadSel ? getCantidadGrupoPorItem({ unidad: unidadSel }) : 1, grupoVolumen: item.grupoVolumen || null, escalaVolumen: normalizeEscalasVolumen(item.escalaVolumen || []) }];
     });
     if (comercio?.mitadItemRequerido && unidadSel && esVarianteMitad(unidadSel)) {
       if (typeof notify === "function") notify("Recordá elegir la otra mitad para completar la pizza.", "info");
@@ -1029,9 +1035,12 @@ export default function VistaCliente({
         {menuFiltrado.filter((i) => i.cat === cat).map((item) => {
           const enC = carrito.filter((c) => c.itemId === item.id).reduce((a, c) => a + c.qty, 0);
           const isFav = Boolean(favoritos[item.id]);
+          const imageUrl = String(item?.imagen || "").trim();
+          const showImage = imageUrl && !itemImageErrorMap[item.id];
           return <div key={item.id} className="anim-card-hover" style={{ ...S.card, padding: "14px 16px", display: "flex", alignItems: "center", gap: 14, opacity: cerrado ? .55 : 1, position: "relative", overflow: "hidden", background: T.bgCard, border: T.cardBorder, borderRadius: T.cardRadius, boxShadow: T.cardShadow, color: T.text, ...(esPromo ? { borderColor: "rgba(255,107,0,0.55)", background: isDark ? "rgba(255,107,0,0.12)" : "rgba(255,107,0,0.08)", borderLeft: `3px solid #FF6B00` } : {}) }}>
             {item.etiqueta && <div style={{ position: "absolute", top: 0, right: 0, background: STATUS.error.urgent, color: "#fff", fontSize: 11, fontWeight: 700, padding: "3px 10px", borderBottomLeftRadius: isModern ? 10 : 0, letterSpacing: 0.3 }}>{item.etiqueta}</div>}
             <button aria-label={isFav ? "Quitar de favoritos" : "Agregar a favoritos"} onClick={(e) => { e.stopPropagation(); toggleFav(item.id); }} style={{ position: "absolute", top: 4, right: item.etiqueta ? 80 : 4, background: "none", border: "none", cursor: "pointer", padding: 3, fontSize: 16, lineHeight: 1, color: isFav ? "#F59E0B" : `${T.textSec}77`, zIndex: 1, transition: "color 0.15s" }}>{isFav ? "\u2605" : "\u2606"}</button>
+            {showImage && <img src={imageUrl} alt={item.nombre || "Producto"} onError={() => setItemImageErrorMap(prev => ({ ...prev, [item.id]: true }))} style={{ width: 72, height: 72, borderRadius: isModern ? 10 : 0, objectFit: "cover", flexShrink: 0, border: `0.5px solid ${T.border}` }} />}
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontSize: 15, paddingRight: item.etiqueta ? 60 : 0, color: T.text }}>{item.nombre}</div>
               {item.descripcion && <div style={{ fontSize: 13, color: T.textSec, marginTop: 3, lineHeight: 1.4 }}>{item.descripcion}</div>}
@@ -1060,6 +1069,7 @@ export default function VistaCliente({
     <div style={{ ...S.card, overflow: "hidden", marginBottom: 16 }}>
       {carrito.map((c, idx, arr) => <div key={c.key}>
         <div style={{ display: "flex", alignItems: "center", gap: 14, padding: "13px 16px" }}>
+          {c.imagen && <img src={c.imagen} alt={c.nombre || "Producto"} style={{ width: 56, height: 56, objectFit: "cover", borderRadius: isModern ? 10 : 0, border: `0.5px solid ${T.border}`, flexShrink: 0 }} />}
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: 15 }}>{c.nombre}</div>
             <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 3 }}>{c.ingredientes.map((g) => formatIngredienteTexto(g)).filter(Boolean).join(", ")}</div>
