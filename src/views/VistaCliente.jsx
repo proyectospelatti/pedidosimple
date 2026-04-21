@@ -369,6 +369,7 @@ export default function VistaCliente({
             key: `${item.nombre}_${idx}`,
             itemId: item.itemId || "",
             nombre: item.nombre,
+            disponibleParaDelivery: item.disponibleParaDelivery !== false,
             precio: Number(item.precio ?? 0),
             precioBase: Number(item.precioBase ?? item.precio ?? 0),
             precioExtras: Number(item.precioExtras ?? 0),
@@ -429,6 +430,7 @@ export default function VistaCliente({
     return menuFiltrado.some((i) => i.cat === cat);
   });
   const totalItems = carrito.reduce((a, i) => a + i.qty, 0);
+  const carritoTieneSoloRetiro = carrito.some((item) => item?.disponibleParaDelivery === false);
 
   // Subtotal con descuento por volumen agrupado
   const subtotal = (() => {
@@ -477,6 +479,7 @@ export default function VistaCliente({
   const enviosActivos = (comercio.envios || []).filter((e) => {
     if (!e.on) return false;
     const isRetiro = normalizeText(e.tipo).includes("retiro");
+    if (carritoTieneSoloRetiro && !isRetiro) return false;
     if (forzarApertura) {
       if (limitarDeliveryPorApertura && !isRetiro) return false;
       if (limitarRetiroPorApertura && isRetiro) return false;
@@ -499,6 +502,8 @@ export default function VistaCliente({
   const deliveryDisponible = enviosDeliveryActivos.some((e) => e.abierto);
   const deliveryMensaje = !comercioAbierto
     ? (hoy?.franja?.hora ? `Fuera de horario de pedidos. Hoy: ${formatHorarioDisplay(hoy.franja.hora)}` : "Fuera de horario de pedidos.")
+    : carritoTieneSoloRetiro
+      ? "Tu carrito incluye productos solo para retiro en local."
     : enviosDeliveryActivos.length === 0
       ? (limitarDeliveryPorApertura ? "En este horario solo está disponible el retiro en local." : limitarRetiroPorApertura ? "En este horario solo está disponible el delivery." : "Este comercio no tiene un metodo de delivery activo.")
       : deliveryDisponible
@@ -605,11 +610,16 @@ export default function VistaCliente({
       setEnvioSel(null);
       return;
     }
+    const envioEsRetiro = normalizeText(vigente.tipo).includes("retiro");
+    if (carritoTieneSoloRetiro && !envioEsRetiro) {
+      setEnvioSel(null);
+      return;
+    }
     const horarios = sanitizeHorarios(vigente.horarios);
     if (!forzarApertura && horarios.length > 0 && !isAbierto(horarios)) {
       setEnvioSel(null);
     }
-  }, [comercio.envios, envioSel?.id, sanitizeHorarios, isAbierto, comercioAbierto, forzarApertura]);
+  }, [comercio.envios, envioSel?.id, sanitizeHorarios, isAbierto, comercioAbierto, forzarApertura, carritoTieneSoloRetiro, normalizeText]);
 
   useEffect(() => {
     if (!pagoSel) return;
@@ -740,7 +750,7 @@ export default function VistaCliente({
       const ex = p.find((c) => c.key === key);
       return ex
         ? p.map((c) => c.key === key ? { ...c, qty: c.qty + addQty } : c)
-        : [...p, { key, itemId: item.id, nombre: nombreCarrito, imagen: String(item.imagen || "").trim(), precio: precioUnitario, precioBase, precioExtras: extrasSeleccionados, qty: addQty, ingredientes: ingActivos, unidad: unidadSel ? { id: unidadSel.id, nombre: unidadSel.nombre, precio: unidadSel.precio, ...(unidadSel.grupoCantidad ? { grupoCantidad: unidadSel.grupoCantidad } : {}), ...(unidadSel.esMitad ? { esMitad: true } : {}) } : null, grupoCantidad: unidadSel ? getCantidadGrupoPorItem({ unidad: unidadSel }) : 1, grupoVolumen: item.grupoVolumen || null, escalaVolumen: normalizeEscalasVolumen(item.escalaVolumen || []) }];
+        : [...p, { key, itemId: item.id, nombre: nombreCarrito, imagen: String(item.imagen || "").trim(), disponibleParaDelivery: item.disponibleParaDelivery !== false, precio: precioUnitario, precioBase, precioExtras: extrasSeleccionados, qty: addQty, ingredientes: ingActivos, unidad: unidadSel ? { id: unidadSel.id, nombre: unidadSel.nombre, precio: unidadSel.precio, ...(unidadSel.grupoCantidad ? { grupoCantidad: unidadSel.grupoCantidad } : {}), ...(unidadSel.esMitad ? { esMitad: true } : {}) } : null, grupoCantidad: unidadSel ? getCantidadGrupoPorItem({ unidad: unidadSel }) : 1, grupoVolumen: item.grupoVolumen || null, escalaVolumen: normalizeEscalasVolumen(item.escalaVolumen || []) }];
     });
     if (comercio?.mitadItemRequerido && unidadSel && esVarianteMitad(unidadSel)) {
       if (typeof notify === "function") notify("Recordá elegir la otra mitad para completar la pizza.", "info");
@@ -1048,6 +1058,7 @@ export default function VistaCliente({
               <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6 }}>
                 {item.precioOriginal > 0 && <span style={{ fontSize: 13, color: T.textSec, textDecoration: "line-through" }}>$ {formatMoney(item.precioOriginal)}</span>}
                 {(() => { const us = getItemUnidadesActivas(item); if (us.length > 1) return null; return <span style={{ fontSize: 15, fontWeight: 500, color: item.precioOriginal > 0 ? STATUS.error.urgent : T.text }}>{getItemPrecioResumen(item)}</span>; })()}
+                {item.disponibleParaDelivery === false && <Chip c="amber" small>Solo retiro</Chip>}
                 {enC > 0 && <Chip c="green">{enC} en pedido</Chip>}
               </div>
               {item.grupoVolumen && Array.isArray(item.escalaVolumen) && item.escalaVolumen.length > 0 && <div style={{ marginTop: 6, fontSize: 12, color: "#16A34A", lineHeight: 1.35 }}>
@@ -1168,6 +1179,7 @@ export default function VistaCliente({
       })}
     </div>
     {enviosActivos.length === 0 && <div style={{ ...S.card, padding: "14px 16px", marginBottom: 16, fontSize: 14, color: "var(--color-text-secondary)" }}>No hay tipos de envio activos.</div>}
+    {carritoTieneSoloRetiro && <div style={{ ...S.card, padding: "12px 14px", marginBottom: 12, fontSize: 13, color: "#7A4F00", background: "#FFF8E1", borderColor: "#F5C842" }}>Este pedido incluye productos solo para retiro en local. El delivery queda deshabilitado.</div>}
     {envioSelActual && <div style={{ background: "var(--color-background-secondary)", borderRadius: R.lg, padding: "12px 16px", marginBottom: 16, display: "flex", justifyContent: "space-between", fontSize: 14 }}><span style={{ color: "var(--color-text-secondary)" }}>Total estimado</span><span style={{ fontWeight: 500 }}>$ {(subtotal + envioSelActual.costo).toLocaleString("es-AR")}</span></div>}
     <Btn primary full disabled={!envioSelActual} onClick={() => setStep("pago")}>Elegir pago </Btn>
   </div>;
@@ -1277,6 +1289,7 @@ export default function VistaCliente({
           items: carrito.map((c) => ({
             itemId: c.itemId,
             nombre: c.nombre,
+            disponibleParaDelivery: c.disponibleParaDelivery !== false,
             qty: c.qty,
             precio: c.precio,
             precioBase: c.precioBase,

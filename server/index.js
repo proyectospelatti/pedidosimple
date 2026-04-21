@@ -404,6 +404,7 @@ function sanitizePedidoItemsForPersist(items = [], comercio = null) {
     return {
       itemId,
       nombre: unidad ? `${menuItem.nombre} (${unidad.nombre})` : String(menuItem.nombre || rawItem?.nombre || `Item ${index + 1}`),
+      disponibleParaDelivery: menuItem?.disponibleParaDelivery !== false,
       qty,
       precio,
       precioBase,
@@ -445,6 +446,10 @@ function sanitizePedidoPayloadForPersist(payload = {}, comercio = null) {
   const envio = payload?.envio && typeof payload.envio === "object"
     ? { ...payload.envio, costo: roundMoney(payload?.envio?.costo) }
     : {};
+  const envioEsRetiro = normalizeText(envio?.tipo || "").includes("retiro");
+  if (!envioEsRetiro && items.some((item) => item?.disponibleParaDelivery === false)) {
+    throw new Error("El pedido incluye productos solo para retiro en local.");
+  }
   const total = roundMoney(subtotal + roundMoney(envio?.costo));
   return {
     ...payload,
