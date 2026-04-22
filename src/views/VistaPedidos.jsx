@@ -200,6 +200,10 @@ export default function VistaPedidos({
   const [manualDeliveryUserId, setManualDeliveryUserId] = useState("");
   const [manualTempNombre, setManualTempNombre] = useState("");
   const [manualTempPrecio, setManualTempPrecio] = useState("");
+  const [manualPersonalizando, setManualPersonalizando] = useState(null);
+  const [manualIngrTemp, setManualIngrTemp] = useState({});
+  const [manualUnidadTemp, setManualUnidadTemp] = useState(null);
+  const [manualQtyTemp, setManualQtyTemp] = useState(1);
   const [creatingManualPedido, setCreatingManualPedido] = useState(false);
   const [busquedaFocus, setBusquedaFocus] = useState(false);
   const [editNotaInterna, setEditNotaInterna] = useState(null); // { pedidoId, notaId?, texto }
@@ -251,16 +255,18 @@ export default function VistaPedidos({
       agregarNotaInterna(editNotaInterna.pedidoId, texto);
     }
   }
-  const [historialFecha, setHistorialFecha] = useState(() => {
+  const getTodayDateKey = () => {
     const now = new Date();
     const y = now.getFullYear();
     const m = String(now.getMonth() + 1).padStart(2, "0");
     const d = String(now.getDate()).padStart(2, "0");
     return `${y}-${m}-${d}`;
-  });
+  };
+  const [historialDesde, setHistorialDesde] = useState(getTodayDateKey);
+  const [historialHasta, setHistorialHasta] = useState(getTodayDateKey);
   const ESTADOS = estados || [];
   const { Avatar, Btn, Chip, Divider, Modal, notify, askConfirm } = ui;
-  const { timeAgo, getPagoEstadoInfo, getWhatsAppUrl } = utils;
+  const { timeAgo, getPagoEstadoInfo, getWhatsAppUrl, normalizeText, parsePositiveInt } = utils;
   const menuActivos = useMemo(
     () => (Array.isArray(comercioMenu) ? comercioMenu : []).filter((i) => isMenuItemAvailableNow(i, { requireOnline: false })),
     [comercioMenu],
@@ -304,19 +310,47 @@ export default function VistaPedidos({
     const day = String(d.getDate()).padStart(2, "0");
     return `${y}-${m}-${day}`;
   };
+  const normalizeDateRange = (desde, hasta) => {
+    if (!desde || !hasta) return { desde: "", hasta: "" };
+    if (desde <= hasta) return { desde, hasta };
+    return { desde: hasta, hasta: desde };
+  };
+  const historialRango = useMemo(
+    () => normalizeDateRange(historialDesde, historialHasta),
+    [historialDesde, historialHasta],
+  );
+  const isDateInHistorialRange = (key) => {
+    if (!key || !historialRango.desde || !historialRango.hasta) return false;
+    return key >= historialRango.desde && key <= historialRango.hasta;
+  };
+  const pedidoMatchesHistorialRange = (p) => {
+    const key = String(p?.fechaDia || "").trim() || toDateKey(p?.createdAt || p?.hora);
+    if (isDateInHistorialRange(key)) return true;
+    if (isRejected(p) && p?.updatedAt) {
+      return isDateInHistorialRange(toDateKey(p.updatedAt));
+    }
+    return false;
+  };
+  const handleHistorialDesdeChange = (nextDesde) => {
+    setHistorialDesde(nextDesde);
+    if (historialHasta && nextDesde && nextDesde > historialHasta) {
+      setHistorialHasta(nextDesde);
+    }
+  };
+  const handleHistorialHastaChange = (nextHasta) => {
+    setHistorialHasta(nextHasta);
+    if (historialDesde && nextHasta && nextHasta < historialDesde) {
+      setHistorialDesde(nextHasta);
+    }
+  };
 
   const misPedidos = useMemo(() => pedidos.filter((p) => p.comercioId === comercioId), [pedidos, comercioId]);
   const activos = useMemo(() => misPedidos.filter((p) => !isClosed(p) || recentlyClosed[String(p.id)]), [misPedidos, recentlyClosed]);
   const historial = useMemo(() => misPedidos.filter((p) => isClosed(p)), [misPedidos]);
-  const historialFiltrado = useMemo(() => {
-    const matchFecha = (p) => {
-      const key = String(p?.fechaDia || "").trim() || toDateKey(p?.createdAt || p?.hora);
-      if (key === historialFecha) return true;
-      if (isRejected(p) && p?.updatedAt) return toDateKey(p.updatedAt) === historialFecha;
-      return false;
-    };
-    return historial.filter(matchFecha);
-  }, [historial, historialFecha]);
+  const historialFiltrado = useMemo(
+    () => historial.filter(pedidoMatchesHistorialRange),
+    [historial, historialRango.desde, historialRango.hasta],
+  );
   const activosFiltrados = useMemo(() => {
     if (filtroEstado === "todos") return activos;
     if (filtroEstado === "en_curso") return activos.filter((p) => p.estado === "preparado" || p.estado === "listo");
@@ -334,15 +368,10 @@ export default function VistaPedidos({
       return id.includes(q) || nombre.includes(q) || (qDigits && tel.includes(qDigits));
     });
   }, [visiblesBase, busqueda]);
-  const informePedidos = useMemo(() => {
-    const matchFecha = (p) => {
-      const key = String(p?.fechaDia || "").trim() || toDateKey(p?.createdAt || p?.hora);
-      if (key === historialFecha) return true;
-      if (isRejected(p) && p?.updatedAt) return toDateKey(p.updatedAt) === historialFecha;
-      return false;
-    };
-    return misPedidos.filter(matchFecha);
-  }, [misPedidos, historialFecha]);
+  const informePedidos = useMemo(
+    () => misPedidos.filter(pedidoMatchesHistorialRange),
+    [misPedidos, historialRango.desde, historialRango.hasta],
+  );
   const informeTotalPedidos = informePedidos.length;
   const informeRechazados = informePedidos.filter((p) => isRejected(p)).length;
   const informeAceptados = Math.max(0, informeTotalPedidos - informeRechazados);
@@ -430,6 +459,15 @@ export default function VistaPedidos({
     if (!y || !m || !d) return key;
     return `${d}/${m}/${y}`;
   };
+  const formatRangoInforme = (desde, hasta) => {
+    if (!desde || !hasta) return "-";
+    if (desde === hasta) return formatFechaInforme(desde);
+    return `${formatFechaInforme(desde)} al ${formatFechaInforme(hasta)}`;
+  };
+  const rangoInformeTexto = formatRangoInforme(historialRango.desde, historialRango.hasta);
+  const rangoInformeSlug = historialRango.desde && historialRango.hasta
+    ? (historialRango.desde === historialRango.hasta ? historialRango.desde : `${historialRango.desde}_a_${historialRango.hasta}`)
+    : "sin-fecha";
   const toneColor = (tone) => {
     if (tone === "green") return "#1D9E75";
     if (tone === "red") return "#E24B4A";
@@ -476,6 +514,200 @@ export default function VistaPedidos({
     return true;
   }
 
+  const parsePositiveIntSafe = (value) => {
+    if (typeof parsePositiveInt === "function") return parsePositiveInt(value);
+    const parsed = Math.floor(Number(value || 0));
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+  };
+  const formatManualMoney = (value) => Number(value || 0).toLocaleString("es-AR");
+  const roundManualMoney = (value) => Math.round(Number(value || 0));
+  const normalizeTextSafe = (value) => {
+    if (typeof normalizeText === "function") return normalizeText(value);
+    return String(value || "")
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .trim();
+  };
+  const getManualIngredienteExtra = (ing) => {
+    const parsed = Number(ing?.extra || 0);
+    if (!Number.isFinite(parsed) || parsed <= 0) return 0;
+    return Math.round(parsed * 100) / 100;
+  };
+  const getManualItemUnidadesActivas = (item) => {
+    const unidades = Array.isArray(item?.unidades) ? item.unidades : [];
+    return unidades
+      .map((u, index) => {
+        const precio = Number(u?.precio || 0);
+        const grupoCantidad = Math.floor(Number(u?.grupoCantidad || u?.cantidad || 0));
+        return {
+          id: Number(u?.id) || index + 1,
+          nombre: String(u?.nombre || "").trim(),
+          precio: Number.isFinite(precio) && precio > 0 ? Math.round(precio) : 0,
+          ...(Number.isFinite(grupoCantidad) && grupoCantidad > 0 ? { grupoCantidad } : {}),
+          ...(u?.esMitad === true ? { esMitad: true } : {}),
+          on: u?.on !== false,
+        };
+      })
+      .filter((u) => u.on !== false && u.nombre && u.precio > 0);
+  };
+  const getManualItemPrecioBase = (item, unidadSel = null) => {
+    if (unidadSel?.precio) return Number(unidadSel.precio || 0);
+    const unidades = getManualItemUnidadesActivas(item);
+    if (unidades.length > 0) return Number(unidades[0].precio || 0);
+    return Number(item?.precio || 0);
+  };
+  const inferirManualCantidadGrupoDesdeNombre = (nombre) => {
+    const texto = normalizeTextSafe(nombre || "");
+    if (!texto) return 1;
+    if (texto.includes("media docena") || texto.includes("1/2 docena") || texto.includes("half dozen")) return 6;
+    if (texto.includes("docena")) return 12;
+    const patrones = [
+      /(?:^|\s)x\s*(\d+)(?:\s|$)/,
+      /(?:^|\s)(\d+)\s*(?:u|ud|uds|unidad|unidades|pieza|piezas|items?)(?:\s|$)/,
+    ];
+    for (const patron of patrones) {
+      const match = texto.match(patron);
+      const cantidad = Number(match?.[1] || 0);
+      if (Number.isFinite(cantidad) && cantidad > 0) return Math.floor(cantidad);
+    }
+    return 1;
+  };
+  const getManualCantidadGrupoPorItem = (item) => {
+    const cantidadExpl = Number(item?.grupoCantidad || item?.unidad?.grupoCantidad || item?.unidad?.cantidad || 0);
+    if (Number.isFinite(cantidadExpl) && cantidadExpl > 0) return Math.floor(cantidadExpl);
+    return inferirManualCantidadGrupoDesdeNombre(item?.unidad?.nombre || item?.nombre || "");
+  };
+  const normalizeManualEscalasVolumen = (escalas) => {
+    if (!Array.isArray(escalas)) return [];
+    const unique = new Map();
+    escalas.forEach((escala) => {
+      const desde = Math.floor(Number(escala?.desde || 0));
+      const precioPorUnidad = Number(escala?.precioPorUnidad || 0);
+      const precioTotal = Number(escala?.precioTotal || 0);
+      const precioPorUnidadValido = Number.isFinite(precioPorUnidad) && precioPorUnidad > 0 ? Math.round(precioPorUnidad * 100) / 100 : 0;
+      const precioTotalValido = Number.isFinite(precioTotal) && precioTotal > 0 ? Math.round(precioTotal * 100) / 100 : 0;
+      if (!Number.isFinite(desde) || desde <= 0) return;
+      if (precioPorUnidadValido <= 0 && precioTotalValido <= 0) return;
+      const normalizada = {
+        desde,
+        ...(precioPorUnidadValido > 0 ? { precioPorUnidad: precioPorUnidadValido } : {}),
+        ...(precioTotalValido > 0 ? { precioTotal: precioTotalValido } : {}),
+      };
+      const key = `${normalizada.desde}|${normalizada.precioPorUnidad || ""}|${normalizada.precioTotal || ""}`;
+      if (!unique.has(key)) unique.set(key, normalizada);
+    });
+    return Array.from(unique.values()).sort((a, b) => b.desde - a.desde);
+  };
+  const getManualEscalaCostoCombo = (escala) => {
+    if (!escala) return 0;
+    const precioTotal = Number(escala?.precioTotal || 0);
+    if (Number.isFinite(precioTotal) && precioTotal > 0) return precioTotal;
+    const precioPorUnidad = Number(escala?.precioPorUnidad || 0);
+    if (!Number.isFinite(precioPorUnidad) || precioPorUnidad <= 0) return 0;
+    const desde = Number(escala?.desde || 0);
+    if (!Number.isFinite(desde) || desde <= 0) return 0;
+    return precioPorUnidad * desde;
+  };
+  const expandirManualComponentesGrupo = (items = []) => {
+    const componentes = [];
+    items.forEach((item) => {
+      const costo = Number(item?.precio || 0);
+      const cantidadLineas = Math.max(0, Math.floor(Number(item?.qty || 0)));
+      const unidadesGrupo = getManualCantidadGrupoPorItem(item);
+      if (!Number.isFinite(costo) || costo <= 0 || cantidadLineas <= 0 || unidadesGrupo <= 0) return;
+      for (let i = 0; i < cantidadLineas; i += 1) {
+        componentes.push({ unidades: unidadesGrupo, costo });
+      }
+    });
+    return componentes;
+  };
+  const calcularManualTotalGrupoConEscalaPorUnidad = (items = [], escalas = []) => {
+    const totalUnidades = items.reduce((acc, item) => acc + (getManualCantidadGrupoPorItem(item) * Math.max(0, Number(item?.qty || 0))), 0);
+    const escalaAplicable = escalas.find((escala) => totalUnidades >= escala.desde && Number(escala?.precioPorUnidad) > 0);
+    if (!escalaAplicable) return roundManualMoney(items.reduce((acc, item) => acc + (Number(item?.precio || 0) * Math.max(0, Number(item?.qty || 0))), 0));
+    return roundManualMoney(totalUnidades * Number(escalaAplicable.precioPorUnidad || 0));
+  };
+  const calcularManualTotalGrupoConCombos = (items = [], escalas = []) => {
+    const componentes = expandirManualComponentesGrupo(items);
+    if (componentes.length === 0) return 0;
+    const packs = escalas
+      .map((escala) => ({ size: Number(escala?.desde || 0), cost: getManualEscalaCostoCombo(escala) }))
+      .filter((pack) => Number.isFinite(pack.size) && pack.size > 0 && Number.isFinite(pack.cost) && pack.cost > 0);
+    const totalUnidades = componentes.reduce((acc, componente) => acc + componente.unidades, 0);
+    const baseTotal = roundManualMoney(componentes.reduce((acc, componente) => acc + componente.costo, 0));
+    if (packs.length === 0 || totalUnidades <= 0) return baseTotal;
+
+    const INF = Number.POSITIVE_INFINITY;
+    const maxCostoBase = Array(totalUnidades + 1).fill(-INF);
+    maxCostoBase[0] = 0;
+    componentes.forEach((componente) => {
+      for (let cubiertas = totalUnidades; cubiertas >= componente.unidades; cubiertas -= 1) {
+        if (!Number.isFinite(maxCostoBase[cubiertas - componente.unidades])) continue;
+        maxCostoBase[cubiertas] = Math.max(
+          maxCostoBase[cubiertas],
+          roundManualMoney(maxCostoBase[cubiertas - componente.unidades] + componente.costo),
+        );
+      }
+    });
+
+    const minCostoCombo = Array(totalUnidades + 1).fill(INF);
+    minCostoCombo[0] = 0;
+    for (let cubiertas = 1; cubiertas <= totalUnidades; cubiertas += 1) {
+      packs.forEach((pack) => {
+        if (cubiertas < pack.size || !Number.isFinite(minCostoCombo[cubiertas - pack.size])) return;
+        minCostoCombo[cubiertas] = Math.min(
+          minCostoCombo[cubiertas],
+          roundManualMoney(minCostoCombo[cubiertas - pack.size] + pack.cost),
+        );
+      });
+    }
+
+    let best = baseTotal;
+    for (let covered = 1; covered <= totalUnidades; covered += 1) {
+      if (!Number.isFinite(maxCostoBase[covered]) || !Number.isFinite(minCostoCombo[covered])) continue;
+      const candidate = roundManualMoney(baseTotal - maxCostoBase[covered] + minCostoCombo[covered]);
+      if (candidate < best) best = candidate;
+    }
+    return best;
+  };
+  const calcularManualTotalGrupo = (items = []) => {
+    const escalas = normalizeManualEscalasVolumen(items.flatMap((item) => item?.escalaVolumen || []));
+    if (escalas.length === 0) {
+      return roundManualMoney(items.reduce((acc, item) => acc + (Number(item?.precio || 0) * Math.max(0, Number(item?.qty || 0))), 0));
+    }
+    const usaCombos = escalas.some((escala) => Number(escala?.precioTotal) > 0);
+    return usaCombos
+      ? calcularManualTotalGrupoConCombos(items, escalas)
+      : calcularManualTotalGrupoConEscalaPorUnidad(items, escalas);
+  };
+  const calcularManualSubtotal = (items = []) => {
+    const grupos = {};
+    const sinGrupo = [];
+    items.forEach((item) => {
+      const key = String(item?.grupoVolumen || "").trim();
+      if (!key) {
+        sinGrupo.push(item);
+        return;
+      }
+      if (!grupos[key]) grupos[key] = [];
+      grupos[key].push(item);
+    });
+    let total = roundManualMoney(sinGrupo.reduce((acc, item) => acc + (Number(item?.precio || 0) * Math.max(0, Number(item?.qty || 0))), 0));
+    Object.values(grupos).forEach((itemsGrupo) => {
+      total = roundManualMoney(total + calcularManualTotalGrupo(itemsGrupo));
+    });
+    return total;
+  };
+  const subtotalManual = useMemo(() => calcularManualSubtotal(manualItems), [manualItems]);
+
+  function resetManualPersonalizacion() {
+    setManualPersonalizando(null);
+    setManualIngrTemp({});
+    setManualUnidadTemp(null);
+    setManualQtyTemp(1);
+  }
+
   function openManualPedidoModal() {
     const envioRetiro = enviosActivos.find((e) => String(e?.tipo || "").toLowerCase().includes("retiro"));
     const envioDefault = envioRetiro || enviosActivos[0] || { tipo: "Retiro en local", costo: 0 };
@@ -492,62 +724,125 @@ export default function VistaPedidos({
     setManualDeliveryUserId("");
     setManualTempNombre("");
     setManualTempPrecio("");
+    resetManualPersonalizacion();
     setShowManualPedido(true);
   }
 
-  function addManualItem(item) {
-    if (!item) return;
-    const itemId = String(item.id || "");
-    if (!itemId) return;
-    const unidadesActivas = Array.isArray(item.unidades)
-      ? item.unidades
-        .filter((u) => u?.on !== false)
-        .map((u, idx) => ({
-          id: Number(u?.id) || idx + 1,
-          nombre: String(u?.nombre || "").trim(),
-          precio: Number(u?.precio || 0),
-        }))
-        .filter((u) => u.nombre && Number.isFinite(u.precio) && u.precio > 0)
-      : [];
-    const unidadDefault = unidadesActivas[0] || null;
-    const ingredientesActivos = Array.isArray(item.ingredientes)
-      ? item.ingredientes
-        .filter((g) => g && (g.removable === false || g.on !== false))
-        .map((g, idx) => ({
-          id: g?.id ?? idx + 1,
-          nombre: String(g?.nombre || "").trim(),
-          extra: Number(g?.extra || 0) || 0,
-        }))
-        .filter((g) => g.nombre)
-      : [];
-    const ingredientesDefault = ingredientesActivos.length > 0 ? [ingredientesActivos[0]] : [];
-    const extrasIngredientes = ingredientesDefault.reduce((acc, g) => acc + Number(g.extra || 0), 0);
-    const precioBase = unidadDefault ? Number(unidadDefault.precio || 0) : Number(item.precio || 0);
-    const precio = precioBase + extrasIngredientes;
-    if (!Number.isFinite(precio) || precio < 0) return;
-    const mergeKey = [
-      itemId,
-      unidadDefault ? `u:${String(unidadDefault.id)}` : "u:-",
-      ingredientesDefault.length > 0 ? `i:${ingredientesDefault.map((g) => String(g.id)).join("|")}` : "i:-",
-    ].join("_");
-    setManualItems((prev) => {
-      const idx = prev.findIndex((x) => String(x.mergeKey || x.itemId) === mergeKey);
-      if (idx < 0) {
-        return [...prev, {
-          itemId,
-          mergeKey,
-          nombre: String(item.nombre || "Producto"),
-          precio,
-          qty: 1,
-          esTemporario: false,
-          unidad: unidadDefault
-            ? { id: unidadDefault.id, nombre: unidadDefault.nombre, precio: Number(unidadDefault.precio || 0) }
-            : null,
-          ingredientes: ingredientesDefault,
-        }];
+  function openManualPersonalizacion(item) {
+    if (!item?.id) return;
+    const ingredientes = Array.isArray(item?.ingredientes) ? item.ingredientes : [];
+    const limite = parsePositiveIntSafe(item?.maxIngredientes);
+    const minimo = parsePositiveIntSafe(item?.minIngredientes);
+    let seleccionados = 0;
+    const inicial = ingredientes.reduce((acc, ingrediente) => {
+      const obligatorio = ingrediente?.removable === false;
+      const porDefecto = ingrediente?.on !== false;
+      if (obligatorio) {
+        acc[ingrediente.id] = true;
+        seleccionados += 1;
+        return acc;
       }
-      return prev.map((x, i) => (i === idx ? { ...x, qty: x.qty + 1 } : x));
+      if (porDefecto && (!limite || seleccionados < limite)) {
+        acc[ingrediente.id] = true;
+        seleccionados += 1;
+      } else {
+        acc[ingrediente.id] = false;
+      }
+      return acc;
+    }, {});
+    if (minimo && seleccionados < minimo) {
+      for (const ingrediente of ingredientes) {
+        if (seleccionados >= minimo) break;
+        if (inicial[ingrediente.id] !== false) continue;
+        inicial[ingrediente.id] = true;
+        seleccionados += 1;
+      }
+    }
+    const unidades = getManualItemUnidadesActivas(item);
+    setManualUnidadTemp(unidades[0] || null);
+    setManualIngrTemp(inicial);
+    setManualQtyTemp(1);
+    setManualPersonalizando(item);
+  }
+
+  function addManualItem(item) {
+    openManualPersonalizacion(item);
+  }
+
+  function addManualItemFromPersonalizacion() {
+    if (!manualPersonalizando?.id) return;
+    const item = manualPersonalizando;
+    const ingredientes = Array.isArray(item?.ingredientes) ? item.ingredientes : [];
+    const minimo = parsePositiveIntSafe(item?.minIngredientes);
+    const ingredientesActivos = ingredientes.filter((ingrediente) => manualIngrTemp[ingrediente.id] !== false);
+    if (minimo && ingredientesActivos.length < minimo) {
+      if (typeof notify === "function") notify(`Debes seleccionar al menos ${minimo} ingrediente${minimo === 1 ? "" : "s"}.`, "warning");
+      return;
+    }
+    const unidades = getManualItemUnidadesActivas(item);
+    const unidadSel = unidades.length > 0
+      ? (unidades.find((u) => Number(u.id) === Number(manualUnidadTemp?.id)) || unidades[0])
+      : null;
+    const ingredientesNormalizados = ingredientesActivos
+      .map((ingrediente, idx) => {
+        const nombre = String(ingrediente?.nombre || "").trim();
+        if (!nombre) return null;
+        return {
+          id: ingrediente?.id ?? idx + 1,
+          nombre,
+          extra: getManualIngredienteExtra(ingrediente),
+        };
+      })
+      .filter(Boolean);
+    const extrasSeleccionados = ingredientesNormalizados.reduce((acc, ingrediente) => acc + getManualIngredienteExtra(ingrediente), 0);
+    const precioBase = getManualItemPrecioBase(item, unidadSel);
+    const precioUnitario = roundManualMoney(Math.max(0, Number(precioBase || 0) + Number(extrasSeleccionados || 0)));
+    const addQty = Math.max(1, Math.floor(Number(manualQtyTemp || 1)));
+    const unidadKey = unidadSel ? `u:${unidadSel.id}` : "u:base";
+    const ingredientesKey = ingredientes.length > 0
+      ? ingredientes.map((ingrediente) => (
+        manualIngrTemp[ingrediente.id] !== false
+          ? `${ingrediente.id}:${getManualIngredienteExtra(ingrediente)}`
+          : `${ingrediente.id}:0`
+      )).join("|")
+      : "-";
+    const lineKey = `${item.id}_${unidadKey}_i:${ingredientesKey}`;
+    const nombreItem = unidadSel ? `${String(item?.nombre || "Producto")} (${unidadSel.nombre})` : String(item?.nombre || "Producto");
+    const escalaVolumen = normalizeManualEscalasVolumen(item?.escalaVolumen || []);
+    setManualItems((prev) => {
+      const idx = prev.findIndex((entry) => String(entry?.lineKey || entry?.mergeKey || entry?.itemId) === lineKey);
+      if (idx < 0) {
+        return [
+          ...prev,
+          {
+            itemId: String(item.id),
+            lineKey,
+            mergeKey: lineKey,
+            nombre: nombreItem,
+            precio: precioUnitario,
+            precioBase: roundManualMoney(precioBase),
+            precioExtras: roundManualMoney(extrasSeleccionados),
+            qty: addQty,
+            esTemporario: false,
+            unidad: unidadSel
+              ? {
+                id: unidadSel.id,
+                nombre: unidadSel.nombre,
+                precio: Number(unidadSel.precio || 0) || 0,
+                ...(unidadSel?.grupoCantidad ? { grupoCantidad: unidadSel.grupoCantidad } : {}),
+                ...(unidadSel?.esMitad === true ? { esMitad: true } : {}),
+              }
+              : null,
+            ingredientes: ingredientesNormalizados,
+            grupoCantidad: unidadSel ? getManualCantidadGrupoPorItem({ unidad: unidadSel }) : 1,
+            grupoVolumen: String(item?.grupoVolumen || "").trim().toLowerCase() || null,
+            escalaVolumen,
+          },
+        ];
+      }
+      return prev.map((entry, i) => (i === idx ? { ...entry, qty: Math.max(1, Number(entry.qty || 0) + addQty) } : entry));
     });
+    resetManualPersonalizacion();
   }
 
   function addManualTempItem() {
@@ -562,17 +857,37 @@ export default function VistaPedidos({
       return;
     }
     const itemId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    setManualItems((prev) => [...prev, { itemId, mergeKey: itemId, nombre, precio, qty: 1, esTemporario: true, unidad: null, ingredientes: [] }]);
+    setManualItems((prev) => [
+      ...prev,
+      {
+        itemId,
+        lineKey: itemId,
+        mergeKey: itemId,
+        nombre,
+        precio: roundManualMoney(precio),
+        qty: 1,
+        esTemporario: true,
+        unidad: null,
+        ingredientes: [],
+        grupoCantidad: 1,
+        grupoVolumen: null,
+        escalaVolumen: [],
+      },
+    ]);
     setManualTempNombre("");
     setManualTempPrecio("");
     if (typeof notify === "function") notify("Item temporario agregado al pedido.", "success");
   }
 
-  function updateManualItemQty(itemId, delta) {
+  function updateManualItemQty(lineKey, delta) {
     setManualItems((prev) =>
       prev
-        .map((x) => (String(x.itemId) === String(itemId) ? { ...x, qty: Math.max(0, Number(x.qty || 0) + delta) } : x))
-        .filter((x) => Number(x.qty || 0) > 0),
+        .map((entry) => (
+          String(entry?.lineKey || entry?.mergeKey || entry?.itemId) === String(lineKey)
+            ? { ...entry, qty: Math.max(0, Number(entry?.qty || 0) + delta) }
+            : entry
+        ))
+        .filter((entry) => Number(entry?.qty || 0) > 0),
     );
   }
 
@@ -581,7 +896,7 @@ export default function VistaPedidos({
       if (typeof notify === "function") notify("No se pudo crear el pedido manual en este panel.", "error");
       return;
     }
-    const subtotal = manualItems.reduce((acc, it) => acc + Number(it.precio || 0) * Number(it.qty || 0), 0);
+    const subtotal = subtotalManual;
     const envioEsDelivery = String(manualEnvioTipo || "").toLowerCase().includes("delivery");
     const envioEsRetiro = String(manualEnvioTipo || "").toLowerCase().includes("retiro");
     const envioCostoNum = envioEsRetiro ? 0 : Math.max(0, Number(manualEnvioCosto || 0) || 0);
@@ -617,27 +932,42 @@ export default function VistaPedidos({
         direccion: "Compra presencial",
         comentario: String(manualComentario || "").trim(),
       },
-      items: manualItems.map((it) => ({
-        itemId: Number.isFinite(Number(it.itemId)) ? Number(it.itemId) : null,
-        nombre: String(it.nombre || "Producto"),
-        precio: Number(it.precio || 0),
-        qty: Number(it.qty || 1),
-        esTemporario: it.esTemporario === true,
-        unidad: it?.unidad
+      items: manualItems.map((item) => ({
+        itemId: Number.isFinite(Number(item?.itemId)) ? Number(item.itemId) : null,
+        nombre: String(item?.nombre || "Producto"),
+        precio: Number(item?.precio || 0),
+        precioBase: Number(item?.precioBase || 0),
+        precioExtras: Number(item?.precioExtras || 0),
+        qty: Number(item?.qty || 1),
+        esTemporario: item?.esTemporario === true,
+        unidad: item?.unidad
           ? {
-            id: Number.isFinite(Number(it.unidad.id)) ? Number(it.unidad.id) : null,
-            nombre: String(it.unidad.nombre || "").trim(),
-            precio: Number(it.unidad.precio || 0) || 0,
+            id: Number.isFinite(Number(item.unidad.id)) ? Number(item.unidad.id) : null,
+            nombre: String(item.unidad.nombre || "").trim(),
+            precio: Number(item.unidad.precio || 0) || 0,
+            ...(Number(item?.unidad?.grupoCantidad || 0) > 0 ? { grupoCantidad: Math.floor(Number(item.unidad.grupoCantidad || 0)) } : {}),
+            ...(item?.unidad?.esMitad === true ? { esMitad: true } : {}),
           }
           : null,
-        ingredientes: Array.isArray(it?.ingredientes)
-          ? it.ingredientes
-            .map((g, idx) => ({
-              id: g?.id ?? idx + 1,
-              nombre: String(g?.nombre || "").trim(),
-              extra: Number(g?.extra || 0) || 0,
+        ingredientes: Array.isArray(item?.ingredientes)
+          ? item.ingredientes
+            .map((ingrediente, idx) => ({
+              id: ingrediente?.id ?? idx + 1,
+              nombre: String(ingrediente?.nombre || "").trim(),
+              extra: Number(ingrediente?.extra || 0) || 0,
             }))
-            .filter((g) => g.nombre)
+            .filter((ingrediente) => ingrediente.nombre)
+          : [],
+        grupoCantidad: Number(item?.grupoCantidad || 0) > 0 ? Math.floor(Number(item.grupoCantidad || 0)) : 1,
+        grupoVolumen: String(item?.grupoVolumen || "").trim().toLowerCase() || null,
+        escalaVolumen: Array.isArray(item?.escalaVolumen)
+          ? item.escalaVolumen
+            .map((escala) => ({
+              desde: Number(escala?.desde || 0),
+              precioPorUnidad: Number(escala?.precioPorUnidad || 0),
+              precioTotal: Number(escala?.precioTotal || 0),
+            }))
+            .filter((escala) => Number.isFinite(escala.desde) && escala.desde > 0)
           : [],
       })),
       envio: {
@@ -662,22 +992,21 @@ export default function VistaPedidos({
         if (typeof notify === "function") notify(result?.error?.message || "No se pudo crear el pedido manual.", "error");
         return;
       }
-      const now = new Date();
-      const y = now.getFullYear();
-      const m = String(now.getMonth() + 1).padStart(2, "0");
-      const d = String(now.getDate()).padStart(2, "0");
+      const today = getTodayDateKey();
       if (envioEsDelivery) {
         setFiltro("activos");
         setFiltroEstado("todos");
         if (typeof notify === "function") notify("Pedido manual creado en activos y asignado al delivery.", "success");
       } else {
         setFiltro("historial");
-        setHistorialFecha(`${y}-${m}-${d}`);
+        setHistorialDesde(today);
+        setHistorialHasta(today);
         if (typeof notify === "function") notify("Pedido manual guardado en historial.", "success");
       }
       if (printAfterCreate) {
         imprimirTicket(result.pedido);
       }
+      resetManualPersonalizacion();
       setShowManualPedido(false);
     } finally {
       setCreatingManualPedido(false);
@@ -747,7 +1076,9 @@ export default function VistaPedidos({
     const menuFiltrado = q
       ? menuActivos.filter((i) => displayValue(i?.nombre, "").toLowerCase().includes(q) || displayValue(i?.cat, "").toLowerCase().includes(q))
       : menuActivos;
-    const subtotal = manualItems.reduce((acc, it) => acc + Number(it.precio || 0) * Number(it.qty || 0), 0);
+    const subtotal = subtotalManual;
+    const subtotalLineal = roundManualMoney(manualItems.reduce((acc, item) => acc + (Number(item?.precio || 0) * Math.max(0, Number(item?.qty || 0))), 0));
+    const ahorroVolumen = Math.max(0, subtotalLineal - subtotal);
     const pagoEsEfectivo = String(manualPagoMetodo || "").toLowerCase().includes("efectivo");
     const montoConNum = pagoEsEfectivo ? Number(manualMontoCon || 0) : 0;
     const envioEsRetiro = String(manualEnvioTipo || "").toLowerCase().includes("retiro");
@@ -758,12 +1089,38 @@ export default function VistaPedidos({
     const invalidEfectivoVisible = !envioEsRetiro && invalidEfectivo;
     const missingDeliveryUser = envioEsDelivery && !String(manualDeliveryUserId || "").trim();
     const canSave = manualItems.length > 0 && total > 0 && !invalidEfectivoVisible && !missingDeliveryUser && !creatingManualPedido;
+    const closeManualModal = () => {
+      setShowManualPedido(false);
+      resetManualPersonalizacion();
+    };
+    const personalizandoItem = manualPersonalizando;
+    const ingredientesPersonalizacion = Array.isArray(personalizandoItem?.ingredientes) ? personalizandoItem.ingredientes : [];
+    const unidadesPersonalizacion = personalizandoItem ? getManualItemUnidadesActivas(personalizandoItem) : [];
+    const unidadSeleccionadaPersonalizacion = unidadesPersonalizacion.length > 0
+      ? (unidadesPersonalizacion.find((u) => Number(u.id) === Number(manualUnidadTemp?.id)) || unidadesPersonalizacion[0])
+      : null;
+    const minimoPersonalizacion = personalizandoItem ? parsePositiveIntSafe(personalizandoItem?.minIngredientes) : null;
+    const limitePersonalizacion = personalizandoItem ? parsePositiveIntSafe(personalizandoItem?.maxIngredientes) : null;
+    const seleccionadosPersonalizacion = personalizandoItem
+      ? ingredientesPersonalizacion.reduce((acc, ingrediente) => acc + (manualIngrTemp[ingrediente.id] !== false ? 1 : 0), 0)
+      : 0;
+    const extrasPersonalizacion = personalizandoItem
+      ? ingredientesPersonalizacion.reduce(
+        (acc, ingrediente) => acc + (manualIngrTemp[ingrediente.id] !== false ? getManualIngredienteExtra(ingrediente) : 0),
+        0,
+      )
+      : 0;
+    const precioBasePersonalizacion = personalizandoItem ? getManualItemPrecioBase(personalizandoItem, unidadSeleccionadaPersonalizacion) : 0;
+    const precioPersonalizacion = roundManualMoney(Math.max(0, Number(precioBasePersonalizacion || 0) + Number(extrasPersonalizacion || 0)));
+    const qtyPersonalizacion = Math.max(1, Math.floor(Number(manualQtyTemp || 1)));
+    const totalPersonalizacion = roundManualMoney(precioPersonalizacion * qtyPersonalizacion);
+    const puedeAgregarPersonalizacion = !minimoPersonalizacion || seleccionadosPersonalizacion >= minimoPersonalizacion;
 
-    return (
-      <Modal title="Pedido manual (presencial)" onClose={() => setShowManualPedido(false)} size={1140}>
+    return <>
+      <Modal title="Pedido manual (presencial)" onClose={closeManualModal} size={1140}>
         <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1.02fr .98fr .92fr", gap: isMobile ? 14 : 18 }}>
           <div style={{ display: "grid", gap: 10 }}>
-            <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Buscá productos y tocá <strong>+ Agregar</strong>.</div>
+            <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Buscá productos y tocá <strong>Personalizar</strong>.</div>
             <input
               value={manualBusq}
               onChange={(e) => setManualBusq(e.target.value)}
@@ -794,15 +1151,26 @@ export default function VistaPedidos({
               </div>
             </div>
             <div style={{ border: "1px solid var(--color-border-secondary)", borderRadius: R, maxHeight: 360, overflowY: "auto" }}>
-              {menuFiltrado.map((item) => (
-                <div key={item.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 10px", borderBottom: "1px solid var(--color-border-tertiary)" }}>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 13, fontWeight: 600 }}>{displayValue(item.nombre, "Producto")}</div>
-                  <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>{displayValue(item.cat, "Sin categoría")} · $ {Number(item.precio || 0).toLocaleString("es-AR")}</div>
+              {menuFiltrado.map((item) => {
+                const unidadesActivas = getManualItemUnidadesActivas(item);
+                const precioResumen = unidadesActivas.length > 0
+                  ? unidadesActivas.map((unidad) => `${unidad.nombre}: $ ${formatManualMoney(unidad.precio)}`).join(" · ")
+                  : `$ ${formatManualMoney(item?.precio || 0)}`;
+                return (
+                  <div key={item.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 10px", borderBottom: "1px solid var(--color-border-tertiary)" }}>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontSize: 13, fontWeight: 600 }}>{displayValue(item.nombre, "Producto")}</div>
+                      <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>{displayValue(item.cat, "Sin categoría")} · {precioResumen}</div>
+                      {item?.grupoVolumen && Array.isArray(item?.escalaVolumen) && item.escalaVolumen.length > 0 && (
+                        <div style={{ fontSize: 11, color: "#15803d", marginTop: 2 }}>
+                          Combo por volumen disponible
+                        </div>
+                      )}
+                    </div>
+                    <Btn small onClick={() => addManualItem(item)}>Personalizar</Btn>
                   </div>
-                  <Btn small onClick={() => addManualItem(item)}>+ Agregar</Btn>
-                </div>
-              ))}
+                );
+              })}
               {menuFiltrado.length === 0 && <div style={{ padding: "12px 10px", fontSize: 13, color: "var(--color-text-secondary)" }}>No hay productos para esa búsqueda.</div>}
             </div>
           </div>
@@ -887,47 +1255,181 @@ export default function VistaPedidos({
             <div style={{ fontSize: 14, fontWeight: 700 }}>Items seleccionados</div>
             <div style={{ border: "1px solid var(--color-border-secondary)", borderRadius: R, maxHeight: isMobile ? 240 : 410, overflowY: "auto" }}>
               {manualItems.length === 0 && <div style={{ padding: "10px", fontSize: 13, color: "var(--color-text-secondary)" }}>Sin productos cargados.</div>}
-              {manualItems.map((it) => (
-                <div key={it.itemId} style={{ display: "grid", gridTemplateColumns: "1fr auto", alignItems: "center", gap: 8, padding: "8px 10px", borderBottom: "1px solid var(--color-border-tertiary)" }}>
-                  <div>
-                    <div style={{ fontSize: 13, fontWeight: 600, display: "flex", alignItems: "center", gap: 6 }}>
-                  <span>{displayValue(it.nombre, "Producto")}</span>
-                      {it.esTemporario && <span style={{ fontSize: 10, background: "#DBEAFE", color: "#1D4ED8", padding: "1px 6px", borderRadius: 4, fontWeight: 700 }}>temp</span>}
-                    </div>
-                    {it?.unidad?.nombre && <div style={{ fontSize: 11, color: "var(--color-text-secondary)" }}>Variante: {displayValue(it.unidad.nombre, "-")}</div>}
-                    {Array.isArray(it?.ingredientes) && it.ingredientes.length > 0 && (
-                      <div style={{ fontSize: 11, color: "var(--color-text-secondary)" }}>
-                        Ingredientes: {it.ingredientes.map((g) => displayValue(g, "")).filter(Boolean).join(", ")}
+              {manualItems.map((item) => {
+                const lineKey = String(item?.lineKey || item?.mergeKey || item?.itemId);
+                return (
+                  <div key={lineKey} style={{ display: "grid", gridTemplateColumns: "1fr auto", alignItems: "center", gap: 8, padding: "8px 10px", borderBottom: "1px solid var(--color-border-tertiary)" }}>
+                    <div>
+                      <div style={{ fontSize: 13, fontWeight: 600, display: "flex", alignItems: "center", gap: 6 }}>
+                        <span>{displayValue(item?.nombre, "Producto")}</span>
+                        {item?.esTemporario && <span style={{ fontSize: 10, background: "#DBEAFE", color: "#1D4ED8", padding: "1px 6px", borderRadius: 4, fontWeight: 700 }}>temp</span>}
                       </div>
-                    )}
-                    <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>$ {Number(it.precio || 0).toLocaleString("es-AR")} c/u</div>
+                      {item?.unidad?.nombre && <div style={{ fontSize: 11, color: "var(--color-text-secondary)" }}>Variante: {displayValue(item.unidad.nombre, "-")}</div>}
+                      {Array.isArray(item?.ingredientes) && item.ingredientes.length > 0 && (
+                        <div style={{ fontSize: 11, color: "var(--color-text-secondary)" }}>
+                          Ingredientes: {item.ingredientes.map((ingrediente) => {
+                            const nombre = String(ingrediente?.nombre || "").trim();
+                            const extra = Number(ingrediente?.extra || 0);
+                            return extra > 0 ? `${nombre} (+$ ${formatManualMoney(extra)})` : nombre;
+                          }).filter(Boolean).join(", ")}
+                        </div>
+                      )}
+                      <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>$ {formatManualMoney(item?.precio || 0)} c/u</div>
+                    </div>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                      <button type="button" onClick={() => updateManualItemQty(lineKey, -1)} style={{ minWidth: 28, height: 28, borderRadius: R, border: "1px solid var(--color-border-secondary)", background: "transparent", cursor: "pointer" }}>-</button>
+                      <span style={{ minWidth: 18, textAlign: "center", fontSize: 13 }}>{item?.qty}</span>
+                      <button type="button" onClick={() => updateManualItemQty(lineKey, 1)} style={{ minWidth: 28, height: 28, borderRadius: R, border: "1px solid var(--color-border-secondary)", background: "transparent", cursor: "pointer" }}>+</button>
+                    </div>
                   </div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                    <button type="button" onClick={() => updateManualItemQty(it.itemId, -1)} style={{ minWidth: 28, height: 28, borderRadius: R, border: "1px solid var(--color-border-secondary)", background: "transparent", cursor: "pointer" }}>-</button>
-                    <span style={{ minWidth: 18, textAlign: "center", fontSize: 13 }}>{it.qty}</span>
-                    <button type="button" onClick={() => updateManualItemQty(it.itemId, 1)} style={{ minWidth: 28, height: 28, borderRadius: R, border: "1px solid var(--color-border-secondary)", background: "transparent", cursor: "pointer" }}>+</button>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             <div style={{ border: "1px solid var(--color-border-secondary)", borderRadius: R, padding: "9px 10px", display: "grid", gap: 4 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}><span>Subtotal</span><strong>$ {subtotal.toLocaleString("es-AR")}</strong></div>
-              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}><span>Envío</span><strong>$ {envioCostoNum.toLocaleString("es-AR")}</strong></div>
-              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 15 }}><span>Total</span><strong>$ {total.toLocaleString("es-AR")}</strong></div>
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}><span>Subtotal</span><strong>$ {formatManualMoney(subtotal)}</strong></div>
+              {ahorroVolumen > 0 && <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "#15803d" }}><span>Descuento por volumen</span><strong>- $ {formatManualMoney(ahorroVolumen)}</strong></div>}
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}><span>Envío</span><strong>$ {formatManualMoney(envioCostoNum)}</strong></div>
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 15 }}><span>Total</span><strong>$ {formatManualMoney(total)}</strong></div>
               {invalidEfectivoVisible && <div style={{ fontSize: 12, color: "var(--color-text-danger)" }}>El monto con el que paga debe cubrir el total.</div>}
               {missingDeliveryUser && <div style={{ fontSize: 12, color: "var(--color-text-danger)" }}>Seleccioná un repartidor para continuar con delivery.</div>}
             </div>
 
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              <Btn onClick={() => setShowManualPedido(false)}>Cancelar</Btn>
+              <Btn onClick={closeManualModal}>Cancelar</Btn>
               <Btn primary disabled={!canSave} onClick={() => createManualPedido({ printAfterCreate: false })}>Guardar en historial</Btn>
               <Btn primary disabled={!canSave} onClick={() => createManualPedido({ printAfterCreate: true })}>Cobrar e imprimir</Btn>
             </div>
           </div>
         </div>
       </Modal>
-    );
+
+      {personalizandoItem && <Modal title={`Personalizar: ${displayValue(personalizandoItem?.nombre, "Producto")}`} onClose={resetManualPersonalizacion} size={isMobile ? 460 : 620}>
+        <div style={{ display: "grid", gap: 12 }}>
+          {unidadesPersonalizacion.length > 0 && (
+            <div style={{ display: "grid", gap: 8 }}>
+              <div style={{ fontSize: 12, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: 0.7 }}>Variedad</div>
+              <div style={{ display: "grid", gap: 6 }}>
+                {unidadesPersonalizacion.map((unidad) => {
+                  const active = Number(unidad.id) === Number(unidadSeleccionadaPersonalizacion?.id);
+                  return (
+                    <button
+                      key={unidad.id}
+                      type="button"
+                      onClick={() => setManualUnidadTemp(unidad)}
+                      style={{
+                        border: active ? "1px solid var(--color-text-primary)" : "1px solid var(--color-border-secondary)",
+                        borderRadius: R,
+                        padding: "8px 10px",
+                        background: "var(--color-background-secondary)",
+                        cursor: "pointer",
+                        fontFamily: "inherit",
+                        textAlign: "left",
+                        display: "flex",
+                        justifyContent: "space-between",
+                        gap: 12,
+                      }}
+                    >
+                      <span style={{ fontSize: 13 }}>{unidad.nombre}</span>
+                      <strong style={{ fontSize: 13 }}>$ {formatManualMoney(unidad.precio)}</strong>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {ingredientesPersonalizacion.length > 0 && (
+            <div style={{ display: "grid", gap: 8 }}>
+              <div style={{ fontSize: 12, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: 0.7 }}>Ingredientes</div>
+              {minimoPersonalizacion && <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Mínimo: {minimoPersonalizacion}</div>}
+              {limitePersonalizacion && <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Máximo: {limitePersonalizacion} ({seleccionadosPersonalizacion}/{limitePersonalizacion})</div>}
+              <div style={{ border: "1px solid var(--color-border-secondary)", borderRadius: R, maxHeight: 220, overflowY: "auto" }}>
+                {ingredientesPersonalizacion.map((ingrediente) => {
+                  const checked = manualIngrTemp[ingrediente.id] !== false;
+                  const obligatorio = ingrediente?.removable === false;
+                  const extra = getManualIngredienteExtra(ingrediente);
+                  return (
+                    <label
+                      key={ingrediente.id}
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: 10,
+                        padding: "8px 10px",
+                        borderBottom: "1px solid var(--color-border-tertiary)",
+                        cursor: obligatorio ? "default" : "pointer",
+                        opacity: obligatorio ? 0.95 : 1,
+                      }}
+                    >
+                      <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          disabled={obligatorio}
+                          onChange={() => {
+                            if (obligatorio) return;
+                            setManualIngrTemp((prev) => {
+                              const current = prev[ingrediente.id] !== false;
+                              if (current) {
+                                return { ...prev, [ingrediente.id]: false };
+                              }
+                              if (limitePersonalizacion) {
+                                const seleccionadosPrev = ingredientesPersonalizacion.reduce((acc, entry) => acc + (prev[entry.id] !== false ? 1 : 0), 0);
+                                if (seleccionadosPrev >= limitePersonalizacion) {
+                                  if (typeof notify === "function") notify(`Podés elegir hasta ${limitePersonalizacion} ingredientes.`, "warning");
+                                  return prev;
+                                }
+                              }
+                              return { ...prev, [ingrediente.id]: true };
+                            });
+                          }}
+                        />
+                        <span style={{ fontSize: 13 }}>{displayValue(ingrediente?.nombre, "Ingrediente")}</span>
+                        {obligatorio && <Chip c="amber" small>obligatorio</Chip>}
+                      </span>
+                      {extra > 0 && <span style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>+ $ {formatManualMoney(extra)}</span>}
+                    </label>
+                  );
+                })}
+              </div>
+              {minimoPersonalizacion && !puedeAgregarPersonalizacion && (
+                <div style={{ fontSize: 12, color: "var(--color-text-danger)" }}>
+                  Debes seleccionar al menos {minimoPersonalizacion} ingrediente{minimoPersonalizacion === 1 ? "" : "s"}.
+                </div>
+              )}
+            </div>
+          )}
+
+          <div style={{ display: "grid", gap: 8 }}>
+            <div style={{ fontSize: 12, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: 0.7 }}>Cantidad</div>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <button type="button" onClick={() => setManualQtyTemp((prev) => Math.max(1, Number(prev || 1) - 1))} style={{ minWidth: 28, height: 28, borderRadius: R, border: "1px solid var(--color-border-secondary)", background: "transparent", cursor: "pointer" }}>-</button>
+              <input
+                type="number"
+                min="1"
+                step="1"
+                value={manualQtyTemp}
+                onChange={(e) => setManualQtyTemp(Math.max(1, Number(e.target.value || 1)))}
+                style={{ width: 78, boxSizing: "border-box", textAlign: "center" }}
+              />
+              <button type="button" onClick={() => setManualQtyTemp((prev) => Math.max(1, Number(prev || 1) + 1))} style={{ minWidth: 28, height: 28, borderRadius: R, border: "1px solid var(--color-border-secondary)", background: "transparent", cursor: "pointer" }}>+</button>
+            </div>
+          </div>
+
+          <div style={{ border: "1px solid var(--color-border-secondary)", borderRadius: R, padding: "10px 12px", display: "grid", gap: 4 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}><span>Precio unitario</span><strong>$ {formatManualMoney(precioPersonalizacion)}</strong></div>
+            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14 }}><span>Total ítem</span><strong>$ {formatManualMoney(totalPersonalizacion)}</strong></div>
+          </div>
+
+          <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
+            <Btn onClick={resetManualPersonalizacion}>Cancelar</Btn>
+            <Btn primary disabled={!puedeAgregarPersonalizacion} onClick={addManualItemFromPersonalizacion}>Agregar al pedido</Btn>
+          </div>
+        </div>
+      </Modal>}
+    </>;
   }
   function rechazar(id, opts = {}) {
     const executeReject = () => {
@@ -1039,7 +1541,7 @@ export default function VistaPedidos({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `informe-${historialFecha}.csv`;
+    a.download = `informe-${rangoInformeSlug}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -1051,7 +1553,7 @@ export default function VistaPedidos({
       if (typeof notify === "function") notify("No se pudo abrir la ventana. Habilita popups para esta pagina.", "error");
       return;
     }
-    const fecha = formatFechaInforme(historialFecha);
+    const fecha = rangoInformeTexto;
     const pagoRows = informeMontosByPago.map((item) => `
       <tr>
         <td>${esc(item.label)}</td>
@@ -1104,7 +1606,7 @@ export default function VistaPedidos({
 </head>
 <body>
   <h1>${esc(comercioNombre || "Comercio")}</h1>
-  <div class="sub">Informe del dia — ${fecha}</div>
+  <div class="sub">Informe del periodo — ${fecha}</div>
 
   <div class="hero">
     <div>
@@ -1150,7 +1652,7 @@ export default function VistaPedidos({
       const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
       const link = document.createElement('a');
       link.href = URL.createObjectURL(blob);
-      link.download = `Informe_${formatFechaInforme(historialFecha)}_${comercioNombre || 'Comercio'}.html`;
+      link.download = `Informe_${rangoInformeSlug}_${comercioNombre || 'Comercio'}.html`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -1863,11 +2365,9 @@ export default function VistaPedidos({
             </div>
           )}
           <SecondaryButton small onClick={() => {
-            const now = new Date();
-            const y = now.getFullYear();
-            const m = String(now.getMonth() + 1).padStart(2, "0");
-            const d = String(now.getDate()).padStart(2, "0");
-            setHistorialFecha(`${y}-${m}-${d}`);
+            const today = getTodayDateKey();
+            setHistorialDesde(today);
+            setHistorialHasta(today);
             setShowInforme(true);
           }}>
             Informe de hoy
@@ -1893,24 +2393,46 @@ export default function VistaPedidos({
     {filtro === "historial" && (
       <AppCard sx={{ borderRadius: R, p: "12px 14px", mb: 1.5, background: "var(--color-background-secondary)" }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: isMobile ? "wrap" : "nowrap" }}>
-          <div style={{ fontSize: 13, fontWeight: 600, color: "var(--color-text-primary)" }}>Fecha del historial</div>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, width: isMobile ? "100%" : "auto" }}>
-            <input
-              type="date"
-              value={historialFecha}
-              onChange={(e) => setHistorialFecha(e.target.value)}
-              style={{
-                minHeight: 38,
-                fontSize: 13,
-                flex: isMobile ? 1 : "none",
-                borderRadius: R,
-                border: "1px solid var(--color-border-secondary)",
-                padding: "0 10px",
-                background: "var(--color-background-primary)",
-                color: "var(--color-text-primary)",
-                fontFamily: "inherit",
-              }}
-            />
+          <div style={{ fontSize: 13, fontWeight: 600, color: "var(--color-text-primary)" }}>Rango del historial</div>
+          <div style={{ display: "flex", alignItems: "flex-end", gap: 8, width: isMobile ? "100%" : "auto", flexWrap: "wrap" }}>
+            <div style={{ display: "grid", gap: 4 }}>
+              <div style={{ fontSize: 11, fontWeight: 600, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: 0.5 }}>Desde</div>
+              <input
+                type="date"
+                value={historialDesde}
+                onChange={(e) => handleHistorialDesdeChange(e.target.value)}
+                style={{
+                  minHeight: 38,
+                  fontSize: 13,
+                  flex: isMobile ? 1 : "none",
+                  borderRadius: R,
+                  border: "1px solid var(--color-border-secondary)",
+                  padding: "0 10px",
+                  background: "var(--color-background-primary)",
+                  color: "var(--color-text-primary)",
+                  fontFamily: "inherit",
+                }}
+              />
+            </div>
+            <div style={{ display: "grid", gap: 4 }}>
+              <div style={{ fontSize: 11, fontWeight: 600, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: 0.5 }}>Hasta</div>
+              <input
+                type="date"
+                value={historialHasta}
+                onChange={(e) => handleHistorialHastaChange(e.target.value)}
+                style={{
+                  minHeight: 38,
+                  fontSize: 13,
+                  flex: isMobile ? 1 : "none",
+                  borderRadius: R,
+                  border: "1px solid var(--color-border-secondary)",
+                  padding: "0 10px",
+                  background: "var(--color-background-primary)",
+                  color: "var(--color-text-primary)",
+                  fontFamily: "inherit",
+                }}
+              />
+            </div>
             <SecondaryButton small onClick={() => setShowInforme(true)}>Ver informe</SecondaryButton>
           </div>
         </div>
@@ -2073,13 +2595,13 @@ export default function VistaPedidos({
           <IconPackage size={40} color="var(--color-text-tertiary)" />
         </div>
         <div style={{ fontSize: 17, fontWeight: 700, color: "var(--color-text-primary)", marginBottom: 8, letterSpacing: -0.2 }}>
-          {busqueda.trim() ? "No hay coincidencias" : filtro === "historial" ? "Sin pedidos en esta fecha" : filtroEstado !== "todos" ? "Nada con este filtro" : "Sin pedidos activos"}
+          {busqueda.trim() ? "No hay coincidencias" : filtro === "historial" ? "Sin pedidos en este rango" : filtroEstado !== "todos" ? "Nada con este filtro" : "Sin pedidos activos"}
         </div>
         <div style={{ fontSize: 13.5, color: "var(--color-text-secondary)", lineHeight: 1.6, maxWidth: 380, margin: "0 auto" }}>
           {busqueda.trim()
             ? <span>Probá otro término o <button type="button" onClick={() => setBusqueda("")} style={{ background: "none", border: "none", color: "var(--color-text-primary)", textDecoration: "underline", cursor: "pointer", fontSize: 13.5, fontFamily: "inherit", padding: 0, fontWeight: 600 }}>limpiar la búsqueda</button>.</span>
             : filtro === "historial"
-              ? "Elegí otra fecha o revisá el informe del día."
+              ? "Elegí otro rango o revisá el informe del periodo."
               : filtroEstado !== "todos"
                 ? <span><button type="button" onClick={() => setFiltroEstado("todos")} style={{ background: "none", border: "none", color: "var(--color-text-primary)", textDecoration: "underline", cursor: "pointer", fontSize: 13.5, fontFamily: "inherit", padding: 0, fontWeight: 600 }}>Ver todos los activos</button></span>
                 : "Los nuevos pedidos aparecerán acá cuando los clientes envíen su pedido desde el menú."
@@ -2417,7 +2939,7 @@ export default function VistaPedidos({
       </div>
     </Modal>}
 
-    {showInforme && <Modal title={`Informe ${formatFechaInforme(historialFecha)}`} onClose={() => setShowInforme(false)} size={isMobile ? 460 : 680}>
+    {showInforme && <Modal title={`Informe ${rangoInformeTexto}`} onClose={() => setShowInforme(false)} size={isMobile ? 460 : 680}>
       <div style={{ display: "grid", gap: isMobile ? 8 : 10 }}>
         <AppCard sx={{
           borderRadius: R,
@@ -2427,7 +2949,7 @@ export default function VistaPedidos({
         }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8, flexWrap: "wrap" }}>
             <div>
-              <div style={{ fontSize: 11, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: 1 }}>Resumen del dia</div>
+              <div style={{ fontSize: 11, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: 1 }}>Resumen del periodo</div>
               <div style={{ marginTop: 3, fontSize: isMobile ? 26 : 30, fontWeight: 800, lineHeight: 1, fontVariantNumeric: "tabular-nums" }}>
                 $ {informeMontoFacturado.toLocaleString("es-AR")}
               </div>
@@ -2483,7 +3005,7 @@ export default function VistaPedidos({
           </div>
           {informeMontosByPago.length === 0 ? (
             <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>
-              No hay pagos facturados en esta fecha.
+              No hay pagos facturados en este periodo.
             </div>
           ) : (
             <div style={{ display: "grid", gap: 6 }}>
@@ -2564,7 +3086,7 @@ export default function VistaPedidos({
 
         <AppCard sx={{ borderRadius: R, p: isMobile ? "10px 10px" : "11px 11px", display: "grid", gap: 6 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-            <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Conversion del dia</div>
+            <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Conversion del periodo</div>
             <div style={{ fontSize: 13, fontWeight: 700 }}>{informeTasaAceptacion}% aceptacion</div>
           </div>
           <div style={{ height: 8, borderRadius: 2, overflow: "hidden", background: "var(--color-background-tertiary)", display: "flex" }}>
@@ -2580,7 +3102,7 @@ export default function VistaPedidos({
         {informePedidos.length > 0 && (
           <AppCard sx={{ borderRadius: R, p: isMobile ? "10px 10px" : "11px 11px", display: "grid", gap: 8 }}>
             <div style={{ fontSize: 12, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: .8 }}>
-              Pedidos del dia
+              Pedidos del periodo
             </div>
             <div style={{ display: "grid", gap: 4 }}>
               {informePedidos.sort((a, b) => new Date(a.hora) - new Date(b.hora)).map((p) => {
