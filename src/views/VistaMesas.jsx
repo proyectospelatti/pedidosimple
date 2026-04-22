@@ -2330,25 +2330,68 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     if (typeof notify === "function") notify("La cuenta se movio de mesa.", "success");
   };
 
+  const agruparItemsImpresion = (items = []) => {
+    const source = Array.isArray(items) ? items : [];
+    const grouped = source.reduce((acc, item) => {
+      const qty = Math.max(0, Number(item?.qty || 0));
+      if (qty <= 0) return acc;
+      const ingredientesResumen = Array.isArray(item?.ingredientes) && item.ingredientes.length
+        ? getIngredientesResumen(item.ingredientes)
+        : "";
+      const observacion = String(item?.observacion || "").trim();
+      const cargadoPor = getItemCargadoPor(item);
+      const esTemporario = item?.esTemporario === true;
+      const key = JSON.stringify([
+        String(item?.nombre || "").trim(),
+        Number(item?.precio || 0),
+        ingredientesResumen,
+        observacion,
+        cargadoPor,
+        esTemporario,
+      ]);
+      const current = acc.get(key);
+      if (current) {
+        current.qty += qty;
+      } else {
+        acc.set(key, {
+          ...item,
+          qty,
+          _ingredientesResumen: ingredientesResumen,
+          _observacion: observacion,
+          _cargadoPor: cargadoPor,
+          _esTemporario: esTemporario,
+        });
+      }
+      return acc;
+    }, new Map());
+    return Array.from(grouped.values());
+  };
+
   const imprimirTicketHistorial = (entry) => {
     if (!entry) return;
     const cancelada = isHistorialCancelado(entry);
+    const itemsAgrupados = agruparItemsImpresion(entry.items || []);
     const esc = (value) => String(value ?? "")
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;")
       .replace(/'/g, "&#39;");
-    const itemsHtml = entry.items.map((item) => `
+    const itemsHtml = itemsAgrupados.map((item) => {
+      const ingredientesResumen = String(item?._ingredientesResumen || "");
+      const observacion = String(item?._observacion || "");
+      const cargadoPor = String(item?._cargadoPor || "");
+      return `
       <div class="item">
         <div class="row strong"><span>${esc(item.nombre)}</span><span>x${esc(item.qty)}</span></div>
         ${Number(item.qty || 0) > 1 ? `<div class="row muted"><span>Unitario</span><span>$ ${formatMoney(item.precio)}</span></div>` : ""}
-        ${item.ingredientes?.length ? `<div class="muted">${esc(getIngredientesResumen(item.ingredientes))}</div>` : ""}
-        ${item.observacion ? `<div class="muted">Obs: ${esc(item.observacion)}</div>` : ""}
-        ${getItemCargadoPor(item, entry) ? `<div class="muted">Agrego: ${esc(getItemCargadoPor(item, entry))}</div>` : ""}
-        ${item.esTemporario ? '<div class="muted">Item temporario</div>' : ""}
+        ${ingredientesResumen ? `<div class="muted">${esc(ingredientesResumen)}</div>` : ""}
+        ${observacion ? `<div class="muted">Obs: ${esc(observacion)}</div>` : ""}
+        ${cargadoPor ? `<div class="muted">Agrego: ${esc(cargadoPor)}</div>` : ""}
+        ${item?._esTemporario ? '<div class="muted">Item temporario</div>' : ""}
       </div>
-    `).join("");
+    `;
+    }).join("");
     const win = window.open("", "_blank", "width=420,height=760");
     if (!win) {
       if (typeof notify === "function") notify("No se pudo abrir la ventana de impresion. Habilita popups para esta pagina.", "error");
@@ -2409,21 +2452,27 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     const cuenta = cuentas[mesaId];
     const items = getCuentaItems(mesaId);
     if (!mesa || !cuenta || items.length === 0) return;
+    const itemsAgrupados = agruparItemsImpresion(items);
     const esc = (value) => String(value ?? "")
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;")
       .replace(/'/g, "&#39;");
-    const itemsHtml = items.map((item) => `
+    const itemsHtml = itemsAgrupados.map((item) => {
+      const ingredientesResumen = String(item?._ingredientesResumen || "");
+      const observacion = String(item?._observacion || "");
+      const cargadoPor = String(item?._cargadoPor || "");
+      return `
       <div class="item">
         <div class="row strong"><span>${esc(item.nombre)}</span><span>x${esc(item.qty)}</span></div>
-        ${item.ingredientes?.length ? `<div class="muted">${esc(getIngredientesResumen(item.ingredientes))}</div>` : ""}
-        ${item.observacion ? `<div class="muted">Obs: ${esc(item.observacion)}</div>` : ""}
-        ${getItemCargadoPor(item, cuenta) ? `<div class="muted">Agrego: ${esc(getItemCargadoPor(item, cuenta))}</div>` : ""}
+        ${ingredientesResumen ? `<div class="muted">${esc(ingredientesResumen)}</div>` : ""}
+        ${observacion ? `<div class="muted">Obs: ${esc(observacion)}</div>` : ""}
+        ${cargadoPor ? `<div class="muted">Agrego: ${esc(cargadoPor)}</div>` : ""}
         <div class="row muted"><span>$ ${formatMoney(item.precio)} c/u</span><span>$ ${formatMoney(item.precio * item.qty)}</span></div>
       </div>
-    `).join("");
+    `;
+    }).join("");
     const ventana = window.open("", "_blank", "width=420,height=760");
     if (!ventana) {
       if (typeof notify === "function") notify("No se pudo abrir la ventana de impresion. Habilita popups para esta pagina.", "error");
@@ -2710,16 +2759,22 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     })).filter((group) => group.items.length > 0);
     const sectionsHtml = groupedItems.map((group, index) => {
       const sectorItemsTotal = group.items.reduce((acc, item) => acc + Number(item.qty || 0), 0);
-      const itemsHtml = group.items.map((item) => `
+      const itemsAgrupados = agruparItemsImpresion(group.items);
+      const itemsHtml = itemsAgrupados.map((item) => {
+        const ingredientesResumen = String(item?._ingredientesResumen || "");
+        const observacion = String(item?._observacion || "");
+        const cargadoPor = String(item?._cargadoPor || "");
+        return `
         <div class="item">
           <div class="row strong"><span>${esc(item.nombre)}</span><span>x${esc(item.qty)}</span></div>
           ${Number(item.qty || 0) > 1 ? `<div class="row muted"><span>Unitario</span><span>$ ${formatMoney(item.precio)}</span></div>` : ""}
-          ${item.ingredientes?.length ? `<div class="muted">${esc(getIngredientesResumen(item.ingredientes))}</div>` : ""}
-          ${item.observacion ? `<div class="muted">Obs: ${esc(item.observacion)}</div>` : ""}
-          ${getItemCargadoPor(item, cuenta) ? `<div class="muted">Agrego: ${esc(getItemCargadoPor(item, cuenta))}</div>` : ""}
-          ${item.esTemporario ? '<div class="muted">Item temporario</div>' : ""}
+          ${ingredientesResumen ? `<div class="muted">${esc(ingredientesResumen)}</div>` : ""}
+          ${observacion ? `<div class="muted">Obs: ${esc(observacion)}</div>` : ""}
+          ${cargadoPor ? `<div class="muted">Agrego: ${esc(cargadoPor)}</div>` : ""}
+          ${item?._esTemporario ? '<div class="muted">Item temporario</div>' : ""}
         </div>
-      `).join("");
+      `;
+      }).join("");
       return `
         <section class="ticket ${index < groupedItems.length - 1 ? "ticket-break" : ""}">
           <div class="t strong">${esc(comercio?.nombre || "Comercio")}</div>

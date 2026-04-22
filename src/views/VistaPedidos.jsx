@@ -1683,12 +1683,33 @@ export default function VistaPedidos({
     const fecha = new Date(pedido.hora).toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" });
     const tsEntrega = pedido.deliveryAt || (pedido.estado === "entregado" ? pedido.updatedAt : null);
     const horaEntrega = tsEntrega ? new Date(tsEntrega).toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" }) : null;
-    const totalItems = (pedido.items || []).reduce((acc, it) => acc + Number(it.qty || 0), 0);
-    const itemsHtml = (pedido.items || []).map((it) => {
-      const subtotal = Number(it.precio || 0) * Number(it.qty || 0);
-      const ingredientesResumen = Array.isArray(it.ingredientes)
+    const itemsAgrupados = Array.from((pedido.items || []).reduce((acc, it) => {
+      const qty = Math.max(0, Number(it?.qty || 0));
+      if (qty <= 0) return acc;
+      const ingredientesResumen = Array.isArray(it?.ingredientes)
         ? it.ingredientes.map((g) => displayValue(g, "")).filter(Boolean).join(", ")
         : "";
+      const key = JSON.stringify([
+        String(it?.nombre || "").trim(),
+        Number(it?.precio || 0),
+        ingredientesResumen,
+      ]);
+      const current = acc.get(key);
+      if (current) {
+        current.qty += qty;
+      } else {
+        acc.set(key, {
+          ...it,
+          qty,
+          _ingredientesResumen: ingredientesResumen,
+        });
+      }
+      return acc;
+    }, new Map()).values());
+    const totalItems = itemsAgrupados.reduce((acc, it) => acc + Number(it.qty || 0), 0);
+    const itemsHtml = itemsAgrupados.map((it) => {
+      const subtotal = Number(it.precio || 0) * Number(it.qty || 0);
+      const ingredientesResumen = String(it?._ingredientesResumen || "");
       return `
         <div class="item">
           <div class="row strong"><span>${esc(it.nombre)} x${esc(it.qty)}</span><span>$ ${fmtMoney(subtotal)}</span></div>
