@@ -2342,7 +2342,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     const itemsHtml = entry.items.map((item) => `
       <div class="item">
         <div class="row strong"><span>${esc(item.nombre)}</span><span>x${esc(item.qty)}</span></div>
-        <div class="row muted"><span>Unitario</span><span>$ ${formatMoney(item.precio)}</span></div>
+        ${Number(item.qty || 0) > 1 ? `<div class="row muted"><span>Unitario</span><span>$ ${formatMoney(item.precio)}</span></div>` : ""}
         ${item.ingredientes?.length ? `<div class="muted">${esc(getIngredientesResumen(item.ingredientes))}</div>` : ""}
         ${item.observacion ? `<div class="muted">Obs: ${esc(item.observacion)}</div>` : ""}
         ${getItemCargadoPor(item, entry) ? `<div class="muted">Agrego: ${esc(getItemCargadoPor(item, entry))}</div>` : ""}
@@ -2368,8 +2368,9 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       .strong { font-weight: 700; }
       .muted { color: #444; }
       .sep { border-top: 1px dashed #000; margin: 8px 0; }
-      .row { display: flex; justify-content: space-between; gap: 8px; }
-      .item { margin-bottom: 8px; }
+      .row { display: flex; justify-content: space-between; gap: 8px; line-height: 1.15; }
+      .item { margin-bottom: 3px; padding-bottom: 3px; border-bottom: 1px dotted #bbb; }
+      .item:last-child { margin-bottom: 0; padding-bottom: 0; border-bottom: none; }
       .total { font-size: 15px; font-weight: 700; }
     </style>
   </head>
@@ -2441,8 +2442,9 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       .strong { font-weight: 700; }
       .muted { color: #444; }
       .sep { border-top: 1px dashed #000; margin: 8px 0; }
-      .row { display: flex; justify-content: space-between; gap: 8px; }
-      .item { margin-bottom: 8px; }
+      .row { display: flex; justify-content: space-between; gap: 8px; line-height: 1.15; }
+      .item { margin-bottom: 3px; padding-bottom: 3px; border-bottom: 1px dotted #bbb; }
+      .item:last-child { margin-bottom: 0; padding-bottom: 0; border-bottom: none; }
       .total { font-size: 15px; font-weight: 700; }
     </style>
   </head>
@@ -2711,7 +2713,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       const itemsHtml = group.items.map((item) => `
         <div class="item">
           <div class="row strong"><span>${esc(item.nombre)}</span><span>x${esc(item.qty)}</span></div>
-          <div class="row muted"><span>Unitario</span><span>$ ${formatMoney(item.precio)}</span></div>
+          ${Number(item.qty || 0) > 1 ? `<div class="row muted"><span>Unitario</span><span>$ ${formatMoney(item.precio)}</span></div>` : ""}
           ${item.ingredientes?.length ? `<div class="muted">${esc(getIngredientesResumen(item.ingredientes))}</div>` : ""}
           ${item.observacion ? `<div class="muted">Obs: ${esc(item.observacion)}</div>` : ""}
           ${getItemCargadoPor(item, cuenta) ? `<div class="muted">Agrego: ${esc(getItemCargadoPor(item, cuenta))}</div>` : ""}
@@ -2768,8 +2770,9 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       .strong { font-weight: 700; }
       .muted { color: #444; }
       .sep { border-top: 1px dashed #000; margin: 8px 0; }
-      .row { display: flex; justify-content: space-between; gap: 8px; }
-      .item { margin-bottom: 8px; }
+      .row { display: flex; justify-content: space-between; gap: 8px; line-height: 1.15; }
+      .item { margin-bottom: 3px; padding-bottom: 3px; border-bottom: 1px dotted #bbb; }
+      .item:last-child { margin-bottom: 0; padding-bottom: 0; border-bottom: none; }
       .foot { margin-top: 10px; text-align: center; font-size: 11px; }
     </style>
   </head>

@@ -1692,7 +1692,7 @@ export default function VistaPedidos({
       return `
         <div class="item">
           <div class="row strong"><span>${esc(it.nombre)} x${esc(it.qty)}</span><span>$ ${fmtMoney(subtotal)}</span></div>
-          <div class="row muted"><span>Unitario</span><span>$ ${fmtMoney(it.precio)}</span></div>
+          ${Number(it.qty || 0) > 1 ? `<div class="row muted"><span>Unitario</span><span>$ ${fmtMoney(it.precio)}</span></div>` : ""}
           ${ingredientesResumen ? `<div class="ing">${esc(ingredientesResumen)}</div>` : ""}
         </div>
       `;
@@ -1717,9 +1717,10 @@ export default function VistaPedidos({
       .strong { font-weight: 700; }
       .muted { color: #444; }
       .sep { border-top: 1px dashed #000; margin: 8px 0; }
-      .row { display: flex; justify-content: space-between; gap: 8px; }
-      .item { margin-bottom: 7px; }
-      .ing { font-size: ${detailFontSizePx}px; color: #333; margin-top: 2px; }
+      .row { display: flex; justify-content: space-between; gap: 8px; line-height: 1.15; }
+      .item { margin-bottom: 3px; padding-bottom: 3px; border-bottom: 1px dotted #bbb; }
+      .item:last-child { margin-bottom: 0; padding-bottom: 0; border-bottom: none; }
+      .ing { font-size: ${detailFontSizePx}px; color: #333; margin-top: 1px; line-height: 1.1; }
       .total { font-size: ${totalFontSizePx}px; font-weight: 700; margin-top: 4px; }
       .foot { margin-top: 10px; text-align: center; font-size: ${detailFontSizePx}px; }
     </style>
