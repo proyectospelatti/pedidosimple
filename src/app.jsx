@@ -1343,12 +1343,27 @@ function normalizePedidoModel(pedido) {
   const createdAt = createdAtIso || horaIso;
   const updatedAt = toIsoOrNull(pedido?.updatedAt) || toIsoOrNull(pedido?.updated_at);
   const fechaDia = String(pedido?.fechaDia || "").trim() || toLocalDateKey(createdAt || horaIso);
+  const clienteRaw = pedido?.cliente && typeof pedido.cliente === "object" ? { ...pedido.cliente } : {};
+  const calificacionRaw = Math.floor(Number(
+    pedido?.calificacion ?? clienteRaw?._pedidoCalificacion ?? clienteRaw?.calificacion ?? 0,
+  ));
+  const calificacion = Number.isFinite(calificacionRaw) && calificacionRaw >= 1 && calificacionRaw <= 5
+    ? calificacionRaw
+    : null;
+  const calificacionAt = toIsoOrNull(
+    pedido?.calificacionAt ?? clienteRaw?._pedidoCalificacionAt ?? clienteRaw?.calificacionAt,
+  );
+  if (Object.prototype.hasOwnProperty.call(clienteRaw, "_pedidoCalificacion")) delete clienteRaw._pedidoCalificacion;
+  if (Object.prototype.hasOwnProperty.call(clienteRaw, "_pedidoCalificacionAt")) delete clienteRaw._pedidoCalificacionAt;
   return {
     ...pedido,
     hora: horaIso,
     createdAt,
     ...(updatedAt ? { updatedAt } : {}),
     fechaDia,
+    cliente: clienteRaw,
+    ...(calificacion != null ? { calificacion } : {}),
+    ...(calificacionAt ? { calificacionAt } : {}),
     estado: normalizePedidoEstado(pedido?.estado),
     pago: normalizePagoModel(pedido?.pago),
     deliveryAt: toIsoOrNull(pedido?.deliveryAt || pedido?.delivery_at),

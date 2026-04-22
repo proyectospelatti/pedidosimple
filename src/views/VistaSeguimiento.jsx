@@ -30,7 +30,9 @@ export default function VistaSeguimiento({ pedido, comercio, estados, ui, utils,
     if (!Number.isFinite(parsed) || parsed < 1 || parsed > 5) return null;
     return parsed;
   };
-  const calificacionActual = normalizeCalificacion(pedido?.calificacion);
+  const calificacionActual = normalizeCalificacion(
+    pedido?.calificacion ?? pedido?.cliente?._pedidoCalificacion ?? pedido?.cliente?.calificacion,
+  );
   const estadoActualKey = normalizeKey(estadoActual);
   const puedeCalificar = estadoActualKey === "entregado" && !pedidoRechazado && calificacionActual == null;
   const [calificacionSeleccionada, setCalificacionSeleccionada] = useState(() => calificacionActual || 0);

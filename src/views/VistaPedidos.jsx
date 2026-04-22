@@ -852,11 +852,11 @@ export default function VistaPedidos({
     const addQty = Math.max(1, Math.floor(Number(manualQtyTemp || 1)));
     const unidadKey = unidadSel ? `u:${unidadSel.id}` : "u:base";
     const ingredientesKey = ingredientes.length > 0
-      ? ingredientes.map((ingrediente) => (
-        manualIngrTemp[ingrediente.id] !== false
-          ? `${ingrediente.id}:${getManualIngredienteExtra(ingrediente)}`
-          : `${ingrediente.id}:0`
-      )).join("|")
+      ? ingredientes.map((ingrediente) => {
+        const activo = manualIngrTemp[ingrediente.id] !== false;
+        const extra = getManualIngredienteExtra(ingrediente);
+        return `${ingrediente.id}:${activo ? "on" : "off"}:${extra}`;
+      }).join("|")
       : "-";
     const ingredientesQuitadosKey = ingredientesQuitadosNormalizados.length > 0
       ? ingredientesQuitadosNormalizados.map((ingrediente) => String(ingrediente?.id || ingrediente?.nombre || "").trim()).filter(Boolean).join("|")
@@ -1974,7 +1974,7 @@ export default function VistaPedidos({
     const esUrgente = isPedidoUrgente(ped);
     const esDemorado = isPedidoDemorado(ped);
     const demoraMinutos = esDemorado ? (getPedidoEdadMinutos(ped) || 0) : 0;
-    const calificacion = normalizePedidoCalificacion(ped?.calificacion);
+    const calificacion = normalizePedidoCalificacion(ped?.calificacion ?? ped?.cliente?._pedidoCalificacion ?? ped?.cliente?.calificacion);
     const est = ESTADOS.find((e) => e.id === ped.estado);
     const bloqueoTomarPedido = ped?.estado === "pendiente" && isTransferenciaPago(ped?.pago) && !transferenciaComprobanteValidado(ped?.pago);
     const comentarioPedido = String(ped.cliente?.comentario || "").trim();

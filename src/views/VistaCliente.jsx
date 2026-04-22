@@ -807,7 +807,11 @@ export default function VistaCliente({
     const precioBase = getItemPrecioBase(item, unidadSel);
     const precioUnitario = Math.max(0, precioBase + extrasSeleccionados);
     const unidadKey = unidadSel ? `u:${unidadSel.id}` : "u:base";
-    const key = item.id + "_" + unidadKey + "_" + item.ingredientes.map((g) => ingr[g.id] !== false ? `${g.id}:${getIngredienteExtra(g)}` : `${g.id}:0`).join("|");
+    const key = item.id + "_" + unidadKey + "_" + item.ingredientes.map((g) => {
+      const activo = ingr[g.id] !== false;
+      const extra = getIngredienteExtra(g);
+      return `${g.id}:${activo ? "on" : "off"}:${extra}`;
+    }).join("|");
     const nombreCarrito = unidadSel ? `${item.nombre} (${unidadSel.nombre})` : item.nombre;
     const addQty = qtyTemp > 0 ? qtyTemp : 1;
     setCarrito((p) => {
@@ -1057,7 +1061,7 @@ export default function VistaCliente({
       {showHistorial && <div style={{ marginTop: 8, display: "grid", gap: 8 }}>
         {historialPedidos.length === 0 && <div style={{ fontSize: 13, color: T.textSec, padding: "8px 14px" }}>Los pedidos ya no estan disponibles.</div>}
         {historialPedidos.map(p => {
-          const calificacion = normalizeCalificacion(p?.calificacion);
+          const calificacion = normalizeCalificacion(p?.calificacion ?? p?.cliente?._pedidoCalificacion ?? p?.cliente?.calificacion);
           const estadoColor = p.estado === "entregado" ? "#16A34A" : p.estado === "rechazado" ? "#E24B4A" : p.estado === "pendiente" ? "#D97706" : "#3B82F6";
           const estadoBg = p.estado === "entregado"
             ? (isDark ? "rgba(22,163,74,0.16)" : "#DCFCE7")
