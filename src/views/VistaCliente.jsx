@@ -44,6 +44,20 @@ export default function VistaCliente({
     if (extra <= 0) return nombre;
     return `${nombre} (+$ ${formatMoney(extra)})`;
   };
+  const getIngredientesQuitados = (item, selectionMap = {}) => {
+    const ingredientes = Array.isArray(item?.ingredientes) ? item.ingredientes : [];
+    return ingredientes
+      .filter((ingrediente) => (
+        ingrediente?.removable !== false
+        && ingrediente?.on !== false
+        && selectionMap[ingrediente.id] === false
+      ))
+      .map((ingrediente, index) => ({
+        id: ingrediente?.id ?? index + 1,
+        nombre: String(ingrediente?.nombre || "").trim(),
+      }))
+      .filter((ingrediente) => ingrediente.nombre);
+  };
   const getPedidoTrackingKey = (pedido) => String(pedido?.trackingToken || pedido?.tracking_token || pedido?.id || "").trim();
   const isMenuItemAvailableInApp = (item) => isMenuItemAvailableNow(item, { requireOnline: true });
   const getItemUnidadesActivas = (item) => {
@@ -386,7 +400,15 @@ export default function VistaCliente({
             precioBase: Number(item.precioBase ?? item.precio ?? 0),
             precioExtras: Number(item.precioExtras ?? 0),
             qty: Number(item.qty ?? 1),
-            ingredientes: (item.ingredientes || []).map(ing => ({ nombre: ing }))
+            ingredientes: (item.ingredientes || []).map((ing, ingIdx) => ({
+              id: ing?.id ?? ingIdx + 1,
+              nombre: String(ing?.nombre || ing || "").trim(),
+              extra: Number(ing?.extra || 0) || 0,
+            })).filter((ing) => ing.nombre),
+            ingredientesQuitados: (item.ingredientesQuitados || []).map((ing, ingIdx) => ({
+              id: ing?.id ?? ingIdx + 1,
+              nombre: String(ing?.nombre || ing || "").trim(),
+            })).filter((ing) => ing.nombre),
           }));
           setCarrito(carritoReconstruido);
         }
@@ -753,6 +775,7 @@ export default function VistaCliente({
 
   function agregarAlCarrito(item, ingr) {
     const ingActivos = item.ingredientes.filter((g) => ingr[g.id] !== false);
+    const ingQuitados = getIngredientesQuitados(item, ingr);
     const minimo = parsePositiveInt(item.minIngredientes);
     if (minimo && ingActivos.length < minimo) return;
     const unidades = getItemUnidadesActivas(item);
@@ -770,7 +793,7 @@ export default function VistaCliente({
       const ex = p.find((c) => c.key === key);
       return ex
         ? p.map((c) => c.key === key ? { ...c, qty: c.qty + addQty } : c)
-        : [...p, { key, itemId: item.id, nombre: nombreCarrito, imagen: String(item.imagen || "").trim(), imagenVersion: item?.imagenVersion ?? null, disponibleParaDelivery: item.disponibleParaDelivery !== false, precio: precioUnitario, precioBase, precioExtras: extrasSeleccionados, qty: addQty, ingredientes: ingActivos, unidad: unidadSel ? { id: unidadSel.id, nombre: unidadSel.nombre, precio: unidadSel.precio, ...(unidadSel.grupoCantidad ? { grupoCantidad: unidadSel.grupoCantidad } : {}), ...(unidadSel.esMitad ? { esMitad: true } : {}) } : null, grupoCantidad: unidadSel ? getCantidadGrupoPorItem({ unidad: unidadSel }) : 1, grupoVolumen: item.grupoVolumen || null, escalaVolumen: normalizeEscalasVolumen(item.escalaVolumen || []) }];
+        : [...p, { key, itemId: item.id, nombre: nombreCarrito, imagen: String(item.imagen || "").trim(), imagenVersion: item?.imagenVersion ?? null, disponibleParaDelivery: item.disponibleParaDelivery !== false, precio: precioUnitario, precioBase, precioExtras: extrasSeleccionados, qty: addQty, ingredientes: ingActivos, ingredientesQuitados: ingQuitados, unidad: unidadSel ? { id: unidadSel.id, nombre: unidadSel.nombre, precio: unidadSel.precio, ...(unidadSel.grupoCantidad ? { grupoCantidad: unidadSel.grupoCantidad } : {}), ...(unidadSel.esMitad ? { esMitad: true } : {}) } : null, grupoCantidad: unidadSel ? getCantidadGrupoPorItem({ unidad: unidadSel }) : 1, grupoVolumen: item.grupoVolumen || null, escalaVolumen: normalizeEscalasVolumen(item.escalaVolumen || []) }];
     });
     if (comercio?.mitadItemRequerido && unidadSel && esVarianteMitad(unidadSel)) {
       if (typeof notify === "function") notify("Recordá elegir la otra mitad para completar la pizza.", "info");
@@ -1117,6 +1140,11 @@ export default function VistaCliente({
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: 15 }}>{c.nombre}</div>
             <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 3 }}>{c.ingredientes.map((g) => formatIngredienteTexto(g)).filter(Boolean).join(", ")}</div>
+            {Array.isArray(c.ingredientesQuitados) && c.ingredientesQuitados.length > 0 && (
+              <div style={{ fontSize: 12, color: "#B45309", marginTop: 2 }}>
+                Sin: {c.ingredientesQuitados.map((g) => String(g?.nombre || "").trim()).filter(Boolean).join(", ")}
+              </div>
+            )}
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
             <button aria-label={`Disminuir cantidad de ${c.nombre}`} onClick={() => setCarrito((p) => p.map((x) => x.key === c.key ? { ...x, qty: x.qty - 1 } : x).filter((x) => x.qty > 0))} style={{ width: 30, height: 30, borderRadius: 0, border: "0.5px solid var(--color-border-secondary)", background: "none", cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center" }}>-</button>
@@ -1332,6 +1360,14 @@ export default function VistaCliente({
               nombre: String(g?.nombre || "").trim(),
               ...(Number(g?.extra || 0) > 0 ? { extra: Number(g.extra) } : {}),
             })).filter((g) => g.nombre),
+            ingredientesQuitados: Array.isArray(c.ingredientesQuitados)
+              ? c.ingredientesQuitados
+                .map((g, idx) => ({
+                  id: g?.id ?? idx + 1,
+                  nombre: String(g?.nombre || "").trim(),
+                }))
+                .filter((g) => g.nombre)
+              : [],
             unidad: c.unidad ? { ...c.unidad } : null,
             grupoCantidad: c.grupoCantidad,
             grupoVolumen: c.grupoVolumen || null,

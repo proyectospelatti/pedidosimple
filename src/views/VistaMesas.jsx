@@ -260,6 +260,21 @@ function getSelectedIngredientes(item, selectionMap = {}) {
     .filter((ingrediente) => ingrediente.nombre);
 }
 
+function getDeselectedDefaultIngredientes(item, selectionMap = {}) {
+  const ingredientes = Array.isArray(item?.ingredientes) ? item.ingredientes : [];
+  return ingredientes
+    .filter((ingrediente) => (
+      ingrediente?.removable !== false
+      && ingrediente?.on !== false
+      && selectionMap[ingrediente.id] === false
+    ))
+    .map((ingrediente, index) => ({
+      id: ingrediente?.id ?? index + 1,
+      nombre: String(ingrediente?.nombre || "").trim(),
+    }))
+    .filter((ingrediente) => ingrediente.nombre);
+}
+
 function getIngredientesResumen(ingredientes = []) {
   if (!Array.isArray(ingredientes) || ingredientes.length === 0) return "";
   return ingredientes.map((ingrediente) => {
@@ -268,6 +283,14 @@ function getIngredientesResumen(ingredientes = []) {
       ? `${ingrediente.nombre} (+$ ${extra.toLocaleString("es-AR")})`
       : ingrediente.nombre;
   }).join(", ");
+}
+
+function getIngredientesQuitadosResumen(ingredientes = []) {
+  if (!Array.isArray(ingredientes) || ingredientes.length === 0) return "";
+  return ingredientes
+    .map((ingrediente) => String(ingrediente?.nombre || "").trim())
+    .filter(Boolean)
+    .join(", ");
 }
 
 function normalizeMesaItemSector(sector, fallback = "cocina") {
@@ -291,6 +314,7 @@ function getItemMergeKey(item) {
     cargadoPor: String(item?.cargadoPor || ""),
     sector: normalizeMesaItemSector(item?.sector, item?.esTemporario ? "otros" : "cocina"),
     ingredientes: (item?.ingredientes || []).map((ingrediente) => `${ingrediente?.id || ingrediente?.nombre}:${ingrediente?.nombre}:${Number(ingrediente?.extra || 0)}`),
+    ingredientesQuitados: (item?.ingredientesQuitados || []).map((ingrediente) => `${ingrediente?.id || ingrediente?.nombre}:${ingrediente?.nombre}`),
   });
 }
 
@@ -323,6 +347,7 @@ function getItemAuthorMergeKey(item) {
     customKey: String(item?.customKey || "").trim(),
     sector: normalizeMesaItemSector(item?.sector, item?.esTemporario ? "otros" : "cocina"),
     ingredientes: (item?.ingredientes || []).map((ingrediente) => `${ingrediente?.id || ingrediente?.nombre}:${ingrediente?.nombre}:${Number(ingrediente?.extra || 0)}`),
+    ingredientesQuitados: (item?.ingredientesQuitados || []).map((ingrediente) => `${ingrediente?.id || ingrediente?.nombre}:${ingrediente?.nombre}`),
   });
 }
 
@@ -1896,6 +1921,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         cargadoPorUsuario: String(item.cargadoPorUsuario || actorUsuarioKey || String(actor?.usuario || "").trim().toLowerCase()).trim().toLowerCase(),
         sector: normalizeMesaItemSector(item.sector, fallbackSector),
         ingredientes: Array.isArray(item.ingredientes) ? item.ingredientes : [],
+        ingredientesQuitados: Array.isArray(item.ingredientesQuitados) ? item.ingredientesQuitados : [],
       };
       const mergeKey = getItemMergeKey(nextItem);
       const existente = cuenta.items.find(i => getItemMergeKey(i) === mergeKey);
@@ -2213,6 +2239,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     if (!ensureMesaPermission(personalizandoMesaId, "cargar productos en esta mesa")) return;
     const minimo = parsePositiveInt(personalizandoItem.minIngredientes);
     const seleccionados = getSelectedIngredientes(personalizandoItem, ingredientesDraft);
+    const ingredientesQuitados = getDeselectedDefaultIngredientes(personalizandoItem, ingredientesDraft);
     if (minimo && seleccionados.length < minimo) {
       if (typeof notify === "function") notify(`Debes seleccionar al menos ${minimo} ingredientes.`, "warning");
       return;
@@ -2227,6 +2254,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       qty: 1,
       observacion: itemObservacionDraft.trim(),
       ingredientes: seleccionados,
+      ingredientesQuitados,
     }, false);
     setPersonalizandoMesaId(null);
     setPersonalizandoItem(null);
@@ -2338,6 +2366,9 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       const ingredientesResumen = Array.isArray(item?.ingredientes) && item.ingredientes.length
         ? getIngredientesResumen(item.ingredientes)
         : "";
+      const ingredientesQuitadosResumen = Array.isArray(item?.ingredientesQuitados) && item.ingredientesQuitados.length
+        ? getIngredientesQuitadosResumen(item.ingredientesQuitados)
+        : "";
       const observacion = String(item?.observacion || "").trim();
       const cargadoPor = getItemCargadoPor(item);
       const esTemporario = item?.esTemporario === true;
@@ -2345,6 +2376,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         String(item?.nombre || "").trim(),
         Number(item?.precio || 0),
         ingredientesResumen,
+        ingredientesQuitadosResumen,
         observacion,
         cargadoPor,
         esTemporario,
@@ -2357,6 +2389,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
           ...item,
           qty,
           _ingredientesResumen: ingredientesResumen,
+          _ingredientesQuitadosResumen: ingredientesQuitadosResumen,
           _observacion: observacion,
           _cargadoPor: cargadoPor,
           _esTemporario: esTemporario,
@@ -2379,6 +2412,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       .replace(/'/g, "&#39;");
     const itemsHtml = itemsAgrupados.map((item) => {
       const ingredientesResumen = String(item?._ingredientesResumen || "");
+      const ingredientesQuitadosResumen = String(item?._ingredientesQuitadosResumen || "");
       const observacion = String(item?._observacion || "");
       const cargadoPor = String(item?._cargadoPor || "");
       return `
@@ -2386,6 +2420,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         <div class="row strong"><span>${esc(item.nombre)}</span><span>x${esc(item.qty)}</span></div>
         ${Number(item.qty || 0) > 1 ? `<div class="row muted"><span>Unitario</span><span>$ ${formatMoney(item.precio)}</span></div>` : ""}
         ${ingredientesResumen ? `<div class="muted">${esc(ingredientesResumen)}</div>` : ""}
+        ${ingredientesQuitadosResumen ? `<div class="muted">Sin: ${esc(ingredientesQuitadosResumen)}</div>` : ""}
         ${observacion ? `<div class="muted">Obs: ${esc(observacion)}</div>` : ""}
         ${cargadoPor ? `<div class="muted">Agrego: ${esc(cargadoPor)}</div>` : ""}
         ${item?._esTemporario ? '<div class="muted">Item temporario</div>' : ""}
@@ -2461,12 +2496,14 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       .replace(/'/g, "&#39;");
     const itemsHtml = itemsAgrupados.map((item) => {
       const ingredientesResumen = String(item?._ingredientesResumen || "");
+      const ingredientesQuitadosResumen = String(item?._ingredientesQuitadosResumen || "");
       const observacion = String(item?._observacion || "");
       const cargadoPor = String(item?._cargadoPor || "");
       return `
       <div class="item">
         <div class="row strong"><span>${esc(item.nombre)}</span><span>x${esc(item.qty)}</span></div>
         ${ingredientesResumen ? `<div class="muted">${esc(ingredientesResumen)}</div>` : ""}
+        ${ingredientesQuitadosResumen ? `<div class="muted">Sin: ${esc(ingredientesQuitadosResumen)}</div>` : ""}
         ${observacion ? `<div class="muted">Obs: ${esc(observacion)}</div>` : ""}
         ${cargadoPor ? `<div class="muted">Agrego: ${esc(cargadoPor)}</div>` : ""}
         <div class="row muted"><span>$ ${formatMoney(item.precio)} c/u</span><span>$ ${formatMoney(item.precio * item.qty)}</span></div>
@@ -2531,7 +2568,9 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       const items = (entry.items || []).map((item) => {
         const detalles = [item.nombre, `x${item.qty}`];
         const ingredientes = getIngredientesResumen(item.ingredientes || []);
+        const ingredientesQuitados = getIngredientesQuitadosResumen(item.ingredientesQuitados || []);
         if (ingredientes) detalles.push(`(${ingredientes})`);
+        if (ingredientesQuitados) detalles.push(`[Sin: ${ingredientesQuitados}]`);
         if (item.observacion) detalles.push(`[Obs: ${item.observacion}]`);
         const cargadoPor = getItemCargadoPor(item, entry);
         if (cargadoPor) detalles.push(`[Agrego: ${cargadoPor}]`);
@@ -2656,8 +2695,10 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     const rows = historialFiltrado.map((entry) => {
       const items = (entry.items || []).map((item) => {
         const ingredientes = getIngredientesResumen(item.ingredientes || []);
+        const ingredientesQuitados = getIngredientesQuitadosResumen(item.ingredientesQuitados || []);
         const partes = [`${item.nombre} x${item.qty}`];
         if (ingredientes) partes.push(`(${ingredientes})`);
+        if (ingredientesQuitados) partes.push(`[Sin: ${ingredientesQuitados}]`);
         if (item.observacion) partes.push(`[Obs: ${item.observacion}]`);
         const cargadoPor = getItemCargadoPor(item, entry);
         if (cargadoPor) partes.push(`[Agrego: ${cargadoPor}]`);
@@ -2762,6 +2803,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       const itemsAgrupados = agruparItemsImpresion(group.items);
       const itemsHtml = itemsAgrupados.map((item) => {
         const ingredientesResumen = String(item?._ingredientesResumen || "");
+        const ingredientesQuitadosResumen = String(item?._ingredientesQuitadosResumen || "");
         const observacion = String(item?._observacion || "");
         const cargadoPor = String(item?._cargadoPor || "");
         return `
@@ -2769,6 +2811,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
           <div class="row strong"><span>${esc(item.nombre)}</span><span>x${esc(item.qty)}</span></div>
           ${Number(item.qty || 0) > 1 ? `<div class="row muted"><span>Unitario</span><span>$ ${formatMoney(item.precio)}</span></div>` : ""}
           ${ingredientesResumen ? `<div class="muted">${esc(ingredientesResumen)}</div>` : ""}
+          ${ingredientesQuitadosResumen ? `<div class="muted">Sin: ${esc(ingredientesQuitadosResumen)}</div>` : ""}
           ${observacion ? `<div class="muted">Obs: ${esc(observacion)}</div>` : ""}
           ${cargadoPor ? `<div class="muted">Agrego: ${esc(cargadoPor)}</div>` : ""}
           ${item?._esTemporario ? '<div class="muted">Item temporario</div>' : ""}
@@ -4226,6 +4269,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
                   <div style={{ minWidth: 0 }}>
                     <div style={{ fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{item.nombre}</div>
                     {item.ingredientes?.length > 0 && <div style={{ fontSize: 11, color: "var(--color-text-secondary)", marginTop: 2, lineHeight: 1.4 }}>{getIngredientesResumen(item.ingredientes)}</div>}
+                    {item.ingredientesQuitados?.length > 0 && <div style={{ fontSize: 11, color: "#B45309", marginTop: 2, lineHeight: 1.4 }}>Sin: {getIngredientesQuitadosResumen(item.ingredientesQuitados)}</div>}
                     {item.observacion && <div style={{ fontSize: 11, color: "var(--color-text-secondary)", marginTop: 2 }}>Obs: {item.observacion}</div>}
                     {getItemCargadoPor(item, h) && <div style={{ fontSize: 11, color: "var(--color-text-secondary)", marginTop: 2 }}>Agrego: {getItemCargadoPor(item, h)}</div>}
                     {item.esTemporario && <div style={{ fontSize: 11, color: "#1D4ED8", marginTop: 2 }}>Item temporario</div>}
@@ -4576,6 +4620,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
                                 </div>
                                 <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 4 }}>$ {formatMoney(item.precio)} c/u</div>
                                 {item.ingredientes?.length > 0 && <div style={{ fontSize: 11, color: "var(--color-text-secondary)", marginTop: 4, lineHeight: 1.45 }}>{getIngredientesResumen(item.ingredientes)}</div>}
+                                {item.ingredientesQuitados?.length > 0 && <div style={{ fontSize: 11, color: "#B45309", marginTop: 4, lineHeight: 1.45 }}>Sin: {getIngredientesQuitadosResumen(item.ingredientesQuitados)}</div>}
                                 {getItemCargadoPor(item, cuentaActiva) && <div style={{ fontSize: 11, color: "var(--color-text-secondary)", marginTop: 4 }}>Agrego: {getItemCargadoPor(item, cuentaActiva)}</div>}
                                 <input
                                   value={item.observacion || ""}
@@ -4979,6 +5024,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
                               </div>
                               <div>
                                 {item.ingredientes?.length > 0 && <div style={{ fontSize: 11, color: "var(--color-text-secondary)", lineHeight: 1.45 }}>{getIngredientesResumen(item.ingredientes)}</div>}
+                                {item.ingredientesQuitados?.length > 0 && <div style={{ fontSize: 11, color: "#B45309", marginTop: 4, lineHeight: 1.45 }}>Sin: {getIngredientesQuitadosResumen(item.ingredientesQuitados)}</div>}
                                 {getItemCargadoPor(item, cuentaActiva) && <div style={{ fontSize: 11, color: "var(--color-text-secondary)", marginTop: 4 }}>Agrego: {getItemCargadoPor(item, cuentaActiva)}</div>}
                               </div>
                               <input value={item.observacion || ""} onChange={(e) => updateObservacionItem(mesaActiva, item.id, e.target.value)} placeholder="Observacion" style={{ width: "100%", boxSizing: "border-box", fontSize: 13 }} />

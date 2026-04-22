@@ -534,6 +534,20 @@ export default function VistaPedidos({
     if (!Number.isFinite(parsed) || parsed <= 0) return 0;
     return Math.round(parsed * 100) / 100;
   };
+  const getManualIngredientesQuitados = (item, selectionMap = {}) => {
+    const ingredientes = Array.isArray(item?.ingredientes) ? item.ingredientes : [];
+    return ingredientes
+      .filter((ingrediente) => (
+        ingrediente?.removable !== false
+        && ingrediente?.on !== false
+        && selectionMap[ingrediente.id] === false
+      ))
+      .map((ingrediente, index) => ({
+        id: ingrediente?.id ?? index + 1,
+        nombre: String(ingrediente?.nombre || "").trim(),
+      }))
+      .filter((ingrediente) => ingrediente.nombre);
+  };
   const getManualItemUnidadesActivas = (item) => {
     const unidades = Array.isArray(item?.unidades) ? item.unidades : [];
     return unidades
@@ -794,6 +808,7 @@ export default function VistaPedidos({
         };
       })
       .filter(Boolean);
+    const ingredientesQuitadosNormalizados = getManualIngredientesQuitados(item, manualIngrTemp);
     const extrasSeleccionados = ingredientesNormalizados.reduce((acc, ingrediente) => acc + getManualIngredienteExtra(ingrediente), 0);
     const precioBase = getManualItemPrecioBase(item, unidadSel);
     const precioUnitario = roundManualMoney(Math.max(0, Number(precioBase || 0) + Number(extrasSeleccionados || 0)));
@@ -806,7 +821,10 @@ export default function VistaPedidos({
           : `${ingrediente.id}:0`
       )).join("|")
       : "-";
-    const lineKey = `${item.id}_${unidadKey}_i:${ingredientesKey}`;
+    const ingredientesQuitadosKey = ingredientesQuitadosNormalizados.length > 0
+      ? ingredientesQuitadosNormalizados.map((ingrediente) => String(ingrediente?.id || ingrediente?.nombre || "").trim()).filter(Boolean).join("|")
+      : "-";
+    const lineKey = `${item.id}_${unidadKey}_i:${ingredientesKey}_q:${ingredientesQuitadosKey}`;
     const nombreItem = unidadSel ? `${String(item?.nombre || "Producto")} (${unidadSel.nombre})` : String(item?.nombre || "Producto");
     const escalaVolumen = normalizeManualEscalasVolumen(item?.escalaVolumen || []);
     setManualItems((prev) => {
@@ -834,6 +852,7 @@ export default function VistaPedidos({
               }
               : null,
             ingredientes: ingredientesNormalizados,
+            ingredientesQuitados: ingredientesQuitadosNormalizados,
             grupoCantidad: unidadSel ? getManualCantidadGrupoPorItem({ unidad: unidadSel }) : 1,
             grupoVolumen: String(item?.grupoVolumen || "").trim().toLowerCase() || null,
             escalaVolumen,
@@ -869,6 +888,7 @@ export default function VistaPedidos({
         esTemporario: true,
         unidad: null,
         ingredientes: [],
+        ingredientesQuitados: [],
         grupoCantidad: 1,
         grupoVolumen: null,
         escalaVolumen: [],
@@ -955,6 +975,14 @@ export default function VistaPedidos({
               id: ingrediente?.id ?? idx + 1,
               nombre: String(ingrediente?.nombre || "").trim(),
               extra: Number(ingrediente?.extra || 0) || 0,
+            }))
+            .filter((ingrediente) => ingrediente.nombre)
+          : [],
+        ingredientesQuitados: Array.isArray(item?.ingredientesQuitados)
+          ? item.ingredientesQuitados
+            .map((ingrediente, idx) => ({
+              id: ingrediente?.id ?? idx + 1,
+              nombre: String(ingrediente?.nombre || "").trim(),
             }))
             .filter((ingrediente) => ingrediente.nombre)
           : [],
@@ -1272,6 +1300,11 @@ export default function VistaPedidos({
                             const extra = Number(ingrediente?.extra || 0);
                             return extra > 0 ? `${nombre} (+$ ${formatManualMoney(extra)})` : nombre;
                           }).filter(Boolean).join(", ")}
+                        </div>
+                      )}
+                      {Array.isArray(item?.ingredientesQuitados) && item.ingredientesQuitados.length > 0 && (
+                        <div style={{ fontSize: 11, color: "#B45309" }}>
+                          Sin: {item.ingredientesQuitados.map((ingrediente) => String(ingrediente?.nombre || "").trim()).filter(Boolean).join(", ")}
                         </div>
                       )}
                       <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>$ {formatManualMoney(item?.precio || 0)} c/u</div>
@@ -1689,10 +1722,14 @@ export default function VistaPedidos({
       const ingredientesResumen = Array.isArray(it?.ingredientes)
         ? it.ingredientes.map((g) => displayValue(g, "")).filter(Boolean).join(", ")
         : "";
+      const ingredientesQuitadosResumen = Array.isArray(it?.ingredientesQuitados)
+        ? it.ingredientesQuitados.map((g) => displayValue(g, "")).filter(Boolean).join(", ")
+        : "";
       const key = JSON.stringify([
         String(it?.nombre || "").trim(),
         Number(it?.precio || 0),
         ingredientesResumen,
+        ingredientesQuitadosResumen,
       ]);
       const current = acc.get(key);
       if (current) {
@@ -1702,6 +1739,7 @@ export default function VistaPedidos({
           ...it,
           qty,
           _ingredientesResumen: ingredientesResumen,
+          _ingredientesQuitadosResumen: ingredientesQuitadosResumen,
         });
       }
       return acc;
@@ -1710,11 +1748,13 @@ export default function VistaPedidos({
     const itemsHtml = itemsAgrupados.map((it) => {
       const subtotal = Number(it.precio || 0) * Number(it.qty || 0);
       const ingredientesResumen = String(it?._ingredientesResumen || "");
+      const ingredientesQuitadosResumen = String(it?._ingredientesQuitadosResumen || "");
       return `
         <div class="item">
           <div class="row strong"><span>${esc(it.nombre)} x${esc(it.qty)}</span><span>$ ${fmtMoney(subtotal)}</span></div>
           ${Number(it.qty || 0) > 1 ? `<div class="row muted"><span>Unitario</span><span>$ ${fmtMoney(it.precio)}</span></div>` : ""}
           ${ingredientesResumen ? `<div class="ing">${esc(ingredientesResumen)}</div>` : ""}
+          ${ingredientesQuitadosResumen ? `<div class="ing">Sin: ${esc(ingredientesQuitadosResumen)}</div>` : ""}
         </div>
       `;
     }).join("");
@@ -2748,6 +2788,11 @@ export default function VistaPedidos({
               {it.ingredientes?.length > 0 && (
                 <div style={{ display: "flex", gap: 4, flexWrap: "wrap", paddingLeft: 34 }}>
                   {it.ingredientes.map((g, j) => <Chip key={j} c="gray" small>{displayValue(g, "Extra")}</Chip>)}
+                </div>
+              )}
+              {it.ingredientesQuitados?.length > 0 && (
+                <div style={{ display: "flex", gap: 4, flexWrap: "wrap", paddingLeft: 34 }}>
+                  {it.ingredientesQuitados.map((g, j) => <Chip key={`q-${j}`} c="amber" small>{`Sin ${displayValue(g, "")}`}</Chip>)}
                 </div>
               )}
             </div>
