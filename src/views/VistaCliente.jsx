@@ -332,6 +332,11 @@ export default function VistaCliente({
   const historialPedidos = useMemo(() => historialIds.map(id => pedidos.find(p => getPedidoTrackingKey(p) === String(id) || String(p.id) === String(id))).filter(Boolean), [historialIds, pedidos]);
   const catsScrollRef = useRef(null);
   const [showCatsFade, setShowCatsFade] = useState(true);
+  const [highlightItemId, setHighlightItemId] = useState(null);
+  const [cartPulse, setCartPulse] = useState(false);
+  const highlightTimeoutRef = useRef(null);
+  const cartPulseTimeoutRef = useRef(null);
+  const prevTotalItemsRef = useRef(null);
 
   // Reset temporary ingredient/unit state when modal closes
   useEffect(() => {
@@ -359,6 +364,41 @@ export default function VistaCliente({
     const offset = pillLeft - containerLeft - (el.clientWidth / 2) + (pillWidth / 2);
     el.scrollBy({ left: offset, behavior: "smooth" });
   }, [catActiva]);
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const styleId = "vista-cliente-motion-keyframes";
+    if (document.getElementById(styleId)) return;
+    const style = document.createElement("style");
+    style.id = styleId;
+    style.textContent = `
+      @keyframes vc-card-in {
+        from { opacity: 0; transform: translateY(10px) scale(0.99); }
+        to { opacity: 1; transform: translateY(0) scale(1); }
+      }
+      @keyframes vc-step-in {
+        from { opacity: 0; transform: translateY(12px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+      @keyframes vc-item-added {
+        0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+        35% { box-shadow: 0 0 0 5px rgba(16, 185, 129, 0.22); }
+        100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+      }
+      @keyframes vc-cta-pulse {
+        0% { transform: scale(1); }
+        45% { transform: scale(1.02); }
+        100% { transform: scale(1); }
+      }
+    `;
+    document.head.appendChild(style);
+    return () => {
+      if (style.parentNode) style.parentNode.removeChild(style);
+    };
+  }, []);
+  useEffect(() => () => {
+    if (highlightTimeoutRef.current) clearTimeout(highlightTimeoutRef.current);
+    if (cartPulseTimeoutRef.current) clearTimeout(cartPulseTimeoutRef.current);
+  }, []);
   const [clienteForm, setClienteForm] = useState(() => {
     return loadClienteFormFromStorage();
   });
@@ -485,6 +525,18 @@ export default function VistaCliente({
     return menuFiltrado.some((i) => i.cat === cat);
   });
   const totalItems = carrito.reduce((a, i) => a + i.qty, 0);
+  useEffect(() => {
+    if (prevTotalItemsRef.current == null) {
+      prevTotalItemsRef.current = totalItems;
+      return;
+    }
+    if (totalItems > prevTotalItemsRef.current) {
+      setCartPulse(true);
+      if (cartPulseTimeoutRef.current) clearTimeout(cartPulseTimeoutRef.current);
+      cartPulseTimeoutRef.current = setTimeout(() => setCartPulse(false), 320);
+    }
+    prevTotalItemsRef.current = totalItems;
+  }, [totalItems]);
   const carritoTieneSoloRetiro = carrito.some((item) => item?.disponibleParaDelivery === false);
 
   // Subtotal con descuento por volumen agrupado
@@ -820,6 +872,11 @@ export default function VistaCliente({
         ? p.map((c) => c.key === key ? { ...c, qty: c.qty + addQty } : c)
         : [...p, { key, itemId: item.id, nombre: nombreCarrito, imagen: String(item.imagen || "").trim(), imagenVersion: item?.imagenVersion ?? null, disponibleParaDelivery: item.disponibleParaDelivery !== false, precio: precioUnitario, precioBase, precioExtras: extrasSeleccionados, qty: addQty, ingredientes: ingActivos, ingredientesQuitados: ingQuitados, unidad: unidadSel ? { id: unidadSel.id, nombre: unidadSel.nombre, precio: unidadSel.precio, ...(unidadSel.grupoCantidad ? { grupoCantidad: unidadSel.grupoCantidad } : {}), ...(unidadSel.esMitad ? { esMitad: true } : {}) } : null, grupoCantidad: unidadSel ? getCantidadGrupoPorItem({ unidad: unidadSel }) : 1, grupoVolumen: item.grupoVolumen || null, escalaVolumen: normalizeEscalasVolumen(item.escalaVolumen || []) }];
     });
+    if (item?.id != null) {
+      setHighlightItemId(String(item.id));
+      if (highlightTimeoutRef.current) clearTimeout(highlightTimeoutRef.current);
+      highlightTimeoutRef.current = setTimeout(() => setHighlightItemId(null), 720);
+    }
     if (comercio?.mitadItemRequerido && unidadSel && esVarianteMitad(unidadSel)) {
       if (typeof notify === "function") notify("Recordá elegir la otra mitad para completar la pizza.", "info");
     }
@@ -928,7 +985,7 @@ export default function VistaCliente({
     </div>;
   }
 
-  if (step === "menu") return <div style={{ maxWidth: 480, margin: "0 auto", paddingBottom: 100, background: T.bg, color: T.text, fontFamily: fuente.family, minHeight: (isDark || hasCustom) ? "100vh" : undefined }}>
+  if (step === "menu") return <div style={{ maxWidth: 480, margin: "0 auto", paddingBottom: 100, background: T.bg, color: T.text, fontFamily: fuente.family, minHeight: (isDark || hasCustom) ? "100vh" : undefined, animation: "vc-step-in 220ms ease both" }}>
     {personalizando && <div style={{ position: "fixed", inset: 0, zIndex: 100, display: "flex", alignItems: "flex-end", justifyContent: "center", background: "rgba(0,0,0,.4)" }}>
       <div style={{ background: "var(--color-background-primary)", borderRadius: 0, width: "100%", maxWidth: 480, maxHeight: "80vh", display: "flex", flexDirection: "column" }}><div style={{ width: 36, height: 4, borderRadius: 0, background: "var(--color-border-secondary)", margin: "12px auto 0" }} />
         {showPersonalizandoImage && <div style={{ padding: "10px 20px 0" }}>
@@ -1127,12 +1184,14 @@ export default function VistaCliente({
         : <div style={{ fontSize: 11, fontWeight: 500, color: T.textSec, textTransform: "uppercase", letterSpacing: 1, margin: "0 0 10px 2px" }}>{cat}</div>
       }
       <div style={{ display: "grid", gap: 8 }}>
-        {menuFiltrado.filter((i) => i.cat === cat).map((item) => {
+        {menuFiltrado.filter((i) => i.cat === cat).map((item, index) => {
           const enC = carrito.filter((c) => c.itemId === item.id).reduce((a, c) => a + c.qty, 0);
           const isFav = Boolean(favoritos[item.id]);
           const imageUrl = getVersionedImageSrc(item?.imagen, item?.imagenVersion);
           const showImage = imageUrl && !itemImageErrorMap[item.id];
-          return <div key={item.id} className="anim-card-hover" style={{ ...S.card, padding: "14px 16px", display: "flex", alignItems: "center", gap: 14, opacity: cerrado ? .55 : 1, position: "relative", overflow: "hidden", background: T.bgCard, border: T.cardBorder, borderRadius: T.cardRadius, boxShadow: T.cardShadow, color: T.text, ...(esPromo ? { borderColor: "rgba(255,107,0,0.55)", background: isDark ? "rgba(255,107,0,0.12)" : "rgba(255,107,0,0.08)", borderLeft: `3px solid #FF6B00` } : {}) }}>
+          const isHighlighted = highlightItemId != null && String(item.id) === String(highlightItemId);
+          const cardAnimationDelay = `${Math.min(index, 12) * 28}ms`;
+          return <div key={item.id} className="anim-card-hover" style={{ ...S.card, padding: "14px 16px", display: "flex", alignItems: "center", gap: 14, opacity: cerrado ? .55 : 1, position: "relative", overflow: "hidden", background: T.bgCard, border: T.cardBorder, borderRadius: T.cardRadius, boxShadow: T.cardShadow, color: T.text, animation: `vc-card-in 240ms ease ${cardAnimationDelay} both${isHighlighted ? ", vc-item-added 680ms ease" : ""}`, ...(esPromo ? { borderColor: "rgba(255,107,0,0.55)", background: isDark ? "rgba(255,107,0,0.12)" : "rgba(255,107,0,0.08)", borderLeft: `3px solid #FF6B00` } : {}), ...(isHighlighted ? { borderColor: isDark ? "rgba(74,222,128,0.62)" : "rgba(34,197,94,0.62)" } : {}) }}>
             {item.etiqueta && <div style={{ position: "absolute", top: 0, right: 0, background: STATUS.error.urgent, color: "#fff", fontSize: 11, fontWeight: 700, padding: "3px 10px", borderBottomLeftRadius: isModern ? 10 : 0, letterSpacing: 0.3 }}>{item.etiqueta}</div>}
             <button aria-label={isFav ? "Quitar de favoritos" : "Agregar a favoritos"} onClick={(e) => { e.stopPropagation(); toggleFav(item.id); }} style={{ position: "absolute", top: 4, right: item.etiqueta ? 80 : 4, background: "none", border: "none", cursor: "pointer", padding: 3, fontSize: 16, lineHeight: 1, color: isFav ? "#F59E0B" : `${T.textSec}77`, zIndex: 1, transition: "color 0.15s" }}>{isFav ? "\u2605" : "\u2606"}</button>
             {showImage && <img src={imageUrl} alt={item.nombre || "Producto"} onError={() => setItemImageErrorMap(prev => ({ ...prev, [item.id]: true }))} style={{ width: 72, height: 72, borderRadius: isModern ? 10 : 0, objectFit: "cover", flexShrink: 0, border: `0.5px solid ${T.border}` }} />}
@@ -1156,10 +1215,10 @@ export default function VistaCliente({
       </div>
     </div>; })}
     {cerrado && totalItems === 0 ? <div className={(isDark || hasCustom) ? undefined : "glass-panel"} style={{ position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 50, borderTop: `1px solid ${STATUS.error.border}`, background: (isDark || hasCustom) ? T.bg : undefined }}><div style={{ maxWidth: 480, margin: "0 auto", padding: "16px 20px 32px", display: "flex", alignItems: "center", gap: 12 }}><Dot color={STATUS.error.main} /><div><div style={{ fontSize: 14, fontWeight: 500, color: STATUS.error.darkText }}>No estamos tomando pedidos ahora</div><div style={{ fontSize: 12, color: STATUS.error.text, marginTop: 1 }}>{forzarCierre ? "Volvemos pronto. Gracias por tu paciencia!" : formatHorarioHoy(hoy) ? `Horario de pedidos hoy: ${formatHorarioHoy(hoy)}` : "Sin horario de pedidos para hoy"}</div></div></div></div>
-      : totalItems > 0 && <div className={(isDark || hasCustom) ? undefined : "glass-panel"} style={{ position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 50, borderTop: isDark ? "1px solid #334155" : `0.5px solid ${T.border}`, background: T.stickyBg || T.bg }}><div style={{ maxWidth: 480, margin: "0 auto", padding: "16px 16px 28px" }}><button className="anim-card-hover" onClick={() => setStep("carrito")} style={{ width: "100%", background: T.btnBg, color: T.btnText, border: T.btnBorder, borderRadius: isModern ? 14 : 0, padding: "16px 20px", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 16, fontWeight: 600, boxShadow: "0 10px 30px rgba(0,0,0,0.25)" }}><span style={{ border: "1px solid rgba(255,255,255,.3)", borderRadius: isModern ? 8 : 0, padding: "4px 12px", fontSize: 13, fontWeight: 500 }}>{totalItems} {totalItems === 1 ? "item" : "items"}</span><span>Ver pedido</span><span>$ {subtotal.toLocaleString("es-AR")}</span></button></div></div>}
+      : totalItems > 0 && <div className={(isDark || hasCustom) ? undefined : "glass-panel"} style={{ position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 50, borderTop: isDark ? "1px solid #334155" : `0.5px solid ${T.border}`, background: T.stickyBg || T.bg }}><div style={{ maxWidth: 480, margin: "0 auto", padding: "16px 16px 28px" }}><button className="anim-card-hover" onClick={() => setStep("carrito")} style={{ width: "100%", background: T.btnBg, color: T.btnText, border: T.btnBorder, borderRadius: isModern ? 14 : 0, padding: "16px 20px", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 16, fontWeight: 600, boxShadow: "0 10px 30px rgba(0,0,0,0.25)", animation: cartPulse ? "vc-cta-pulse 320ms ease" : undefined, transformOrigin: "center" }}><span style={{ border: "1px solid rgba(255,255,255,.3)", borderRadius: isModern ? 8 : 0, padding: "4px 12px", fontSize: 13, fontWeight: 500 }}>{totalItems} {totalItems === 1 ? "item" : "items"}</span><span>Ver pedido</span><span>$ {subtotal.toLocaleString("es-AR")}</span></button></div></div>}
   </div>;
 
-  if (step === "carrito") return <div style={{ maxWidth: 480, margin: "0 auto", padding: "24px 0" }}>
+  if (step === "carrito") return <div style={{ maxWidth: 480, margin: "0 auto", padding: "24px 0", animation: "vc-step-in 220ms ease both" }}>
     <StepBar />
     <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}><Btn small onClick={() => setStep("menu")}>← Seguir eligiendo</Btn><div style={{ flex: 1, fontWeight: 500, fontSize: 18 }}>Tu pedido</div><Chip c="gray">{totalItems} {totalItems === 1 ? "item" : "items"}</Chip></div>
     <div style={{ ...S.card, overflow: "hidden", marginBottom: 16 }}>
@@ -1215,7 +1274,7 @@ export default function VistaCliente({
     <Btn primary full disabled={carrito.length === 0 || mitadSinCompletar} onClick={() => setStep("datos")}>Continuar </Btn>
   </div>;
 
-  if (step === "datos") return <div style={{ maxWidth: 480, margin: "0 auto", padding: "24px 0" }}>
+  if (step === "datos") return <div style={{ maxWidth: 480, margin: "0 auto", padding: "24px 0", animation: "vc-step-in 220ms ease both" }}>
     <StepBar />
     <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}><Btn ghost small onClick={() => setStep("carrito")}>Atras</Btn><div style={{ fontWeight: 500, fontSize: 18 }}>Tus datos</div></div>
     <div style={{ display: "grid", gap: 14, marginBottom: 20 }}>
@@ -1236,7 +1295,7 @@ export default function VistaCliente({
     <Btn primary full disabled={!clienteForm.nombre.trim() || !clienteForm.telefono?.trim() || !clienteForm.direccion.trim()} onClick={() => setStep("envio")}>Continuar </Btn>
   </div>;
 
-  if (step === "envio") return <div style={{ maxWidth: 480, margin: "0 auto", padding: "24px 0" }}>
+  if (step === "envio") return <div style={{ maxWidth: 480, margin: "0 auto", padding: "24px 0", animation: "vc-step-in 220ms ease both" }}>
     <StepBar />
     <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}><Btn ghost small onClick={() => setStep("datos")}>Atras</Btn><div style={{ fontWeight: 500, fontSize: 18 }}>Tipo de envio</div></div>
     <div style={{ display: "grid", gap: 8, marginBottom: 16 }}>
@@ -1274,7 +1333,7 @@ export default function VistaCliente({
     <Btn primary full disabled={!envioSelActual} onClick={() => setStep("pago")}>Elegir pago </Btn>
   </div>;
 
-  if (step === "pago") return <div style={{ maxWidth: 480, margin: "0 auto", padding: "24px 0" }}>
+  if (step === "pago") return <div style={{ maxWidth: 480, margin: "0 auto", padding: "24px 0", animation: "vc-step-in 220ms ease both" }}>
     <StepBar />
     <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}><Btn ghost small onClick={() => setStep("envio")}>Atras</Btn><div style={{ fontWeight: 500, fontSize: 18 }}>Metodo de pago</div></div>
     <div style={{ display: "grid", gap: 8, marginBottom: 16 }}>
@@ -1446,7 +1505,7 @@ export default function VistaCliente({
       }}>{sendingPedido ? "Guardando..." : "Confirmar pedido"}</Btn></>}
   </div>;
 
-  return <div style={{ maxWidth: 480, margin: "0 auto", padding: "48px 0", textAlign: "center" }}>
+  return <div style={{ maxWidth: 480, margin: "0 auto", padding: "48px 0", textAlign: "center", animation: "vc-step-in 220ms ease both" }}>
     <div style={{ width: 72, height: 72, borderRadius: 99, background: "#EAF3DE", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 20px" }}><svg width="32" height="32" viewBox="0 0 24 24" fill="none"><path d="M5 13l4 4L19 7" stroke="#27500A" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" /></svg></div>
     <div style={{ fontWeight: 500, fontSize: 22, marginBottom: 8 }}>Pedido confirmado!</div>
     <div style={{ fontSize: 14, color: "var(--color-text-secondary)", marginBottom: 4 }}>Tu pedido en {comercio.nombre} fue recibido.</div>

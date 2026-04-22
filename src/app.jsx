@@ -71,6 +71,7 @@ const USERS_INIT = [
 const USERS_STORAGE_KEY = "delivery_admin_users_v1";
 const COMERCIOS_STORAGE_KEY = "delivery_admin_comercios_cache_v2";
 const PEDIDOS_STORAGE_KEY = "delivery_admin_pedidos_cache_v2";
+const PEDIDO_RATINGS_STORAGE_KEY = "delivery_admin_pedido_ratings_v1";
 const SESSION_STORAGE_KEY = "delivery_admin_session_v1";
 const NOTIFICATIONS_STORAGE_KEY = "delivery_admin_notifications_enabled_v1";
 const TRACKING_BY_COMERCIO_KEY = "delivery_tracking_by_comercio_v1";
@@ -170,6 +171,100 @@ function savePersistedPedidos(pedidos) {
   } catch {
     // ignore
   }
+}
+
+let pedidoRatingsCache = null;
+
+function normalizePedidoCalificacionValue(value) {
+  const parsed = Math.floor(Number(value));
+  if (!Number.isFinite(parsed) || parsed < 1 || parsed > 5) return null;
+  return parsed;
+}
+
+function normalizePedidoCalificacionAtValue(value) {
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+}
+
+function loadPersistedPedidoRatings() {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(PEDIDO_RATINGS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function savePersistedPedidoRatings(ratings) {
+  if (typeof window === "undefined") return;
+  try {
+    const payload = ratings && typeof ratings === "object" ? ratings : {};
+    if (Object.keys(payload).length === 0) {
+      window.localStorage.removeItem(PEDIDO_RATINGS_STORAGE_KEY);
+      return;
+    }
+    window.localStorage.setItem(PEDIDO_RATINGS_STORAGE_KEY, JSON.stringify(payload));
+  } catch {
+    // ignore
+  }
+}
+
+function getPedidoRatingsCache() {
+  if (!pedidoRatingsCache) pedidoRatingsCache = loadPersistedPedidoRatings();
+  return pedidoRatingsCache;
+}
+
+function getPedidoRatingKeys(pedido) {
+  const keys = [];
+  const tracking = String(pedido?.trackingToken || pedido?.tracking_token || "").trim();
+  const id = String(pedido?.id || "").trim();
+  if (tracking) keys.push(`tracking:${tracking}`);
+  if (id) keys.push(`id:${id}`);
+  return keys;
+}
+
+function getPersistedPedidoRating(pedido) {
+  const keys = getPedidoRatingKeys(pedido);
+  if (keys.length === 0) return null;
+  const cache = getPedidoRatingsCache();
+  for (const key of keys) {
+    const entry = cache?.[key];
+    if (!entry || typeof entry !== "object") continue;
+    const calificacion = normalizePedidoCalificacionValue(entry?.calificacion);
+    if (calificacion == null) continue;
+    const calificacionAt = normalizePedidoCalificacionAtValue(entry?.calificacionAt);
+    return {
+      calificacion,
+      ...(calificacionAt ? { calificacionAt } : {}),
+    };
+  }
+  return null;
+}
+
+function persistPedidoRating(pedido, calificacionValue, calificacionAtValue = null) {
+  const calificacion = normalizePedidoCalificacionValue(calificacionValue);
+  if (calificacion == null) return;
+  const keys = getPedidoRatingKeys(pedido);
+  if (keys.length === 0) return;
+  const nextAt = normalizePedidoCalificacionAtValue(calificacionAtValue) || new Date().toISOString();
+  const cache = getPedidoRatingsCache();
+  let changed = false;
+  keys.forEach((key) => {
+    const prev = cache[key];
+    if (
+      prev
+      && Number(prev.calificacion) === calificacion
+      && String(prev.calificacionAt || "") === String(nextAt || "")
+    ) {
+      return;
+    }
+    cache[key] = { calificacion, calificacionAt: nextAt };
+    changed = true;
+  });
+  if (changed) savePersistedPedidoRatings(cache);
 }
 
 function savePersistedSession(session) {
@@ -1353,6 +1448,12 @@ function normalizePedidoModel(pedido) {
   const calificacionAt = toIsoOrNull(
     pedido?.calificacionAt ?? clienteRaw?._pedidoCalificacionAt ?? clienteRaw?.calificacionAt,
   );
+  const persistedRating = getPersistedPedidoRating(pedido);
+  const calificacionFinal = calificacion ?? persistedRating?.calificacion ?? null;
+  const calificacionAtFinal = calificacionAt || persistedRating?.calificacionAt || null;
+  if (calificacionFinal != null) {
+    persistPedidoRating(pedido, calificacionFinal, calificacionAtFinal);
+  }
   if (Object.prototype.hasOwnProperty.call(clienteRaw, "_pedidoCalificacion")) delete clienteRaw._pedidoCalificacion;
   if (Object.prototype.hasOwnProperty.call(clienteRaw, "_pedidoCalificacionAt")) delete clienteRaw._pedidoCalificacionAt;
   return {
@@ -1362,8 +1463,8 @@ function normalizePedidoModel(pedido) {
     ...(updatedAt ? { updatedAt } : {}),
     fechaDia,
     cliente: clienteRaw,
-    ...(calificacion != null ? { calificacion } : {}),
-    ...(calificacionAt ? { calificacionAt } : {}),
+    ...(calificacionFinal != null ? { calificacion: calificacionFinal } : {}),
+    ...(calificacionAtFinal ? { calificacionAt: calificacionAtFinal } : {}),
     estado: normalizePedidoEstado(pedido?.estado),
     pago: normalizePagoModel(pedido?.pago),
     deliveryAt: toIsoOrNull(pedido?.deliveryAt || pedido?.delivery_at),
@@ -4470,6 +4571,14 @@ export default function App() {
 
     const calificacionFinal = Math.floor(Number(ratedData?.calificacion || score));
     const calificacionAtFinal = toIsoOrNull(ratedData?.calificacionAt) || new Date().toISOString();
+    persistPedidoRating(
+      {
+        id: pedidoId,
+        trackingToken: String(pedidoActual?.trackingToken || pedidoActual?.tracking_token || "").trim() || null,
+      },
+      calificacionFinal,
+      calificacionAtFinal,
+    );
     setPedidos((prev) => prev.map((p) => (
       Number(p?.id) === pedidoId
         ? normalizePedidoModel({ ...p, calificacion: calificacionFinal, calificacionAt: calificacionAtFinal })
