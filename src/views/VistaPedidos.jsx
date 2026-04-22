@@ -2108,7 +2108,7 @@ export default function VistaPedidos({
               </Chip>
             )}
             {pagoInfo?.label && <Chip c={pagoInfo.color || "gray"} small>{pagoInfo.label}</Chip>}
-            {calificacion != null && <Chip c="blue" small>{calificacion}/5</Chip>}
+            {calificacion != null && <Chip c="blue" small>{`Calificacion ${calificacion}/5`}</Chip>}
             {bloqueoTomarPedido && <Chip c="amber" small>Falta comprobante</Chip>}
             {comentarioPedido && (
               <Chip c="amber" small>

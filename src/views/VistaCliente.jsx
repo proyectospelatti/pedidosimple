@@ -1085,7 +1085,7 @@ export default function VistaCliente({
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
                 <span style={{ fontSize: 13, fontWeight: 600, color: T.text }}>{fechaStr}</span>
                 <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
-                  {calificacion != null && <span style={{ display: "inline-flex", alignItems: "center", padding: "4px 10px", borderRadius: 999, background: isDark ? "rgba(59,130,246,0.16)" : "#DBEAFE", border: `1px solid ${isDark ? "rgba(96,165,250,0.35)" : "#BFDBFE"}`, color: isDark ? "#93C5FD" : "#1E3A8A", fontSize: 11, fontWeight: 700, lineHeight: 1 }}>{calificacion}/5</span>}
+                  {calificacion != null && <span style={{ display: "inline-flex", alignItems: "center", padding: "4px 10px", borderRadius: 999, background: isDark ? "rgba(59,130,246,0.16)" : "#DBEAFE", border: `1px solid ${isDark ? "rgba(96,165,250,0.35)" : "#BFDBFE"}`, color: isDark ? "#93C5FD" : "#1E3A8A", fontSize: 11, fontWeight: 700, lineHeight: 1 }}>Calificacion {calificacion}/5</span>}
                   <span style={{ display: "inline-flex", alignItems: "center", padding: "4px 10px", borderRadius: 999, background: estadoBg, border: `1px solid ${estadoBorder}`, color: estadoColor, fontSize: 11, fontWeight: 700, textTransform: "capitalize", lineHeight: 1 }}>{p.estado}</span>
                 </div>
               </div>

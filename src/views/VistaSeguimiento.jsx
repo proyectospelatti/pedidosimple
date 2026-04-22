@@ -192,6 +192,20 @@ export default function VistaSeguimiento({ pedido, comercio, estados, ui, utils,
     );
   }
 
+  function StarIcon({ filled = false, size = 20 }) {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+        <path
+          d="M12 2.7l2.8 5.67 6.26.91-4.53 4.42 1.07 6.24L12 16.97 6.4 19.94l1.07-6.24L2.94 9.28l6.26-.91L12 2.7z"
+          fill={filled ? "#F59E0B" : "transparent"}
+          stroke={filled ? "#F59E0B" : "var(--color-text-tertiary)"}
+          strokeWidth="1.6"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  }
+
   return <div style={{ maxWidth: 560, margin: "0 auto", padding: "24px 0" }}>
     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 14, flexWrap: "wrap" }}>
       <Btn ghost small onClick={onBack}>Volver</Btn>
@@ -199,13 +213,23 @@ export default function VistaSeguimiento({ pedido, comercio, estados, ui, utils,
     </div>
 
     {(estadoActualKey === "entregado" && !pedidoRechazado) && (
-      <div style={{ ...S.card, padding: "16px 18px", marginBottom: 12, display: "grid", gap: 10 }}>
-        <div style={{ fontSize: 14, fontWeight: 600 }}>Calificacion del pedido</div>
+      <div style={{ ...S.card, padding: "16px 18px", marginBottom: 12, display: "grid", gap: 12, background: "linear-gradient(180deg, rgba(245,158,11,0.08), transparent 58%)" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+          <div style={{ fontSize: 14, fontWeight: 700 }}>Calificacion del pedido</div>
+          <Chip c="amber" small>1 a 5 estrellas</Chip>
+        </div>
         {calificacionActual != null ? (
           <>
-            <div style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-              <span style={{ fontSize: 18, fontWeight: 700, color: "#1D4ED8" }}>{calificacionActual}/5</span>
-              <Chip c="blue" small>{calificacionEtiquetas[calificacionActual]}</Chip>
+            <div style={{ display: "grid", gap: 8 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                {[1, 2, 3, 4, 5].map((score) => (
+                  <StarIcon key={score} filled={score <= calificacionActual} size={21} />
+                ))}
+                <span style={{ fontSize: 16, fontWeight: 700, color: "#92400E", marginLeft: 4 }}>{calificacionActual}/5</span>
+              </div>
+              <div style={{ display: "inline-flex" }}>
+                <Chip c="blue" small>{calificacionEtiquetas[calificacionActual]}</Chip>
+              </div>
             </div>
             <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>
               Ya calificaste este pedido{calificacionAt ? ` (${calificacionAt})` : ""}.
@@ -214,11 +238,12 @@ export default function VistaSeguimiento({ pedido, comercio, estados, ui, utils,
         ) : (
           <>
             <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>
-              Tu opinion nos ayuda a mejorar. Elegi un puntaje del 1 al 5.
+              Tu opinion nos ayuda a mejorar. ¿Como estuvo tu experiencia?
             </div>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
               {[1, 2, 3, 4, 5].map((score) => {
                 const active = Number(calificacionSeleccionada) === score;
+                const selected = normalizeCalificacion(calificacionSeleccionada);
                 return (
                   <button
                     key={score}
@@ -226,24 +251,34 @@ export default function VistaSeguimiento({ pedido, comercio, estados, ui, utils,
                     disabled={enviandoCalificacion}
                     onClick={() => setCalificacionSeleccionada(score)}
                     style={{
-                      minWidth: 42,
-                      minHeight: 36,
-                      borderRadius: 10,
-                      border: active ? "1px solid #1D4ED8" : "1px solid var(--color-border-secondary)",
-                      background: active ? "#DBEAFE" : "transparent",
-                      color: active ? "#1E3A8A" : "var(--color-text-primary)",
+                      width: 52,
+                      height: 52,
+                      borderRadius: 14,
+                      border: active ? "1px solid #F59E0B" : "1px solid var(--color-border-secondary)",
+                      background: active ? "rgba(245,158,11,0.16)" : "var(--color-background-primary)",
+                      color: active ? "#92400E" : "var(--color-text-primary)",
                       fontWeight: 700,
                       cursor: enviandoCalificacion ? "default" : "pointer",
                       fontFamily: "inherit",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      boxShadow: active ? "0 6px 16px rgba(245,158,11,0.25)" : "none",
+                      transform: active ? "translateY(-1px)" : "none",
+                      transition: "all 0.16s ease",
                     }}
+                    aria-label={`Puntuar ${score} estrella${score === 1 ? "" : "s"}`}
+                    title={`${score}/5`}
                   >
-                    {score}
+                    <StarIcon filled={active || (selected != null && score <= selected)} size={24} />
                   </button>
                 );
               })}
             </div>
-            <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>
-              {normalizeCalificacion(calificacionSeleccionada) ? calificacionEtiquetas[calificacionSeleccionada] : "Selecciona un puntaje"}
+            <div style={{ fontSize: 12, color: "var(--color-text-secondary)", textAlign: "center" }}>
+              {normalizeCalificacion(calificacionSeleccionada)
+                ? `${calificacionSeleccionada}/5 · ${calificacionEtiquetas[calificacionSeleccionada]}`
+                : "Selecciona un puntaje"}
             </div>
             <Btn full primary disabled={enviandoCalificacion || normalizeCalificacion(calificacionSeleccionada) == null} onClick={enviarCalificacion}>
               {enviandoCalificacion ? "Guardando..." : "Enviar calificacion"}
