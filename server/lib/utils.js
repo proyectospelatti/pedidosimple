@@ -220,6 +220,21 @@ export function mapComercioModelToDbRow(comercio) {
 }
 
 export function mapPedidoDbRowToModel(row) {
+  const clienteRaw = parseJson(row.cliente_json, {});
+  const calificacionRaw = Math.floor(toNumber(
+    row?.calificacion ?? clienteRaw?._pedidoCalificacion ?? clienteRaw?.calificacion,
+    0,
+  ));
+  const calificacion = calificacionRaw >= 1 && calificacionRaw <= 5 ? calificacionRaw : null;
+  const calificacionAtIso = (() => {
+    const raw = row?.calificacion_at ?? clienteRaw?._pedidoCalificacionAt ?? clienteRaw?.calificacionAt ?? null;
+    if (!raw) return null;
+    const parsed = new Date(raw);
+    return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+  })();
+  const cliente = { ...(clienteRaw || {}) };
+  delete cliente._pedidoCalificacion;
+  delete cliente._pedidoCalificacionAt;
   return {
     id: toNumber(row.id),
     comercioId: toNumber(row.comercio_id),
@@ -227,7 +242,7 @@ export function mapPedidoDbRowToModel(row) {
     hora: row.hora ? new Date(row.hora).toISOString() : null,
     createdAt: row.created_at ? new Date(row.created_at).toISOString() : null,
     updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : null,
-    cliente: parseJson(row.cliente_json, {}),
+    cliente,
     items: parseJson(row.items_json, []),
     envio: parseJson(row.envio_json, {}),
     pago: parseJson(row.pago_json, {}),
@@ -237,6 +252,8 @@ export function mapPedidoDbRowToModel(row) {
     deliveryAt: row.delivery_at ? new Date(row.delivery_at).toISOString() : null,
     deliveryUserId: row.delivery_user_id || null,
     trackingToken: String(row.tracking_token || "").trim() || null,
+    ...(calificacion != null ? { calificacion } : {}),
+    ...(calificacionAtIso ? { calificacionAt: calificacionAtIso } : {}),
     notasInternas: row.notas_internas || null,
     notaInterna: row.nota_interna || null,
     notaInternaAt: row.nota_interna_at ? new Date(row.nota_interna_at).toISOString() : null,
@@ -244,12 +261,31 @@ export function mapPedidoDbRowToModel(row) {
 }
 
 export function mapPedidoModelToDbRow(pedido) {
+  const clientePayload = { ...(pedido?.cliente || {}) };
+  const calificacionRaw = Math.floor(toNumber(
+    pedido?.calificacion ?? clientePayload?._pedidoCalificacion ?? clientePayload?.calificacion,
+    0,
+  ));
+  const calificacion = calificacionRaw >= 1 && calificacionRaw <= 5 ? calificacionRaw : null;
+  const calificacionAtRaw = pedido?.calificacionAt ?? clientePayload?._pedidoCalificacionAt ?? clientePayload?.calificacionAt ?? null;
+  const calificacionAt = (() => {
+    if (calificacion == null || !calificacionAtRaw) return null;
+    const parsed = new Date(calificacionAtRaw);
+    return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+  })();
+  if (calificacion == null) {
+    delete clientePayload._pedidoCalificacion;
+    delete clientePayload._pedidoCalificacionAt;
+  } else {
+    clientePayload._pedidoCalificacion = calificacion;
+    clientePayload._pedidoCalificacionAt = calificacionAt || new Date().toISOString();
+  }
   return {
     id: Number(pedido.id),
     comercio_id: Number(pedido.comercioId),
     estado: String(pedido.estado || "pendiente"),
     hora: pedido.hora || pedido.createdAt || new Date().toISOString(),
-    cliente_json: serializeJson(pedido.cliente || {}, {}),
+    cliente_json: serializeJson(clientePayload, {}),
     items_json: serializeJson(pedido.items || [], []),
     envio_json: serializeJson(pedido.envio || {}, {}),
     pago_json: serializeJson(pedido.pago || {}, {}),

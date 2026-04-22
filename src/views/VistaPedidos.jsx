@@ -283,6 +283,11 @@ export default function VistaPedidos({
   );
   const isRejected = (p) => String(p?.estado || "").toLowerCase() === "rechazado" || p?.rechazado === true;
   const isClosed = (p) => String(p?.estado || "").toLowerCase() === "entregado" || isRejected(p);
+  const normalizePedidoCalificacion = (value) => {
+    const parsed = Math.floor(Number(value));
+    if (!Number.isFinite(parsed) || parsed < 1 || parsed > 5) return null;
+    return parsed;
+  };
   const pedidoDemoradoUmbralSeguro = useMemo(() => {
     const parsed = Math.floor(Number(pedidoDemoradoUmbralMinutos));
     if (!Number.isFinite(parsed) || parsed <= 0) return 45;
@@ -550,6 +555,7 @@ export default function VistaPedidos({
     const parsed = Math.floor(Number(value || 0));
     return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
   };
+  const detalleCalificacion = normalizePedidoCalificacion(detalle?.calificacion);
   const formatManualMoney = (value) => Number(value || 0).toLocaleString("es-AR");
   const roundManualMoney = (value) => Math.round(Number(value || 0));
   const normalizeTextSafe = (value) => {
@@ -1968,6 +1974,7 @@ export default function VistaPedidos({
     const esUrgente = isPedidoUrgente(ped);
     const esDemorado = isPedidoDemorado(ped);
     const demoraMinutos = esDemorado ? (getPedidoEdadMinutos(ped) || 0) : 0;
+    const calificacion = normalizePedidoCalificacion(ped?.calificacion);
     const est = ESTADOS.find((e) => e.id === ped.estado);
     const bloqueoTomarPedido = ped?.estado === "pendiente" && isTransferenciaPago(ped?.pago) && !transferenciaComprobanteValidado(ped?.pago);
     const comentarioPedido = String(ped.cliente?.comentario || "").trim();
@@ -2101,6 +2108,7 @@ export default function VistaPedidos({
               </Chip>
             )}
             {pagoInfo?.label && <Chip c={pagoInfo.color || "gray"} small>{pagoInfo.label}</Chip>}
+            {calificacion != null && <Chip c="blue" small>{calificacion}/5</Chip>}
             {bloqueoTomarPedido && <Chip c="amber" small>Falta comprobante</Chip>}
             {comentarioPedido && (
               <Chip c="amber" small>
@@ -2757,6 +2765,11 @@ export default function VistaPedidos({
         <div style={{ display: "grid", gap: 6 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
             {estadoChip(detalle)}
+            {detalleCalificacion != null && (
+              <span style={{ display: "inline-flex", alignItems: "center", background: "#DBEAFE", color: "#1E3A8A", fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: R, border: "1px solid #BFDBFE" }}>
+                Calificacion {detalleCalificacion}/5
+              </span>
+            )}
             {isPedidoDemorado(detalle) && (
               <span style={{ display: "inline-flex", alignItems: "center", background: "#FEE2E2", color: "#991B1B", fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: R, border: "1px solid #FCA5A5" }}>
                 Demorado

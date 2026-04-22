@@ -59,6 +59,11 @@ export default function VistaCliente({
       .filter((ingrediente) => ingrediente.nombre);
   };
   const getPedidoTrackingKey = (pedido) => String(pedido?.trackingToken || pedido?.tracking_token || pedido?.id || "").trim();
+  const normalizeCalificacion = (value) => {
+    const parsed = Math.floor(Number(value));
+    if (!Number.isFinite(parsed) || parsed < 1 || parsed > 5) return null;
+    return parsed;
+  };
   const isMenuItemAvailableInApp = (item) => isMenuItemAvailableNow(item, { requireOnline: true });
   const getItemUnidadesActivas = (item) => {
     const unidades = Array.isArray(item?.unidades) ? item.unidades : [];
@@ -236,6 +241,31 @@ export default function VistaCliente({
 
   const carritoStorageKey = comercio?.id ? `carrito_${comercio.id}` : null;
   const clienteStorageKey = comercio?.id ? `cliente_${comercio.id}` : null;
+  const EMPTY_CLIENTE_FORM = { nombre: "", telefono: "", direccion: "" };
+  const sanitizeClienteForm = (value) => ({
+    nombre: String(value?.nombre || "").trim(),
+    telefono: String(value?.telefono || "").trim(),
+    direccion: String(value?.direccion || "").trim(),
+  });
+  const loadClienteFormFromStorage = () => {
+    if (!clienteStorageKey || typeof window === "undefined") return { ...EMPTY_CLIENTE_FORM };
+    try {
+      const saved = localStorage.getItem(clienteStorageKey);
+      if (!saved) return { ...EMPTY_CLIENTE_FORM };
+      return sanitizeClienteForm(JSON.parse(saved));
+    } catch {
+      return { ...EMPTY_CLIENTE_FORM };
+    }
+  };
+  const saveClienteFormToStorage = (value) => {
+    if (!clienteStorageKey || typeof window === "undefined") return;
+    const payload = sanitizeClienteForm(value);
+    if (!payload.nombre && !payload.telefono && !payload.direccion) {
+      try { localStorage.removeItem(clienteStorageKey); } catch {}
+      return;
+    }
+    try { localStorage.setItem(clienteStorageKey, JSON.stringify(payload)); } catch {}
+  };
   const [carrito, setCarrito] = useState(() => {
     if (!carritoStorageKey) return [];
     // Si hay pedido confirmado en URL, limpiar storage y no restaurar
@@ -330,13 +360,7 @@ export default function VistaCliente({
     el.scrollBy({ left: offset, behavior: "smooth" });
   }, [catActiva]);
   const [clienteForm, setClienteForm] = useState(() => {
-    if (!clienteStorageKey) return { nombre: "", telefono: "", direccion: "" };
-    try {
-      const saved = localStorage.getItem(clienteStorageKey);
-      if (!saved) return { nombre: "", telefono: "", direccion: "" };
-      const parsed = JSON.parse(saved);
-      return { nombre: parsed.nombre || "", telefono: parsed.telefono || "", direccion: parsed.direccion || "" };
-    } catch { return { nombre: "", telefono: "", direccion: "" }; }
+    return loadClienteFormFromStorage();
   });
   const [comentarioPedido, setComentarioPedido] = useState("");
   const [pedidoConfirmadoId, setPedidoConfirmadoId] = useState(() => pedidoConfirmadoFromUrl || null);
@@ -364,10 +388,7 @@ export default function VistaCliente({
 
   // -- Persistir datos del cliente --
   useEffect(() => {
-    if (!clienteStorageKey) return;
-    const { nombre, telefono, direccion } = clienteForm;
-    if (!nombre && !telefono && !direccion) { try { localStorage.removeItem(clienteStorageKey); } catch {} return; }
-    try { localStorage.setItem(clienteStorageKey, JSON.stringify({ nombre, telefono, direccion })); } catch {}
+    saveClienteFormToStorage(clienteForm);
   }, [clienteForm, clienteStorageKey]);
 
   useEffect(() => {
@@ -1036,6 +1057,7 @@ export default function VistaCliente({
       {showHistorial && <div style={{ marginTop: 8, display: "grid", gap: 8 }}>
         {historialPedidos.length === 0 && <div style={{ fontSize: 13, color: T.textSec, padding: "8px 14px" }}>Los pedidos ya no estan disponibles.</div>}
         {historialPedidos.map(p => {
+          const calificacion = normalizeCalificacion(p?.calificacion);
           const estadoColor = p.estado === "entregado" ? "#16A34A" : p.estado === "rechazado" ? "#E24B4A" : p.estado === "pendiente" ? "#D97706" : "#3B82F6";
           const estadoBg = p.estado === "entregado"
             ? (isDark ? "rgba(22,163,74,0.16)" : "#DCFCE7")
@@ -1058,7 +1080,10 @@ export default function VistaCliente({
             <div style={{ minWidth: 0, display: "grid", gap: 8 }}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
                 <span style={{ fontSize: 13, fontWeight: 600, color: T.text }}>{fechaStr}</span>
-                <span style={{ display: "inline-flex", alignItems: "center", padding: "4px 10px", borderRadius: 999, background: estadoBg, border: `1px solid ${estadoBorder}`, color: estadoColor, fontSize: 11, fontWeight: 700, textTransform: "capitalize", lineHeight: 1 }}>{p.estado}</span>
+                <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
+                  {calificacion != null && <span style={{ display: "inline-flex", alignItems: "center", padding: "4px 10px", borderRadius: 999, background: isDark ? "rgba(59,130,246,0.16)" : "#DBEAFE", border: `1px solid ${isDark ? "rgba(96,165,250,0.35)" : "#BFDBFE"}`, color: isDark ? "#93C5FD" : "#1E3A8A", fontSize: 11, fontWeight: 700, lineHeight: 1 }}>{calificacion}/5</span>}
+                  <span style={{ display: "inline-flex", alignItems: "center", padding: "4px 10px", borderRadius: 999, background: estadoBg, border: `1px solid ${estadoBorder}`, color: estadoColor, fontSize: 11, fontWeight: 700, textTransform: "capitalize", lineHeight: 1 }}>{p.estado}</span>
+                </div>
               </div>
               <div style={{ fontSize: 12, color: T.textSec, lineHeight: 1.45, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{itemsStr}{(p.items||[]).length > 3 ? "..." : ""}</div>
             </div>
@@ -1375,6 +1400,7 @@ export default function VistaCliente({
           })),
           envio: envioSeleccionado, pago: pagoPedido, total }, { requireMercadoPagoCheckout: pagoEsMercadoPago });
         if (result?.ok) {
+          saveClienteFormToStorage(clienteForm);
           // Limpiar carrito del estado y localStorage al confirmar (antes de cualquier redirect)
           setCarrito([]);
           if (carritoStorageKey) try { localStorage.removeItem(carritoStorageKey); } catch {}
@@ -1482,12 +1508,11 @@ export default function VistaCliente({
     <Btn full onClick={() => {
       // Limpiar localStorage sincronicamente ANTES de todo
       if (carritoStorageKey) try { localStorage.removeItem(carritoStorageKey); } catch {}
-      if (clienteStorageKey) try { localStorage.removeItem(clienteStorageKey); } catch {}
       setCarrito([]);
       setStep("menu");
       setEnvioSel(null); setPagoSel(null); setEfectivoCon("");
       setComentarioPedido(""); setPedidoConfirmadoId(null); setPedidoConfirmado(null);
-      setClienteForm({ nombre: "", telefono: "", direccion: "" });
+      setClienteForm(loadClienteFormFromStorage());
       // Limpiar URL
       if (typeof window !== "undefined") {
         const url = new URL(window.location);

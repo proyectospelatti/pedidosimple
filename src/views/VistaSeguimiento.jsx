@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
-export default function VistaSeguimiento({ pedido, comercio, estados, ui, utils, onBack }) {
+export default function VistaSeguimiento({ pedido, comercio, estados, ui, utils, onBack, onRatePedido }) {
   const { Btn, Chip, Avatar, Divider, Dot, notify, S } = ui;
   const { timeAgo, getPagoEstadoInfo, getWhatsAppComprobanteUrl } = utils;
 
@@ -12,12 +12,35 @@ export default function VistaSeguimiento({ pedido, comercio, estados, ui, utils,
   const ordenEstados = useMemo(() => (estados || []).map((e) => e.id), [estados]);
   const idxActual = Math.max(0, ordenEstados.findIndex((id) => id === estadoActual));
   const total = Number(pedido?.total || 0);
+  const calificacionEtiquetas = {
+    1: "Muy mala",
+    2: "Mala",
+    3: "Regular",
+    4: "Buena",
+    5: "Excelente",
+  };
 
   const nombreComercio = comercio?.nombre || `Comercio #${pedido?.comercioId ?? "-"}`;
   const siglas = comercio?.siglas || "PD";
   const color = comercio?.color || "#E6F1FB";
   const textColor = comercio?.textColor || "#0C447C";
   const lastTrackingStateRef = useRef({ pedidoId: null, estado: "", pagoEstado: "" });
+  const normalizeCalificacion = (value) => {
+    const parsed = Math.floor(Number(value));
+    if (!Number.isFinite(parsed) || parsed < 1 || parsed > 5) return null;
+    return parsed;
+  };
+  const calificacionActual = normalizeCalificacion(pedido?.calificacion);
+  const estadoActualKey = normalizeKey(estadoActual);
+  const puedeCalificar = estadoActualKey === "entregado" && !pedidoRechazado && calificacionActual == null;
+  const [calificacionSeleccionada, setCalificacionSeleccionada] = useState(() => calificacionActual || 0);
+  const [enviandoCalificacion, setEnviandoCalificacion] = useState(false);
+  const calificacionAt = (() => {
+    if (!pedido?.calificacionAt) return "";
+    const parsed = new Date(pedido.calificacionAt);
+    if (Number.isNaN(parsed.getTime())) return "";
+    return parsed.toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" });
+  })();
 
   function normalizeKey(value) {
     return String(value || "")
@@ -27,6 +50,11 @@ export default function VistaSeguimiento({ pedido, comercio, estados, ui, utils,
       .replace(/\s+/g, "_")
       .trim();
   }
+
+  useEffect(() => {
+    setCalificacionSeleccionada(calificacionActual || 0);
+    setEnviandoCalificacion(false);
+  }, [pedido?.id, calificacionActual]);
 
   function pushClientNotification(title, body) {
     if (typeof window === "undefined" || typeof Notification === "undefined") return;
@@ -129,6 +157,31 @@ export default function VistaSeguimiento({ pedido, comercio, estados, ui, utils,
     }
   }
 
+  async function enviarCalificacion() {
+    if (!puedeCalificar) return;
+    const score = normalizeCalificacion(calificacionSeleccionada);
+    if (score == null) {
+      if (typeof notify === "function") notify("Selecciona una calificacion entre 1 y 5.", "warning");
+      return;
+    }
+    if (typeof onRatePedido !== "function") {
+      if (typeof notify === "function") notify("No se pudo guardar la calificacion en este momento.", "error");
+      return;
+    }
+    setEnviandoCalificacion(true);
+    try {
+      const result = await onRatePedido(pedido?.id, score);
+      if (!result?.ok) {
+        const message = String(result?.error?.message || "No se pudo guardar la calificacion.");
+        if (typeof notify === "function") notify(message, "error");
+        return;
+      }
+      if (typeof notify === "function") notify("Gracias por tu calificacion.", "success");
+    } finally {
+      setEnviandoCalificacion(false);
+    }
+  }
+
   function DoneIcon() {
     return (
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -142,6 +195,61 @@ export default function VistaSeguimiento({ pedido, comercio, estados, ui, utils,
       <Btn ghost small onClick={onBack}>Volver</Btn>
       <Chip c="teal" small>Tiempo real</Chip>
     </div>
+
+    {(estadoActualKey === "entregado" && !pedidoRechazado) && (
+      <div style={{ ...S.card, padding: "16px 18px", marginBottom: 12, display: "grid", gap: 10 }}>
+        <div style={{ fontSize: 14, fontWeight: 600 }}>Calificacion del pedido</div>
+        {calificacionActual != null ? (
+          <>
+            <div style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+              <span style={{ fontSize: 18, fontWeight: 700, color: "#1D4ED8" }}>{calificacionActual}/5</span>
+              <Chip c="blue" small>{calificacionEtiquetas[calificacionActual]}</Chip>
+            </div>
+            <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>
+              Ya calificaste este pedido{calificacionAt ? ` (${calificacionAt})` : ""}.
+            </div>
+          </>
+        ) : (
+          <>
+            <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>
+              Tu opinion nos ayuda a mejorar. Elegi un puntaje del 1 al 5.
+            </div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              {[1, 2, 3, 4, 5].map((score) => {
+                const active = Number(calificacionSeleccionada) === score;
+                return (
+                  <button
+                    key={score}
+                    type="button"
+                    disabled={enviandoCalificacion}
+                    onClick={() => setCalificacionSeleccionada(score)}
+                    style={{
+                      minWidth: 42,
+                      minHeight: 36,
+                      borderRadius: 10,
+                      border: active ? "1px solid #1D4ED8" : "1px solid var(--color-border-secondary)",
+                      background: active ? "#DBEAFE" : "transparent",
+                      color: active ? "#1E3A8A" : "var(--color-text-primary)",
+                      fontWeight: 700,
+                      cursor: enviandoCalificacion ? "default" : "pointer",
+                      fontFamily: "inherit",
+                    }}
+                  >
+                    {score}
+                  </button>
+                );
+              })}
+            </div>
+            <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>
+              {normalizeCalificacion(calificacionSeleccionada) ? calificacionEtiquetas[calificacionSeleccionada] : "Selecciona un puntaje"}
+            </div>
+            <Btn full primary disabled={enviandoCalificacion || normalizeCalificacion(calificacionSeleccionada) == null} onClick={enviarCalificacion}>
+              {enviandoCalificacion ? "Guardando..." : "Enviar calificacion"}
+            </Btn>
+          </>
+        )}
+      </div>
+    )}
 
     <div style={{ ...S.card, padding: "16px 18px", marginBottom: 12 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 12 }}>

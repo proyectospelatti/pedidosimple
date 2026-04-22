@@ -16,6 +16,7 @@ import {
   setPublicTrackingPedidoId,
   seedIfEmpty,
   createPedido,
+  ratePedido,
   subscribeComercios,
   subscribePedidos,
   setPushSubscriptionEnabledByEndpoint,
@@ -4422,6 +4423,54 @@ export default function App() {
     }
   }
 
+  async function onRatePedido(id, calificacion) {
+    const pedidoId = Number(id || 0);
+    if (!Number.isFinite(pedidoId) || pedidoId <= 0) {
+      return { ok: false, error: new Error("Pedido invalido.") };
+    }
+    const pedidoActual = pedidos.find((p) => Number(p?.id) === pedidoId);
+    if (!pedidoActual) {
+      return { ok: false, error: new Error("No se encontro el pedido.") };
+    }
+    const estado = normalizePedidoEstado(pedidoActual?.estado);
+    if (estado !== "entregado" || isPedidoRechazado(pedidoActual)) {
+      return { ok: false, error: new Error("Solo se puede calificar un pedido entregado.") };
+    }
+    const calificacionActual = Math.floor(Number(pedidoActual?.calificacion || 0));
+    if (calificacionActual >= 1 && calificacionActual <= 5) {
+      return { ok: false, error: new Error("Este pedido ya fue calificado.") };
+    }
+    const score = Math.floor(Number(calificacion || 0));
+    if (!Number.isFinite(score) || score < 1 || score > 5) {
+      return { ok: false, error: new Error("La calificacion debe ser de 1 a 5 estrellas.") };
+    }
+    if (!(dbEnabled && dbReady)) {
+      return { ok: false, error: new Error("No hay conexion con la base de datos para guardar la calificacion.") };
+    }
+
+    const { data: ratedData, error } = await ratePedido(pedidoId, { calificacion: score });
+    if (error) {
+      return { ok: false, error: error instanceof Error ? error : new Error(String(error || "No se pudo guardar la calificacion.")) };
+    }
+
+    const calificacionFinal = Math.floor(Number(ratedData?.calificacion || score));
+    const calificacionAtFinal = toIsoOrNull(ratedData?.calificacionAt) || new Date().toISOString();
+    setPedidos((prev) => prev.map((p) => (
+      Number(p?.id) === pedidoId
+        ? normalizePedidoModel({ ...p, calificacion: calificacionFinal, calificacionAt: calificacionAtFinal })
+        : p
+    )));
+    syncPedidosNowRef.current?.();
+    return {
+      ok: true,
+      data: {
+        id: pedidoId,
+        calificacion: calificacionFinal,
+        calificacionAt: calificacionAtFinal,
+      },
+    };
+  }
+
   async function onDeletePedido(id) {
     let removed = false;
     setPedidos(prev => {
@@ -4713,6 +4762,7 @@ export default function App() {
         estados={ESTADOS}
         ui={lazySharedUi}
         utils={lazySharedUtils}
+        onRatePedido={onRatePedido}
         onBack={() => {
           const key = String(comercioPedido?.id ?? pedidoSeguimiento?.comercioId ?? "");
           const pid = String(getPedidoTrackingKey(pedidoSeguimiento) || trackingPedidoId || pedidoSeguimiento?.id || "");

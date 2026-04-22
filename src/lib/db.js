@@ -206,6 +206,13 @@ export async function updatePedido(id, changes) {
   });
 }
 
+export async function ratePedido(id, payload) {
+  return requestDbHttp(`/api/pedidos/${id}/calificacion`, {
+    method: "POST",
+    body: payload,
+  });
+}
+
 export async function deletePedidosByComercio(comercioId) {
   return requestDbHttp(`/api/comercios/${comercioId}/pedidos`, {
     method: "DELETE",

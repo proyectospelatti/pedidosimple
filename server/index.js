@@ -165,6 +165,12 @@ function normalizeTrackingToken(value) {
   return token || null;
 }
 
+function normalizePedidoCalificacion(value) {
+  const parsed = Math.floor(Number(value));
+  if (!Number.isFinite(parsed) || parsed < 1 || parsed > 5) return null;
+  return parsed;
+}
+
 function generateTrackingToken() {
   return randomHex(18);
 }
@@ -1665,6 +1671,57 @@ app.put("/api/pedidos/:id/upsert", async (req, res) => {
     return ok(res, { id: row.id, trackingToken: row.tracking_token });
   } catch (error) {
     return fail(res, 500, "No se pudo guardar el pedido.", error?.message || error);
+  }
+});
+
+app.post("/api/pedidos/:id/calificacion", async (req, res) => {
+  try {
+    const pedidoId = Number(req.params.id || 0);
+    if (!Number.isFinite(pedidoId) || pedidoId <= 0) return fail(res, 400, "pedidoId invalido.");
+    const calificacion = normalizePedidoCalificacion(req.body?.calificacion);
+    if (calificacion == null) return fail(res, 400, "Calificacion invalida. Debe estar entre 1 y 5.");
+
+    const currentRow = await queryOne("SELECT * FROM pedidos WHERE id = ? LIMIT 1", [pedidoId]);
+    if (!currentRow) return fail(res, 404, "Pedido no encontrado.");
+    const current = mapPedidoDbRowToModel(currentRow);
+
+    const authUser = String(req.headers["x-panel-user"] || "").trim();
+    const trackingPedidoToken = normalizeTrackingToken(req.headers["x-tracking-pedido-token"]);
+    if (authUser) {
+      const actor = await requireActor(req, res);
+      if (!actor) return;
+      if (actor.role === "mozo") return fail(res, 403, "No autorizado.");
+      if (actor.role !== "superadmin" && Number(actor.comercioId) !== Number(current.comercioId)) return fail(res, 403, "No autorizado.");
+    } else {
+      if (!trackingPedidoToken) return fail(res, 401, "No autorizado.");
+      const pedidoTrackingToken = normalizeTrackingToken(current.trackingToken);
+      if (!pedidoTrackingToken || trackingPedidoToken !== pedidoTrackingToken) {
+        return fail(res, 403, "No autorizado.");
+      }
+    }
+
+    const estadoActual = normalizeText(current?.estado).replace(/\s+/g, "_");
+    if (estadoActual !== "entregado" || current?.rechazado === true) {
+      return fail(res, 409, "Solo se puede calificar un pedido entregado.");
+    }
+    const calificacionActual = normalizePedidoCalificacion(current?.calificacion);
+    if (calificacionActual != null) {
+      return fail(res, 409, "Este pedido ya fue calificado.");
+    }
+
+    const calificacionAt = new Date().toISOString();
+    const row = mapPedidoModelToDbRow({
+      ...current,
+      calificacion,
+      calificacionAt,
+    });
+    await query(
+      "UPDATE pedidos SET cliente_json = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+      [row.cliente_json, pedidoId],
+    );
+    return ok(res, { id: pedidoId, calificacion, calificacionAt });
+  } catch (error) {
+    return fail(res, 500, "No se pudo guardar la calificacion.", error?.message || error);
   }
 });
 
