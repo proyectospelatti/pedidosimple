@@ -395,6 +395,26 @@ function sanitizePedidoItemsForPersist(items = [], comercio = null) {
         ...(extra > 0 ? { extra } : {}),
       };
     });
+    const ingredienteIdsSeleccionados = new Set(
+      ingredientesNormalizados.map((ingrediente) => Number(ingrediente?.id || 0)).filter((id) => Number.isFinite(id) && id > 0),
+    );
+    const ingredienteNombresSeleccionados = new Set(
+      ingredientesNormalizados.map((ingrediente) => normalizeText(ingrediente?.nombre || "")).filter(Boolean),
+    );
+    const ingredientesQuitadosNormalizados = ingredientesMenu
+      .filter((ingredienteMenu) => ingredienteMenu?.removable !== false && ingredienteMenu?.on !== false)
+      .filter((ingredienteMenu) => {
+        const ingId = Number(ingredienteMenu?.id || 0);
+        const ingNombre = normalizeText(ingredienteMenu?.nombre || "");
+        const porId = Number.isFinite(ingId) && ingId > 0 && ingredienteIdsSeleccionados.has(ingId);
+        const porNombre = ingNombre && ingredienteNombresSeleccionados.has(ingNombre);
+        return !(porId || porNombre);
+      })
+      .map((ingredienteMenu, ingredienteIndex) => ({
+        id: Number(ingredienteMenu?.id || ingredienteIndex + 1),
+        nombre: String(ingredienteMenu?.nombre || "").trim(),
+      }))
+      .filter((ingrediente) => ingrediente.nombre);
     const precioExtras = roundMoney(ingredientesNormalizados.reduce((acc, ingrediente) => acc + roundMoney(ingrediente?.extra), 0));
     const precio = roundMoney(precioBase + precioExtras);
     const unidades = getItemUnidadesActivas(menuItem);
@@ -410,6 +430,7 @@ function sanitizePedidoItemsForPersist(items = [], comercio = null) {
       precioBase,
       precioExtras,
       ingredientes: ingredientesNormalizados,
+      ingredientesQuitados: ingredientesQuitadosNormalizados,
       unidad: unidad
         ? {
             id: unidad.id,
@@ -573,6 +594,19 @@ function normalizeMesaItem(item, idx = 0) {
     })
     .filter(Boolean)
     .slice(0, 80);
+  const ingredientesQuitadosInput = Array.isArray(item?.ingredientesQuitados) ? item.ingredientesQuitados : [];
+  const ingredientesQuitados = ingredientesQuitadosInput
+    .map((ingrediente, ingrIdx) => {
+      const ingrNombre = String(ingrediente?.nombre || "").trim();
+      if (!ingrNombre) return null;
+      const ingrId = toNumber(ingrediente?.id, ingrIdx + 1);
+      return {
+        id: Number.isFinite(ingrId) && ingrId > 0 ? ingrId : ingrIdx + 1,
+        nombre: ingrNombre,
+      };
+    })
+    .filter(Boolean)
+    .slice(0, 80);
   const sourceItemId = toNumber(item?.sourceItemId, 0);
   const cargadoPor = String(item?.cargadoPor || item?.mozo || "").trim();
   const cargadoPorUsuario = String(item?.cargadoPorUsuario || item?.mozoUsuario || "").trim().toLowerCase();
@@ -589,6 +623,7 @@ function normalizeMesaItem(item, idx = 0) {
     cargadoPor,
     cargadoPorUsuario,
     ingredientes,
+    ingredientesQuitados,
   };
 }
 
