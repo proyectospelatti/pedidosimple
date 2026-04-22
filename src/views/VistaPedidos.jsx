@@ -150,6 +150,8 @@ export default function VistaPedidos({
   comercioId,
   comercioNombre,
   comercioTicketAnchoMm = 80,
+  pedidoDemoradoHabilitado = false,
+  pedidoDemoradoUmbralMinutos = 45,
   pedidos,
   comercioMenu = [],
   comercioEnvios = [],
@@ -281,6 +283,35 @@ export default function VistaPedidos({
   );
   const isRejected = (p) => String(p?.estado || "").toLowerCase() === "rechazado" || p?.rechazado === true;
   const isClosed = (p) => String(p?.estado || "").toLowerCase() === "entregado" || isRejected(p);
+  const pedidoDemoradoUmbralSeguro = useMemo(() => {
+    const parsed = Math.floor(Number(pedidoDemoradoUmbralMinutos));
+    if (!Number.isFinite(parsed) || parsed <= 0) return 45;
+    return Math.min(24 * 60, parsed);
+  }, [pedidoDemoradoUmbralMinutos]);
+  const getPedidoEdadMinutos = (pedido) => {
+    const base = pedido?.hora || pedido?.createdAt;
+    if (!base) return null;
+    const createdAt = new Date(base);
+    const createdMs = createdAt.getTime();
+    if (Number.isNaN(createdMs)) return null;
+    const delta = Math.floor((Date.now() - createdMs) / 60000);
+    return Number.isFinite(delta) && delta >= 0 ? delta : 0;
+  };
+  const formatPedidoDemoradoLabel = (minutos) => {
+    const safe = Math.max(0, Math.floor(Number(minutos) || 0));
+    if (safe < 60) return `${safe} min`;
+    const horas = Math.floor(safe / 60);
+    const mins = safe % 60;
+    if (mins === 0) return `${horas} h`;
+    return `${horas} h ${mins} min`;
+  };
+  const isPedidoDemorado = (pedido) => {
+    if (pedidoDemoradoHabilitado !== true) return false;
+    if (isClosed(pedido)) return false;
+    const edadMinutos = getPedidoEdadMinutos(pedido);
+    if (edadMinutos == null) return false;
+    return edadMinutos >= pedidoDemoradoUmbralSeguro;
+  };
   const displayValue = (value, fallback = "") => {
     if (value == null) return fallback;
     if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
@@ -1935,6 +1966,8 @@ export default function VistaPedidos({
   // ─── Card renderer (shared between list and kanban) ───────────────────────
   function renderPedidoCard(ped, { compact = false } = {}) {
     const esUrgente = isPedidoUrgente(ped);
+    const esDemorado = isPedidoDemorado(ped);
+    const demoraMinutos = esDemorado ? (getPedidoEdadMinutos(ped) || 0) : 0;
     const est = ESTADOS.find((e) => e.id === ped.estado);
     const bloqueoTomarPedido = ped?.estado === "pendiente" && isTransferenciaPago(ped?.pago) && !transferenciaComprobanteValidado(ped?.pago);
     const comentarioPedido = String(ped.cliente?.comentario || "").trim();
@@ -1945,8 +1978,15 @@ export default function VistaPedidos({
       : { label: "", color: "gray" };
     const closedInfo = recentlyClosed[String(ped.id)];
     const closedBgColor = closedInfo?.estado === "entregado" ? "rgba(29,158,117,0.07)" : closedInfo?.estado === "rechazado" ? "rgba(226,75,74,0.07)" : undefined;
+    const demoradoBgColor = esDemorado && !closedInfo ? "rgba(220,38,38,0.07)" : undefined;
     const closedBorderAccent = closedInfo?.estado === "entregado" ? STATUS.success.main : closedInfo?.estado === "rechazado" ? STATUS.error.main : undefined;
-    const accentColor = closedInfo ? closedBorderAccent : esUrgente ? STATUS.error.urgent : (est?.color || "var(--color-border-secondary)");
+    const accentColor = closedInfo
+      ? closedBorderAccent
+      : esUrgente
+        ? STATUS.error.urgent
+        : esDemorado
+          ? "#DC2626"
+          : (est?.color || "var(--color-border-secondary)");
 
     const dev = ped.deliveryUserId ? (deliveryUsers || []).find(u => String(u.id) === String(ped.deliveryUserId)) : null;
 
@@ -1959,7 +1999,7 @@ export default function VistaPedidos({
           /* En Kanban el contenedor es flex column; sin esto las tarjetas se encogen y el contenido se corta */
           ...(compact ? { flexShrink: 0 } : {}),
           borderLeft: `4px solid ${accentColor}`,
-          background: closedBgColor,
+          background: closedBgColor || demoradoBgColor,
           opacity: closedInfo?.exiting ? 0 : 1,
           transition: "opacity 0.45s ease, box-shadow 0.18s, transform 0.18s",
           "&:hover": {
@@ -1990,12 +2030,17 @@ export default function VistaPedidos({
                 <IconUrgent size={11} color="#fff" /> URGENTE
               </span>
             )}
+            {esDemorado && !closedInfo && (
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 4, background: "#FEE2E2", color: "#991B1B", fontSize: 11, fontWeight: 700, padding: "3px 10px", borderRadius: R, border: "1px solid #FCA5A5" }}>
+                DEMORADO · {formatPedidoDemoradoLabel(demoraMinutos)}
+              </span>
+            )}
             {ped?.esPedidoManual === true && (
               <span style={{ display: "inline-flex", alignItems: "center", gap: 4, background: "#DBEAFE", color: "#1D4ED8", fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: R }}>
                 Pedido manual
               </span>
             )}
-            <span style={{ fontSize: 11, color: "var(--color-text-tertiary)", marginLeft: "auto", flexShrink: 0, fontVariantNumeric: "tabular-nums" }}>{timeAgo(ped.hora)}</span>
+            <span style={{ fontSize: 11, color: esDemorado ? "#991B1B" : "var(--color-text-tertiary)", marginLeft: "auto", flexShrink: 0, fontVariantNumeric: "tabular-nums", fontWeight: esDemorado ? 700 : 500 }}>{timeAgo(ped.hora)}</span>
           </div>
 
           {/* ── Cliente ── */}
@@ -2710,9 +2755,14 @@ export default function VistaPedidos({
 
         {/* ── Header: estado + tiempo + nombre cliente ── */}
         <div style={{ display: "grid", gap: 6 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
             {estadoChip(detalle)}
-            <span style={{ fontSize: 12, color: "var(--color-text-tertiary)", fontVariantNumeric: "tabular-nums" }}>{timeAgo(detalle.hora)}</span>
+            {isPedidoDemorado(detalle) && (
+              <span style={{ display: "inline-flex", alignItems: "center", background: "#FEE2E2", color: "#991B1B", fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: R, border: "1px solid #FCA5A5" }}>
+                Demorado
+              </span>
+            )}
+            <span style={{ marginLeft: "auto", fontSize: 12, color: isPedidoDemorado(detalle) ? "#991B1B" : "var(--color-text-tertiary)", fontVariantNumeric: "tabular-nums", fontWeight: isPedidoDemorado(detalle) ? 700 : 500 }}>{timeAgo(detalle.hora)}</span>
           </div>
           <div style={{ fontSize: 19, fontWeight: 700, color: "var(--color-text-primary)", lineHeight: 1.2 }}>{displayValue(detalle.cliente?.nombre, "Cliente")}</div>
         </div>

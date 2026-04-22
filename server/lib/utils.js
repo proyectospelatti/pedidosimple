@@ -45,6 +45,12 @@ function normalizeTicketAnchoMm(value, fallback = 80) {
   return Number(fallback) === 58 ? 58 : 80;
 }
 
+function normalizePedidoDemoradoUmbralMinutos(value, fallback = 45) {
+  const parsed = Math.floor(Number(value));
+  if (!Number.isFinite(parsed) || parsed <= 0) return fallback;
+  return Math.min(24 * 60, parsed);
+}
+
 function normalizePanelRoleValue(role) {
   const value = String(role || "").trim().toLowerCase();
   if (value === "delivery") return "delivery";
@@ -89,6 +95,8 @@ export function normalizeComercioContacto(contacto) {
     menuCategorias: Array.isArray(base.menuCategorias) ? base.menuCategorias : [],
     mesasHabilitadas: base.mesasHabilitadas !== false,
     tiempoCancelacion: typeof base.tiempoCancelacion === "number" ? base.tiempoCancelacion : 0,
+    pedidoDemoradoHabilitado: base.pedidoDemoradoHabilitado === true,
+    pedidoDemoradoUmbralMinutos: normalizePedidoDemoradoUmbralMinutos(base.pedidoDemoradoUmbralMinutos, 45),
     ...(base._deleted ? { _deleted: true } : {}),
     ...(base._deletedAt ? { _deletedAt: base._deletedAt } : {}),
     ...(base.adminAuth ? { adminAuth: base.adminAuth } : {}),
@@ -106,6 +114,8 @@ export function mapComercioDbRowToModel(row) {
     contacto?.forzarAperturaModo,
     contacto?.forzarAperturaSoloRetiro ? "solo_retiro" : "ambos",
   );
+  const pedidoDemoradoHabilitado = contacto?.pedidoDemoradoHabilitado === true;
+  const pedidoDemoradoUmbralMinutos = normalizePedidoDemoradoUmbralMinutos(contacto?.pedidoDemoradoUmbralMinutos, 45);
   return {
     id: toNumber(row.id),
     nombre: row.nombre,
@@ -130,6 +140,8 @@ export function mapComercioDbRowToModel(row) {
     forzarAperturaSoloRetiro: forzarAperturaModo === "solo_retiro",
     avisoDemora: Boolean(contacto?.avisoDemora),
     deliverySuspendido: Boolean(contacto?.deliverySuspendido),
+    pedidoDemoradoHabilitado,
+    pedidoDemoradoUmbralMinutos,
     softDeleted: Boolean(row.soft_deleted ?? contacto?._deleted),
     softDeletedAt: row.soft_deleted_at ?? contacto?._deletedAt ?? null,
     menuTema: row.menu_tema || "clasico",
@@ -156,6 +168,13 @@ export function mapComercioModelToDbRow(comercio) {
     comercio?.forzarAperturaModo,
     comercio?.forzarAperturaSoloRetiro ? "solo_retiro" : "ambos",
   );
+  const pedidoDemoradoHabilitado = Boolean(
+    comercio?.pedidoDemoradoHabilitado ?? contacto?.pedidoDemoradoHabilitado,
+  );
+  const pedidoDemoradoUmbralMinutos = normalizePedidoDemoradoUmbralMinutos(
+    comercio?.pedidoDemoradoUmbralMinutos ?? contacto?.pedidoDemoradoUmbralMinutos,
+    45,
+  );
   return {
     id: Number(comercio.id),
     nombre: String(comercio.nombre || ""),
@@ -172,6 +191,8 @@ export function mapComercioModelToDbRow(comercio) {
     tiempo_cancelacion: typeof comercio.contacto?.tiempoCancelacion === "number" ? comercio.contacto.tiempoCancelacion : 0,
     contacto_json: serializeJson({
       ...contacto,
+      pedidoDemoradoHabilitado,
+      pedidoDemoradoUmbralMinutos,
       ...(comercio.mesasHabilitadas === false ? { mesasHabilitadas: false } : { mesasHabilitadas: true }),
       ...(comercio.mitadItemRequerido ? { mitadItemRequerido: true } : {}),
       ...(comercio.forzarCierre ? { forzarCierre: true } : {}),

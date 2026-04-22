@@ -468,6 +468,26 @@ function isMenuItemAvailableInApp(item) {
   return isMenuItemAvailableNow(item, { requireOnline: true });
 }
 
+function normalizePedidoDemoradoUmbralMinutos(value, fallback = 45) {
+  const parsed = Math.floor(Number(value));
+  if (!Number.isFinite(parsed) || parsed <= 0) return fallback;
+  return Math.min(24 * 60, parsed);
+}
+
+function getPedidoDemoradoUnidad(umbralMinutos) {
+  return Number(umbralMinutos) % 60 === 0 ? "horas" : "minutos";
+}
+
+function getPedidoDemoradoValor(umbralMinutos, unidad) {
+  if (unidad === "horas") return Math.max(1, Math.round(Number(umbralMinutos) / 60));
+  return Math.max(1, Math.floor(Number(umbralMinutos) || 0));
+}
+
+function pedidoDemoradoValueToMinutes(value, unidad) {
+  const base = Math.max(1, Math.floor(Number(value) || 0));
+  return unidad === "horas" ? base * 60 : base;
+}
+
 function normalizeComercioContacto(contacto) {
   const base = contacto || {};
   return {
@@ -479,6 +499,8 @@ function normalizeComercioContacto(contacto) {
     transferencia: sanitizeTransferenciaInfo(base.transferencia || EMPTY_TRANSFERENCIA_INFO),
     menuCategorias: Array.isArray(base.menuCategorias) ? base.menuCategorias : [],
     mesasHabilitadas: base.mesasHabilitadas !== false,
+    pedidoDemoradoHabilitado: base.pedidoDemoradoHabilitado === true,
+    pedidoDemoradoUmbralMinutos: normalizePedidoDemoradoUmbralMinutos(base.pedidoDemoradoUmbralMinutos, 45),
     ...(base._deleted ? { _deleted: true } : {}),
     ...(base._deletedAt ? { _deletedAt: base._deletedAt } : {}),
     ...(base.adminAuth ? { adminAuth: base.adminAuth } : {}),
@@ -501,6 +523,14 @@ function normalizeComercioModel(comercio) {
     || 80,
   );
   const ticketAnchoMm = ticketAnchoRaw === 58 ? 58 : 80;
+  const contacto = normalizeComercioContacto(comercio.contacto);
+  const pedidoDemoradoUmbralMinutos = normalizePedidoDemoradoUmbralMinutos(
+    comercio?.pedidoDemoradoUmbralMinutos ?? contacto?.pedidoDemoradoUmbralMinutos,
+    45,
+  );
+  const pedidoDemoradoHabilitado = Boolean(
+    comercio?.pedidoDemoradoHabilitado ?? contacto?.pedidoDemoradoHabilitado,
+  );
   return {
     ...comercio,
     mesasHabilitadas: comercio?.mesasHabilitadas !== false && comercio?.contacto?.mesasHabilitadas !== false,
@@ -511,9 +541,15 @@ function normalizeComercioModel(comercio) {
     forzarAperturaSoloRetiro: forzarAperturaModo === "solo_retiro",
     avisoDemora: Boolean(comercio?.avisoDemora),
     deliverySuspendido: Boolean(comercio?.deliverySuspendido),
+    pedidoDemoradoHabilitado,
+    pedidoDemoradoUmbralMinutos,
     menu: normalizeMenuModel(comercio.menu),
     envios: normalizeEnviosModel(comercio.envios),
-    contacto: normalizeComercioContacto(comercio.contacto),
+    contacto: {
+      ...contacto,
+      pedidoDemoradoHabilitado,
+      pedidoDemoradoUmbralMinutos,
+    },
     // Personalización del menú
     menuTema: comercio?.menuTema || "clasico",
     menuFuente: comercio?.menuFuente || "default",
@@ -5952,6 +5988,8 @@ export default function App() {
         comercioId={cid}
         comercioNombre={comercio?.nombre}
         comercioTicketAnchoMm={comercio?.ticketAnchoMm || 80}
+        pedidoDemoradoHabilitado={Boolean(comercio?.pedidoDemoradoHabilitado ?? comercio?.contacto?.pedidoDemoradoHabilitado)}
+        pedidoDemoradoUmbralMinutos={normalizePedidoDemoradoUmbralMinutos(comercio?.pedidoDemoradoUmbralMinutos ?? comercio?.contacto?.pedidoDemoradoUmbralMinutos, 45)}
         pedidos={pedidos}
         comercioMenu={comercio?.menu || []}
         comercioEnvios={comercio?.envios || []}
@@ -6393,6 +6431,94 @@ export default function App() {
           </Btn>
         </div>
       </AppCard>
+      {(() => {
+        const demoraUmbralActual = normalizePedidoDemoradoUmbralMinutos(
+          comercio?.pedidoDemoradoUmbralMinutos ?? comercio?.contacto?.pedidoDemoradoUmbralMinutos,
+          45,
+        );
+        const demoraUnidadActual = getPedidoDemoradoUnidad(demoraUmbralActual);
+        const demoraValorActual = getPedidoDemoradoValor(demoraUmbralActual, demoraUnidadActual);
+        return (
+          <AppCard sx={{ p: "16px 18px", border: comercio?.pedidoDemoradoHabilitado ? "2px solid #DC2626" : undefined }}>
+            <div style={{ display: "grid", gap: 12 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+                <div style={{ flex: 1 }}>
+                  <div style={{ fontSize: 14, fontWeight: 500, display: "flex", alignItems: "center", gap: 8 }}>
+                    {comercio?.pedidoDemoradoHabilitado && <span style={{ background: "#DC2626", color: "#fff", fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 99 }}>ACTIVO</span>}
+                    Resaltar pedidos demorados
+                  </div>
+                  <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3 }}>
+                    Marca visualmente los pedidos activos cuando superan el tiempo configurado desde su creación.
+                  </div>
+                </div>
+                <Toggle
+                  val={Boolean(comercio?.pedidoDemoradoHabilitado)}
+                  onChange={v => {
+                    if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
+                    upd(cid, c => ({
+                      ...c,
+                      pedidoDemoradoHabilitado: v,
+                      contacto: { ...normalizeComercioContacto(c.contacto), pedidoDemoradoHabilitado: v },
+                    }));
+                  }}
+                />
+              </div>
+              <div style={{ display: "grid", gap: 8, opacity: comercio?.pedidoDemoradoHabilitado ? 1 : 0.78 }}>
+                <div style={{ fontSize: 12, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: 0.5, fontWeight: 600 }}>
+                  Umbral de demora
+                </div>
+                <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    value={demoraValorActual}
+                    disabled={!menuEditMode}
+                    onChange={(e) => {
+                      if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
+                      const nextMinutes = normalizePedidoDemoradoUmbralMinutos(
+                        pedidoDemoradoValueToMinutes(e.target.value, demoraUnidadActual),
+                        demoraUmbralActual,
+                      );
+                      upd(cid, c => ({
+                        ...c,
+                        pedidoDemoradoUmbralMinutos: nextMinutes,
+                        contacto: { ...normalizeComercioContacto(c.contacto), pedidoDemoradoUmbralMinutos: nextMinutes },
+                      }));
+                    }}
+                    style={{ width: isMobile ? "100%" : 110, boxSizing: "border-box" }}
+                  />
+                  <select
+                    value={demoraUnidadActual}
+                    disabled={!menuEditMode}
+                    onChange={(e) => {
+                      if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
+                      const nextUnidad = String(e.target.value || "minutos");
+                      const valorBase = getPedidoDemoradoValor(demoraUmbralActual, nextUnidad);
+                      const nextMinutes = normalizePedidoDemoradoUmbralMinutos(
+                        pedidoDemoradoValueToMinutes(valorBase, nextUnidad),
+                        demoraUmbralActual,
+                      );
+                      upd(cid, c => ({
+                        ...c,
+                        pedidoDemoradoUmbralMinutos: nextMinutes,
+                        contacto: { ...normalizeComercioContacto(c.contacto), pedidoDemoradoUmbralMinutos: nextMinutes },
+                      }));
+                    }}
+                    style={{ width: isMobile ? "100%" : 130, boxSizing: "border-box" }}
+                  >
+                    <option value="minutos">Minutos</option>
+                    <option value="horas">Horas</option>
+                  </select>
+                </div>
+                <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>
+                  Ejemplo: si configurás {demoraValorActual} {demoraUnidadActual === "horas" ? "hora(s)" : "minuto(s)"}, cualquier pedido activo por encima de ese tiempo se verá destacado.
+                </div>
+              </div>
+            </div>
+          </AppCard>
+        );
+      })()}
       <AppCard sx={{ p: "16px 18px", border: comercio?.avisoDemora ? "2px solid #C97B00" : undefined }}>
         <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
           <div style={{ flex: 1 }}>
