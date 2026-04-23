@@ -10,6 +10,16 @@ import { isMenuItemAvailableNow } from "../lib/itemAvailability";
 
 /** Esquinas poco redondeadas: cajas más cuadradas y formales */
 const R = "0px";
+const PEDIDO_RECHAZO_MOTIVOS = [
+  { code: "sin_stock", label: "Sin stock del producto solicitado" },
+  { code: "fuera_zona", label: "Fuera de zona de entrega" },
+  { code: "cerrado", label: "Ya no estamos tomando pedidos" },
+  { code: "demora_alta", label: "Demora estimada muy alta" },
+  { code: "datos_incompletos", label: "Datos de entrega incompletos" },
+  { code: "pago_no_disponible", label: "Medio de pago no disponible" },
+  { code: "no_confirmado", label: "No pudimos confirmar el pedido" },
+  { code: "otro", label: "Otro motivo" },
+];
 
 /** Altura única para la barra de acciones de cada pedido (alineado con MUI `small`) */
 const PEDIDO_ACTION_H = 40;
@@ -210,6 +220,7 @@ export default function VistaPedidos({
   const [busquedaFocus, setBusquedaFocus] = useState(false);
   const [editNotaInterna, setEditNotaInterna] = useState(null); // { pedidoId, notaId?, texto }
   const [deletingId, setDeletingId] = useState(null); // ID del pedido que se está eliminando
+  const [rechazoDialog, setRechazoDialog] = useState(null); // { pedido, onRejected?, motivoCodigo, motivoOtroTexto }
 
   // ── Helpers para migrar nota vieja a array ──
   function getNotasInternas(ped) {
@@ -1501,28 +1512,115 @@ export default function VistaPedidos({
       </Modal>}
     </>;
   }
-  function rechazar(id, opts = {}) {
-    const executeReject = () => {
-      onUpdatePedido(id, { estado: "rechazado", rechazado: true });
-      if (typeof opts.onRejected === "function") opts.onRejected();
-    };
+  function rechazar(pedidoOrId, opts = {}) {
+    const pedido = (pedidoOrId && typeof pedidoOrId === "object")
+      ? pedidoOrId
+      : pedidos.find((p) => Number(p?.id) === Number(pedidoOrId));
+    if (!pedido?.id) return;
+    setRechazoDialog({
+      pedido,
+      onRejected: typeof opts.onRejected === "function" ? opts.onRejected : null,
+      motivoCodigo: PEDIDO_RECHAZO_MOTIVOS[0].code,
+      motivoOtroTexto: "",
+    });
+  }
 
-    if (typeof askConfirm === "function") {
-      askConfirm({
-        title: "Rechazar pedido",
-        message: "Este pedido se marcara como rechazado. Esta accion no se puede deshacer. Queres continuar?",
-        confirmLabel: "Si, rechazar",
-        cancelLabel: "Cancelar",
-        onConfirm: executeReject,
-        danger: true,
-      });
+  function confirmarRechazoPedido() {
+    if (!rechazoDialog?.pedido?.id) return;
+    const motivoCodigo = String(rechazoDialog.motivoCodigo || "").trim();
+    const motivoBase = PEDIDO_RECHAZO_MOTIVOS.find((m) => m.code === motivoCodigo);
+    if (!motivoBase) {
+      if (typeof notify === "function") notify("Selecciona un motivo de rechazo.", "warning");
       return;
     }
+    const motivoOtroTexto = String(rechazoDialog.motivoOtroTexto || "").trim();
+    const motivoRechazoTexto = motivoCodigo === "otro" ? motivoOtroTexto : motivoBase.label;
+    if (!motivoRechazoTexto) {
+      if (typeof notify === "function") notify("Escribe el motivo de rechazo.", "warning");
+      return;
+    }
+    if (motivoCodigo === "otro" && motivoRechazoTexto.length < 10) {
+      if (typeof notify === "function") notify("El motivo personalizado debe tener al menos 10 caracteres.", "warning");
+      return;
+    }
+    const motivoRechazoAt = new Date().toISOString();
+    const pedido = rechazoDialog.pedido;
+    onUpdatePedido(pedido.id, {
+      estado: "rechazado",
+      rechazado: true,
+      motivoRechazoCodigo: motivoCodigo,
+      motivoRechazoTexto,
+      motivoRechazoAt,
+      cliente: {
+        ...(pedido?.cliente && typeof pedido.cliente === "object" ? pedido.cliente : {}),
+        _motivoRechazoCodigo: motivoCodigo,
+        _motivoRechazoTexto: motivoRechazoTexto,
+        _motivoRechazoAt: motivoRechazoAt,
+      },
+    });
+    if (typeof rechazoDialog.onRejected === "function") rechazoDialog.onRejected();
+    setRechazoDialog(null);
+  }
 
-    const confirmed = typeof window === "undefined"
-      ? true
-      : window.confirm("Este pedido se marcara como rechazado. Esta accion no se puede deshacer. Queres continuar?");
-    if (confirmed) executeReject();
+  function renderRechazoPedidoModal() {
+    if (!rechazoDialog?.pedido?.id) return null;
+    const motivoCodigo = String(rechazoDialog.motivoCodigo || "").trim();
+    const esOtro = motivoCodigo === "otro";
+    return (
+      <Modal title={`Rechazar pedido #${String(rechazoDialog.pedido.id).padStart(4, "0")}`} onClose={() => setRechazoDialog(null)} size={500}>
+        <div style={{ display: "grid", gap: 12 }}>
+          <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>
+            Selecciona el motivo que verá el cliente. Este mensaje se mostrará en su seguimiento.
+          </div>
+          <div style={{ display: "grid", gap: 8 }}>
+            {PEDIDO_RECHAZO_MOTIVOS.map((motivo) => {
+              const activo = motivoCodigo === motivo.code;
+              return (
+                <button
+                  key={motivo.code}
+                  type="button"
+                  onClick={() => setRechazoDialog((prev) => ({ ...prev, motivoCodigo: motivo.code }))}
+                  style={{
+                    width: "100%",
+                    textAlign: "left",
+                    padding: "10px 12px",
+                    borderRadius: R,
+                    border: activo ? "1px solid #B91C1C" : "1px solid var(--color-border-secondary)",
+                    background: activo ? "rgba(239,68,68,0.08)" : "var(--color-background-primary)",
+                    color: "var(--color-text-primary)",
+                    fontSize: 13,
+                    fontWeight: activo ? 700 : 500,
+                    cursor: "pointer",
+                    fontFamily: "inherit",
+                  }}
+                >
+                  {motivo.label}
+                </button>
+              );
+            })}
+          </div>
+          {esOtro && (
+            <div style={{ display: "grid", gap: 6 }}>
+              <div style={{ fontSize: 12, fontWeight: 600, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: 0.6 }}>
+                Motivo personalizado (min. 10 caracteres)
+              </div>
+              <textarea
+                rows={3}
+                maxLength={220}
+                value={rechazoDialog.motivoOtroTexto || ""}
+                onChange={(e) => setRechazoDialog((prev) => ({ ...prev, motivoOtroTexto: e.target.value }))}
+                placeholder="Ej: No pudimos validar el domicilio para este horario."
+                style={{ width: "100%", boxSizing: "border-box", resize: "vertical", fontFamily: "inherit" }}
+              />
+            </div>
+          )}
+          <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap", marginTop: 2 }}>
+            <Btn onClick={() => setRechazoDialog(null)}>Cancelar</Btn>
+            <Btn danger primary onClick={confirmarRechazoPedido}>Rechazar pedido</Btn>
+          </div>
+        </div>
+      </Modal>
+    );
   }
   function fmtMoney(v) {
     return Number(v || 0).toLocaleString("es-AR");
@@ -2254,7 +2352,7 @@ export default function VistaPedidos({
               }}
               >
                 {ped.estado === "pendiente" && (
-                  <Btn small danger full={isMobile || compact} onClick={() => rechazar(ped.id)}>Rechazar</Btn>
+                  <Btn small danger full={isMobile || compact} onClick={() => rechazar(ped)}>Rechazar</Btn>
                 )}
                 {bloqueoTomarPedido && (
                   <Btn small primary full={isMobile || compact} onClick={() => marcarComprobanteTransferencia(ped, true)}>
@@ -2409,6 +2507,7 @@ export default function VistaPedidos({
       }
     `}</style>
     {renderDeliveryAssignmentModal()}
+    {renderRechazoPedidoModal()}
     {renderManualPedidoModal()}
 
     {/* ── Page header + tabs ── */}
@@ -3058,7 +3157,7 @@ export default function VistaPedidos({
                 ? <Btn full onClick={() => marcarComprobanteTransferencia(detalle, false)}>Desmarcar comprobante</Btn>
                 : <Btn full primary onClick={() => marcarComprobanteTransferencia(detalle, true)}>Marcar comprobante recibido</Btn>
             )}
-            {detalle.estado === "pendiente" && <Btn danger full onClick={() => rechazar(detalle.id, { onRejected: () => setDetalle(null) })}>Rechazar pedido</Btn>}
+            {detalle.estado === "pendiente" && <Btn danger full onClick={() => rechazar(detalle, { onRejected: () => setDetalle(null) })}>Rechazar pedido</Btn>}
             {est?.next && <Btn primary full disabled={bloqueoTomarPedido} onClick={() => {
               const advanced = nextEstado(detalle);
               if (advanced) setDetalle({ ...detalle, estado: est.next });

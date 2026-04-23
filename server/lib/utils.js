@@ -232,9 +232,30 @@ export function mapPedidoDbRowToModel(row) {
     const parsed = new Date(raw);
     return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
   })();
+  const motivoRechazoCodigo = String(
+    row?.motivo_rechazo_codigo
+    ?? clienteRaw?._motivoRechazoCodigo
+    ?? clienteRaw?.motivoRechazoCodigo
+    ?? "",
+  ).trim();
+  const motivoRechazoTexto = String(
+    row?.motivo_rechazo_texto
+    ?? clienteRaw?._motivoRechazoTexto
+    ?? clienteRaw?.motivoRechazoTexto
+    ?? "",
+  ).trim();
+  const motivoRechazoAtIso = (() => {
+    const raw = row?.motivo_rechazo_at ?? clienteRaw?._motivoRechazoAt ?? clienteRaw?.motivoRechazoAt ?? null;
+    if (!raw) return null;
+    const parsed = new Date(raw);
+    return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+  })();
   const cliente = { ...(clienteRaw || {}) };
   delete cliente._pedidoCalificacion;
   delete cliente._pedidoCalificacionAt;
+  delete cliente._motivoRechazoCodigo;
+  delete cliente._motivoRechazoTexto;
+  delete cliente._motivoRechazoAt;
   return {
     id: toNumber(row.id),
     comercioId: toNumber(row.comercio_id),
@@ -254,6 +275,9 @@ export function mapPedidoDbRowToModel(row) {
     trackingToken: String(row.tracking_token || "").trim() || null,
     ...(calificacion != null ? { calificacion } : {}),
     ...(calificacionAtIso ? { calificacionAt: calificacionAtIso } : {}),
+    ...(motivoRechazoCodigo ? { motivoRechazoCodigo } : {}),
+    ...(motivoRechazoTexto ? { motivoRechazoTexto } : {}),
+    ...(motivoRechazoAtIso ? { motivoRechazoAt: motivoRechazoAtIso } : {}),
     notasInternas: row.notas_internas || null,
     notaInterna: row.nota_interna || null,
     notaInternaAt: row.nota_interna_at ? new Date(row.nota_interna_at).toISOString() : null,
@@ -273,12 +297,44 @@ export function mapPedidoModelToDbRow(pedido) {
     const parsed = new Date(calificacionAtRaw);
     return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
   })();
+  const motivoRechazoCodigo = String(
+    pedido?.motivoRechazoCodigo
+    ?? clientePayload?._motivoRechazoCodigo
+    ?? clientePayload?.motivoRechazoCodigo
+    ?? "",
+  ).trim();
+  const motivoRechazoTexto = String(
+    pedido?.motivoRechazoTexto
+    ?? clientePayload?._motivoRechazoTexto
+    ?? clientePayload?.motivoRechazoTexto
+    ?? "",
+  ).trim();
+  const motivoRechazoAtRaw = (
+    pedido?.motivoRechazoAt
+    ?? clientePayload?._motivoRechazoAt
+    ?? clientePayload?.motivoRechazoAt
+    ?? null
+  );
+  const motivoRechazoAt = (() => {
+    if (!motivoRechazoTexto || !motivoRechazoAtRaw) return null;
+    const parsed = new Date(motivoRechazoAtRaw);
+    return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+  })();
   if (calificacion == null) {
     delete clientePayload._pedidoCalificacion;
     delete clientePayload._pedidoCalificacionAt;
   } else {
     clientePayload._pedidoCalificacion = calificacion;
     clientePayload._pedidoCalificacionAt = calificacionAt || new Date().toISOString();
+  }
+  if (!motivoRechazoTexto) {
+    delete clientePayload._motivoRechazoCodigo;
+    delete clientePayload._motivoRechazoTexto;
+    delete clientePayload._motivoRechazoAt;
+  } else {
+    clientePayload._motivoRechazoCodigo = motivoRechazoCodigo || "otro";
+    clientePayload._motivoRechazoTexto = motivoRechazoTexto;
+    clientePayload._motivoRechazoAt = motivoRechazoAt || new Date().toISOString();
   }
   return {
     id: Number(pedido.id),

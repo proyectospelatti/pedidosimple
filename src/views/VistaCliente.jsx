@@ -1062,6 +1062,7 @@ export default function VistaCliente({
         {historialPedidos.length === 0 && <div style={{ fontSize: 13, color: T.textSec, padding: "8px 14px" }}>Los pedidos ya no estan disponibles.</div>}
         {historialPedidos.map(p => {
           const calificacion = normalizeCalificacion(p?.calificacion ?? p?.cliente?._pedidoCalificacion ?? p?.cliente?.calificacion);
+          const motivoRechazoTexto = String(p?.motivoRechazoTexto ?? p?.cliente?._motivoRechazoTexto ?? p?.cliente?.motivoRechazoTexto ?? "").trim();
           const estadoColor = p.estado === "entregado" ? "#16A34A" : p.estado === "rechazado" ? "#E24B4A" : p.estado === "pendiente" ? "#D97706" : "#3B82F6";
           const estadoBg = p.estado === "entregado"
             ? (isDark ? "rgba(22,163,74,0.16)" : "#DCFCE7")
@@ -1090,6 +1091,11 @@ export default function VistaCliente({
                 </div>
               </div>
               <div style={{ fontSize: 12, color: T.textSec, lineHeight: 1.45, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{itemsStr}{(p.items||[]).length > 3 ? "..." : ""}</div>
+              {p.estado === "rechazado" && motivoRechazoTexto && (
+                <div style={{ fontSize: 12, color: isDark ? "#FCA5A5" : "#B42318", lineHeight: 1.45 }}>
+                  Motivo: {motivoRechazoTexto}
+                </div>
+              )}
             </div>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
               <div style={{ fontSize: 18, fontWeight: 700, color: T.text }}>$ {formatMoney(p.total || 0)}</div>

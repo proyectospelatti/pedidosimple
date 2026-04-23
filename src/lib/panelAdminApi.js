@@ -35,6 +35,21 @@ export async function upsertMercadoPagoConfigSecure({ auth, comercioId, publicKe
   return invokePanelAdmin("upsert_mercadopago_config", { comercioId, publicKey, accessToken, useSandbox }, auth);
 }
 
-export async function rejectPedidoSecure({ auth, pedidoId }) {
-  return invokePanelAdmin("reject_pedido", { pedidoId }, auth);
+export async function rejectPedidoSecure({
+  auth,
+  pedidoId,
+  motivoRechazoCodigo = "",
+  motivoRechazoTexto = "",
+  motivoRechazoAt = null,
+}) {
+  return invokePanelAdmin(
+    "reject_pedido",
+    {
+      pedidoId,
+      motivoRechazoCodigo,
+      motivoRechazoTexto,
+      motivoRechazoAt,
+    },
+    auth,
+  );
 }

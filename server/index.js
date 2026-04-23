@@ -2044,8 +2044,30 @@ app.post("/api/panel-admin", async (req, res) => {
       if (!pedidoRow) return fail(res, 404, "Pedido no encontrado.");
       const pedido = mapPedidoDbRowToModel(pedidoRow);
       if (!canManageComercio(actor, pedido.comercioId) && actor.role !== "superadmin") return fail(res, 403, "No autorizado.");
-      await query("UPDATE pedidos SET estado = 'rechazado', rechazado = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?", [pedidoId]);
-      return ok(res, { pedidoId, estado: "rechazado" });
+      const motivoRechazoCodigo = String(payload.motivoRechazoCodigo || "").trim() || "otro";
+      const motivoRechazoTexto = String(payload.motivoRechazoTexto || "").trim();
+      if (!motivoRechazoTexto) return fail(res, 400, "El motivo de rechazo es obligatorio.");
+      const motivoRechazoAt = new Date().toISOString();
+      const row = mapPedidoModelToDbRow({
+        ...pedido,
+        estado: "rechazado",
+        rechazado: true,
+        motivoRechazoCodigo,
+        motivoRechazoTexto,
+        motivoRechazoAt,
+      });
+      await query(
+        "UPDATE pedidos SET estado = 'rechazado', rechazado = 1, cliente_json = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+        [row.cliente_json, pedidoId],
+      );
+      return ok(res, {
+        pedidoId,
+        estado: "rechazado",
+        rechazado: true,
+        motivoRechazoCodigo,
+        motivoRechazoTexto,
+        motivoRechazoAt,
+      });
     }
 
     return fail(res, 400, "Accion no soportada.");

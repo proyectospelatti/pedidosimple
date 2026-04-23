@@ -51,6 +51,7 @@ import {
 } from "./ui/designSystem";
 import { BRAND_PALETTE, STATUS, SOCIAL, ALERTS, NEUTRAL, GRADIENTS, MENU_THEMES, MENU_FONTS, BANNER_STYLES } from "./ui/colors";
 import { isMenuItemAvailableNow } from "./lib/itemAvailability";
+import QRCode from "qrcode";
 import KeyboardArrowUpRoundedIcon from "@mui/icons-material/KeyboardArrowUpRounded";
 import KeyboardArrowDownRoundedIcon from "@mui/icons-material/KeyboardArrowDownRounded";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
@@ -1352,6 +1353,17 @@ function getMenuSlugFromPath(pathname) {
     return match[1];
   }
 }
+function getPublicMenuUrlFromSlug(slug) {
+  const normalizedSlug = String(slug || "").trim();
+  if (!normalizedSlug) return "";
+  const encodedSlug = encodeURIComponent(normalizedSlug);
+  if (typeof window === "undefined") return `/menu/${encodedSlug}`;
+  try {
+    return new URL(`/menu/${encodedSlug}`, window.location.origin).toString();
+  } catch {
+    return `${window.location.origin.replace(/\/+$/, "")}/menu/${encodedSlug}`;
+  }
+}
 function getTrackingFromSearch(search) {
   if (!search) return null;
   try {
@@ -1448,6 +1460,23 @@ function normalizePedidoModel(pedido) {
   const calificacionAt = toIsoOrNull(
     pedido?.calificacionAt ?? clienteRaw?._pedidoCalificacionAt ?? clienteRaw?.calificacionAt,
   );
+  const motivoRechazoCodigo = String(
+    pedido?.motivoRechazoCodigo
+    ?? clienteRaw?._motivoRechazoCodigo
+    ?? clienteRaw?.motivoRechazoCodigo
+    ?? "",
+  ).trim();
+  const motivoRechazoTexto = String(
+    pedido?.motivoRechazoTexto
+    ?? clienteRaw?._motivoRechazoTexto
+    ?? clienteRaw?.motivoRechazoTexto
+    ?? "",
+  ).trim();
+  const motivoRechazoAt = toIsoOrNull(
+    pedido?.motivoRechazoAt
+    ?? clienteRaw?._motivoRechazoAt
+    ?? clienteRaw?.motivoRechazoAt,
+  );
   const persistedRating = getPersistedPedidoRating(pedido);
   const calificacionFinal = calificacion ?? persistedRating?.calificacion ?? null;
   const calificacionAtFinal = calificacionAt || persistedRating?.calificacionAt || null;
@@ -1456,6 +1485,9 @@ function normalizePedidoModel(pedido) {
   }
   if (Object.prototype.hasOwnProperty.call(clienteRaw, "_pedidoCalificacion")) delete clienteRaw._pedidoCalificacion;
   if (Object.prototype.hasOwnProperty.call(clienteRaw, "_pedidoCalificacionAt")) delete clienteRaw._pedidoCalificacionAt;
+  if (Object.prototype.hasOwnProperty.call(clienteRaw, "_motivoRechazoCodigo")) delete clienteRaw._motivoRechazoCodigo;
+  if (Object.prototype.hasOwnProperty.call(clienteRaw, "_motivoRechazoTexto")) delete clienteRaw._motivoRechazoTexto;
+  if (Object.prototype.hasOwnProperty.call(clienteRaw, "_motivoRechazoAt")) delete clienteRaw._motivoRechazoAt;
   return {
     ...pedido,
     hora: horaIso,
@@ -1465,6 +1497,9 @@ function normalizePedidoModel(pedido) {
     cliente: clienteRaw,
     ...(calificacionFinal != null ? { calificacion: calificacionFinal } : {}),
     ...(calificacionAtFinal ? { calificacionAt: calificacionAtFinal } : {}),
+    ...(motivoRechazoCodigo ? { motivoRechazoCodigo } : {}),
+    ...(motivoRechazoTexto ? { motivoRechazoTexto } : {}),
+    ...(motivoRechazoAt ? { motivoRechazoAt } : {}),
     estado: normalizePedidoEstado(pedido?.estado),
     pago: normalizePagoModel(pedido?.pago),
     deliveryAt: toIsoOrNull(pedido?.deliveryAt || pedido?.delivery_at),
@@ -3113,6 +3148,10 @@ export default function App() {
       return raw ? JSON.parse(raw) : {};
     } catch { return {}; }
   });
+  const [showMenuQrModal, setShowMenuQrModal] = useState(false);
+  const [menuQrDataUrl, setMenuQrDataUrl] = useState("");
+  const [menuQrLoading, setMenuQrLoading] = useState(false);
+  const [menuQrError, setMenuQrError] = useState("");
   const [confirmAction, setConfirmAction] = useState(null);
   const [toasts, setToasts] = useState([]);
   const hasPanelAuth = Boolean(session?.usuario && session?.authPassword);
@@ -4166,6 +4205,137 @@ export default function App() {
     return next;
   });
   const comercio = data.find(c => c.id === cid);
+  const comercioMenuPublicUrl = getPublicMenuUrlFromSlug(comercio?.slug || "");
+  useEffect(() => {
+    if (!showMenuQrModal) return;
+    if (!comercio?.slug || !comercioMenuPublicUrl) {
+      setMenuQrDataUrl("");
+      setMenuQrError("Este comercio no tiene un link de menú público válido.");
+      return;
+    }
+    let cancelled = false;
+    setMenuQrLoading(true);
+    setMenuQrError("");
+    QRCode.toDataURL(comercioMenuPublicUrl, {
+      errorCorrectionLevel: "M",
+      margin: 2,
+      width: 920,
+      color: {
+        dark: "#0F172A",
+        light: "#FFFFFF",
+      },
+    })
+      .then((dataUrl) => {
+        if (cancelled) return;
+        setMenuQrDataUrl(String(dataUrl || ""));
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        setMenuQrDataUrl("");
+        setMenuQrError(String(error?.message || "No se pudo generar el QR."));
+      })
+      .finally(() => {
+        if (!cancelled) setMenuQrLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, [showMenuQrModal, comercio?.slug, comercioMenuPublicUrl]);
+
+  function downloadMenuQrPng() {
+    if (typeof window === "undefined" || !menuQrDataUrl) return;
+    const slugPart = String(comercio?.slug || comercio?.id || "comercio").trim() || "comercio";
+    const link = document.createElement("a");
+    link.href = menuQrDataUrl;
+    link.download = `qr-menu-${slugPart}.png`;
+    link.click();
+  }
+
+  function openMenuQrPrintView() {
+    if (typeof window === "undefined" || !menuQrDataUrl || !comercioMenuPublicUrl) return;
+    const nombre = String(comercio?.nombre || "Comercio").trim();
+    const printWin = window.open("", "_blank", "width=920,height=1080");
+    if (!printWin) {
+      notify("No se pudo abrir la ventana de impresión. Habilitá popups.", "error");
+      return;
+    }
+    const title = `QR menú - ${nombre}`;
+    const escapedNombre = nombre.replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[m]));
+    const escapedUrl = comercioMenuPublicUrl.replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[m]));
+    printWin.document.write(`<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>${title}</title>
+    <style>
+      @page { margin: 12mm; }
+      * { box-sizing: border-box; }
+      body { margin: 0; font-family: Arial, sans-serif; color: #0f172a; }
+      .wrap { min-height: 100vh; display: grid; place-items: center; padding: 18px; }
+      .card { border: 1px solid #cbd5e1; border-radius: 14px; padding: 22px 24px; text-align: center; width: min(520px, 100%); }
+      h1 { margin: 0 0 6px; font-size: 26px; }
+      p { margin: 0; color: #475569; font-size: 15px; }
+      .qr { margin: 18px auto 12px; width: 320px; height: 320px; border: 1px solid #e2e8f0; border-radius: 10px; display: block; }
+      .url { margin-top: 8px; font-size: 13px; color: #334155; word-break: break-all; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="card">
+        <h1>${escapedNombre}</h1>
+        <p>Escaneá para ver el menú y hacer tu pedido</p>
+        <img class="qr" src="${menuQrDataUrl}" alt="QR menú" />
+        <div class="url">${escapedUrl}</div>
+      </div>
+    </div>
+    <script>
+      window.onload = function() { window.print(); };
+    </script>
+  </body>
+</html>`);
+    printWin.document.close();
+  }
+
+  async function copyMenuQrLink() {
+    if (typeof window === "undefined" || !comercioMenuPublicUrl) return;
+    try {
+      await navigator.clipboard.writeText(comercioMenuPublicUrl);
+      notify("Link del menú copiado.", "success");
+    } catch {
+      notify("No se pudo copiar el link del menú.", "error");
+    }
+  }
+
+  function renderMenuQrModal() {
+    if (!showMenuQrModal) return null;
+    return <Modal title={`QR del menú${comercio?.nombre ? ` - ${comercio.nombre}` : ""}`} onClose={() => setShowMenuQrModal(false)} size={560}>
+      <div style={{ display: "grid", gap: 12 }}>
+        <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>
+          Usá este QR para mesas, mostrador o redes. Lleva directo al menú público del comercio.
+        </div>
+        <div style={{ display: "grid", gap: 10, justifyItems: "center", padding: "8px 0" }}>
+          {(menuQrLoading && !menuQrDataUrl) && <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Generando QR...</div>}
+          {menuQrError && <div style={{ fontSize: 12, color: "var(--color-text-danger)" }}>{menuQrError}</div>}
+          {menuQrDataUrl && (
+            <img
+              src={menuQrDataUrl}
+              alt="QR menú"
+              style={{ width: 300, height: 300, maxWidth: "100%", border: "1px solid var(--color-border-secondary)", borderRadius: 10, background: "#fff" }}
+            />
+          )}
+          {comercioMenuPublicUrl && (
+            <div style={{ fontSize: 12, color: "var(--color-text-secondary)", wordBreak: "break-all", textAlign: "center" }}>
+              {comercioMenuPublicUrl}
+            </div>
+          )}
+        </div>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
+          <Btn small onClick={copyMenuQrLink} disabled={!comercioMenuPublicUrl}>Copiar link</Btn>
+          <Btn small onClick={() => { if (comercioMenuPublicUrl && typeof window !== "undefined") window.open(comercioMenuPublicUrl, "_blank", "noopener,noreferrer"); }} disabled={!comercioMenuPublicUrl}>Abrir menú</Btn>
+          <Btn small onClick={downloadMenuQrPng} disabled={!menuQrDataUrl}>Descargar PNG</Btn>
+          <Btn small onClick={openMenuQrPrintView} disabled={!menuQrDataUrl}>Imprimir / PDF</Btn>
+        </div>
+      </div>
+    </Modal>;
+  }
   const sessionScopedComercioId = session?.role === "comercio" || session?.role === "mozo"
     ? Number(session?.comercioId ?? getUserComercioId(session) ?? 0)
     : null;
@@ -4474,6 +4644,9 @@ export default function App() {
       normalizedChanges.pago = normalizePagoModel(normalizedChanges.pago);
     }
     const esRechazo = normalizePedidoEstado(normalizedChanges?.estado) === "rechazado" || normalizedChanges?.rechazado === true;
+    const motivoRechazoCodigo = String(normalizedChanges?.motivoRechazoCodigo || "").trim();
+    const motivoRechazoTexto = String(normalizedChanges?.motivoRechazoTexto || "").trim();
+    const motivoRechazoAt = toIsoOrNull(normalizedChanges?.motivoRechazoAt) || new Date().toISOString();
 
     pedidoUpdateInFlightRef.current += 1;
     try {
@@ -4481,6 +4654,9 @@ export default function App() {
         const { data, error } = await rejectPedidoSecure({
           auth: panelAdminAuth,
           pedidoId: id,
+          motivoRechazoCodigo,
+          motivoRechazoTexto,
+          motivoRechazoAt,
         });
         if (error) {
           notify(`No se pudo rechazar el pedido: ${error.message || error}`, "error");
@@ -4491,6 +4667,21 @@ export default function App() {
           rechazado: true,
           updatedAt: new Date().toISOString(),
         };
+        if (motivoRechazoTexto) {
+          const motivoCodigoFinal = String(data?.motivoRechazoCodigo || motivoRechazoCodigo || "otro").trim();
+          const motivoTextoFinal = String(data?.motivoRechazoTexto || motivoRechazoTexto).trim();
+          const motivoAtFinal = toIsoOrNull(data?.motivoRechazoAt || motivoRechazoAt) || motivoRechazoAt;
+          const pedidoActual = pedidos.find((x) => x.id === id);
+          patch.motivoRechazoCodigo = motivoCodigoFinal;
+          patch.motivoRechazoTexto = motivoTextoFinal;
+          patch.motivoRechazoAt = motivoAtFinal;
+          patch.cliente = {
+            ...(pedidoActual?.cliente && typeof pedidoActual.cliente === "object" ? pedidoActual.cliente : {}),
+            _motivoRechazoCodigo: motivoCodigoFinal,
+            _motivoRechazoTexto: motivoTextoFinal,
+            _motivoRechazoAt: motivoAtFinal,
+          };
+        }
         if (data?.pago) patch.pago = normalizePagoModel(data.pago);
         setPedidos(prev => prev.map(x => x.id === id ? normalizePedidoModel({ ...x, ...patch }) : x));
         syncPedidosNowRef.current?.();
@@ -6018,7 +6209,7 @@ export default function App() {
       </>);
     }
     return withToasts(<div style={{ padding: isMobile ? "16px 0" : "24px", width: "100%", maxWidth: "100%", boxSizing: "border-box" }}>
-    {renderModal()}{renderConfirmActionModal()}<Topbar />
+    {renderModal()}{renderMenuQrModal()}{renderConfirmActionModal()}<Topbar />
     <SectionHeader title="Comercios" subtitle={`${comerciosVisibles.length} comercios registrados, ${pedidosVisibles.length} pedidos totales`} sx={{ mb: 2.25 }} actions={<PrimaryButton small onClick={() => { setForm({ nombre: "", siglas: "", descripcion: "", color: PALETA[0].color, textColor: PALETA[0].text }); setModal("addComercio"); }}>+ Nuevo comercio</PrimaryButton>} />
     <div style={{ display: "grid", gap: 10, marginBottom: 24 }}>{comerciosVisibles.map(c => <AppCard key={c.id} sx={{ p: "16px 18px", display: "flex", alignItems: isMobile ? "flex-start" : "center", flexWrap: isMobile ? "wrap" : "nowrap", gap: 1.75 }}>
       <Avatar siglas={c.siglas} color={c.color} textColor={c.textColor} />
@@ -6080,6 +6271,7 @@ export default function App() {
 
   return withToasts(<div style={{ padding: isMobile ? "16px 0" : "24px", width: "100%", maxWidth: "100%", boxSizing: "border-box" }}>
     {renderModal()}
+    {renderMenuQrModal()}
     {renderConfirmActionModal()}
     {showAI && <AIAgent comercio={comercio} onUpdateComercio={u => { const normalized = normalizeComercioModel(u); setData(p => p.map(c => c.id === cid ? normalized : c)); persistComercio(normalized); }} onClose={() => setShowAI(false)} />}
     <Topbar />
@@ -6097,7 +6289,19 @@ export default function App() {
         {session.role === "superadmin" && <><Btn ghost small onClick={() => setAppView("admin-sa")}> Comercios</Btn><div style={{ width: "0.5px", height: 20, background: "var(--color-border-secondary)" }} /></>}
         <Avatar siglas={comercio?.siglas || "?"} color={comercio?.color || "#e67e22"} textColor={comercio?.textColor || "#fff"} size={38} />
         <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 500, fontSize: 16 }}>{comercio?.nombre || "Comercio"}</div><div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 1, wordBreak: "break-all" }}>/menu/{comercio?.slug || ""}</div></div>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, marginLeft: isMobile ? 0 : "auto", width: isMobile ? "100%" : "auto", justifyContent: isMobile ? "flex-end" : "flex-start" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, marginLeft: isMobile ? 0 : "auto", width: isMobile ? "100%" : "auto", justifyContent: isMobile ? "flex-end" : "flex-start", flexWrap: "wrap" }}>
+          <Btn
+            small
+            onClick={() => {
+              if (!comercio?.slug) {
+                notify("Este comercio no tiene slug para generar el QR.", "error");
+                return;
+              }
+              setShowMenuQrModal(true);
+            }}
+          >
+            QR menú
+          </Btn>
           {session.role === "superadmin" && <><Toggle val={comercio?.activo} onChange={v => upd(cid, c => ({ ...c, activo: v }))} />
             <Chip c={comercio?.activo ? "green" : "red"}>{comercio?.activo ? "Activo" : "Inactivo"}</Chip></>}
         </div>

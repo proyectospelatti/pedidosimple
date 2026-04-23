@@ -33,6 +33,9 @@ export default function VistaSeguimiento({ pedido, comercio, estados, ui, utils,
   const calificacionActual = normalizeCalificacion(
     pedido?.calificacion ?? pedido?.cliente?._pedidoCalificacion ?? pedido?.cliente?.calificacion,
   );
+  const motivoRechazoTexto = String(
+    pedido?.motivoRechazoTexto ?? pedido?.cliente?._motivoRechazoTexto ?? pedido?.cliente?.motivoRechazoTexto ?? "",
+  ).trim();
   const estadoActualKey = normalizeKey(estadoActual);
   const puedeCalificar = estadoActualKey === "entregado" && !pedidoRechazado && calificacionActual == null;
   const [calificacionSeleccionada, setCalificacionSeleccionada] = useState(() => calificacionActual || 0);
@@ -110,7 +113,7 @@ export default function VistaSeguimiento({ pedido, comercio, estados, ui, utils,
       const isRejected = estadoActualKey === "rechazado";
       const isDelivered = estadoActualKey === "entregado";
       const msg = isRejected
-        ? "Tu pedido fue rechazado por el comercio."
+        ? (motivoRechazoTexto ? `Tu pedido fue rechazado: ${motivoRechazoTexto}` : "Tu pedido fue rechazado por el comercio.")
         : isDelivered
           ? "Tu pedido fue entregado."
           : `Tu pedido ahora esta: ${estadoLabel}.`;
@@ -139,7 +142,7 @@ export default function VistaSeguimiento({ pedido, comercio, estados, ui, utils,
         pushClientNotification(`${nombreComercio} - pago actualizado`, pagoMsg);
       }
     }
-  }, [pedido?.id, pedido?.estado, pedido?.pago?.estado, pedido?.pago?.metodo, estados, notify, getPagoEstadoInfo, nombreComercio]);
+  }, [pedido?.id, pedido?.estado, pedido?.pago?.estado, pedido?.pago?.metodo, estados, notify, getPagoEstadoInfo, nombreComercio, motivoRechazoTexto]);
 
   async function copiarEnlace() {
     if (typeof window === "undefined") return;
@@ -312,7 +315,7 @@ export default function VistaSeguimiento({ pedido, comercio, estados, ui, utils,
             <Chip c="red" small>Actual</Chip>
           </div>
           <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>
-            El comercio marco este pedido como rechazado.
+            {motivoRechazoTexto ? `Motivo: ${motivoRechazoTexto}` : "El comercio marco este pedido como rechazado."}
           </div>
         </div>
       ) : (
