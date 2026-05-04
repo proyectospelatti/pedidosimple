@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AppCard,
   ResponsiveTabs,
@@ -3232,7 +3232,7 @@ export default function VistaPedidos({
     </Modal>}
 
     {showInforme && <Modal title={`Informe ${rangoInformeTexto}`} onClose={() => setShowInforme(false)} size={isMobile ? 460 : 680}>
-      <div style={{ display: "grid", gap: isMobile ? 8 : 10 }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: isMobile ? 8 : 10, minWidth: 0 }}>
         <AppCard sx={{
           borderRadius: R,
           p: isMobile ? "10px 10px" : "12px 12px",
@@ -3257,7 +3257,7 @@ export default function VistaPedidos({
           </div>
         </AppCard>
 
-        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
           <SecondaryButton small onClick={descargarCSV}>Descargar CSV</SecondaryButton>
           <SecondaryButton small onClick={imprimirInforme}>Imprimir / PDF</SecondaryButton>
         </div>
@@ -3266,7 +3266,7 @@ export default function VistaPedidos({
           <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginBottom: 6, textTransform: "uppercase", letterSpacing: .8 }}>
             Metricas principales
           </div>
-          <div style={{ display: "grid", gap: 6, gridTemplateColumns: isMobile ? "1fr 1fr" : "repeat(4, minmax(0, 1fr))" }}>
+          <div style={{ display: "grid", gap: 6, gridTemplateColumns: isMobile ? "1fr 1fr" : "repeat(auto-fit, minmax(130px, 1fr))" }}>
             {[
               { label: "Total", value: informeTotalPedidos, tone: "gray" },
               { label: "Aceptados", value: informeAceptados, tone: "green" },
