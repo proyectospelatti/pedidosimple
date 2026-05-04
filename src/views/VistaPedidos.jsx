@@ -3391,34 +3391,7 @@ export default function VistaPedidos({
           </div>
         </AppCard>
 
-        {informePedidos.length > 0 && (
-          <AppCard sx={{ borderRadius: R, p: isMobile ? "10px 10px" : "11px 11px", display: "grid", gap: 8 }}>
-            <div style={{ fontSize: 12, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: .8 }}>
-              Pedidos del periodo
-            </div>
-            <div style={{ display: "grid", gap: 4 }}>
-              {informePedidos.sort((a, b) => new Date(a.hora) - new Date(b.hora)).map((p) => {
-                const estado = isRejected(p) ? "Rechazado" : (ESTADOS.find((e) => e.id === p.estado)?.label || p.estado);
-                const estadoColor = isRejected(p) ? "#E24B4A" : p.estado === "entregado" ? "#1D9E75" : "var(--color-text-secondary)";
-                const hora = p.hora ? new Date(p.hora).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" }) : "";
-                const items = (p.items || []).map((i) => `${i.nombre} x${i.qty}`).join(", ");
-                return (
-                  <div key={p.id} style={{ display: "flex", alignItems: "flex-start", gap: 10, padding: "7px 8px", borderRadius: R, background: "var(--color-background-secondary)", fontSize: 12 }}>
-                    <div style={{ fontVariantNumeric: "tabular-nums", color: "var(--color-text-tertiary)", flexShrink: 0, paddingTop: 1 }}>{hora}</div>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontWeight: 600, fontSize: 13 }}>#{String(p.id).padStart(4, "0")} {p.cliente?.nombre || ""}</div>
-                      <div style={{ color: "var(--color-text-secondary)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{items}</div>
-                    </div>
-                    <div style={{ textAlign: "right", flexShrink: 0 }}>
-                      <div style={{ fontWeight: 700 }}>$ {Number(p.total || 0).toLocaleString("es-AR")}</div>
-                      <div style={{ color: estadoColor, fontSize: 11 }}>{estado}</div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </AppCard>
-        )}
+
       </div>
     </Modal>}
   </div>;
