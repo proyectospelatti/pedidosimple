@@ -228,6 +228,7 @@ export default function VistaPedidos({
   const [manualUnidadTemp, setManualUnidadTemp] = useState(null);
   const [manualQtyTemp, setManualQtyTemp] = useState(1);
   const [creatingManualPedido, setCreatingManualPedido] = useState(false);
+  const [manualShowTempForm, setManualShowTempForm] = useState(false);
   const [busquedaFocus, setBusquedaFocus] = useState(false);
   const [editNotaInterna, setEditNotaInterna] = useState(null); // { pedidoId, notaId?, texto }
   const [deletingId, setDeletingId] = useState(null); // ID del pedido que se está eliminando
@@ -1229,31 +1230,43 @@ export default function VistaPedidos({
               value={manualBusq}
               onChange={(e) => setManualBusq(e.target.value)}
               placeholder="Buscar por nombre o categoría..."
-              style={{ width: "100%", boxSizing: "border-box" }}
+              style={{ width: "100%", boxSizing: "border-box", marginBottom: 6 }}
             />
-            <div style={{ border: "1px solid var(--color-border-secondary)", borderRadius: R, padding: "10px 10px", display: "grid", gap: 8 }}>
-              <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Item temporario (fuera de menú)</div>
-              <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "minmax(0, 1fr) 120px auto", gap: 8 }}>
-                <input
-                  value={manualTempNombre}
-                  onChange={(e) => setManualTempNombre(e.target.value)}
-                  placeholder="Nombre (ej: Promo especial)"
-                  style={{ width: "100%", boxSizing: "border-box" }}
-                />
-                <input
-                  type="number"
-                  min="0"
-                  step="1"
-                  value={manualTempPrecio}
-                  onChange={(e) => setManualTempPrecio(e.target.value)}
-                  placeholder="Precio"
-                  style={{ width: "100%", boxSizing: "border-box" }}
-                />
-                <Btn small primary disabled={!manualTempNombre.trim() || !manualTempPrecio} onClick={addManualTempItem}>
-                  Agregar
-                </Btn>
-              </div>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
+              {Array.from(new Set(menuActivos.map(i => displayValue(i.cat, "Sin categoría")))).map(cat => (
+                <Chip key={cat} c={manualBusq.toLowerCase() === cat.toLowerCase() ? "blue" : "gray"} small onClick={() => setManualBusq(manualBusq.toLowerCase() === cat.toLowerCase() ? "" : cat)} style={{ cursor: "pointer" }}>{cat}</Chip>
+              ))}
             </div>
+            {!manualShowTempForm ? (
+              <button type="button" onClick={() => setManualShowTempForm(true)} style={{ textAlign: "left", fontSize: 13, color: "var(--color-text-brand)", background: "transparent", border: "none", cursor: "pointer", display: "inline-block", width: "fit-content", padding: "4px 0", marginBottom: 8 }}>+ Agregar ítem fuera de carta</button>
+            ) : (
+              <div style={{ border: "1px solid var(--color-border-secondary)", borderRadius: R, padding: "10px 10px", display: "grid", gap: 8, marginBottom: 8 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Item temporario (fuera de menú)</div>
+                  <button type="button" onClick={() => setManualShowTempForm(false)} style={{ background: "transparent", border: "none", color: "var(--color-text-secondary)", cursor: "pointer", fontSize: 16 }}>×</button>
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "minmax(0, 1fr) 120px auto", gap: 8 }}>
+                  <input
+                    value={manualTempNombre}
+                    onChange={(e) => setManualTempNombre(e.target.value)}
+                    placeholder="Nombre (ej: Promo especial)"
+                    style={{ width: "100%", boxSizing: "border-box" }}
+                  />
+                  <input
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={manualTempPrecio}
+                    onChange={(e) => setManualTempPrecio(e.target.value)}
+                    placeholder="Precio"
+                    style={{ width: "100%", boxSizing: "border-box" }}
+                  />
+                  <Btn small primary disabled={!manualTempNombre.trim() || !manualTempPrecio} onClick={() => { addManualTempItem(); setManualShowTempForm(false); }}>
+                    Agregar
+                  </Btn>
+                </div>
+              </div>
+            )}
             <div style={{ border: "1px solid var(--color-border-secondary)", borderRadius: R, maxHeight: 360, overflowY: "auto" }}>
               {menuFiltrado.map((item) => {
                 const unidadesActivas = getManualItemUnidadesActivas(item);
@@ -1343,15 +1356,23 @@ export default function VistaPedidos({
                 : <option value="Efectivo">Efectivo</option>}
             </select>
             {pagoEsEfectivo && !envioEsRetiro && (
-              <input
-                type="number"
-                min="0"
-                step="1"
-                value={manualMontoCon}
-                onChange={(e) => setManualMontoCon(e.target.value)}
-                placeholder="Paga con..."
-                style={{ width: "100%", boxSizing: "border-box" }}
-              />
+              <div style={{ display: "grid", gap: 8 }}>
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={manualMontoCon}
+                  onChange={(e) => setManualMontoCon(e.target.value)}
+                  placeholder="Paga con..."
+                  style={{ width: "100%", boxSizing: "border-box" }}
+                />
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  <Chip c="gray" small onClick={() => setManualMontoCon(String(total))} style={{ cursor: "pointer" }}>Exacto ($ {formatManualMoney(total)})</Chip>
+                  {total > 0 && [1000, 2000, 5000, 10000, 20000].filter(b => b > total).slice(0, 3).map(b => (
+                    <Chip key={b} c="gray" small onClick={() => setManualMontoCon(String(b))} style={{ cursor: "pointer" }}>$ {formatManualMoney(b)}</Chip>
+                  ))}
+                </div>
+              </div>
             )}
           </div>
 
@@ -1389,6 +1410,7 @@ export default function VistaPedidos({
                       <button type="button" onClick={() => updateManualItemQty(lineKey, -1)} style={{ minWidth: 28, height: 28, borderRadius: R, border: "1px solid var(--color-border-secondary)", background: "transparent", cursor: "pointer" }}>-</button>
                       <span style={{ minWidth: 18, textAlign: "center", fontSize: 13 }}>{item?.qty}</span>
                       <button type="button" onClick={() => updateManualItemQty(lineKey, 1)} style={{ minWidth: 28, height: 28, borderRadius: R, border: "1px solid var(--color-border-secondary)", background: "transparent", cursor: "pointer" }}>+</button>
+                      <button type="button" onClick={() => updateManualItemQty(lineKey, -item.qty)} style={{ minWidth: 28, height: 28, borderRadius: R, border: "none", background: "transparent", cursor: "pointer", color: "var(--color-text-danger)", fontSize: 16 }} aria-label="Eliminar" title="Eliminar">🗑️</button>
                     </div>
                   </div>
                 );
