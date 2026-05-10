@@ -256,6 +256,12 @@ export function mapPedidoDbRowToModel(row) {
   delete cliente._motivoRechazoCodigo;
   delete cliente._motivoRechazoTexto;
   delete cliente._motivoRechazoAt;
+  const notasInternasRaw = parseJson(row.notas_internas, null);
+  const notasInternas = Array.isArray(notasInternasRaw)
+    ? notasInternasRaw
+    : (typeof notasInternasRaw === "string" && String(notasInternasRaw).trim()
+      ? [{ id: "legacy-1", texto: String(notasInternasRaw).trim(), creadoAt: row.nota_interna_at ? new Date(row.nota_interna_at).toISOString() : new Date().toISOString() }]
+      : null);
   return {
     id: toNumber(row.id),
     comercioId: toNumber(row.comercio_id),
@@ -278,7 +284,7 @@ export function mapPedidoDbRowToModel(row) {
     ...(motivoRechazoCodigo ? { motivoRechazoCodigo } : {}),
     ...(motivoRechazoTexto ? { motivoRechazoTexto } : {}),
     ...(motivoRechazoAtIso ? { motivoRechazoAt: motivoRechazoAtIso } : {}),
-    notasInternas: row.notas_internas || null,
+    notasInternas,
     notaInterna: row.nota_interna || null,
     notaInternaAt: row.nota_interna_at ? new Date(row.nota_interna_at).toISOString() : null,
   };
@@ -336,6 +342,10 @@ export function mapPedidoModelToDbRow(pedido) {
     clientePayload._motivoRechazoTexto = motivoRechazoTexto;
     clientePayload._motivoRechazoAt = motivoRechazoAt || new Date().toISOString();
   }
+  const notasInternasRaw = Array.isArray(pedido?.notasInternas) ? pedido.notasInternas : null;
+  const notasInternas = notasInternasRaw && notasInternasRaw.length > 0
+    ? serializeJson(notasInternasRaw, [])
+    : null;
   return {
     id: Number(pedido.id),
     comercio_id: Number(pedido.comercioId),
@@ -353,7 +363,7 @@ export function mapPedidoModelToDbRow(pedido) {
     tracking_token: String(pedido.trackingToken || "").trim() || null,
     created_at: pedido.createdAt || pedido.hora || new Date().toISOString(),
     updated_at: pedido.updatedAt || null,
-    notas_internas: pedido.notasInternas || null,
+    notas_internas: notasInternas,
     nota_interna: pedido.notaInterna || null,
     nota_interna_at: pedido.notaInternaAt || null,
   };
