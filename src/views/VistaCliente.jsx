@@ -373,7 +373,12 @@ export default function VistaCliente({
   });
   const onCheckMercadoPagoConfigRef = useRef(onCheckMercadoPagoConfig);
   const trackingFromUrl = typeof window !== "undefined" ? (new URLSearchParams(window.location.search).get("seguimiento") || "").trim() : "";
-  const trackingDisponible = (lastTrackingPedidoId || trackingFromUrl || "").trim();
+  const trackingDisponible = useMemo(() => {
+    const raw = String(lastTrackingPedidoId || trackingFromUrl || "").trim();
+    if (!raw) return "";
+    const pedidoMatch = pedidos.find((p) => getPedidoTrackingKey(p) === raw || String(p?.id) === raw);
+    return String(getPedidoTrackingKey(pedidoMatch) || "").trim();
+  }, [lastTrackingPedidoId, trackingFromUrl, pedidos]);
   const pedidoConfirmadoEstadoKey = normalizeText(pedidoConfirmado?.rechazado ? "rechazado" : pedidoConfirmado?.estado || "pendiente").replace(/\s+/g, "_");
   const pedidoConfirmadoRechazado = pedidoConfirmadoEstadoKey === "rechazado";
   const seguimientoSteps = [
