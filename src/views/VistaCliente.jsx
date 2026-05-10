@@ -407,6 +407,17 @@ export default function VistaCliente({
     4: "Buena",
     5: "Excelente",
   };
+  const StarIcon = ({ filled = false, size = 20 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        d="M12 2.7l2.8 5.67 6.26.91-4.53 4.42 1.07 6.24L12 16.97 6.4 19.94l1.07-6.24L2.94 9.28l6.26-.91L12 2.7z"
+        fill={filled ? "#F59E0B" : "transparent"}
+        stroke={filled ? "#F59E0B" : "#9CA3AF"}
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
 
   useEffect(() => {
     setCalificacionSeleccionada(pedidoConfirmadoCalificacion || 0);
@@ -1611,33 +1622,55 @@ export default function VistaCliente({
         {pedidoConfirmadoRechazado ? (pedidoConfirmado?.motivoRechazoTexto || "El comercio no pudo tomar este pedido.") : "Desde el seguimiento vas a ver cuando el comercio acepte, prepare y envie tu pedido."}
       </div>
     </div>
-    {mostrarCalificacionConfirmado && <div style={{ ...S.card, padding: "14px 16px", marginBottom: 20, textAlign: "left", border: "1px solid #FDE68A", background: "#FFFBEB" }}>
-      <div style={{ fontSize: 12, fontWeight: 700, color: "#92400E", textTransform: "uppercase", letterSpacing: .6, marginBottom: 10 }}>Calificacion del pedido</div>
+    {mostrarCalificacionConfirmado && <div style={{ ...S.card, padding: "16px 18px", marginBottom: 20, textAlign: "left", border: "1px solid #FDE68A", background: "linear-gradient(180deg, #FFFBEB 0%, #FEF3C7 100%)" }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 10, flexWrap: "wrap" }}>
+        <div style={{ fontSize: 12, fontWeight: 700, color: "#92400E", textTransform: "uppercase", letterSpacing: .6 }}>Calificacion del pedido</div>
+        <span style={{ display: "inline-flex", alignItems: "center", padding: "4px 9px", borderRadius: 999, background: "rgba(245,158,11,0.18)", border: "1px solid #FCD34D", color: "#92400E", fontSize: 11, fontWeight: 700 }}>1 a 5 estrellas</span>
+      </div>
       {pedidoConfirmadoCalificacion != null ? <>
-        <div style={{ fontSize: 14, fontWeight: 700, color: "#92400E", marginBottom: 4 }}>{pedidoConfirmadoCalificacion}/5</div>
-        <div style={{ fontSize: 13, color: "#92400E" }}>{calificacionEtiquetas[pedidoConfirmadoCalificacion]}</div>
+        <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}>
+          {[1, 2, 3, 4, 5].map((score) => <StarIcon key={score} filled={score <= pedidoConfirmadoCalificacion} size={20} />)}
+          <span style={{ fontSize: 15, fontWeight: 700, color: "#92400E", marginLeft: 4 }}>{pedidoConfirmadoCalificacion}/5</span>
+        </div>
+        <div style={{ fontSize: 13, color: "#92400E", fontWeight: 600 }}>{calificacionEtiquetas[pedidoConfirmadoCalificacion]}</div>
       </> : <>
-        <div style={{ fontSize: 13, color: "#92400E", marginBottom: 10 }}>Tu pedido ya fue entregado. Contanos como te fue.</div>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
+        <div style={{ fontSize: 13, color: "#92400E", marginBottom: 10, lineHeight: 1.45 }}>Tu pedido ya fue entregado. Contanos como te fue.</div>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8, justifyContent: "center" }}>
           {[1, 2, 3, 4, 5].map((score) => {
             const active = Number(calificacionSeleccionada) === score;
+            const selected = normalizeCalificacion(calificacionSeleccionada);
             return <button
               key={score}
               type="button"
               disabled={enviandoCalificacion}
               onClick={() => setCalificacionSeleccionada(score)}
               style={{
-                width: 42,
-                height: 42,
-                borderRadius: 10,
+                width: 50,
+                height: 50,
+                borderRadius: 12,
                 border: active ? "1px solid #F59E0B" : "1px solid #D1D5DB",
                 background: active ? "rgba(245,158,11,0.16)" : "#fff",
                 color: active ? "#92400E" : "#374151",
                 fontWeight: 700,
                 cursor: enviandoCalificacion ? "default" : "pointer",
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                boxShadow: active ? "0 6px 16px rgba(245,158,11,0.25)" : "none",
+                transform: active ? "translateY(-1px)" : "none",
+                transition: "all 0.15s ease",
               }}
-            >{score}</button>;
+              aria-label={`Puntuar ${score} estrella${score === 1 ? "" : "s"}`}
+              title={`${score}/5`}
+            >
+              <StarIcon filled={active || (selected != null && score <= selected)} size={24} />
+            </button>;
           })}
+        </div>
+        <div style={{ fontSize: 12, color: "#92400E", textAlign: "center", marginBottom: 10, fontWeight: 600 }}>
+          {normalizeCalificacion(calificacionSeleccionada)
+            ? `${calificacionSeleccionada}/5 · ${calificacionEtiquetas[calificacionSeleccionada]}`
+            : "Selecciona un puntaje"}
         </div>
         <Btn full primary disabled={enviandoCalificacion || normalizeCalificacion(calificacionSeleccionada) == null} onClick={enviarCalificacionConfirmado}>
           {enviandoCalificacion ? "Guardando..." : "Enviar calificacion"}
