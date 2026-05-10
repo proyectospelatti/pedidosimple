@@ -1370,7 +1370,7 @@ function getTrackingFromSearch(search) {
   if (!search) return null;
   try {
     const params = new URLSearchParams(search);
-    const value = String(params.get("seguimiento") || "").trim();
+    const value = String(params.get("seguimiento") || params.get("pedidoConfirmado") || "").trim();
     return value || null;
   } catch {
     return null;
@@ -3164,7 +3164,7 @@ export default function App() {
   const publicComercioSlug = publicMenuSlug || (((isDeliveryRoute || isMozoRoute) && staffSlug) ? staffSlug : null);
   const isPublicComercioRoute = !session && Boolean(publicComercioSlug);
   const isPublicTrackingRoute = !session && Boolean(trackingPedidoId);
-  const shouldLoadPedidos = canUsePedidosPanel || Boolean(trackingPedidoId);
+  const publicPedidoTrackingId = !session ? (trackingPedidoId || menuTrackingPedidoId || null) : null;
   const syncPedidosNowRef = useRef(() => { });
   const syncComerciosNowRef = useRef(() => { });
   const syncUsersNowRef = useRef(() => { });
@@ -3576,12 +3576,12 @@ export default function App() {
   }, [hasPanelAuth, session?.usuario, session?.authPassword]);
 
   useEffect(() => {
-    if (!hasPanelAuth && trackingPedidoId) {
-      setPublicTrackingPedidoId(trackingPedidoId);
+    if (!hasPanelAuth && publicPedidoTrackingId) {
+      setPublicTrackingPedidoId(publicPedidoTrackingId);
     } else {
       setPublicTrackingPedidoId(null);
     }
-  }, [hasPanelAuth, trackingPedidoId]);
+  }, [hasPanelAuth, publicPedidoTrackingId]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -3611,7 +3611,7 @@ export default function App() {
 
         if (isAuthOnlyRoute || isPublicLandingRoute) return;
 
-        const canLoadPedidos = canUsePedidosPanel || Boolean(trackingPedidoId);
+        const canLoadPedidos = canUsePedidosPanel || Boolean(publicPedidoTrackingId);
         const canLoadUsers = canUseUsersPanel;
         const pedidosPromise = canLoadPedidos ? fetchPedidos() : Promise.resolve({ data: [], error: null });
         const usersPromise = canLoadUsers ? fetchPanelUsers() : Promise.resolve({ data: null, error: null });
@@ -3647,7 +3647,7 @@ export default function App() {
 
     initDb();
     return () => { cancelled = true; };
-  }, [usersReady, users, sessionRestoreDone, canUsePedidosPanel, canUseUsersPanel, trackingPedidoId, isAuthOnlyRoute, isPublicLandingRoute, isPublicComercioRoute, isPublicTrackingRoute, publicComercioSlug]);
+  }, [usersReady, users, sessionRestoreDone, canUsePedidosPanel, canUseUsersPanel, publicPedidoTrackingId, isAuthOnlyRoute, isPublicLandingRoute, isPublicComercioRoute, isPublicTrackingRoute, publicComercioSlug]);
 
 
 
@@ -3787,7 +3787,7 @@ export default function App() {
     let pedidosForcePending = false;
     let comerciosForcePending = false;
     let usersForcePending = false;
-    const allowPedidosSync = canUsePedidosPanel || Boolean(trackingPedidoId);
+    const allowPedidosSync = canUsePedidosPanel || Boolean(publicPedidoTrackingId);
     const allowUsersSync = canUseUsersPanel;
     const getRetryDelayMs = (streak) => Math.min(15000, 700 * (2 ** Math.min(5, Math.max(0, streak))));
 
@@ -3817,8 +3817,8 @@ export default function App() {
       if (syncingComercios) return;
       if (comercioUpdateInFlightRef.current > 0) return;
       if (!force && Date.now() - lastLocalComercioMutationAtRef.current < 1200) return;
-      syncingComercios = true;
       if (isPublicTrackingRoute && !isPublicComercioRoute) return;
+      syncingComercios = true;
       const comerciosRes = isPublicComercioRoute
         ? await fetchPublicComercioBySlug(publicComercioSlug)
         : await fetchComercios();
@@ -3993,15 +3993,15 @@ export default function App() {
       pedidosSub?.unsubscribe?.();
       comerciosSub?.unsubscribe?.();
     };
-  }, [dbEnabled, dbReady, canUsePedidosPanel, canUseUsersPanel, trackingPedidoId, isAuthOnlyRoute, isPublicLandingRoute, isPublicComercioRoute, isPublicTrackingRoute, publicComercioSlug]);
+  }, [dbEnabled, dbReady, canUsePedidosPanel, canUseUsersPanel, publicPedidoTrackingId, isAuthOnlyRoute, isPublicLandingRoute, isPublicComercioRoute, isPublicTrackingRoute, publicComercioSlug]);
 
   useEffect(() => {
-    if (!dbEnabled || !dbReady || !trackingPedidoId) return;
+    if (!dbEnabled || !dbReady || !publicPedidoTrackingId) return;
     const timer = setInterval(() => {
       syncPedidosNowRef.current?.();
     }, 1200);
     return () => clearInterval(timer);
-  }, [dbEnabled, dbReady, trackingPedidoId]);
+  }, [dbEnabled, dbReady, publicPedidoTrackingId]);
 
   useEffect(() => {
     const isPanelSesion = Boolean(session && (session.role === "comercio" || session.role === "superadmin"));
@@ -4615,7 +4615,7 @@ export default function App() {
             if (trackingKey) {
               setLastTrackingByComercio(prev => ({ ...prev, [String(pedidoGuardado.comercioId)]: trackingKey }));
             }
-            setMenuTrackingPedidoId(null);
+            setMenuTrackingPedidoId(trackingKey || null);
             if (typeof window !== "undefined") {
               const url = new URL(window.location.href);
               if (url.searchParams.has("seguimiento")) {

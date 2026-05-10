@@ -374,6 +374,20 @@ export default function VistaCliente({
   const onCheckMercadoPagoConfigRef = useRef(onCheckMercadoPagoConfig);
   const trackingFromUrl = typeof window !== "undefined" ? (new URLSearchParams(window.location.search).get("seguimiento") || "").trim() : "";
   const trackingDisponible = (lastTrackingPedidoId || trackingFromUrl || "").trim();
+  const pedidoConfirmadoEstadoKey = normalizeText(pedidoConfirmado?.rechazado ? "rechazado" : pedidoConfirmado?.estado || "pendiente").replace(/\s+/g, "_");
+  const pedidoConfirmadoRechazado = pedidoConfirmadoEstadoKey === "rechazado";
+  const seguimientoSteps = [
+    { label: "Recibido", estados: ["pendiente"] },
+    { label: "En preparacion", estados: ["preparado", "listo"] },
+    { label: "En camino", estados: ["en_camino"] },
+    { label: "Entregado", estados: ["entregado"] },
+  ];
+  const seguimientoStepIndex = pedidoConfirmadoRechazado
+    ? 0
+    : Math.max(0, seguimientoSteps.findIndex((stepInfo) => stepInfo.estados.includes(pedidoConfirmadoEstadoKey)));
+  const seguimientoEstadoLabel = pedidoConfirmadoRechazado
+    ? "Rechazado"
+    : (seguimientoSteps[seguimientoStepIndex]?.label || "Recibido");
 
   // -- Persistir carrito en localStorage --
   const carritoGuardadoRef = useRef(false);
@@ -1534,16 +1548,19 @@ export default function VistaCliente({
     <div style={{ ...S.card, padding: "18px 20px", marginBottom: 20, textAlign: "left", border: "1px solid #BBF7D0", background: "#F0FDF4" }}>
       <div style={{ fontSize: 12, fontWeight: 700, color: "#166534", textTransform: "uppercase", letterSpacing: .7, marginBottom: 10 }}>Estado del pedido</div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 6, marginBottom: 14 }}>
-        {["Recibido", "En preparacion", "En camino", "Entregado"].map((label, idx) => {
-          const active = idx === 0;
-          return <div key={label} style={{ minWidth: 0, display: "grid", gap: 6, justifyItems: "center" }}>
-            <div style={{ width: 24, height: 24, borderRadius: 999, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 800, background: active ? "#16A34A" : "#DCFCE7", color: active ? "#fff" : "#166534", border: `1px solid ${active ? "#16A34A" : "#BBF7D0"}` }}>{idx + 1}</div>
-            <div style={{ fontSize: 11, lineHeight: 1.2, textAlign: "center", color: active ? "#14532D" : "#4B5563", fontWeight: active ? 700 : 500 }}>{label}</div>
+        {seguimientoSteps.map((stepInfo, idx) => {
+          const active = !pedidoConfirmadoRechazado && idx === seguimientoStepIndex;
+          const done = !pedidoConfirmadoRechazado && idx < seguimientoStepIndex;
+          return <div key={stepInfo.label} style={{ minWidth: 0, display: "grid", gap: 6, justifyItems: "center" }}>
+            <div style={{ width: 24, height: 24, borderRadius: 999, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 800, background: active ? "#16A34A" : done ? "#BBF7D0" : "#DCFCE7", color: active ? "#fff" : "#166534", border: `1px solid ${active ? "#16A34A" : "#BBF7D0"}` }}>{done ? "✓" : idx + 1}</div>
+            <div style={{ fontSize: 11, lineHeight: 1.2, textAlign: "center", color: active ? "#14532D" : "#4B5563", fontWeight: active ? 700 : 500 }}>{stepInfo.label}</div>
           </div>;
         })}
       </div>
-      <div style={{ fontSize: 14, fontWeight: 700, color: "#14532D", marginBottom: 4 }}>Ahora: Recibido</div>
-      <div style={{ fontSize: 13, color: "#166534", lineHeight: 1.45, marginBottom: 14 }}>Desde el seguimiento vas a ver cuando el comercio acepte, prepare y envie tu pedido.</div>
+      <div style={{ fontSize: 14, fontWeight: 700, color: pedidoConfirmadoRechazado ? "#991B1B" : "#14532D", marginBottom: 4 }}>Ahora: {seguimientoEstadoLabel}</div>
+      <div style={{ fontSize: 13, color: pedidoConfirmadoRechazado ? "#991B1B" : "#166534", lineHeight: 1.45, marginBottom: 14 }}>
+        {pedidoConfirmadoRechazado ? (pedidoConfirmado?.motivoRechazoTexto || "El comercio no pudo tomar este pedido.") : "Desde el seguimiento vas a ver cuando el comercio acepte, prepare y envie tu pedido."}
+      </div>
       {pedidoConfirmadoId && typeof onOpenTracking === "function" && <Btn full primary onClick={() => onOpenTracking(getPedidoTrackingKey(pedidoConfirmado) || pedidoConfirmadoId)}>Ver seguimiento en vivo</Btn>}
     </div>
     <div style={{ ...S.card, padding: "18px 20px", marginBottom: 20, textAlign: "left" }}>
