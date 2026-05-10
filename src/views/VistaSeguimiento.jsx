@@ -215,81 +215,6 @@ export default function VistaSeguimiento({ pedido, comercio, estados, ui, utils,
       <Chip c="teal" small>Tiempo real</Chip>
     </div>
 
-    {(estadoActualKey === "entregado" && !pedidoRechazado) && (
-      <div style={{ ...S.card, padding: "16px 18px", marginBottom: 12, display: "grid", gap: 12, background: "linear-gradient(180deg, rgba(245,158,11,0.08), transparent 58%)" }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
-          <div style={{ fontSize: 14, fontWeight: 700 }}>Calificacion del pedido</div>
-          <Chip c="amber" small>1 a 5 estrellas</Chip>
-        </div>
-        {calificacionActual != null ? (
-          <>
-            <div style={{ display: "grid", gap: 8 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                {[1, 2, 3, 4, 5].map((score) => (
-                  <StarIcon key={score} filled={score <= calificacionActual} size={21} />
-                ))}
-                <span style={{ fontSize: 16, fontWeight: 700, color: "#92400E", marginLeft: 4 }}>{calificacionActual}/5</span>
-              </div>
-              <div style={{ display: "inline-flex" }}>
-                <Chip c="blue" small>{calificacionEtiquetas[calificacionActual]}</Chip>
-              </div>
-            </div>
-            <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>
-              Ya calificaste este pedido{calificacionAt ? ` (${calificacionAt})` : ""}.
-            </div>
-          </>
-        ) : (
-          <>
-            <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>
-              Tu opinion nos ayuda a mejorar. ¿Como estuvo tu experiencia?
-            </div>
-            <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
-              {[1, 2, 3, 4, 5].map((score) => {
-                const active = Number(calificacionSeleccionada) === score;
-                const selected = normalizeCalificacion(calificacionSeleccionada);
-                return (
-                  <button
-                    key={score}
-                    type="button"
-                    disabled={enviandoCalificacion}
-                    onClick={() => setCalificacionSeleccionada(score)}
-                    style={{
-                      width: 52,
-                      height: 52,
-                      borderRadius: 14,
-                      border: active ? "1px solid #F59E0B" : "1px solid var(--color-border-secondary)",
-                      background: active ? "rgba(245,158,11,0.16)" : "var(--color-background-primary)",
-                      color: active ? "#92400E" : "var(--color-text-primary)",
-                      fontWeight: 700,
-                      cursor: enviandoCalificacion ? "default" : "pointer",
-                      fontFamily: "inherit",
-                      display: "inline-flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      boxShadow: active ? "0 6px 16px rgba(245,158,11,0.25)" : "none",
-                      transform: active ? "translateY(-1px)" : "none",
-                      transition: "all 0.16s ease",
-                    }}
-                    aria-label={`Puntuar ${score} estrella${score === 1 ? "" : "s"}`}
-                    title={`${score}/5`}
-                  >
-                    <StarIcon filled={active || (selected != null && score <= selected)} size={24} />
-                  </button>
-                );
-              })}
-            </div>
-            <div style={{ fontSize: 12, color: "var(--color-text-secondary)", textAlign: "center" }}>
-              {normalizeCalificacion(calificacionSeleccionada)
-                ? `${calificacionSeleccionada}/5 · ${calificacionEtiquetas[calificacionSeleccionada]}`
-                : "Selecciona un puntaje"}
-            </div>
-            <Btn full primary disabled={enviandoCalificacion || normalizeCalificacion(calificacionSeleccionada) == null} onClick={enviarCalificacion}>
-              {enviandoCalificacion ? "Guardando..." : "Enviar calificacion"}
-            </Btn>
-          </>
-        )}
-      </div>
-    )}
 
     <div style={{ ...S.card, padding: "16px 18px", marginBottom: 12 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
@@ -393,6 +318,83 @@ export default function VistaSeguimiento({ pedido, comercio, estados, ui, utils,
         )}
       </>}
     </div>
+
+
+    {(estadoActualKey === "entregado" && !pedidoRechazado) && (
+      <div style={{ ...S.card, padding: "16px 18px", marginBottom: 12, display: "grid", gap: 12, background: "linear-gradient(180deg, rgba(245,158,11,0.08), transparent 58%)" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+          <div style={{ fontSize: 14, fontWeight: 700 }}>Calificacion del pedido</div>
+          <Chip c="amber" small>1 a 5 estrellas</Chip>
+        </div>
+        {calificacionActual != null ? (
+          <>
+            <div style={{ display: "grid", gap: 8 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                {[1, 2, 3, 4, 5].map((score) => (
+                  <StarIcon key={score} filled={score <= calificacionActual} size={21} />
+                ))}
+                <span style={{ fontSize: 16, fontWeight: 700, color: "#92400E", marginLeft: 4 }}>{calificacionActual}/5</span>
+              </div>
+              <div style={{ display: "inline-flex" }}>
+                <Chip c="blue" small>{calificacionEtiquetas[calificacionActual]}</Chip>
+              </div>
+            </div>
+            <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>
+              Ya calificaste este pedido{calificacionAt ? ` (${calificacionAt})` : ""}.
+            </div>
+          </>
+        ) : (
+          <>
+            <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>
+              Tu opinion nos ayuda a mejorar. ¿Como estuvo tu experiencia?
+            </div>
+            <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
+              {[1, 2, 3, 4, 5].map((score) => {
+                const active = Number(calificacionSeleccionada) === score;
+                const selected = normalizeCalificacion(calificacionSeleccionada);
+                return (
+                  <button
+                    key={score}
+                    type="button"
+                    disabled={enviandoCalificacion}
+                    onClick={() => setCalificacionSeleccionada(score)}
+                    style={{
+                      width: 52,
+                      height: 52,
+                      borderRadius: 14,
+                      border: active ? "1px solid #F59E0B" : "1px solid var(--color-border-secondary)",
+                      background: active ? "rgba(245,158,11,0.16)" : "var(--color-background-primary)",
+                      color: active ? "#92400E" : "var(--color-text-primary)",
+                      fontWeight: 700,
+                      cursor: enviandoCalificacion ? "default" : "pointer",
+                      fontFamily: "inherit",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      boxShadow: active ? "0 6px 16px rgba(245,158,11,0.25)" : "none",
+                      transform: active ? "translateY(-1px)" : "none",
+                      transition: "all 0.16s ease",
+                    }}
+                    aria-label={`Puntuar ${score} estrella${score === 1 ? "" : "s"}`}
+                    title={`${score}/5`}
+                  >
+                    <StarIcon filled={active || (selected != null && score <= selected)} size={24} />
+                  </button>
+                );
+              })}
+            </div>
+            <div style={{ fontSize: 12, color: "var(--color-text-secondary)", textAlign: "center" }}>
+              {normalizeCalificacion(calificacionSeleccionada)
+                ? `${calificacionSeleccionada}/5 · ${calificacionEtiquetas[calificacionSeleccionada]}`
+                : "Selecciona un puntaje"}
+            </div>
+            <Btn full primary disabled={enviandoCalificacion || normalizeCalificacion(calificacionSeleccionada) == null} onClick={enviarCalificacion}>
+              {enviandoCalificacion ? "Guardando..." : "Enviar calificacion"}
+            </Btn>
+          </>
+        )}
+      </div>
+    )}
 
     <div style={{ display: "grid", gap: 8 }}>
       <Btn full onClick={copiarEnlace}>Copiar enlace de seguimiento</Btn>

@@ -1561,7 +1561,6 @@ export default function VistaCliente({
       <div style={{ fontSize: 13, color: pedidoConfirmadoRechazado ? "#991B1B" : "#166534", lineHeight: 1.45, marginBottom: 14 }}>
         {pedidoConfirmadoRechazado ? (pedidoConfirmado?.motivoRechazoTexto || "El comercio no pudo tomar este pedido.") : "Desde el seguimiento vas a ver cuando el comercio acepte, prepare y envie tu pedido."}
       </div>
-      {pedidoConfirmadoId && typeof onOpenTracking === "function" && <Btn full primary onClick={() => onOpenTracking(getPedidoTrackingKey(pedidoConfirmado) || pedidoConfirmadoId)}>Ver seguimiento en vivo</Btn>}
     </div>
     <div style={{ ...S.card, padding: "18px 20px", marginBottom: 20, textAlign: "left" }}>
       <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 8 }}>Para: {clienteForm.nombre}  Tel: {clienteForm.telefono}  {clienteForm.direccion}</div>
