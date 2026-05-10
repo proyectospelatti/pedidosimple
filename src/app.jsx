@@ -3164,6 +3164,7 @@ export default function App() {
   const publicComercioSlug = publicMenuSlug || (((isDeliveryRoute || isMozoRoute) && staffSlug) ? staffSlug : null);
   const isPublicComercioRoute = !session && Boolean(publicComercioSlug);
   const isPublicTrackingRoute = !session && Boolean(trackingPedidoId);
+  const isAnonymousNonPublicRoute = !session && !isPublicComercioRoute && !isPublicTrackingRoute && !isPublicLandingRoute;
   const publicPedidoTrackingId = !session ? (trackingPedidoId || menuTrackingPedidoId || null) : null;
   const syncPedidosNowRef = useRef(() => { });
   const syncComerciosNowRef = useRef(() => { });
@@ -3609,7 +3610,7 @@ export default function App() {
           if (seed.error) console.error("Error inicializando la base de datos:", seed.error.message);
         }
 
-        if (isAuthOnlyRoute || isPublicLandingRoute) return;
+        if (isAuthOnlyRoute || isPublicLandingRoute || isAnonymousNonPublicRoute) return;
 
         const canLoadPedidos = canUsePedidosPanel || Boolean(publicPedidoTrackingId);
         const canLoadUsers = canUseUsersPanel;
@@ -3647,7 +3648,7 @@ export default function App() {
 
     initDb();
     return () => { cancelled = true; };
-  }, [usersReady, users, sessionRestoreDone, canUsePedidosPanel, canUseUsersPanel, publicPedidoTrackingId, isAuthOnlyRoute, isPublicLandingRoute, isPublicComercioRoute, isPublicTrackingRoute, publicComercioSlug]);
+  }, [usersReady, users, sessionRestoreDone, canUsePedidosPanel, canUseUsersPanel, publicPedidoTrackingId, isAuthOnlyRoute, isPublicLandingRoute, isAnonymousNonPublicRoute, isPublicComercioRoute, isPublicTrackingRoute, publicComercioSlug]);
 
 
 
@@ -3773,7 +3774,7 @@ export default function App() {
   }, [dbEnabled, dbReady, session, trackingPedidoId, pedidos, data]);
 
   useEffect(() => {
-    if (!dbEnabled || !dbReady || isAuthOnlyRoute || isPublicLandingRoute) return;
+    if (!dbEnabled || !dbReady || isAuthOnlyRoute || isPublicLandingRoute || isAnonymousNonPublicRoute) return;
     let cancelled = false;
     let pedidosSyncTimer = null;
     let comerciosSyncTimer = null;
@@ -3993,7 +3994,7 @@ export default function App() {
       pedidosSub?.unsubscribe?.();
       comerciosSub?.unsubscribe?.();
     };
-  }, [dbEnabled, dbReady, canUsePedidosPanel, canUseUsersPanel, publicPedidoTrackingId, isAuthOnlyRoute, isPublicLandingRoute, isPublicComercioRoute, isPublicTrackingRoute, publicComercioSlug]);
+  }, [dbEnabled, dbReady, canUsePedidosPanel, canUseUsersPanel, publicPedidoTrackingId, isAuthOnlyRoute, isPublicLandingRoute, isAnonymousNonPublicRoute, isPublicComercioRoute, isPublicTrackingRoute, publicComercioSlug]);
 
   useEffect(() => {
     if (!dbEnabled || !dbReady || !publicPedidoTrackingId) return;
