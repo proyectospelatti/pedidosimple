@@ -759,7 +759,79 @@ export default function VistaCliente({
     setItemImageErrorMap({});
   }, [comercio?.id, comercio?.menu]);
 
+  useEffect(() => {
+    if (!Array.isArray(carrito) || carrito.length === 0) return;
+    const menuById = new Map(menuActivos.map((item) => [Number(item?.id), item]));
+    let changed = false;
+    const next = carrito.map((cartItem) => {
+      const menuItem = menuById.get(Number(cartItem?.itemId));
+      if (!menuItem) {
+        changed = true;
+        return null;
+      }
+      const unidades = getItemUnidadesActivas(menuItem);
+      const unidad = cartItem?.unidad
+        ? unidades.find((entry) => Number(entry.id) === Number(cartItem.unidad.id))
+        : null;
+      if (cartItem?.unidad && !unidad) {
+        changed = true;
+        return null;
+      }
+      const ingredientesMenu = Array.isArray(menuItem?.ingredientes) ? menuItem.ingredientes : [];
+      const selectedKeys = new Set((cartItem?.ingredientes || []).map((ing) => (
+        ing?.id != null ? `id:${Number(ing.id)}` : `name:${normalizeText(ing?.nombre || "")}`
+      )));
+      const ingredientes = ingredientesMenu
+        .filter((ing) => selectedKeys.has(`id:${Number(ing?.id)}`) || selectedKeys.has(`name:${normalizeText(ing?.nombre || "")}`))
+        .filter((ing) => String(ing?.nombre || "").trim())
+        .map((ing, idx) => ({
+          id: ing?.id ?? idx + 1,
+          nombre: String(ing?.nombre || "").trim(),
+          ...(getIngredienteExtra(ing) > 0 ? { extra: getIngredienteExtra(ing) } : {}),
+        }));
+      const ingredientesQuitados = getIngredientesQuitados(menuItem, ingredientesMenu.reduce((acc, ing) => {
+        const keyById = `id:${Number(ing?.id)}`;
+        const keyByName = `name:${normalizeText(ing?.nombre || "")}`;
+        acc[ing.id] = selectedKeys.has(keyById) || selectedKeys.has(keyByName);
+        return acc;
+      }, {}));
+      const precioBase = getItemPrecioBase(menuItem, unidad || null);
+      const precioExtras = ingredientes.reduce((acc, ing) => acc + getIngredienteExtra(ing), 0);
+      const precio = Math.max(0, precioBase + precioExtras);
+      const nombre = unidad ? `${menuItem.nombre} (${unidad.nombre})` : menuItem.nombre;
+      const updated = {
+        ...cartItem,
+        nombre,
+        imagen: String(menuItem.imagen || "").trim(),
+        imagenVersion: menuItem?.imagenVersion ?? null,
+        disponibleParaDelivery: menuItem.disponibleParaDelivery !== false,
+        precio,
+        precioBase,
+        precioExtras,
+        ingredientes,
+        ingredientesQuitados,
+        unidad: unidad ? {
+          id: unidad.id,
+          nombre: unidad.nombre,
+          precio: unidad.precio,
+          ...(unidad.grupoCantidad ? { grupoCantidad: unidad.grupoCantidad } : {}),
+          ...(unidad.esMitad ? { esMitad: true } : {}),
+        } : null,
+        grupoCantidad: unidad ? getCantidadGrupoPorItem({ unidad }) : 1,
+        grupoVolumen: menuItem.grupoVolumen || null,
+        escalaVolumen: normalizeEscalasVolumen(menuItem.escalaVolumen || []),
+      };
+      if (JSON.stringify(updated) !== JSON.stringify(cartItem)) changed = true;
+      return updated;
+    }).filter(Boolean);
+    if (changed) setCarrito(next);
+  }, [comercio?.id, comercio?.menu]);
+
   function abrirPersonalizar(item) {
+    if (cerrado) {
+      if (typeof notify === "function") notify("El comercio no esta tomando pedidos en este momento.", "warning");
+      return;
+    }
     const limite = parsePositiveInt(item.maxIngredientes);
     const minimo = parsePositiveInt(item.minIngredientes);
     let seleccionados = 0;
@@ -1121,7 +1193,9 @@ export default function VistaCliente({
         {showCatsFade && <div style={{ position: "absolute", top: 0, right: 0, width: 48, height: "calc(100% - 12px)", background: `linear-gradient(to right, transparent, ${T.bg})`, opacity: 0.8, pointerEvents: "none" }} />}
       </div>
     </div>
-    {menuActivos.length === 0 && !busqueda && <MenuSkeleton />}
+    {menuActivos.length === 0 && !busqueda && <div style={{ ...S.card, padding: "16px 18px", marginBottom: 16, fontSize: 14, color: T.textSec, background: T.bgCard, border: T.cardBorder }}>
+      No hay productos disponibles en este momento.
+    </div>}
     {menuActivos.length > 0 && menuFiltrado.length === 0 && <div style={{ ...S.card, padding: "14px 16px", marginBottom: 16, fontSize: 13, color: T.textSec, background: T.bgCard, border: T.cardBorder }}>No encontramos productos para esa busqueda.</div>}
     {menuFiltrado.length > 0 && categoriasVisibles.length === 0 && catActiva && <div style={{ ...S.card, padding: "14px 16px", marginBottom: 16, fontSize: 13, color: T.textSec, background: T.bgCard, border: T.cardBorder }}>No hay productos en {catActiva} para esa busqueda.</div>}
     {categoriasVisibles.map((cat) => { const esPromo = isPromocat(cat); return <div key={cat} style={{ marginBottom: 28 }}>
@@ -1156,7 +1230,7 @@ export default function VistaCliente({
                 Combiná: {getEscalasCompactasTexto(item.escalaVolumen)}
               </div>}
             </div>
-            <button aria-label={`Agregar ${item.nombre}`} onClick={() => abrirPersonalizar(item)} style={{ flexShrink: 0, width: 36, height: 36, borderRadius: isModern ? 10 : 0, background: cerrado ? (hasCustom ? `${T.bgCard}` : isDark ? "#334155" : "var(--color-background-secondary)") : T.btnBg, color: cerrado ? T.textSec : T.btnText, border: T.btnBorder, cursor: "pointer", fontSize: 20, display: "flex", alignItems: "center", justifyContent: "center" }}>+</button>
+            <button disabled={cerrado} aria-label={`Agregar ${item.nombre}`} onClick={() => abrirPersonalizar(item)} style={{ flexShrink: 0, width: 36, height: 36, borderRadius: isModern ? 10 : 0, background: cerrado ? (hasCustom ? `${T.bgCard}` : isDark ? "#334155" : "var(--color-background-secondary)") : T.btnBg, color: cerrado ? T.textSec : T.btnText, border: T.btnBorder, cursor: cerrado ? "not-allowed" : "pointer", opacity: cerrado ? 0.75 : 1, fontSize: 20, display: "flex", alignItems: "center", justifyContent: "center" }}>+</button>
           </div>;
         })}
       </div>

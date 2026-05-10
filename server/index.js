@@ -70,6 +70,101 @@ function sanitizeComercioForResponse(comercio) {
   return { ...comercio, contacto };
 }
 
+const DIAS_SEMANA = ["domingo", "lunes", "martes", "miercoles", "jueves", "viernes", "sabado"];
+const DIAS_RANGO = {
+  "lunes a viernes": [1, 2, 3, 4, 5],
+  "lunes a sabado": [1, 2, 3, 4, 5, 6],
+  "lunes a sabados": [1, 2, 3, 4, 5, 6],
+  "lunes a domingo": [0, 1, 2, 3, 4, 5, 6],
+  "martes a domingo": [2, 3, 4, 5, 6, 0],
+  "martes a sabado": [2, 3, 4, 5, 6],
+  "sabados y domingos": [6, 0],
+  "fines de semana": [6, 0],
+  "todos los dias": [0, 1, 2, 3, 4, 5, 6],
+};
+const COMERCIO_TIME_ZONE = "America/Argentina/Buenos_Aires";
+
+function sanitizeHorarios(horarios) {
+  if (!Array.isArray(horarios)) return [];
+  return horarios
+    .map((h) => ({ dia: String(h?.dia || "").trim(), hora: String(h?.hora || "").trim() }))
+    .filter((h) => h.dia && h.hora);
+}
+
+function parseHorario(value) {
+  const raw = String(value || "").trim();
+  const normalized = normalizeText(raw);
+  if (!raw || normalized === "cerrado" || normalized === "closed") return null;
+  if (["24 horas", "24 hs", "24hs", "24h", "24/7"].includes(normalized)) return { open: 0, close: 1440 };
+  const matches = [...normalized.matchAll(/(\d{1,2})(?::(\d{2}))?\s*(?:hs?|h)?/g)];
+  if (matches.length < 2) return null;
+  const h1 = Number(matches[0][1]);
+  const m1 = Number(matches[0][2] || "0");
+  const h2 = Number(matches[1][1]);
+  const m2 = Number(matches[1][2] || "0");
+  if ([h1, m1, h2, m2].some((n) => Number.isNaN(n))) return null;
+  if (h1 < 0 || h1 > 23 || h2 < 0 || h2 > 23 || m1 < 0 || m1 > 59 || m2 < 0 || m2 > 59) return null;
+  return { open: h1 * 60 + m1, close: h2 * 60 + m2 };
+}
+
+function isMinutesWithinRange(mins, open, close) {
+  return close < open ? mins >= open || mins < close : mins >= open && mins < close;
+}
+
+function getZonedDayAndMinutes(now = new Date()) {
+  try {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: COMERCIO_TIME_ZONE,
+      weekday: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    }).formatToParts(now);
+    const get = (type) => parts.find((part) => part.type === type)?.value || "";
+    const weekdayMap = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+    const dow = weekdayMap[get("weekday")] ?? now.getDay();
+    const hour = Number(get("hour"));
+    const minute = Number(get("minute"));
+    if (Number.isFinite(hour) && Number.isFinite(minute)) return { dow, mins: hour * 60 + minute };
+  } catch {
+    // Fall back to the server timezone if Intl timezone data is unavailable.
+  }
+  return { dow: now.getDay(), mins: now.getHours() * 60 + now.getMinutes() };
+}
+
+function getHorarioHoy(horarios, now = new Date()) {
+  const { dow, mins } = getZonedDayAndMinutes(now);
+  const dayLabel = DIAS_SEMANA[dow];
+  const candidates = [];
+  for (const horario of sanitizeHorarios(horarios)) {
+    const dia = normalizeText(horario.dia);
+    if (!dia) continue;
+    const aplica = dia === dayLabel || DIAS_RANGO[dia]?.includes(dow) || dia.includes(dayLabel);
+    if (!aplica) continue;
+    const parsed = parseHorario(horario.hora);
+    if (parsed) candidates.push(parsed);
+  }
+  if (candidates.length === 0) return null;
+  return candidates.find((parsed) => isMinutesWithinRange(mins, parsed.open, parsed.close)) || candidates[0];
+}
+
+function isAbiertoAhora(horarios, now = new Date()) {
+  const parsed = getHorarioHoy(horarios, now);
+  if (!parsed) return false;
+  const { mins } = getZonedDayAndMinutes(now);
+  return isMinutesWithinRange(mins, parsed.open, parsed.close);
+}
+
+function isRetiroTipo(value) {
+  return normalizeText(value).includes("retiro");
+}
+
+function getForzarAperturaModo(comercio) {
+  const raw = String(comercio?.forzarAperturaModo || "").trim().toLowerCase();
+  if (raw === "solo_retiro" || raw === "solo_delivery" || raw === "ambos") return raw;
+  return comercio?.forzarAperturaSoloRetiro ? "solo_retiro" : "ambos";
+}
+
 async function resolvePanelUserDbCredentialsForWrite(row, userInput) {
   if (hasProvidedPasswordCredentials(userInput)) return row;
   const existing = await queryOne(
@@ -377,6 +472,13 @@ function sanitizePedidoItemsForPersist(items = [], comercio = null) {
     if (!menuItem || menuItem.on === false) {
       throw new Error(`El item #${index + 1} no existe o no esta disponible.`);
     }
+    if (menuItem.disponibleEnApp === false) {
+      throw new Error(`El item "${menuItem.nombre}" no esta disponible en el menu online.`);
+    }
+    const itemHorarios = sanitizeHorarios(menuItem?.horarios);
+    if (itemHorarios.length > 0 && !isAbiertoAhora(itemHorarios)) {
+      throw new Error(`El item "${menuItem.nombre}" no esta disponible en este horario.`);
+    }
     const qty = Math.max(1, Math.floor(toNumber(rawItem?.qty, 1)));
     const unidadId = rawItem?.unidad?.id != null ? Number(rawItem.unidad.id) : null;
     const precioBase = getMenuItemPrecioBase(menuItem, unidadId);
@@ -469,20 +571,74 @@ function sanitizePedidoItemsForPersist(items = [], comercio = null) {
 }
 
 function sanitizePedidoPayloadForPersist(payload = {}, comercio = null) {
+  if (!comercio || comercio.activo === false || comercio.softDeleted === true) {
+    throw new Error("El comercio no esta disponible para recibir pedidos.");
+  }
+  const horariosComercio = sanitizeHorarios(comercio?.contacto?.horarios || []);
+  const forzarCierre = Boolean(comercio?.forzarCierre);
+  const forzarApertura = Boolean(comercio?.forzarApertura);
+  const forzarAperturaModo = getForzarAperturaModo(comercio);
+  const comercioAbierto = !forzarCierre && (forzarApertura || horariosComercio.length === 0 || isAbiertoAhora(horariosComercio));
+  if (!comercioAbierto) {
+    throw new Error("El comercio esta cerrado en este momento.");
+  }
+
   const { items, subtotal } = sanitizePedidoItemsForPersist(payload?.items || [], comercio);
-  const envio = payload?.envio && typeof payload.envio === "object"
-    ? { ...payload.envio, costo: roundMoney(payload?.envio?.costo) }
-    : {};
-  const envioEsRetiro = normalizeText(envio?.tipo || "").includes("retiro");
+  const envioPayload = payload?.envio && typeof payload.envio === "object" ? payload.envio : {};
+  const envioId = Number(envioPayload?.id || 0);
+  const envios = Array.isArray(comercio?.envios) ? comercio.envios : [];
+  const envioConfig = envios.find((entry) => {
+    if (envioId > 0 && Number(entry?.id) === envioId) return true;
+    return normalizeText(entry?.tipo || "") === normalizeText(envioPayload?.tipo || "");
+  });
+  if (!envioConfig || envioConfig.on === false) {
+    throw new Error("El tipo de envio seleccionado no esta disponible.");
+  }
+  const envioEsRetiro = isRetiroTipo(envioConfig?.tipo || envioPayload?.tipo);
+  if (forzarApertura && forzarAperturaModo === "solo_retiro" && !envioEsRetiro) {
+    throw new Error("En este horario solo esta disponible el retiro en local.");
+  }
+  if (forzarApertura && forzarAperturaModo === "solo_delivery" && envioEsRetiro) {
+    throw new Error("En este horario solo esta disponible el delivery.");
+  }
+  if (!forzarApertura && comercio.deliverySuspendido && !envioEsRetiro) {
+    throw new Error("El delivery no esta disponible en este momento.");
+  }
+  const horariosEnvio = sanitizeHorarios(envioConfig?.horarios);
+  if (!forzarApertura && horariosEnvio.length > 0 && !isAbiertoAhora(horariosEnvio)) {
+    throw new Error("El tipo de envio seleccionado no esta disponible en este horario.");
+  }
+  const envio = {
+    ...envioConfig,
+    tipo: String(envioConfig?.tipo || envioPayload?.tipo || "").trim(),
+    costo: roundMoney(envioConfig?.costo),
+  };
   if (!envioEsRetiro && items.some((item) => item?.disponibleParaDelivery === false)) {
     throw new Error("El pedido incluye productos solo para retiro en local.");
+  }
+  const pagoPayload = payload?.pago && typeof payload.pago === "object" ? payload.pago : {};
+  const pagoId = Number(pagoPayload?.id || 0);
+  const pagos = Array.isArray(comercio?.pagos) ? comercio.pagos : [];
+  const pagoConfig = pagos.find((entry) => {
+    if (pagoId > 0 && Number(entry?.id) === pagoId) return true;
+    return normalizeText(entry?.metodo || "") === normalizeText(pagoPayload?.metodo || "");
+  });
+  if (!pagoConfig || pagoConfig.on === false) {
+    throw new Error("El metodo de pago seleccionado no esta disponible.");
+  }
+  const pagoMetodo = normalizeText(pagoConfig?.metodo || pagoPayload?.metodo);
+  if (pagoMetodo === "transferencia" || pagoMetodo.includes("transfer")) {
+    const transferencia = comercio?.contacto?.transferencia || {};
+    if (!String(transferencia.alias || "").trim() && !String(transferencia.cbu || "").trim()) {
+      throw new Error("El comercio no tiene datos de transferencia configurados.");
+    }
   }
   const total = roundMoney(subtotal + roundMoney(envio?.costo));
   return {
     ...payload,
     items,
     envio,
-    pago: payload?.pago && typeof payload.pago === "object" ? { ...payload.pago } : {},
+    pago: { ...pagoPayload, id: pagoConfig.id, metodo: pagoConfig.metodo },
     total,
   };
 }
@@ -1250,9 +1406,27 @@ app.get("/api/health", async (_req, res) => {
   }
 });
 
-app.get("/api/comercios", async (_req, res) => {
+app.get("/api/public/comercios/:slug", async (req, res) => {
+  if (!dbReady()) return fail(res, 500, "Falta configurar MySQL.");
   try {
-    const rows = await query("SELECT * FROM comercios ORDER BY id ASC");
+    const slug = toLowerTrim(req.params.slug);
+    if (!slug) return fail(res, 400, "Slug de comercio invalido.");
+    const row = await queryOne("SELECT * FROM comercios WHERE slug = ? AND activo = 1 AND (soft_deleted = 0 OR soft_deleted IS NULL) LIMIT 1", [slug]);
+    if (!row) return fail(res, 404, "Comercio no disponible.");
+    return ok(res, sanitizeComercioForResponse(mapComercioDbRowToModel(row)));
+  } catch (error) {
+    return fail(res, 500, "No se pudo cargar el comercio.", error?.message || error);
+  }
+});
+
+app.get("/api/comercios", async (req, res) => {
+  if (!dbReady()) return fail(res, 500, "Falta configurar MySQL.");
+  try {
+    const actor = await requireActor(req, res);
+    if (!actor) return;
+    const rows = actor.role === "superadmin"
+      ? await query("SELECT * FROM comercios ORDER BY id ASC")
+      : await query("SELECT * FROM comercios WHERE id = ? ORDER BY id ASC", [actor.comercioId]);
     return ok(res, rows.map(mapComercioDbRowToModel).map(sanitizeComercioForResponse));
   } catch (error) {
     return fail(res, 500, "No se pudieron cargar los comercios.", error?.message || error);

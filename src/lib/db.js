@@ -80,6 +80,14 @@ export async function fetchComercios() {
   return requestDbHttp("/api/comercios");
 }
 
+export async function fetchPublicComercioBySlug(slug) {
+  const normalizedSlug = String(slug || "").trim();
+  if (!normalizedSlug) {
+    return { data: null, error: new Error("Slug de comercio invalido.") };
+  }
+  return requestDbHttp(`/api/public/comercios/${encodeURIComponent(normalizedSlug)}`);
+}
+
 export async function fetchPedidos() {
   return requestDbHttp("/api/pedidos");
 }
