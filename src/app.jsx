@@ -5173,6 +5173,7 @@ export default function App() {
         hideBack
         onBack={() => { }}
         onNuevoPedido={onNuevoPedido}
+        onRatePedido={onRatePedido}
         onCheckMercadoPagoConfig={onCheckMercadoPagoConfig}
         onCreateMercadoPagoCheckout={onCreateMercadoPagoCheckout}
         onOpenTracking={openTrackingPedido}
@@ -6222,6 +6223,7 @@ export default function App() {
       onBack={() => session?.role === "comercio" ? setAppView("admin-c") : session?.role === "mozo" ? setAppView("mesas") : setAppView("home")}
       backLabel={session ? "Panel" : "Inicio"}
       onNuevoPedido={onNuevoPedido}
+      onRatePedido={onRatePedido}
       onCheckMercadoPagoConfig={onCheckMercadoPagoConfig}
       onCreateMercadoPagoCheckout={onCreateMercadoPagoCheckout}
       onOpenTracking={openTrackingPedido}

@@ -6,6 +6,7 @@ export default function VistaCliente({
   comercio,
   onBack,
   onNuevoPedido,
+  onRatePedido,
   onCheckMercadoPagoConfig,
   onCreateMercadoPagoCheckout,
   onOpenTracking,
@@ -393,6 +394,49 @@ export default function VistaCliente({
   const seguimientoEstadoLabel = pedidoConfirmadoRechazado
     ? "Rechazado"
     : (seguimientoSteps[seguimientoStepIndex]?.label || "Recibido");
+  const pedidoConfirmadoCalificacion = normalizeCalificacion(
+    pedidoConfirmado?.calificacion ?? pedidoConfirmado?.cliente?._pedidoCalificacion ?? pedidoConfirmado?.cliente?.calificacion,
+  );
+  const [calificacionSeleccionada, setCalificacionSeleccionada] = useState(() => pedidoConfirmadoCalificacion || 0);
+  const [enviandoCalificacion, setEnviandoCalificacion] = useState(false);
+  const mostrarCalificacionConfirmado = pedidoConfirmadoEstadoKey === "entregado" && !pedidoConfirmadoRechazado && Boolean(pedidoConfirmado?.id);
+  const calificacionEtiquetas = {
+    1: "Muy mala",
+    2: "Mala",
+    3: "Regular",
+    4: "Buena",
+    5: "Excelente",
+  };
+
+  useEffect(() => {
+    setCalificacionSeleccionada(pedidoConfirmadoCalificacion || 0);
+    setEnviandoCalificacion(false);
+  }, [pedidoConfirmado?.id, pedidoConfirmadoCalificacion]);
+
+  async function enviarCalificacionConfirmado() {
+    if (!mostrarCalificacionConfirmado || pedidoConfirmadoCalificacion != null) return;
+    const score = normalizeCalificacion(calificacionSeleccionada);
+    if (score == null) {
+      if (typeof notify === "function") notify("Selecciona una calificacion entre 1 y 5.", "warning");
+      return;
+    }
+    if (typeof onRatePedido !== "function") {
+      if (typeof notify === "function") notify("No se pudo guardar la calificacion en este momento.", "error");
+      return;
+    }
+    setEnviandoCalificacion(true);
+    try {
+      const result = await onRatePedido(pedidoConfirmado?.id, score);
+      if (!result?.ok) {
+        const message = String(result?.error?.message || "No se pudo guardar la calificacion.");
+        if (typeof notify === "function") notify(message, "error");
+        return;
+      }
+      if (typeof notify === "function") notify("Gracias por tu calificacion.", "success");
+    } finally {
+      setEnviandoCalificacion(false);
+    }
+  }
 
   // -- Persistir carrito en localStorage --
   const carritoGuardadoRef = useRef(false);
@@ -1567,6 +1611,39 @@ export default function VistaCliente({
         {pedidoConfirmadoRechazado ? (pedidoConfirmado?.motivoRechazoTexto || "El comercio no pudo tomar este pedido.") : "Desde el seguimiento vas a ver cuando el comercio acepte, prepare y envie tu pedido."}
       </div>
     </div>
+    {mostrarCalificacionConfirmado && <div style={{ ...S.card, padding: "14px 16px", marginBottom: 20, textAlign: "left", border: "1px solid #FDE68A", background: "#FFFBEB" }}>
+      <div style={{ fontSize: 12, fontWeight: 700, color: "#92400E", textTransform: "uppercase", letterSpacing: .6, marginBottom: 10 }}>Calificacion del pedido</div>
+      {pedidoConfirmadoCalificacion != null ? <>
+        <div style={{ fontSize: 14, fontWeight: 700, color: "#92400E", marginBottom: 4 }}>{pedidoConfirmadoCalificacion}/5</div>
+        <div style={{ fontSize: 13, color: "#92400E" }}>{calificacionEtiquetas[pedidoConfirmadoCalificacion]}</div>
+      </> : <>
+        <div style={{ fontSize: 13, color: "#92400E", marginBottom: 10 }}>Tu pedido ya fue entregado. Contanos como te fue.</div>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
+          {[1, 2, 3, 4, 5].map((score) => {
+            const active = Number(calificacionSeleccionada) === score;
+            return <button
+              key={score}
+              type="button"
+              disabled={enviandoCalificacion}
+              onClick={() => setCalificacionSeleccionada(score)}
+              style={{
+                width: 42,
+                height: 42,
+                borderRadius: 10,
+                border: active ? "1px solid #F59E0B" : "1px solid #D1D5DB",
+                background: active ? "rgba(245,158,11,0.16)" : "#fff",
+                color: active ? "#92400E" : "#374151",
+                fontWeight: 700,
+                cursor: enviandoCalificacion ? "default" : "pointer",
+              }}
+            >{score}</button>;
+          })}
+        </div>
+        <Btn full primary disabled={enviandoCalificacion || normalizeCalificacion(calificacionSeleccionada) == null} onClick={enviarCalificacionConfirmado}>
+          {enviandoCalificacion ? "Guardando..." : "Enviar calificacion"}
+        </Btn>
+      </>}
+    </div>}
     <div style={{ ...S.card, padding: "18px 20px", marginBottom: 20, textAlign: "left" }}>
       <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 8 }}>Para: {clienteForm.nombre}  Tel: {clienteForm.telefono}  {clienteForm.direccion}</div>
       {String(comentarioPedido || "").trim() && <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 10 }}><span style={{ color: "var(--color-text-primary)", fontWeight: 500 }}>Comentario:</span> {String(comentarioPedido).trim()}</div>}
