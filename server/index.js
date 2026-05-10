@@ -2344,7 +2344,12 @@ app.post("/api/push-dispatch", async (req, res) => {
 
 if (fs.existsSync(distDir)) {
   app.use(express.static(distDir));
-  app.get(/^(?!\/api).*/, (_req, res) => {
+  app.get(/^(?!\/api).*/, (req, res) => {
+    const reqPath = String(req.path || "");
+    // Never serve index.html for missing static assets/chunks.
+    if (reqPath.startsWith("/assets/") || path.extname(reqPath)) {
+      return res.status(404).end();
+    }
     res.sendFile(path.join(distDir, "index.html"));
   });
 }
