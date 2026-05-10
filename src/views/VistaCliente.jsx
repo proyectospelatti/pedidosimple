@@ -1684,19 +1684,20 @@ export default function VistaCliente({
         <span style={{ color: "var(--color-text-primary)", fontWeight: 500 }}>Mercado Pago:</span> pago pendiente de acreditacion.
       </div>}
       {pagoEsTransferencia && (pedidoConfirmado?.pago?.comprobanteTransferenciaRecibido ?
-        <div style={{ marginBottom: 16, padding: "12px 14px", background: "#E8F5E9", border: "1px solid #4CAF50", borderRadius: 10, display: "flex", alignItems: "center", gap: 12 }}>
-          <div style={{ fontSize: 20 }}>✓</div>
-          <div>
-            <div style={{ fontSize: 12, fontWeight: 600, color: "#1B5E20", textTransform: "uppercase", letterSpacing: .5, marginBottom: 2 }}>Comprobante acreditado</div>
-            <div style={{ fontSize: 13, color: "#2E7D32" }}>Tu transferencia fue verificada</div>
+        <div style={{ marginBottom: 16, padding: "12px 14px", background: "linear-gradient(180deg, #ECFDF3 0%, #E8F7EE 100%)", border: "1px solid #4CAF50", borderRadius: 12, display: "flex", alignItems: "center", gap: 12, boxShadow: "0 1px 0 rgba(34,197,94,0.08)" }}>
+          <div style={{ width: 28, height: 28, borderRadius: 999, background: "#22C55E", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 15, fontWeight: 900, flexShrink: 0 }}>✓</div>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ display: "inline-flex", alignItems: "center", padding: "3px 8px", borderRadius: 999, border: "1px solid #86EFAC", background: "#DCFCE7", color: "#166534", fontSize: 10.5, fontWeight: 800, textTransform: "uppercase", letterSpacing: .45, marginBottom: 5 }}>Pago acreditado</div>
+            <div style={{ fontSize: 13, color: "#166534", fontWeight: 600 }}>Tu transferencia fue verificada por el comercio.</div>
           </div>
         </div>
-        : <div style={{ marginBottom: 16, padding: "12px 14px", background: "#F0F8F6", border: `1px solid ${SOCIAL.whatsapp}`, borderRadius: 10, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-          <div>
-            <div style={{ fontSize: 12, fontWeight: 600, color: "#0B5E52", textTransform: "uppercase", letterSpacing: .5, marginBottom: 2 }}>Transferencia pendiente</div>
-            <div style={{ fontSize: 13, color: "#0B5E52" }}>Envía el comprobante al comercio</div>
+        : <div style={{ marginBottom: 16, padding: "12px 14px", background: "linear-gradient(180deg, #F0FDF4 0%, #ECFDF5 100%)", border: `1px solid ${SOCIAL.whatsapp}`, borderRadius: 12, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ display: "inline-flex", alignItems: "center", padding: "3px 8px", borderRadius: 999, border: "1px solid #86EFAC", background: "#DCFCE7", color: "#0B5E52", fontSize: 10.5, fontWeight: 800, textTransform: "uppercase", letterSpacing: .45, marginBottom: 5 }}>Comprobante pendiente</div>
+            <div style={{ fontSize: 13, color: "#0B5E52", fontWeight: 600 }}>Envía el comprobante para acreditar el pago.</div>
+            <div style={{ fontSize: 12, color: "#0F766E", marginTop: 3 }}>Cuando lo validen, este estado cambiará automáticamente.</div>
           </div>
-          {(pedidoConfirmadoId ? getTransferenciaWhatsappConPedido(pedidoConfirmadoId) : transferenciaWhatsapp) && <a href={pedidoConfirmadoId ? getTransferenciaWhatsappConPedido(pedidoConfirmadoId) : transferenciaWhatsapp} target="_blank" rel="noreferrer" style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13, fontWeight: 700, color: "#fff", background: SOCIAL.whatsapp, borderRadius: 8, padding: "10px 14px", textDecoration: "none", flexShrink: 0, whiteSpace: "nowrap" }}>
+          {(pedidoConfirmadoId ? getTransferenciaWhatsappConPedido(pedidoConfirmadoId) : transferenciaWhatsapp) && <a href={pedidoConfirmadoId ? getTransferenciaWhatsappConPedido(pedidoConfirmadoId) : transferenciaWhatsapp} target="_blank" rel="noreferrer" style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13, fontWeight: 700, color: "#fff", background: SOCIAL.whatsapp, borderRadius: 8, padding: "10px 14px", textDecoration: "none", flexShrink: 0, whiteSpace: "nowrap", boxShadow: "0 6px 16px rgba(37,211,102,0.25)" }}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M20 11.5a8.5 8.5 0 10-15.5 4.8L4 21l4.9-1.3A8.5 8.5 0 1020 11.5z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none"/><path d="M9.6 8.9c.2-.4.4-.4.6-.4h.5c.2 0 .4 0 .6.4.2.5.8 1.9.9 2 .1.2.1.4 0 .6l-.4.5c-.1.1-.2.3-.1.5.2.3.7 1.2 1.8 1.9 1.4.9 2.5 1.2 2.8 1.3.3.1.5.1.7-.1l.8-.9c.2-.2.4-.3.7-.2.2.1 1.6.8 1.9.9.3.1.4.2.5.3.1.1.1.7-.2 1.3-.3.6-1.6 1.2-2.2 1.3-.6.1-1.4.1-2.3-.2-.5-.2-1.1-.5-1.9-.9-3.4-1.9-5.6-5.1-5.8-5.3-.2-.2-1.4-1.8-1.4-3.4 0-1.6.8-2.4 1.1-2.7z" fill="currentColor" /></svg>
             Enviar comprobante
           </a>}
