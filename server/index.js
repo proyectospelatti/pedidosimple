@@ -1419,6 +1419,19 @@ app.get("/api/public/comercios/:slug", async (req, res) => {
   }
 });
 
+app.get("/api/public/comercios/id/:id", async (req, res) => {
+  if (!dbReady()) return fail(res, 500, "Falta configurar MySQL.");
+  try {
+    const comercioId = Number(req.params.id || 0);
+    if (!Number.isFinite(comercioId) || comercioId <= 0) return fail(res, 400, "comercioId invalido.");
+    const row = await queryOne("SELECT * FROM comercios WHERE id = ? AND activo = 1 AND (soft_deleted = 0 OR soft_deleted IS NULL) LIMIT 1", [comercioId]);
+    if (!row) return fail(res, 404, "Comercio no disponible.");
+    return ok(res, sanitizeComercioForResponse(mapComercioDbRowToModel(row)));
+  } catch (error) {
+    return fail(res, 500, "No se pudo cargar el comercio.", error?.message || error);
+  }
+});
+
 app.get("/api/comercios", async (req, res) => {
   if (!dbReady()) return fail(res, 500, "Falta configurar MySQL.");
   try {

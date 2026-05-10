@@ -10,6 +10,7 @@ import {
   deletePanelUserById,
   deletePedidosByComercio,
   fetchComercios,
+  fetchPublicComercioById,
   fetchPublicComercioBySlug,
   fetchPanelUsers,
   fetchPedidos,
@@ -3160,7 +3161,9 @@ export default function App() {
   const canUseUsersPanel = hasPanelAuth && session?.role !== "mozo";
   const isAuthOnlyRoute = !session && (isLoginRoute || ((isDeliveryRoute || isMozoRoute) && !staffSlug));
   const isPublicLandingRoute = !session && isLandingRoute;
-  const isPublicMenuRoute = !session && Boolean(publicMenuSlug);
+  const publicComercioSlug = publicMenuSlug || (((isDeliveryRoute || isMozoRoute) && staffSlug) ? staffSlug : null);
+  const isPublicComercioRoute = !session && Boolean(publicComercioSlug);
+  const isPublicTrackingRoute = !session && Boolean(trackingPedidoId);
   const shouldLoadPedidos = canUsePedidosPanel || Boolean(trackingPedidoId);
   const syncPedidosNowRef = useRef(() => { });
   const syncComerciosNowRef = useRef(() => { });
@@ -3516,10 +3519,7 @@ export default function App() {
     if (!isPanelSesion || !notificationsEnabled || notificationPermission !== "granted") return;
     if (!pushSupported) return;
     if (!getWebPushPublicKey()) {
-      if (!webPushKeyWarnedRef.current) {
-        webPushKeyWarnedRef.current = true;
-        console.warn("Falta VITE_WEB_PUSH_PUBLIC_KEY para Web Push.");
-      }
+      webPushKeyWarnedRef.current = true;
       return;
     }
     if (!dbEnabled || !dbReady) return;
@@ -3615,8 +3615,10 @@ export default function App() {
         const canLoadUsers = canUseUsersPanel;
         const pedidosPromise = canLoadPedidos ? fetchPedidos() : Promise.resolve({ data: [], error: null });
         const usersPromise = canLoadUsers ? fetchPanelUsers() : Promise.resolve({ data: null, error: null });
-        const comerciosPromise = isPublicMenuRoute
-          ? fetchPublicComercioBySlug(publicMenuSlug)
+        const comerciosPromise = isPublicComercioRoute
+          ? fetchPublicComercioBySlug(publicComercioSlug)
+          : isPublicTrackingRoute
+            ? Promise.resolve({ data: [], error: null })
           : fetchComercios();
         const [comerciosRes, pedidosRes, usersRes] = await Promise.all([comerciosPromise, pedidosPromise, usersPromise]);
         if (cancelled) return;
@@ -3625,11 +3627,11 @@ export default function App() {
         if (pedidosRes.error) { console.error("Error cargando pedidos:", pedidosRes.error.message); notify("Error al cargar los pedidos. Verifica la conexión.", "error"); }
         if (usersRes.error) { console.error("Error cargando usuarios:", usersRes.error.message); notify("Error al cargar los usuarios.", "error"); }
 
-        const comerciosDesdeDb = isPublicMenuRoute
+        const comerciosDesdeDb = isPublicComercioRoute
           ? (comerciosRes.data ? [comerciosRes.data] : [])
           : (Array.isArray(comerciosRes.data) ? comerciosRes.data : []);
         const comerciosNoEliminados = comerciosDesdeDb.filter(c => !isComercioSoftDeleted(c));
-        if (isPublicMenuRoute || Array.isArray(comerciosRes.data)) setData(comerciosDesdeDb.map(normalizeComercioModel));
+        if (isPublicComercioRoute || isPublicTrackingRoute || Array.isArray(comerciosRes.data)) setData(comerciosDesdeDb.map(normalizeComercioModel));
         if (Array.isArray(pedidosRes.data)) {
           setPedidos(prev => mergeFetchedPedidos(pedidosRes.data, prev));
         }
@@ -3645,7 +3647,7 @@ export default function App() {
 
     initDb();
     return () => { cancelled = true; };
-  }, [usersReady, users, sessionRestoreDone, canUsePedidosPanel, canUseUsersPanel, trackingPedidoId, isAuthOnlyRoute, isPublicLandingRoute, isPublicMenuRoute, publicMenuSlug]);
+  }, [usersReady, users, sessionRestoreDone, canUsePedidosPanel, canUseUsersPanel, trackingPedidoId, isAuthOnlyRoute, isPublicLandingRoute, isPublicComercioRoute, isPublicTrackingRoute, publicComercioSlug]);
 
 
 
@@ -3755,6 +3757,22 @@ export default function App() {
   }, [trackingPedidoId, pedidos]);
 
   useEffect(() => {
+    if (!dbEnabled || !dbReady || session || !trackingPedidoId) return;
+    const trackingPedido = pedidos.find(p => getPedidoTrackingKey(p) === String(trackingPedidoId) || String(p.id) === String(trackingPedidoId));
+    const comercioId = Number(trackingPedido?.comercioId || 0);
+    if (!Number.isFinite(comercioId) || comercioId <= 0) return;
+    if (data.some(c => Number(c?.id) === comercioId)) return;
+    let cancelled = false;
+    (async () => {
+      const { data: comercioPublico, error } = await fetchPublicComercioById(comercioId);
+      if (cancelled || error || !comercioPublico) return;
+      const normalized = normalizeComercioModel(comercioPublico);
+      setData(prev => prev.some(c => Number(c?.id) === comercioId) ? prev : [...prev, normalized]);
+    })();
+    return () => { cancelled = true; };
+  }, [dbEnabled, dbReady, session, trackingPedidoId, pedidos, data]);
+
+  useEffect(() => {
     if (!dbEnabled || !dbReady || isAuthOnlyRoute || isPublicLandingRoute) return;
     let cancelled = false;
     let pedidosSyncTimer = null;
@@ -3800,8 +3818,9 @@ export default function App() {
       if (comercioUpdateInFlightRef.current > 0) return;
       if (!force && Date.now() - lastLocalComercioMutationAtRef.current < 1200) return;
       syncingComercios = true;
-      const comerciosRes = isPublicMenuRoute
-        ? await fetchPublicComercioBySlug(publicMenuSlug)
+      if (isPublicTrackingRoute && !isPublicComercioRoute) return;
+      const comerciosRes = isPublicComercioRoute
+        ? await fetchPublicComercioBySlug(publicComercioSlug)
         : await fetchComercios();
       syncingComercios = false;
       if (cancelled) return;
@@ -3811,9 +3830,9 @@ export default function App() {
         comerciosErrorStreak += 1;
         console.error("Error sincronizando comercios:", comerciosRes.error.message);
         queueComerciosSync({ force: true, delayMs: getRetryDelayMs(comerciosErrorStreak) });
-      } else if (isPublicMenuRoute || Array.isArray(comerciosRes.data)) {
+      } else if (isPublicComercioRoute || Array.isArray(comerciosRes.data)) {
         comerciosErrorStreak = 0;
-        const remoteComercios = (isPublicMenuRoute
+        const remoteComercios = (isPublicComercioRoute
           ? (comerciosRes.data ? [comerciosRes.data] : [])
           : comerciosRes.data
         ).map(normalizeComercioModel);
@@ -3974,7 +3993,7 @@ export default function App() {
       pedidosSub?.unsubscribe?.();
       comerciosSub?.unsubscribe?.();
     };
-  }, [dbEnabled, dbReady, canUsePedidosPanel, canUseUsersPanel, trackingPedidoId, isAuthOnlyRoute, isPublicLandingRoute, isPublicMenuRoute, publicMenuSlug]);
+  }, [dbEnabled, dbReady, canUsePedidosPanel, canUseUsersPanel, trackingPedidoId, isAuthOnlyRoute, isPublicLandingRoute, isPublicComercioRoute, isPublicTrackingRoute, publicComercioSlug]);
 
   useEffect(() => {
     if (!dbEnabled || !dbReady || !trackingPedidoId) return;

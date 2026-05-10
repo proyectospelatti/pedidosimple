@@ -88,6 +88,14 @@ export async function fetchPublicComercioBySlug(slug) {
   return requestDbHttp(`/api/public/comercios/${encodeURIComponent(normalizedSlug)}`);
 }
 
+export async function fetchPublicComercioById(comercioId) {
+  const id = toNumber(comercioId, 0);
+  if (!Number.isFinite(id) || id <= 0) {
+    return { data: null, error: new Error("comercioId invalido.") };
+  }
+  return requestDbHttp(`/api/public/comercios/id/${id}`);
+}
+
 export async function fetchPedidos() {
   return requestDbHttp("/api/pedidos");
 }
