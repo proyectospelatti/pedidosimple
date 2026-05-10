@@ -1530,7 +1530,22 @@ export default function VistaCliente({
     <div style={{ width: 72, height: 72, borderRadius: 99, background: "#EAF3DE", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 20px" }}><svg width="32" height="32" viewBox="0 0 24 24" fill="none"><path d="M5 13l4 4L19 7" stroke="#27500A" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" /></svg></div>
     <div style={{ fontWeight: 500, fontSize: 22, marginBottom: 8 }}>Pedido confirmado!</div>
     <div style={{ fontSize: 14, color: "var(--color-text-secondary)", marginBottom: 4 }}>Tu pedido en {comercio.nombre} fue recibido.</div>
-    <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 28 }}>El comercio lo esta revisando.</div>
+    <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 20 }}>El comercio lo esta revisando.</div>
+    <div style={{ ...S.card, padding: "18px 20px", marginBottom: 20, textAlign: "left", border: "1px solid #BBF7D0", background: "#F0FDF4" }}>
+      <div style={{ fontSize: 12, fontWeight: 700, color: "#166534", textTransform: "uppercase", letterSpacing: .7, marginBottom: 10 }}>Estado del pedido</div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 6, marginBottom: 14 }}>
+        {["Recibido", "En preparacion", "En camino", "Entregado"].map((label, idx) => {
+          const active = idx === 0;
+          return <div key={label} style={{ minWidth: 0, display: "grid", gap: 6, justifyItems: "center" }}>
+            <div style={{ width: 24, height: 24, borderRadius: 999, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 800, background: active ? "#16A34A" : "#DCFCE7", color: active ? "#fff" : "#166534", border: `1px solid ${active ? "#16A34A" : "#BBF7D0"}` }}>{idx + 1}</div>
+            <div style={{ fontSize: 11, lineHeight: 1.2, textAlign: "center", color: active ? "#14532D" : "#4B5563", fontWeight: active ? 700 : 500 }}>{label}</div>
+          </div>;
+        })}
+      </div>
+      <div style={{ fontSize: 14, fontWeight: 700, color: "#14532D", marginBottom: 4 }}>Ahora: Recibido</div>
+      <div style={{ fontSize: 13, color: "#166534", lineHeight: 1.45, marginBottom: 14 }}>Desde el seguimiento vas a ver cuando el comercio acepte, prepare y envie tu pedido.</div>
+      {pedidoConfirmadoId && typeof onOpenTracking === "function" && <Btn full primary onClick={() => onOpenTracking(getPedidoTrackingKey(pedidoConfirmado) || pedidoConfirmadoId)}>Ver seguimiento en vivo</Btn>}
+    </div>
     <div style={{ ...S.card, padding: "18px 20px", marginBottom: 20, textAlign: "left" }}>
       <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 8 }}>Para: {clienteForm.nombre}  Tel: {clienteForm.telefono}  {clienteForm.direccion}</div>
       {String(comentarioPedido || "").trim() && <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 10 }}><span style={{ color: "var(--color-text-primary)", fontWeight: 500 }}>Comentario:</span> {String(comentarioPedido).trim()}</div>}
@@ -1588,7 +1603,6 @@ export default function VistaCliente({
         Pagar con Mercado Pago
       </Btn>
     )}
-    {pedidoConfirmadoId&&typeof onOpenTracking==="function"&&<Btn full primary onClick={() => onOpenTracking(getPedidoTrackingKey(pedidoConfirmado) || pedidoConfirmadoId)}>Ver seguimiento en vivo</Btn>}
     <Btn full onClick={() => {
       // Limpiar localStorage sincronicamente ANTES de todo
       if (carritoStorageKey) try { localStorage.removeItem(carritoStorageKey); } catch {}
