@@ -59,6 +59,14 @@ import KeyboardArrowDownRoundedIcon from "@mui/icons-material/KeyboardArrowDownR
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
+import StorefrontRoundedIcon from "@mui/icons-material/StorefrontRounded";
+import LocalShippingRoundedIcon from "@mui/icons-material/LocalShippingRounded";
+import RestaurantRoundedIcon from "@mui/icons-material/RestaurantRounded";
+import PersonRoundedIcon from "@mui/icons-material/PersonRounded";
+import LockRoundedIcon from "@mui/icons-material/LockRounded";
+import VisibilityRoundedIcon from "@mui/icons-material/VisibilityRounded";
+import VisibilityOffRoundedIcon from "@mui/icons-material/VisibilityOffRounded";
+import ArrowForwardRoundedIcon from "@mui/icons-material/ArrowForwardRounded";
 
 const LazyVistaPedidos = lazy(() => import("./views/VistaPedidos"));
 const LazyVistaCliente = lazy(() => import("./views/VistaCliente"));
@@ -1728,6 +1736,135 @@ function Btn({ onClick, children, small, danger, ghost, primary, full, disabled 
 }
 function Field({ label, hint, children }) { return <div><div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6, alignItems: "baseline", flexWrap: "wrap", gap: 6 }}><span style={{ fontSize: 13, fontWeight: 600, color: "var(--color-text-secondary)" }}>{label}</span>{hint && <span style={{ fontSize: 12, color: "var(--color-text-tertiary)" }}>{hint}</span>}</div>{children}</div>; }
 
+const AUTH_THEMES = {
+  admin: {
+    page: "linear-gradient(145deg, #f8f8f7 0%, #eef4ff 52%, #f6efe7 100%)",
+    card: "rgba(255,255,255,0.86)",
+    border: "rgba(63,111,181,0.18)",
+    title: "#171716",
+    muted: "#5f646f",
+    accent: "#3f6fb5",
+    accent2: "#c07f4f",
+    button: "linear-gradient(135deg, #3f6fb5, #2f8c73)",
+    buttonText: "#ffffff",
+    inputBg: "rgba(255,255,255,0.92)",
+    inputBorder: "rgba(63,111,181,0.22)",
+    inputText: "#171716",
+    iconBg: "linear-gradient(135deg, #eef4ff, #fff6e9)",
+    iconColor: "#315d99",
+    glow: "rgba(63,111,181,0.16)",
+  },
+  delivery: {
+    page: "linear-gradient(145deg, #08111f 0%, #123044 48%, #0b3b3e 100%)",
+    card: "rgba(13,28,43,0.78)",
+    border: "rgba(125,211,252,0.2)",
+    title: "#f8fafc",
+    muted: "#b9cad7",
+    accent: "#38bdf8",
+    accent2: "#2dd4bf",
+    button: "linear-gradient(135deg, #0ea5e9, #14b8a6)",
+    buttonText: "#ffffff",
+    inputBg: "rgba(8,17,31,0.56)",
+    inputBorder: "rgba(186,230,253,0.2)",
+    inputText: "#f8fafc",
+    iconBg: "linear-gradient(135deg, #0ea5e9, #14b8a6)",
+    iconColor: "#ffffff",
+    glow: "rgba(20,184,166,0.22)",
+  },
+  mozo: {
+    page: "linear-gradient(145deg, #17110b 0%, #3a2415 48%, #4b341d 100%)",
+    card: "rgba(42,27,17,0.82)",
+    border: "rgba(252,211,77,0.24)",
+    title: "#fff7ed",
+    muted: "#f6d8a8",
+    accent: "#f59e0b",
+    accent2: "#fb7185",
+    button: "linear-gradient(135deg, #f59e0b, #e86b44)",
+    buttonText: "#23160c",
+    inputBg: "rgba(24,18,12,0.52)",
+    inputBorder: "rgba(253,230,138,0.24)",
+    inputText: "#fff7ed",
+    iconBg: "linear-gradient(135deg, #f59e0b, #ef7b45)",
+    iconColor: "#23160c",
+    glow: "rgba(245,158,11,0.24)",
+  },
+};
+
+function AuthShell({ themeName = "admin", icon, title, subtitle, commerceName, children, footer }) {
+  const theme = AUTH_THEMES[themeName] || AUTH_THEMES.admin;
+  return <div style={{ width: "100vw", minHeight: "100vh", margin: "-10px 0 -24px calc(50% - 50vw)", display: "grid", placeItems: "center", padding: "36px 16px", background: theme.page, position: "relative", overflow: "hidden" }}>
+    <div style={{ position: "absolute", inset: 0, background: `radial-gradient(circle at 18% 18%, ${theme.glow} 0, transparent 28%), radial-gradient(circle at 82% 72%, ${theme.glow} 0, transparent 30%)`, pointerEvents: "none" }} />
+    <div style={{ width: "100%", maxWidth: 430, position: "relative", zIndex: 1 }}>
+      <div style={{ display: "grid", justifyItems: "center", textAlign: "center", gap: 9, marginBottom: 24 }}>
+        <div style={{ width: 64, height: 64, borderRadius: 18, background: theme.iconBg, color: theme.iconColor, display: "grid", placeItems: "center", boxShadow: `0 18px 42px ${theme.glow}` }}>{icon}</div>
+        <div>
+          <div style={{ fontSize: 26, lineHeight: 1.12, fontWeight: 800, color: theme.title }}>{title}</div>
+          {commerceName && <div style={{ fontSize: 14, color: theme.muted, marginTop: 6, fontWeight: 700 }}>{commerceName}</div>}
+          <div style={{ fontSize: 14, color: theme.muted, marginTop: 6 }}>{subtitle}</div>
+        </div>
+      </div>
+      <div style={{ background: theme.card, border: `1px solid ${theme.border}`, borderRadius: 22, padding: "26px 24px 24px", boxShadow: "0 22px 70px rgba(0,0,0,0.18), 0 2px 10px rgba(0,0,0,0.08)", backdropFilter: "blur(20px)", WebkitBackdropFilter: "blur(20px)", display: "grid", gap: 16 }}>
+        {children}
+      </div>
+      {footer && <div style={{ display: "grid", gap: 8, justifyItems: "center", marginTop: 18 }}>{footer}</div>}
+    </div>
+  </div>;
+}
+
+function AuthField({ themeName = "admin", label, icon, prefix, children }) {
+  const theme = AUTH_THEMES[themeName] || AUTH_THEMES.admin;
+  return <label style={{ display: "grid", gap: 8 }}>
+    <span style={{ fontSize: 13, fontWeight: 800, color: theme.muted }}>{label}</span>
+    <div style={{ position: "relative" }}>
+      <span style={{ position: "absolute", left: 13, top: "50%", transform: "translateY(-50%)", color: theme.accent, display: "inline-flex", alignItems: "center", justifyContent: "center", pointerEvents: "none" }}>{icon}</span>
+      {prefix && <span style={{ position: "absolute", left: 42, top: "50%", transform: "translateY(-50%)", fontSize: 14, fontWeight: 800, color: theme.muted, pointerEvents: "none" }}>{prefix}</span>}
+      {children}
+    </div>
+  </label>;
+}
+
+function authInputStyle(themeName, extra = {}) {
+  const theme = AUTH_THEMES[themeName] || AUTH_THEMES.admin;
+  return {
+    width: "100%",
+    minHeight: 50,
+    borderRadius: 12,
+    paddingLeft: extra.prefix ? 62 : 44,
+    paddingRight: extra.password ? 52 : 14,
+    background: theme.inputBg,
+    border: `1px solid ${theme.inputBorder}`,
+    color: theme.inputText,
+    boxShadow: "0 1px 0 rgba(255,255,255,0.08) inset",
+    boxSizing: "border-box",
+  };
+}
+
+function AuthPasswordField({ themeName, value, onChange, onKeyDown, show, onToggle }) {
+  const theme = AUTH_THEMES[themeName] || AUTH_THEMES.admin;
+  return <AuthField themeName={themeName} label="Contrasena" icon={<LockRoundedIcon sx={{ fontSize: 20 }} />}>
+    <input type={show ? "text" : "password"} value={value} onChange={onChange} onKeyDown={onKeyDown} placeholder="Tu contrasena" style={authInputStyle(themeName, { password: true })} />
+    <button type="button" title={show ? "Ocultar contrasena" : "Ver contrasena"} aria-label={show ? "Ocultar contrasena" : "Ver contrasena"} onClick={onToggle} style={{ position: "absolute", right: 8, top: "50%", transform: "translateY(-50%)", width: 36, height: 36, minHeight: 36, border: "none", borderRadius: 10, background: "transparent", color: theme.muted, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>{show ? <VisibilityOffRoundedIcon sx={{ fontSize: 20 }} /> : <VisibilityRoundedIcon sx={{ fontSize: 20 }} />}</button>
+  </AuthField>;
+}
+
+function AuthButton({ themeName = "admin", loading, children, onClick }) {
+  const theme = AUTH_THEMES[themeName] || AUTH_THEMES.admin;
+  return <button onClick={onClick} disabled={loading} style={{ width: "100%", minHeight: 50, border: "none", borderRadius: 12, background: theme.button, color: theme.buttonText, fontSize: 15, fontWeight: 800, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, boxShadow: `0 14px 30px ${theme.glow}`, opacity: loading ? 0.68 : 1 }}>
+    {children}
+    {!loading && <ArrowForwardRoundedIcon sx={{ fontSize: 20 }} />}
+  </button>;
+}
+
+function AuthError({ themeName = "admin", children }) {
+  const theme = AUTH_THEMES[themeName] || AUTH_THEMES.admin;
+  return <div role="alert" style={{ fontSize: 13, color: themeName === "admin" ? "var(--color-text-danger)" : "#fecaca", background: themeName === "admin" ? "var(--color-background-danger)" : "rgba(239,68,68,0.16)", border: "1px solid rgba(239,68,68,0.24)", borderRadius: 12, padding: "10px 12px", lineHeight: 1.4 }}>{children}</div>;
+}
+
+function AuthLinkButton({ themeName = "admin", children, onClick }) {
+  const theme = AUTH_THEMES[themeName] || AUTH_THEMES.admin;
+  return <button type="button" onClick={onClick} style={{ border: "none", background: "rgba(255,255,255,0.1)", color: theme.muted, minHeight: 36, borderRadius: 999, padding: "0 14px", fontSize: 13, fontWeight: 700 }}>{children}</button>;
+}
+
 //  MODAL 
 function Modal({ title, onClose, children, size }) { return <div style={{ position: "fixed", inset: 0, zIndex: 200, display: "flex", alignItems: "center", justifyContent: "center", padding: 16, background: "rgba(0,0,0,.4)", backdropFilter: "blur(4px)" }}><div style={{ background: "var(--color-background-primary)", borderRadius: 20, border: "0.5px solid var(--color-border-secondary)", width: "100%", maxWidth: size || 460, maxHeight: "88vh", display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: "0 20px 60px rgba(0,0,0,0.16), 0 4px 16px rgba(0,0,0,0.08)" }}><div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "17px 22px 16px", borderBottom: "0.5px solid var(--color-border-tertiary)" }}><span style={{ fontWeight: 500, fontSize: 16 }}>{title}</span><button aria-label="Cerrar" onClick={onClose} style={{ background: "var(--color-background-secondary)", border: "1px solid var(--color-border-tertiary)", width: 28, height: 28, borderRadius: 4, cursor: "pointer", color: "var(--color-text-secondary)", fontSize: 16, display: "flex", alignItems: "center", justifyContent: "center" }}>x</button></div><div style={{ overflowY: "auto", overflowX: "hidden", flex: 1, display: "flex", flexDirection: "column" }}><div style={{ padding: "20px 22px", display: "flex", flexDirection: "column", gap: 16, flex: 1 }}>{children}</div></div></div></div>; }
 
@@ -2596,6 +2733,23 @@ function LoginScreen({ onLogin, users }) {
       setLoading(false);
     }
   }
+  return <AuthShell
+    themeName="admin"
+    icon={<StorefrontRoundedIcon sx={{ fontSize: 32 }} />}
+    title="Bienvenido"
+    subtitle="Ingresa al panel para gestionar pedidos, mesas y equipo."
+    footer={<>
+      <AuthLinkButton themeName="admin" onClick={() => { if (typeof window !== "undefined") window.location.href = "/delivery"; }}>Soy repartidor</AuthLinkButton>
+      <AuthLinkButton themeName="admin" onClick={() => { if (typeof window !== "undefined") window.location.href = "/mozo"; }}>Soy mozo</AuthLinkButton>
+    </>}
+  >
+    <AuthField themeName="admin" label="Usuario" icon={<PersonRoundedIcon sx={{ fontSize: 20 }} />}>
+      <input value={u} onChange={e => setU(e.target.value)} onKeyDown={e => e.key === "Enter" && go()} placeholder="Ej: parrilla" style={authInputStyle("admin")} autoFocus />
+    </AuthField>
+    <AuthPasswordField themeName="admin" value={p} onChange={e => setP(e.target.value)} onKeyDown={e => e.key === "Enter" && go()} show={show} onToggle={() => setShow(s => !s)} />
+    {err && <AuthError themeName="admin">{err}</AuthError>}
+    <AuthButton themeName="admin" onClick={go} loading={loading}>{loading ? "Ingresando..." : "Ingresar"}</AuthButton>
+  </AuthShell>;
   return <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "32px 16px", background: "var(--color-background-secondary)" }}>
     <div style={{ width: "100%", maxWidth: 380 }}>
       <div style={{ textAlign: "center", marginBottom: 28 }}>
@@ -2656,6 +2810,21 @@ function DeliveryLoginScreen({ onLogin, users, comercio }) {
       setLoading(false);
     }
   }
+  return <AuthShell
+    themeName="delivery"
+    icon={<LocalShippingRoundedIcon sx={{ fontSize: 34 }} />}
+    title="Panel Repartidor"
+    commerceName={comercio?.nombre}
+    subtitle="Ingresa con tu usuario de delivery para ver tus entregas."
+    footer={<AuthLinkButton themeName="delivery" onClick={() => { if (typeof window !== "undefined") window.location.href = "/login"; }}>Entrar como comerciante</AuthLinkButton>}
+  >
+    <AuthField themeName="delivery" label="Usuario" icon={<PersonRoundedIcon sx={{ fontSize: 20 }} />} prefix="d.">
+      <input value={u} onChange={e => setU(e.target.value.toLowerCase().replace(/^d\./, ""))} onKeyDown={e => e.key === "Enter" && go()} placeholder="tu usuario" style={authInputStyle("delivery", { prefix: true })} autoFocus />
+    </AuthField>
+    <AuthPasswordField themeName="delivery" value={p} onChange={e => setP(e.target.value)} onKeyDown={e => e.key === "Enter" && go()} show={show} onToggle={() => setShow(s => !s)} />
+    {err && <AuthError themeName="delivery">{err}</AuthError>}
+    <AuthButton themeName="delivery" onClick={go} loading={loading}>{loading ? "Ingresando..." : "Ingresar"}</AuthButton>
+  </AuthShell>;
   return <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "32px 16px", background: "linear-gradient(145deg, #0f172a 0%, #1e293b 100%)" }}>
     <div style={{ width: "100%", maxWidth: 380 }}>
       <div style={{ textAlign: "center", marginBottom: 28 }}>
@@ -2719,6 +2888,22 @@ function MozoLoginScreen({ onLogin, users, comercio }) {
       setLoading(false);
     }
   }
+
+  return <AuthShell
+    themeName="mozo"
+    icon={<RestaurantRoundedIcon sx={{ fontSize: 34 }} />}
+    title="Panel Mozo"
+    commerceName={comercio?.nombre}
+    subtitle="Ingresa con tu usuario de salon para tomar mesas."
+    footer={<AuthLinkButton themeName="mozo" onClick={() => { if (typeof window !== "undefined") window.location.href = "/login"; }}>Entrar como comerciante</AuthLinkButton>}
+  >
+    <AuthField themeName="mozo" label="Usuario" icon={<PersonRoundedIcon sx={{ fontSize: 20 }} />}>
+      <input value={u} onChange={e => setU(e.target.value.toLowerCase().replace(/\s+/g, ""))} onKeyDown={e => e.key === "Enter" && go()} placeholder="juan" style={authInputStyle("mozo")} autoFocus />
+    </AuthField>
+    <AuthPasswordField themeName="mozo" value={p} onChange={e => setP(e.target.value)} onKeyDown={e => e.key === "Enter" && go()} show={show} onToggle={() => setShow(s => !s)} />
+    {err && <AuthError themeName="mozo">{err}</AuthError>}
+    <AuthButton themeName="mozo" onClick={go} loading={loading}>{loading ? "Ingresando..." : "Ingresar"}</AuthButton>
+  </AuthShell>;
 
   return <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "32px 16px", background: "linear-gradient(145deg, #1b1305 0%, #35260d 100%)" }}>
     <div style={{ width: "100%", maxWidth: 380 }}>
