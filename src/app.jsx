@@ -3309,6 +3309,7 @@ export default function App() {
   const [expandedItem, setExpandedItem] = useState(null);
   const [newIngr, setNewIngr] = useState({});
   const [newCatName, setNewCatName] = useState("");
+  const [menuSearch, setMenuSearch] = useState("");
   const [editIngr, setEditIngr] = useState(null);
   const [showAI, setShowAI] = useState(false);
   const [newPedidoAlert, setNewPedidoAlert] = useState(false);
@@ -6632,6 +6633,14 @@ export default function App() {
     {/* MENU */}
     {tab === "edicion" && editTab === "menu" && (() => {
       const cats = getMenuCategorias(comercio);
+      const menuSearchNorm = normalizeText(menuSearch);
+      const menuItemsFiltrados = (comercio.menu || []).filter(item => {
+        if (!menuSearchNorm) return true;
+        const ingredientes = (item.ingredientes || []).map(g => g?.nombre || "").join(" ");
+        const texto = normalizeText(`${item.nombre || ""} ${item.descripcion || ""} ${item.cat || ""} ${ingredientes}`);
+        return texto.includes(menuSearchNorm);
+      });
+      const catsVisibles = cats.filter(cat => menuItemsFiltrados.some(i => i.cat === cat));
       return <div style={menuEditMode ? { background: "rgba(29,158,117,0.06)", border: "1px solid rgba(29,158,117,0.2)", borderRadius: R.lg, padding: 12 } : {}}>
         <div style={{ marginBottom: 20 }}><ContactoPanel comercio={comercio} isMobile={isMobile} onSave={contacto => upd(cid, c => ({ ...c, contacto }))} /></div>
         <div style={{ marginBottom: 14, display: "grid", gap: 8 }}>
@@ -6706,16 +6715,23 @@ export default function App() {
           </div>
           {menuEditMode && menuSortMode && <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Arrastra una categoria sobre otra para cambiar su posición. También podes arrastrar productos entre categorias.</div>}
         </div>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: isMobile ? "wrap" : "nowrap", gap: isMobile ? 8 : 0, marginBottom: 16 }}>
-          <span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>{comercio.menu.length} productos  {comercio.menu.filter(i => i.on).length} activos  {comercio.menu.filter(i => i.on && isMenuItemAvailableInApp(i)).length} visibles en app</span>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 16 }}>
+          <span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>{comercio.menu.length} productos  {comercio.menu.filter(i => i.on).length} activos  {comercio.menu.filter(i => i.on && isMenuItemAvailableInApp(i)).length} visibles en app{menuSearchNorm ? `  ${menuItemsFiltrados.length} encontrados` : ""}</span>
           <div style={{ display: "flex", alignItems: "center", gap: 8, width: isMobile ? "100%" : "auto", justifyContent: isMobile ? "flex-end" : "flex-start", flexWrap: "wrap" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, border: "0.5px solid var(--color-border-secondary)", borderRadius: 12, padding: "0 10px", background: "var(--color-background-primary)", height: 36, width: isMobile ? "100%" : 280, boxSizing: "border-box" }}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" style={{ color: "var(--color-text-secondary)", flexShrink: 0 }}><circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="1.8" /><path d="M20 20l-3.5-3.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
+              <input value={menuSearch} onChange={e => setMenuSearch(e.target.value)} placeholder="Buscar productos..." style={{ border: "none", background: "transparent", outline: "none", fontSize: 14, height: 34, flex: 1, minWidth: 0, padding: 0 }} />
+              {menuSearch && <button aria-label="Limpiar busqueda de productos" onClick={() => setMenuSearch("")} style={{ border: "none", background: "none", color: "var(--color-text-secondary)", cursor: "pointer", fontSize: 16, lineHeight: 1, padding: 2 }}>x</button>}
+            </div>
             <Btn small disabled={!menuEditMode} onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } setItemImageMsg(""); setItemImageMsgTone("info"); setItemImageBusy(false); setItemImageProgress(0); setForm({ nombre: "", cat: cats[0] || "", catCustom: cats.length === 0, descripcion: "", imagen: "", precio: "", variantes: [], minIngredientes: "", maxIngredientes: "", grupoVolumen: "", escalaVolumen: [], disponibleEnApp: true, disponibleParaDelivery: true, sector: "cocina", horarios: [] }); setModal("addItem"); }}>+ Producto</Btn>
           </div>
         </div>
         {cats.length === 0 && <div style={{ textAlign: "center", padding: "40px 0", color: "var(--color-text-secondary)" }}><div style={{ fontSize: 28, marginBottom: 8, opacity: .3 }}></div><div style={{ fontSize: 13 }}>Sin productos.</div></div>}
-        {cats.map(cat => <div key={cat} style={{ marginBottom: 22 }}>
+        {cats.length > 0 && menuItemsFiltrados.length === 0 && <AppCard sx={{ p: "14px 16px", mb: 2, color: "text.secondary", fontSize: 13 }}>No encontramos productos para esa busqueda.</AppCard>}
+        {cats.length > 0 && menuItemsFiltrados.length > 0 && catsVisibles.length === 0 && <AppCard sx={{ p: "14px 16px", mb: 2, color: "text.secondary", fontSize: 13 }}>No hay productos para esa busqueda en las categorias cargadas.</AppCard>}
+        {catsVisibles.map(cat => <div key={cat} style={{ marginBottom: 22 }}>
           {(() => {
-            const itemsCat = comercio.menu.filter(i => i.cat === cat);
+            const itemsCat = menuItemsFiltrados.filter(i => i.cat === cat);
             const isCategoryEndDropTarget = menuDropTarget?.type === "category-end" && menuDropTarget?.categoria === cat;
             return <>
               <div
