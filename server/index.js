@@ -643,6 +643,21 @@ function sanitizePedidoPayloadForPersist(payload = {}, comercio = null) {
   };
 }
 
+function sanitizeExistingPedidoPayloadForPersist(payload = {}) {
+  const cliente = payload?.cliente && typeof payload.cliente === "object" ? payload.cliente : {};
+  const envio = payload?.envio && typeof payload.envio === "object" ? payload.envio : {};
+  const pago = payload?.pago && typeof payload.pago === "object" ? payload.pago : {};
+  return {
+    ...payload,
+    estado: String(payload?.estado || "pendiente").trim().toLowerCase().replace(/\s+/g, "_"),
+    cliente,
+    items: Array.isArray(payload?.items) ? payload.items : [],
+    envio,
+    pago,
+    total: roundMoney(payload?.total),
+  };
+}
+
 function parseLayoutJson(value) {
   const parsed = parseJsonSafe(value, []);
   if (Array.isArray(parsed)) {
@@ -1922,15 +1937,12 @@ app.patch("/api/pedidos/:id", async (req, res) => {
     if (!currentRow) return fail(res, 404, "Pedido no encontrado.");
     const current = mapPedidoDbRowToModel(currentRow);
     if (actor.role !== "superadmin" && Number(actor.comercioId) !== Number(current.comercioId)) return fail(res, 403, "No autorizado.");
-    const comercioRow = await queryOne("SELECT * FROM comercios WHERE id = ? LIMIT 1", [current.comercioId]);
-    if (!comercioRow) return fail(res, 404, "Comercio no encontrado.");
-    const comercio = mapComercioDbRowToModel(comercioRow);
-    const next = sanitizePedidoPayloadForPersist({
+    const next = sanitizeExistingPedidoPayloadForPersist({
       ...current,
       ...(req.body || {}),
       id: pedidoId,
       trackingToken: normalizeTrackingToken(req.body?.trackingToken) || normalizeTrackingToken(current.trackingToken) || generateTrackingToken(),
-    }, comercio);
+    });
     const row = mapPedidoModelToDbRow(next);
     await query(
       `UPDATE pedidos SET comercio_id=?,estado=?,hora=?,cliente_json=?,items_json=?,envio_json=?,pago_json=?,total=?,rechazado=?,urgente=?,delivery_at=?,delivery_user_id=?,tracking_token=?,notas_internas=?,nota_interna=?,nota_interna_at=?,updated_at=CURRENT_TIMESTAMP WHERE id=?`,

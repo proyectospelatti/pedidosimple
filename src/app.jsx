@@ -4360,7 +4360,7 @@ export default function App() {
     const { error } = await updatePedido(id, changes);
     if (error) {
       console.error("Error actualizando pedido:", error.message);
-      return { ok: true, localOnly: true, syncError: error };
+      return { ok: false, error };
     }
     syncPedidosNowRef.current?.();
     return { ok: true };
