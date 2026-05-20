@@ -298,24 +298,6 @@ export default function VistaCliente({
   const [busqueda, setBusqueda] = useState("");
   const [showHistorial, setShowHistorial] = useState(false);
 
-  // -- Favoritos (localStorage por comercio) --
-  const favStorageKey = comercio?.id ? `favs_${comercio.id}` : null;
-  const [favoritos, setFavoritos] = useState(() => {
-    if (!favStorageKey) return {};
-    try { const s = localStorage.getItem(favStorageKey); return s ? JSON.parse(s) : {}; } catch { return {}; }
-  });
-  useEffect(() => {
-    if (!favStorageKey) return;
-    if (Object.keys(favoritos).length === 0) { try { localStorage.removeItem(favStorageKey); } catch {} return; }
-    try { localStorage.setItem(favStorageKey, JSON.stringify(favoritos)); } catch {}
-  }, [favoritos, favStorageKey]);
-  const toggleFav = (itemId) => setFavoritos(prev => {
-    const next = { ...prev };
-    if (next[itemId]) delete next[itemId]; else next[itemId] = true;
-    return next;
-  });
-  const hasFavs = Object.keys(favoritos).length > 0;
-
   // -- Historial de pedidos (localStorage por comercio) --
   const historialStorageKey = comercio?.id ? `historial_${comercio.id}` : null;
   const [historialIds, setHistorialIds] = useState(() => {
@@ -537,13 +519,7 @@ export default function VistaCliente({
     const texto = normalizeText(`${item.nombre || ""} ${item.descripcion || ""} ${item.cat || ""} ${ingredientes}`);
     return texto.includes(busquedaNorm);
   });
-  // Favoritos primero dentro de cada categoria
-  const menuFiltrado = [...menuFiltradoBase].sort((a, b) => {
-    if (a.cat !== b.cat) return 0;
-    const fa = favoritos[a.id] ? 1 : 0;
-    const fb = favoritos[b.id] ? 1 : 0;
-    return fb - fa;
-  });
+  const menuFiltrado = menuFiltradoBase;
   const isPromocat = (cat) => normalizeText(cat || "").startsWith("promo");
   const storedCatOrder = comercio.contacto?.menuCategorias || [];
   const cats = [...new Set(menuActivos.map((i) => i.cat))].sort((a, b) => {
@@ -715,7 +691,7 @@ export default function VistaCliente({
     text: colorTextoGeneral || (isDark ? "#F1F5F9" : "var(--color-text-primary)"),
     textSec: colorTextoGeneral ? `${colorTextoGeneral}99` : (isDark ? "#94A3B8" : "var(--color-text-secondary)"),
     border: isDark ? "#334155" : isMinimal ? "transparent" : hasCustom ? `${colorTextoGeneral || "#000000"}22` : "var(--color-border-tertiary)",
-    cardRadius: isModern ? 14 : isMinimal ? 0 : 0,
+    cardRadius: isModern ? 16 : isMinimal ? 12 : 14,
     cardShadow: isModern ? "0 2px 12px rgba(0,0,0,0.08)" : "none",
     cardBorder: isDark ? "1px solid #334155" : isMinimal ? "none" : hasCustom ? `0.5px solid ${colorTextoGeneral || "#000000"}22` : "0.5px solid var(--color-border-tertiary)",
     btnBg: accentColor || (isDark ? "#F1F5F9" : "var(--color-text-primary)"),
@@ -731,6 +707,30 @@ export default function VistaCliente({
     stickyBg: colorFondo || (isDark ? "#0F172A" : undefined),
     headerFont: fuente.family,
   };
+  const menuItemsLabel = `${menuActivos.length} producto${menuActivos.length === 1 ? "" : "s"}`;
+  const categoriasLabel = `${cats.length} categoria${cats.length === 1 ? "" : "s"}`;
+  const abiertoLabel = cerrado ? "Cerrado ahora" : "Abierto ahora";
+  const envioTiposActivos = (comercio.envios || [])
+    .filter((e) => e?.on)
+    .map((e) => String(e?.tipo || "").trim())
+    .filter(Boolean);
+  const aceptaRetiro = envioTiposActivos.some((tipo) => normalizeText(tipo).includes("retiro"));
+  const serviciosResumen = [
+    deliveryDisponible ? "Delivery" : null,
+    aceptaRetiro ? "Retiro" : null,
+  ].filter(Boolean).join(" + ") || "Consultar envio";
+  const heroBackground = bannerUrl && showBanner && bannerEstilo !== "sin_banner"
+    ? `linear-gradient(180deg, rgba(0,0,0,0.14), rgba(0,0,0,0.5)), url(${bannerUrl})`
+    : `linear-gradient(135deg, ${accentColor || (isDark ? "#1E293B" : "#111827")}, ${isDark ? "#0F172A" : "#374151"})`;
+  const productImageFallbackBg = accentColor
+    ? `linear-gradient(135deg, ${accentColor}18, ${accentColor}33)`
+    : isDark
+      ? "linear-gradient(135deg, #1E293B, #0F172A)"
+      : "linear-gradient(135deg, #FFF7ED, #E0F2FE)";
+  const productImageFallbackIconBg = accentColor
+    ? `${accentColor}24`
+    : isDark ? "rgba(255,255,255,0.08)" : "rgba(255,255,255,0.62)";
+  const productImageFallbackIconColor = accentColor || (isDark ? "#CBD5E1" : "#0F766E");
 
   useEffect(() => {
     onCheckMercadoPagoConfigRef.current = onCheckMercadoPagoConfig;
@@ -1066,7 +1066,7 @@ export default function VistaCliente({
     return <div style={{ display: "flex", alignItems: "center", gap: 4, marginBottom: 20 }}>
       {labels.map((l, i) => <div key={l} style={{ display: "flex", alignItems: "center", gap: 4 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
-          <div style={{ width: 22, height: 22, borderRadius: 0, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 500, background: i < si - 1 ? "#1D9E75" : i === si - 1 ? "var(--color-text-primary)" : "var(--color-background-secondary)", color: i <= si - 1 ? "#fff" : "var(--color-text-secondary)" }}>{i < si - 1 ? "" : i + 1}</div>
+          <div style={{ width: 22, height: 22, borderRadius: 999, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 500, background: i < si - 1 ? "#1D9E75" : i === si - 1 ? "var(--color-text-primary)" : "var(--color-background-secondary)", color: i <= si - 1 ? "#fff" : "var(--color-text-secondary)" }}>{i < si - 1 ? "" : i + 1}</div>
           <span style={{ fontSize: 12, color: i === si - 1 ? "var(--color-text-primary)" : "var(--color-text-secondary)", fontWeight: i === si - 1 ? 500 : 400 }}>{l}</span>
         </div>
         {i < labels.length - 1 && <div style={{ width: 16, height: "0.5px", background: "var(--color-border-secondary)", margin: "0 2px" }} />}
@@ -1076,7 +1076,7 @@ export default function VistaCliente({
 
   if (step === "menu") return <div style={{ maxWidth: 480, margin: "0 auto", paddingBottom: 100, background: T.bg, color: T.text, fontFamily: fuente.family, minHeight: (isDark || hasCustom) ? "100vh" : undefined }}>
     {personalizando && <div style={{ position: "fixed", inset: 0, zIndex: 100, display: "flex", alignItems: "flex-end", justifyContent: "center", background: "rgba(0,0,0,.4)" }}>
-      <div style={{ background: "var(--color-background-primary)", borderRadius: 0, width: "100%", maxWidth: 480, maxHeight: "80vh", display: "flex", flexDirection: "column" }}><div style={{ width: 36, height: 4, borderRadius: 0, background: "var(--color-border-secondary)", margin: "12px auto 0" }} />
+      <div style={{ background: "var(--color-background-primary)", borderRadius: "18px 18px 0 0", width: "100%", maxWidth: 480, maxHeight: "80vh", display: "flex", flexDirection: "column" }}><div style={{ width: 36, height: 4, borderRadius: 999, background: "var(--color-border-secondary)", margin: "12px auto 0" }} />
         {showPersonalizandoImage && <div style={{ padding: "10px 20px 0" }}>
           <img
             src={personalizandoImageUrl}
@@ -1085,10 +1085,10 @@ export default function VistaCliente({
               if (personalizando?.id == null) return;
               setItemImageErrorMap((prev) => ({ ...prev, [personalizando.id]: true }));
             }}
-            style={{ display: "block", width: "100%", maxHeight: 220, objectFit: "cover", borderRadius: isModern ? 12 : 0, border: `0.5px solid ${T.border}` }}
+            style={{ display: "block", width: "100%", maxHeight: 220, objectFit: "cover", borderRadius: 14, border: `0.5px solid ${T.border}` }}
           />
         </div>}
-        <div style={{ padding: "14px 20px 0", display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}><div><div style={{ fontWeight: 500, fontSize: 17 }}>{personalizando.nombre}</div>{personalizando.descripcion && <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 2 }}>{personalizando.descripcion}</div>}</div><button aria-label="Cerrar" onClick={() => setPersonalizando(null)} style={{ background: "var(--color-background-secondary)", border: "none", width: 28, height: 28, borderRadius: 0, cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--color-text-secondary)" }}>x</button></div>
+        <div style={{ padding: "14px 20px 0", display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}><div><div style={{ fontWeight: 500, fontSize: 17 }}>{personalizando.nombre}</div>{personalizando.descripcion && <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 2 }}>{personalizando.descripcion}</div>}</div><button aria-label="Cerrar" onClick={() => setPersonalizando(null)} style={{ background: "var(--color-background-secondary)", border: "none", width: 28, height: 28, borderRadius: 999, cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--color-text-secondary)" }}>x</button></div>
         {unidadesPersonalizacion.length > 0 && <div style={{ padding: "10px 20px 6px", display: "grid", gap: 8 }}>
           <div style={{ fontSize: 11, fontWeight: 500, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: .9 }}>Tamaño</div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -1099,7 +1099,7 @@ export default function VistaCliente({
                 onClick={() => setUnidadTemp(u)}
                 style={{
                   border: activo ? "1.5px solid var(--color-text-primary)" : "0.5px solid var(--color-border-secondary)",
-                  borderRadius: 0,
+                  borderRadius: 12,
                   background: activo ? "var(--color-background-secondary)" : "var(--color-background-primary)",
                   color: "var(--color-text-primary)",
                   padding: "8px 12px",
@@ -1158,34 +1158,49 @@ export default function VistaCliente({
         </div>
       </div>
     </div>}
-    {bannerUrl && showBanner && bannerEstilo !== "sin_banner" && <div style={{ marginBottom: isModern ? 18 : 14, borderRadius: isModern ? 14 : 0, overflow: "hidden", border: isDark ? "none" : `0.5px solid ${T.border}`, background: T.bgCard }}>
-      <img src={bannerUrl} alt={`Banner ${comercio.nombre}`} onError={() => setShowBanner(false)} style={{ display: "block", width: "100%", height: bannerEstilo === "compacto" ? 100 : 150, objectFit: "cover" }} />
-    </div>}
-    {(comercio.deliverySuspendido || limitarDeliveryPorApertura || limitarRetiroPorApertura) && <div style={{ marginBottom: 14, borderRadius: 0, border: "1px solid #BFDBFE", background: "#EFF6FF", padding: "14px 18px", display: "flex", alignItems: "flex-start", gap: 12 }}>
+    <div style={{ marginBottom: 14, borderRadius: 18, overflow: "hidden", background: heroBackground, backgroundSize: "cover", backgroundPosition: "center", color: "#fff", minHeight: bannerEstilo === "compacto" ? 172 : 210, position: "relative", boxShadow: isModern ? "0 16px 40px rgba(15,23,42,0.16)" : "none" }}>
+      {bannerUrl && showBanner && bannerEstilo !== "sin_banner" && <img src={bannerUrl} alt="" onError={() => setShowBanner(false)} style={{ position: "absolute", width: 1, height: 1, opacity: 0, pointerEvents: "none" }} />}
+      <div style={{ position: "absolute", inset: 0, background: bannerUrl && showBanner && bannerEstilo !== "sin_banner" ? "linear-gradient(180deg, rgba(0,0,0,0.08), rgba(0,0,0,0.58))" : "linear-gradient(180deg, rgba(0,0,0,0.08), rgba(0,0,0,0.26))" }} />
+      <div style={{ position: "relative", minHeight: bannerEstilo === "compacto" ? 172 : 210, padding: "18px 18px 16px", display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 18 }}>
+        <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
+          {!hideBack && <button onClick={onBack} style={{ border: "1px solid rgba(255,255,255,0.42)", background: "rgba(255,255,255,0.16)", color: "#fff", borderRadius: 12, padding: "8px 11px", fontSize: 12, fontWeight: 700, cursor: "pointer", backdropFilter: "blur(10px)" }}>{backLabel}</button>}
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 7, border: "1px solid rgba(255,255,255,0.35)", background: "rgba(255,255,255,0.18)", color: "#fff", borderRadius: 999, padding: "7px 10px", fontSize: 12, fontWeight: 700, backdropFilter: "blur(10px)" }}>
+            <span style={{ width: 8, height: 8, borderRadius: 99, background: cerrado ? "#FCA5A5" : "#86EFAC", boxShadow: cerrado ? "0 0 0 3px rgba(252,165,165,0.2)" : "0 0 0 3px rgba(134,239,172,0.2)" }} />
+            {abiertoLabel}
+          </span>
+        </div>
+        <div style={{ display: "grid", gap: 12 }}>
+          <div style={{ display: "flex", alignItems: "flex-end", gap: 12 }}>
+            {logoUrl && <img src={logoUrl} alt="Logo" style={{ width: 58, height: 58, borderRadius: 16, objectFit: "cover", flexShrink: 0, border: "1px solid rgba(255,255,255,0.45)", boxShadow: "0 8px 24px rgba(0,0,0,0.24)" }} />}
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontWeight: 800, fontSize: 28, lineHeight: 1.05, fontFamily: T.headerFont, color: "#fff", textShadow: "0 2px 12px rgba(0,0,0,0.3)" }}>{comercio.nombre}</div>
+              {comercio.descripcion && <div style={{ fontSize: 13, color: "rgba(255,255,255,0.86)", marginTop: 6, lineHeight: 1.35, maxWidth: 380 }}>{comercio.descripcion}</div>}
+            </div>
+          </div>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <span style={{ borderRadius: 999, padding: "7px 10px", background: "rgba(255,255,255,0.18)", border: "1px solid rgba(255,255,255,0.24)", color: "#fff", fontSize: 12, fontWeight: 700 }}>{serviciosResumen}</span>
+            <span style={{ borderRadius: 999, padding: "7px 10px", background: "rgba(255,255,255,0.18)", border: "1px solid rgba(255,255,255,0.24)", color: "#fff", fontSize: 12, fontWeight: 700 }}>{menuItemsLabel}</span>
+            {cats.length > 0 && <span style={{ borderRadius: 999, padding: "7px 10px", background: "rgba(255,255,255,0.18)", border: "1px solid rgba(255,255,255,0.24)", color: "#fff", fontSize: 12, fontWeight: 700 }}>{categoriasLabel}</span>}
+          </div>
+        </div>
+      </div>
+    </div>
+    {(comercio.deliverySuspendido || limitarDeliveryPorApertura || limitarRetiroPorApertura) && <div style={{ marginBottom: 14, borderRadius: 14, border: "1px solid #BFDBFE", background: "#EFF6FF", padding: "14px 18px", display: "flex", alignItems: "flex-start", gap: 12 }}>
       <span style={{ fontSize: 20, flexShrink: 0, lineHeight: 1 }}>🛵</span>
       <div>
         <div style={{ fontSize: 14, fontWeight: 600, color: "#1D4ED8" }}>{limitarRetiroPorApertura ? "Solo delivery habilitado" : "Delivery no disponible hoy"}</div>
         <div style={{ fontSize: 13, color: "#1E40AF", marginTop: 3, lineHeight: 1.5 }}>{limitarDeliveryPorApertura ? "En este horario solo podés pedir para retirar en el local." : limitarRetiroPorApertura ? "En este horario solo está disponible el servicio de delivery." : "Por el momento no contamos con servicio de delivery. Podés pasar a retirar tu pedido por el local."}</div>
       </div>
     </div>}
-    {comercio.avisoDemora && <div style={{ marginBottom: 14, borderRadius: 0, border: "1px solid #E8C87A", background: "#FFFBEA", padding: "14px 18px", display: "flex", alignItems: "flex-start", gap: 12 }}>
+    {comercio.avisoDemora && <div style={{ marginBottom: 14, borderRadius: 14, border: "1px solid #E8C87A", background: "#FFFBEA", padding: "14px 18px", display: "flex", alignItems: "flex-start", gap: 12 }}>
       <span style={{ fontSize: 20, flexShrink: 0, lineHeight: 1 }}>⚠️</span>
       <div>
         <div style={{ fontSize: 14, fontWeight: 600, color: "#7A520D" }}>Aviso importante</div>
         <div style={{ fontSize: 13, color: "#8A6010", marginTop: 3, lineHeight: 1.5 }}>Los pedidos pueden presentar demoras debido a las condiciones climáticas. Agradecemos su comprensión y paciencia.</div>
       </div>
     </div>}
-    <div style={{ padding: "22px 0 16px", display: "flex", alignItems: "center", gap: 14 }}>
-      {!hideBack && <Btn ghost small onClick={onBack}>{backLabel}</Btn>}
-      {logoUrl && <img src={logoUrl} alt="Logo" style={{ width: 48, height: 48, borderRadius: isModern ? 12 : 8, objectFit: "cover", flexShrink: 0, border: `0.5px solid ${T.border}` }} />}
-      <div>
-        <div style={{ fontWeight: isModern ? 700 : 500, fontSize: isModern ? 22 : 18, fontFamily: T.headerFont, color: T.text }}>{comercio.nombre}</div>
-        {comercio.descripcion && <div style={{ fontSize: 13, color: T.textSec, marginTop: 2, marginBottom: 4 }}>{comercio.descripcion}</div>}
-        {comercio.contacto?.horarios?.length > 0 && <HorarioStatus horarios={comercio.contacto.horarios} forzarApertura={forzarApertura} forzarCierre={forzarCierre} />}
-      </div>
-    </div>
     {(comercio.contacto?.instagram || comercio.contacto?.telefono || comercio.contacto?.direccion || comercio.contacto?.horarios?.length > 0) && <ContactoClientePanel contacto={comercio.contacto} />}
-    <div style={{ ...S.card, marginBottom: 12, padding: "12px 14px", display: "flex", alignItems: "center", gap: 10, background: T.bgCard, border: T.cardBorder, borderRadius: T.cardRadius }}>
+    <div style={{ ...S.card, marginBottom: 12, padding: "13px 14px", display: "flex", alignItems: "center", gap: 10, background: T.bgCard, border: T.cardBorder, borderRadius: T.cardRadius }}>
       <Dot color={deliveryDisponible ? STATUS.success.lighter : STATUS.error.main} />
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontSize: 14, fontWeight: 500, color: deliveryDisponible ? (isDark ? "#6EE7B7" : "#0E5A43") : (isDark ? "#FCA5A5" : "#8E2626") }}>
@@ -1253,16 +1268,19 @@ export default function VistaCliente({
     </div>}
     <div className={(isDark || hasCustom) ? undefined : "glass-panel"} style={{ position: "sticky", top: 0, zIndex: 40, margin: "0 -16px 16px", padding: "12px 16px 0", borderBottom: isDark ? "1px solid #334155" : `0.5px solid ${T.border}`, background: T.stickyBg || T.bg }}>
       <div style={{ marginBottom: 12 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, border: `0.5px solid ${T.searchBorder}`, borderRadius: isModern ? 10 : 0, padding: "0 10px", background: T.searchBg }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, border: `0.5px solid ${T.searchBorder}`, borderRadius: 14, padding: "0 10px", background: T.searchBg }}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" style={{ color: T.textSec, flexShrink: 0 }}><circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="1.8" /><path d="M20 20l-3.5-3.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
           <input aria-label="Buscar productos por nombre" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar productos..." style={{ border: "none", background: "transparent", outline: "none", fontSize: 14, height: 36, flex: 1, minWidth: 0, padding: 0, color: T.text }} />
           {busqueda && <button aria-label="Limpiar busqueda" onClick={() => setBusqueda("")} style={{ border: "none", background: "none", color: T.textSec, cursor: "pointer", fontSize: 16, lineHeight: 1, padding: 2 }}>x</button>}
         </div>
       </div>
       <div style={{ position: "relative" }}>
-        <div ref={catsScrollRef} onScroll={(e) => { const el = e.currentTarget; setShowCatsFade(el.scrollLeft + el.clientWidth < el.scrollWidth - 4); }} style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 12, scrollbarWidth: "none" }}>
-          <button data-cat-todo onClick={() => setCatActiva(null)} style={{ flexShrink: 0, background: !catActiva ? T.pillActiveBg : T.pillBg, color: !catActiva ? T.pillActiveText : T.pillText, border: `0.5px solid ${T.pillBorder}`, borderRadius: isModern ? 20 : 0, fontSize: 13, padding: "6px 14px", cursor: "pointer" }}>Todo</button>
-          {cats.map((cat) => <button key={cat} data-cat={cat} onClick={() => setCatActiva(catActiva === cat ? null : cat)} style={{ flexShrink: 0, background: catActiva === cat ? T.pillActiveBg : T.pillBg, color: catActiva === cat ? T.pillActiveText : T.pillText, border: `0.5px solid ${T.pillBorder}`, borderRadius: isModern ? 20 : 0, fontSize: 13, padding: "6px 14px", cursor: "pointer" }}>{cat}</button>)}
+        <div ref={catsScrollRef} onScroll={(e) => { const el = e.currentTarget; setShowCatsFade(el.scrollLeft + el.clientWidth < el.scrollWidth - 4); }} style={{ display: "flex", gap: 8, overflowX: "auto", paddingBottom: 12, scrollbarWidth: "none" }}>
+          <button data-cat-todo onClick={() => setCatActiva(null)} style={{ flexShrink: 0, background: !catActiva ? T.pillActiveBg : (isDark ? "rgba(255,255,255,0.06)" : "rgba(15,23,42,0.04)"), color: !catActiva ? T.pillActiveText : T.pillText, border: !catActiva ? "none" : `1px solid ${T.border}`, borderRadius: 999, fontSize: 13, fontWeight: !catActiva ? 800 : 650, padding: "9px 16px", cursor: "pointer", boxShadow: !catActiva ? "0 8px 18px rgba(15,23,42,0.16)" : "none", transition: "background 0.15s, color 0.15s, box-shadow 0.15s" }}>Todo</button>
+          {cats.map((cat) => {
+            const active = catActiva === cat;
+            return <button key={cat} data-cat={cat} onClick={() => setCatActiva(active ? null : cat)} style={{ flexShrink: 0, background: active ? T.pillActiveBg : (isDark ? "rgba(255,255,255,0.06)" : "rgba(15,23,42,0.04)"), color: active ? T.pillActiveText : T.pillText, border: active ? "none" : `1px solid ${T.border}`, borderRadius: 999, fontSize: 13, fontWeight: active ? 800 : 650, padding: "9px 16px", cursor: "pointer", boxShadow: active ? "0 8px 18px rgba(15,23,42,0.16)" : "none", transition: "background 0.15s, color 0.15s, box-shadow 0.15s" }}>{cat}</button>;
+          })}
         </div>
         {showCatsFade && <div style={{ position: "absolute", top: 0, right: 0, width: 48, height: "calc(100% - 12px)", background: `linear-gradient(to right, transparent, ${T.bg})`, opacity: 0.8, pointerEvents: "none" }} />}
       </div>
@@ -1283,20 +1301,27 @@ export default function VistaCliente({
       <div style={{ display: "grid", gap: 8 }}>
         {menuFiltrado.filter((i) => i.cat === cat).map((item) => {
           const enC = carrito.filter((c) => c.itemId === item.id).reduce((a, c) => a + c.qty, 0);
-          const isFav = Boolean(favoritos[item.id]);
           const imageUrl = getVersionedImageSrc(item?.imagen, item?.imagenVersion);
           const showImage = imageUrl && !itemImageErrorMap[item.id];
-          return <div key={item.id} className="anim-card-hover" style={{ ...S.card, padding: "14px 16px", display: "flex", alignItems: "center", gap: 14, opacity: cerrado ? .55 : 1, position: "relative", overflow: "hidden", background: T.bgCard, border: T.cardBorder, borderRadius: T.cardRadius, boxShadow: T.cardShadow, color: T.text, ...(esPromo ? { borderColor: "rgba(255,107,0,0.55)", background: isDark ? "rgba(255,107,0,0.12)" : "rgba(255,107,0,0.08)", borderLeft: `3px solid #FF6B00` } : {}) }}>
+          return <div key={item.id} className="anim-card-hover" style={{ ...S.card, padding: 0, display: "flex", alignItems: "stretch", gap: 0, opacity: cerrado ? .55 : 1, position: "relative", overflow: "hidden", background: T.bgCard, border: T.cardBorder, borderRadius: T.cardRadius, boxShadow: isModern ? "0 10px 26px rgba(15,23,42,0.08)" : T.cardShadow, color: T.text, ...(esPromo ? { borderColor: "rgba(255,107,0,0.55)", background: isDark ? "rgba(255,107,0,0.12)" : "rgba(255,107,0,0.08)", borderLeft: `3px solid #FF6B00` } : {}) }}>
             {item.etiqueta && <div style={{ position: "absolute", top: 0, right: 0, background: STATUS.error.urgent, color: "#fff", fontSize: 11, fontWeight: 700, padding: "3px 10px", borderBottomLeftRadius: isModern ? 10 : 0, letterSpacing: 0.3 }}>{item.etiqueta}</div>}
-            <button aria-label={isFav ? "Quitar de favoritos" : "Agregar a favoritos"} onClick={(e) => { e.stopPropagation(); toggleFav(item.id); }} style={{ position: "absolute", top: 4, right: item.etiqueta ? 80 : 4, background: "none", border: "none", cursor: "pointer", padding: 3, fontSize: 16, lineHeight: 1, color: isFav ? "#F59E0B" : `${T.textSec}77`, zIndex: 1, transition: "color 0.15s" }}>{isFav ? "\u2605" : "\u2606"}</button>
-            {showImage && <img src={imageUrl} alt={item.nombre || "Producto"} onError={() => setItemImageErrorMap(prev => ({ ...prev, [item.id]: true }))} style={{ width: 72, height: 72, borderRadius: isModern ? 10 : 0, objectFit: "cover", flexShrink: 0, border: `0.5px solid ${T.border}` }} />}
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 15, paddingRight: item.etiqueta ? 60 : 0, color: T.text }}>{item.nombre}</div>
-              {item.descripcion && <div style={{ fontSize: 13, color: T.textSec, marginTop: 3, lineHeight: 1.4 }}>{item.descripcion}</div>}
+            <div style={{ width: 92, minHeight: 112, flexShrink: 0, background: productImageFallbackBg, display: "flex", alignItems: "center", justifyContent: "center", color: T.textSec, borderRight: `0.5px solid ${T.border}` }}>
+              {showImage
+                ? <img src={imageUrl} alt={item.nombre || "Producto"} onError={() => setItemImageErrorMap(prev => ({ ...prev, [item.id]: true }))} style={{ width: "100%", height: "100%", minHeight: 112, objectFit: "cover", display: "block" }} />
+                : <span style={{ width: 48, height: 48, borderRadius: 999, display: "inline-flex", alignItems: "center", justifyContent: "center", background: productImageFallbackIconBg, color: productImageFallbackIconColor, boxShadow: isDark ? "none" : "0 8px 18px rgba(15,23,42,0.08)" }}>
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <path d="M6 11.5c0-3.04 2.46-5.5 5.5-5.5h1A5.5 5.5 0 0118 11.5V17a1 1 0 01-1 1H7a1 1 0 01-1-1v-5.5z" stroke="currentColor" strokeWidth="1.8" />
+                      <path d="M8 14h8M9 9.5h.01M12 8.5h.01M15 9.5h.01" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                    </svg>
+                  </span>}
+            </div>
+            <div style={{ flex: 1, minWidth: 0, padding: "13px 58px 13px 14px", display: "grid", gap: 7 }}>
+              <div style={{ fontSize: 15.5, lineHeight: 1.25, fontWeight: 750, paddingRight: item.etiqueta ? 58 : 22, color: T.text }}>{item.nombre}</div>
+              {item.descripcion && <div style={{ fontSize: 12.5, color: T.textSec, lineHeight: 1.4, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{item.descripcion}</div>}
               {(() => { const us = getItemUnidadesActivas(item); return us.length > 1 ? <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 6 }}>{us.map(u => <span key={u.id} style={{ fontSize: 11, padding: "2px 8px", borderRadius: 20, border: `1px solid ${T.border || "var(--color-border-secondary)"}`, color: T.textSec, whiteSpace: "nowrap" }}>{u.nombre} · $ {formatMoney(u.precio)}</span>)}</div> : null; })()}
-              <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                 {item.precioOriginal > 0 && <span style={{ fontSize: 13, color: T.textSec, textDecoration: "line-through" }}>$ {formatMoney(item.precioOriginal)}</span>}
-                {(() => { const us = getItemUnidadesActivas(item); if (us.length > 1) return null; return <span style={{ fontSize: 15, fontWeight: 500, color: item.precioOriginal > 0 ? STATUS.error.urgent : T.text }}>{getItemPrecioResumen(item)}</span>; })()}
+                {(() => { const us = getItemUnidadesActivas(item); if (us.length > 1) return null; return <span style={{ fontSize: 16, fontWeight: 800, color: item.precioOriginal > 0 ? STATUS.error.urgent : T.text }}>{getItemPrecioResumen(item)}</span>; })()}
                 {item.disponibleParaDelivery === false && <Chip c="amber" small>Solo retiro</Chip>}
                 {enC > 0 && <Chip c="green">{enC} en pedido</Chip>}
               </div>
@@ -1304,13 +1329,25 @@ export default function VistaCliente({
                 Combiná: {getEscalasCompactasTexto(item.escalaVolumen)}
               </div>}
             </div>
-            <button disabled={cerrado} aria-label={`Agregar ${item.nombre}`} onClick={() => abrirPersonalizar(item)} style={{ flexShrink: 0, width: 36, height: 36, borderRadius: isModern ? 10 : 0, background: cerrado ? (hasCustom ? `${T.bgCard}` : isDark ? "#334155" : "var(--color-background-secondary)") : T.btnBg, color: cerrado ? T.textSec : T.btnText, border: T.btnBorder, cursor: cerrado ? "not-allowed" : "pointer", opacity: cerrado ? 0.75 : 1, fontSize: 20, display: "flex", alignItems: "center", justifyContent: "center" }}>+</button>
+            <button disabled={cerrado} aria-label={`Agregar ${item.nombre}`} onClick={() => abrirPersonalizar(item)} style={{ position: "absolute", right: 12, top: "50%", transform: "translateY(-50%)", flexShrink: 0, width: 40, height: 40, borderRadius: 999, background: cerrado ? (hasCustom ? `${T.bgCard}` : isDark ? "#334155" : "var(--color-background-secondary)") : T.btnBg, color: cerrado ? T.textSec : T.btnText, border: cerrado ? `1px solid ${T.border}` : T.btnBorder, cursor: cerrado ? "not-allowed" : "pointer", opacity: cerrado ? 0.75 : 1, fontSize: 23, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center", boxShadow: cerrado ? "none" : `0 10px 22px ${accentColor ? `${accentColor}44` : "rgba(15,23,42,0.2)"}` }}>+</button>
           </div>;
         })}
       </div>
     </div>; })}
     {cerrado && totalItems === 0 ? <div className={(isDark || hasCustom) ? undefined : "glass-panel"} style={{ position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 50, borderTop: `1px solid ${STATUS.error.border}`, background: (isDark || hasCustom) ? T.bg : undefined }}><div style={{ maxWidth: 480, margin: "0 auto", padding: "16px 20px 32px", display: "flex", alignItems: "center", gap: 12 }}><Dot color={STATUS.error.main} /><div><div style={{ fontSize: 14, fontWeight: 500, color: STATUS.error.darkText }}>No estamos tomando pedidos ahora</div><div style={{ fontSize: 12, color: STATUS.error.text, marginTop: 1 }}>{forzarCierre ? "Volvemos pronto. Gracias por tu paciencia!" : formatHorarioHoy(hoy) ? `Horario de pedidos hoy: ${formatHorarioHoy(hoy)}` : "Sin horario de pedidos para hoy"}</div></div></div></div>
-      : totalItems > 0 && <div className={(isDark || hasCustom) ? undefined : "glass-panel"} style={{ position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 50, borderTop: isDark ? "1px solid #334155" : `0.5px solid ${T.border}`, background: T.stickyBg || T.bg }}><div style={{ maxWidth: 480, margin: "0 auto", padding: "16px 16px 28px" }}><button className="anim-card-hover" onClick={() => setStep("carrito")} style={{ width: "100%", background: T.btnBg, color: T.btnText, border: T.btnBorder, borderRadius: isModern ? 14 : 0, padding: "16px 20px", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 16, fontWeight: 600, boxShadow: "0 10px 30px rgba(0,0,0,0.25)" }}><span style={{ border: "1px solid rgba(255,255,255,.3)", borderRadius: isModern ? 8 : 0, padding: "4px 12px", fontSize: 13, fontWeight: 500 }}>{totalItems} {totalItems === 1 ? "item" : "items"}</span><span>Ver pedido</span><span>$ {subtotal.toLocaleString("es-AR")}</span></button></div></div>}
+      : totalItems > 0 && <div className={(isDark || hasCustom) ? undefined : "glass-panel"} style={{ position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 50, borderTop: isDark ? "1px solid #334155" : `0.5px solid ${T.border}`, background: T.stickyBg || T.bg }}><div style={{ maxWidth: 480, margin: "0 auto", padding: "12px 14px 24px" }}><button className="anim-card-hover" onClick={() => setStep("carrito")} style={{ width: "100%", background: T.btnBg, color: T.btnText, border: T.btnBorder, borderRadius: 18, padding: "12px 14px", cursor: "pointer", display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: 12, alignItems: "center", textAlign: "left", boxShadow: "0 12px 34px rgba(0,0,0,0.28)" }}>
+        <span style={{ minWidth: 0, display: "grid", gap: 3 }}>
+          <span style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+            <span style={{ width: 32, height: 32, borderRadius: 11, background: "rgba(255,255,255,.18)", border: "1px solid rgba(255,255,255,.24)", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 12, lineHeight: 1, fontWeight: 800, flexShrink: 0, paddingTop: 1 }}>{totalItems}</span>
+            <span style={{ fontSize: 15, fontWeight: 800, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{totalItems === 1 ? "Producto" : "Productos"} en tu pedido</span>
+          </span>
+          <span style={{ fontSize: 12, opacity: 0.78, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>Revisar carrito y continuar</span>
+        </span>
+        <span style={{ display: "grid", justifyItems: "end", gap: 3, flexShrink: 0 }}>
+          <span style={{ fontSize: 18, fontWeight: 900, fontVariantNumeric: "tabular-nums" }}>$ {subtotal.toLocaleString("es-AR")}</span>
+          <span style={{ fontSize: 12, fontWeight: 800, opacity: 0.84 }}>Ver pedido</span>
+        </span>
+      </button></div></div>}
   </div>;
 
   if (step === "carrito") return <div style={{ maxWidth: 480, margin: "0 auto", padding: "24px 0" }}>
@@ -1330,10 +1367,10 @@ export default function VistaCliente({
             )}
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
-            <button aria-label={`Disminuir cantidad de ${c.nombre}`} onClick={() => setCarrito((p) => p.map((x) => x.key === c.key ? { ...x, qty: x.qty - 1 } : x).filter((x) => x.qty > 0))} style={{ width: 30, height: 30, borderRadius: 0, border: "0.5px solid var(--color-border-secondary)", background: "none", cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center" }}>-</button>
+            <button aria-label={`Disminuir cantidad de ${c.nombre}`} onClick={() => setCarrito((p) => p.map((x) => x.key === c.key ? { ...x, qty: x.qty - 1 } : x).filter((x) => x.qty > 0))} style={{ width: 30, height: 30, borderRadius: 999, border: "0.5px solid var(--color-border-secondary)", background: "none", cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center" }}>-</button>
             <span style={{ fontSize: 15, fontWeight: 500, minWidth: 18, textAlign: "center" }}>{c.qty}</span>
-            <button aria-label={`Aumentar cantidad de ${c.nombre}`} onClick={() => setCarrito((p) => p.map((x) => x.key === c.key ? { ...x, qty: x.qty + 1 } : x))} style={{ width: 30, height: 30, borderRadius: 0, border: "0.5px solid var(--color-border-secondary)", background: "none", cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center" }}>+</button>
-            <button title="Eliminar item" onClick={() => setCarrito((p) => p.filter((x) => x.key !== c.key))} style={{ height: 30, padding: "0 10px", borderRadius: 0, border: "0.5px solid #E5A4A4", background: "#FFF4F4", color: "#B63A3A", cursor: "pointer", fontSize: 12, fontWeight: 500 }}>Quitar</button>
+            <button aria-label={`Aumentar cantidad de ${c.nombre}`} onClick={() => setCarrito((p) => p.map((x) => x.key === c.key ? { ...x, qty: x.qty + 1 } : x))} style={{ width: 30, height: 30, borderRadius: 999, border: "0.5px solid var(--color-border-secondary)", background: "none", cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center" }}>+</button>
+            <button title="Eliminar item" onClick={() => setCarrito((p) => p.filter((x) => x.key !== c.key))} style={{ height: 30, padding: "0 10px", borderRadius: 999, border: "0.5px solid #E5A4A4", background: "#FFF4F4", color: "#B63A3A", cursor: "pointer", fontSize: 12, fontWeight: 500 }}>Quitar</button>
           </div>
           <span style={{ fontSize: 14, fontWeight: 500, minWidth: 80, textAlign: "right" }}>$ {formatMoney(c.precio * c.qty)}</span>
         </div>
