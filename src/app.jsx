@@ -3394,6 +3394,7 @@ export default function App() {
   const [menuSearch, setMenuSearch] = useState("");
   const [editIngr, setEditIngr] = useState(null);
   const [showAI, setShowAI] = useState(false);
+  const [opcionesTemasOpen, setOpcionesTemasOpen] = useState(false);
   const [newPedidoAlert, setNewPedidoAlert] = useState(false);
   const [notificationsEnabled, setNotificationsEnabled] = useState(() => loadNotificationsEnabled());
   const [notificationPermission, setNotificationPermission] = useState(() => getBrowserNotificationPermission());
@@ -7026,12 +7027,22 @@ export default function App() {
     })()}
 
     {tab === "edicion" && editTab === "opciones" && <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-      <AppCard sx={{ p: "16px 18px" }}>
-        <div style={{ display: "grid", gap: 12 }}>
-          <div>
-            <div style={{ fontSize: 14, fontWeight: 600 }}>Tema del menu del cliente</div>
-            <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3 }}>Aplica una paleta lista para que el menu se vea mas amigable sin configurar color por color.</div>
+      <AppCard sx={{ overflow: "hidden" }}>
+        <button
+          type="button"
+          onClick={() => setOpcionesTemasOpen(v => !v)}
+          style={{ width: "100%", border: "none", background: "transparent", color: "var(--color-text-primary)", padding: "16px 18px", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 14, textAlign: "left" }}
+        >
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <span style={{ fontSize: 14, fontWeight: 600 }}>Temas</span>
+              {comercio?.menuPaletaPreset && <span style={{ borderRadius: 999, padding: "3px 8px", background: "#E6F8F1", border: "1px solid #BCE8D6", color: "#0E7A5F", fontSize: 11, fontWeight: 800 }}>Activo</span>}
+            </div>
+            <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3 }}>Paletas listas para el menu del cliente.</div>
           </div>
+          <span style={{ width: 28, height: 28, borderRadius: 999, background: "var(--color-background-secondary)", color: "var(--color-text-secondary)", display: "inline-flex", alignItems: "center", justifyContent: "center", transform: opcionesTemasOpen ? "rotate(180deg)" : "none", transition: "transform 0.2s", flexShrink: 0 }}>▼</span>
+        </button>
+        {opcionesTemasOpen && <div style={{ borderTop: "0.5px solid var(--color-border-tertiary)", padding: "14px 18px 16px", display: "grid", gap: 12 }}>
           <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(3, minmax(0, 1fr))", gap: 10 }}>
             {MENU_COLOR_PRESETS.map(preset => {
               const active = comercio?.menuPaletaPreset === preset.id;
@@ -7086,7 +7097,7 @@ export default function App() {
               Volver a automatico
             </Btn>
           </div>
-        </div>
+        </div>}
       </AppCard>
       <AppCard sx={{ p: "16px 18px", border: comercio?.forzarCierre ? "2px solid #E8390E" : undefined }}>
         <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
