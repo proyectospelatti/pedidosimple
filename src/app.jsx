@@ -811,6 +811,81 @@ const MENU_COLOR_PRESETS = [
     },
     swatches: ["#F4F7F6", "#FFFFFF", "#1E6F6A", "#E07A3F", "#183234"],
   },
+  {
+    id: "brasa_suave",
+    name: "Brasa suave",
+    description: "Carbon claro, vino y crema. Ideal para parrillas y comidas caseras.",
+    colors: {
+      menuTema: "moderno",
+      colorPrimario: "#8F2F24",
+      colorTexto: "#FFFFFF",
+      colorFondo: "#FBF3EA",
+      colorCard: "#FFFDF9",
+      colorTextoGeneral: "#2D211B",
+      colorBordeBtn: "#8F2F24",
+    },
+    swatches: ["#FBF3EA", "#FFFDF9", "#8F2F24", "#D98B55", "#2D211B"],
+  },
+  {
+    id: "mercado_fresco",
+    name: "Mercado fresco",
+    description: "Verde menta y lima suave, fresco y luminoso.",
+    colors: {
+      menuTema: "moderno",
+      colorPrimario: "#20855F",
+      colorTexto: "#FFFFFF",
+      colorFondo: "#F2FBF5",
+      colorCard: "#FFFFFF",
+      colorTextoGeneral: "#193629",
+      colorBordeBtn: "#20855F",
+    },
+    swatches: ["#F2FBF5", "#FFFFFF", "#20855F", "#A8D75E", "#193629"],
+  },
+  {
+    id: "cafeteria_clara",
+    name: "Cafeteria clara",
+    description: "Marfil, cacao y caramelo para una estetica calida y simple.",
+    colors: {
+      menuTema: "moderno",
+      colorPrimario: "#7B4A2A",
+      colorTexto: "#FFFFFF",
+      colorFondo: "#FFF9F1",
+      colorCard: "#FFFFFF",
+      colorTextoGeneral: "#32251C",
+      colorBordeBtn: "#7B4A2A",
+    },
+    swatches: ["#FFF9F1", "#FFFFFF", "#7B4A2A", "#D9A15F", "#32251C"],
+  },
+  {
+    id: "dorado_alegre",
+    name: "Dorado alegre",
+    description: "Amarillo suave con contraste oscuro, calido y llamativo sin saturar.",
+    colors: {
+      menuTema: "moderno",
+      colorPrimario: "#D99A00",
+      colorTexto: "#2B2118",
+      colorFondo: "#FFF8D8",
+      colorCard: "#FFFFFF",
+      colorTextoGeneral: "#2B2118",
+      colorBordeBtn: "#D99A00",
+    },
+    swatches: ["#FFF8D8", "#FFFFFF", "#D99A00", "#FFE07A", "#2B2118"],
+  },
+  {
+    id: "noir_dorado",
+    name: "Noir dorado",
+    description: "Negro carbon con acentos dorados, elegante y nocturno.",
+    colors: {
+      menuTema: "moderno",
+      colorPrimario: "#D6A83A",
+      colorTexto: "#111111",
+      colorFondo: "#111111",
+      colorCard: "#1C1C1A",
+      colorTextoGeneral: "#F7F1E3",
+      colorBordeBtn: "#D6A83A",
+    },
+    swatches: ["#111111", "#1C1C1A", "#D6A83A", "#F7F1E3", "#4A3520"],
+  },
 ];
 function getActiveMenuColorPresetId(comercio) {
   if (comercio?.menuPaletaPreset) return comercio.menuPaletaPreset;
@@ -1668,6 +1743,9 @@ function buildComercioSyncSignature(comercio) {
   };
   if (Object.prototype.hasOwnProperty.call(payload, "forzarAperturaSoloRetiro")) {
     delete payload.forzarAperturaSoloRetiro;
+  }
+  if (Object.prototype.hasOwnProperty.call(payload, "menuPaletaPreset")) {
+    delete payload.menuPaletaPreset;
   }
   return JSON.stringify(payload);
 }
