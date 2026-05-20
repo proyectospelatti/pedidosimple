@@ -1074,7 +1074,7 @@ export default function VistaCliente({
     </div>;
   }
 
-  if (step === "menu") return <div style={{ maxWidth: 480, margin: "0 auto", paddingBottom: 100, background: T.bg, color: T.text, fontFamily: fuente.family, minHeight: (isDark || hasCustom) ? "100vh" : undefined }}>
+  if (step === "menu") return <div style={{ maxWidth: 480, margin: "0 auto", padding: "12px 16px 100px", boxSizing: "border-box", background: T.bg, color: T.text, fontFamily: fuente.family, minHeight: (isDark || hasCustom) ? "100vh" : undefined }}>
     {personalizando && <div style={{ position: "fixed", inset: 0, zIndex: 100, display: "flex", alignItems: "flex-end", justifyContent: "center", background: "rgba(0,0,0,.4)" }}>
       <div style={{ background: "var(--color-background-primary)", borderRadius: "18px 18px 0 0", width: "100%", maxWidth: 480, maxHeight: "80vh", display: "flex", flexDirection: "column" }}><div style={{ width: 36, height: 4, borderRadius: 999, background: "var(--color-border-secondary)", margin: "12px auto 0" }} />
         {showPersonalizandoImage && <div style={{ padding: "10px 20px 0" }}>
@@ -1199,7 +1199,7 @@ export default function VistaCliente({
         <div style={{ fontSize: 13, color: "#8A6010", marginTop: 3, lineHeight: 1.5 }}>Los pedidos pueden presentar demoras debido a las condiciones climáticas. Agradecemos su comprensión y paciencia.</div>
       </div>
     </div>}
-    {(comercio.contacto?.instagram || comercio.contacto?.telefono || comercio.contacto?.direccion || comercio.contacto?.horarios?.length > 0) && <ContactoClientePanel contacto={comercio.contacto} />}
+    {(comercio.contacto?.instagram || comercio.contacto?.telefono || comercio.contacto?.direccion || comercio.contacto?.horarios?.length > 0) && <ContactoClientePanel contacto={comercio.contacto} abierto={comercioAbierto} theme={{ bgCard: T.bgCard, softBg: T.bg, text: T.text, textSec: T.textSec, border: T.border }} />}
     <div style={{ ...S.card, marginBottom: 12, padding: "13px 14px", display: "flex", alignItems: "center", gap: 10, background: T.bgCard, border: T.cardBorder, borderRadius: T.cardRadius }}>
       <Dot color={deliveryDisponible ? STATUS.success.lighter : STATUS.error.main} />
       <div style={{ flex: 1, minWidth: 0 }}>
@@ -1266,7 +1266,7 @@ export default function VistaCliente({
         })}
       </div>}
     </div>}
-    <div className={(isDark || hasCustom) ? undefined : "glass-panel"} style={{ position: "sticky", top: 0, zIndex: 40, margin: "0 -16px 16px", padding: "12px 16px 0", borderBottom: isDark ? "1px solid #334155" : `0.5px solid ${T.border}`, background: T.stickyBg || T.bg }}>
+    <div className={(isDark || hasCustom) ? undefined : "glass-panel"} style={{ position: "sticky", top: 0, zIndex: 40, margin: "0 0 16px", padding: "12px 0 0", borderBottom: isDark ? "1px solid #334155" : `0.5px solid ${T.border}`, background: T.stickyBg || T.bg }}>
       <div style={{ marginBottom: 12 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, border: `0.5px solid ${T.searchBorder}`, borderRadius: 14, padding: "0 10px", background: T.searchBg }}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" style={{ color: T.textSec, flexShrink: 0 }}><circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="1.8" /><path d="M20 20l-3.5-3.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>

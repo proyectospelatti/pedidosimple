@@ -668,6 +668,7 @@ function normalizeComercioModel(comercio) {
     colorCard: comercio?.colorCard || null,
     colorTextoGeneral: comercio?.colorTextoGeneral || null,
     colorBordeBtn: comercio?.colorBordeBtn || null,
+    menuPaletaPreset: comercio?.menuPaletaPreset || null,
     ticketAnchoMm,
   };
 }
@@ -764,6 +765,53 @@ const INIT = [
 const PEDIDOS_INIT = [];
 
 const PALETA = BRAND_PALETTE.map(p => ({ color: p.bg, text: p.text }));
+const MENU_COLOR_PRESETS = [
+  {
+    id: "pizzeria_calida",
+    name: "Pizzeria calida",
+    description: "Crema, tomate y dorado. Mas artesanal y cercano.",
+    colors: {
+      menuTema: "moderno",
+      colorPrimario: "#D94A2B",
+      colorTexto: "#FFFFFF",
+      colorFondo: "#FFF8F0",
+      colorCard: "#FFFFFF",
+      colorTextoGeneral: "#2B2118",
+      colorBordeBtn: "#D94A2B",
+    },
+    swatches: ["#FFF8F0", "#FFFFFF", "#D94A2B", "#F4B04F", "#2B2118"],
+  },
+  {
+    id: "oliva_italiano",
+    name: "Oliva italiano",
+    description: "Verde oliva con acento terracota, estilo trattoria.",
+    colors: {
+      menuTema: "moderno",
+      colorPrimario: "#4F7C45",
+      colorTexto: "#FFFFFF",
+      colorFondo: "#F7F5EC",
+      colorCard: "#FFFFFF",
+      colorTextoGeneral: "#263326",
+      colorBordeBtn: "#4F7C45",
+    },
+    swatches: ["#F7F5EC", "#FFFFFF", "#4F7C45", "#C75D2C", "#263326"],
+  },
+  {
+    id: "azul_petroleo",
+    name: "Azul petroleo",
+    description: "Limpio, moderno y suave, con acento calido.",
+    colors: {
+      menuTema: "moderno",
+      colorPrimario: "#1E6F6A",
+      colorTexto: "#FFFFFF",
+      colorFondo: "#F4F7F6",
+      colorCard: "#FFFFFF",
+      colorTextoGeneral: "#183234",
+      colorBordeBtn: "#1E6F6A",
+    },
+    swatches: ["#F4F7F6", "#FFFFFF", "#1E6F6A", "#E07A3F", "#183234"],
+  },
+];
 const ENVIOS_OPT = ["Delivery propio", "Retiro en local", "PedidosYa", "Rappi", "iFood"];
 const PAGOS_OPT = ["Efectivo", "Mercado Pago", "Transferencia"];
 const ENABLE_DB_SEED = String(import.meta.env.VITE_ENABLE_DB_SEED || "").toLowerCase() === "true";
@@ -1912,7 +1960,7 @@ function InfoActionLink({ href, label, tone = "gray", icon }) {
     <span>{label}</span>
   </a>;
 }
-function InfoRow({ icon, bg, label, actions }) { return <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}><div style={{ display: "flex", alignItems: "center", gap: 10, flex: "1 1 220px", minWidth: 0 }}><div style={{ width: 28, height: 28, borderRadius: 8, background: bg, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{icon}</div><span style={{ fontSize: 14, wordBreak: "break-word" }}>{label}</span></div>{actions && <div style={{ display: "flex", alignItems: "center", gap: 6, marginLeft: "auto" }}>{actions}</div>}</div>; }
+function InfoRow({ icon, bg, label, actions }) { return <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", padding: "10px 12px", borderRadius: 14, background: "var(--color-background-primary)", border: "0.5px solid var(--color-border-tertiary)" }}><div style={{ display: "flex", alignItems: "center", gap: 10, flex: "1 1 220px", minWidth: 0 }}><div style={{ width: 32, height: 32, borderRadius: 999, background: bg, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{icon}</div><span style={{ fontSize: 14, wordBreak: "break-word", color: "var(--color-text-primary)", fontWeight: 500 }}>{label}</span></div>{actions && <div style={{ display: "flex", alignItems: "center", gap: 6, marginLeft: "auto" }}>{actions}</div>}</div>; }
 
 function TransferenciaPagosPanel({ comercio, onSave, editEnabled = true }) {
   const [editing, setEditing] = useState(false);
@@ -2176,18 +2224,52 @@ function ContactoPanel({ comercio, onSave, isMobile }) {
 }
 
 //  CONTACTO PANEL (cliente) 
-function ContactoClientePanel({ contacto }) {
+function ContactoClientePanel({ contacto, abierto = null, theme = null }) {
   const [open, setOpen] = useState(false); const c = contacto || {};
   const instagramUrl = getInstagramUrl(c.instagram);
   const whatsappUrl = getWhatsAppUrl(c.telefono, "Hola! Quiero hacer una consulta.");
   const mapsUrl = c.direccion ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.direccion)}` : "";
-  return <div style={{ ...S.card, overflow: "hidden", marginBottom: 16, borderRadius: 14 }}>
-    <div onClick={() => setOpen(o => !o)} style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px 16px", cursor: "pointer", userSelect: "none" }}><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" stroke="var(--color-text-secondary)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><circle cx="12" cy="10" r="3" stroke="var(--color-text-secondary)" strokeWidth="1.8" /></svg><span style={{ flex: 1, fontSize: 14, color: "var(--color-text-secondary)" }}>Contacto y horario de pedidos</span><svg width="13" height="13" viewBox="0 0 12 12" fill="none" style={{ transition: "transform .2s", transform: open ? "rotate(180deg)" : "rotate(0)" }}><path d="M2 4l4 4 4-4" stroke="var(--color-text-secondary)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg></div>
-    {open && <div style={{ borderTop: "0.5px solid var(--color-border-tertiary)", padding: "14px 16px", background: "var(--color-background-secondary)", display: "grid", gap: 10 }}>
+  const panelBg = theme?.bgCard || "var(--color-background-primary)";
+  const panelSoftBg = theme?.softBg || "var(--color-background-secondary)";
+  const panelText = theme?.text || "var(--color-text-primary)";
+  const panelTextSec = theme?.textSec || "var(--color-text-secondary)";
+  const panelBorder = theme?.border || "var(--color-border-secondary)";
+  const horarioHoy = getHorarioHoy(c.horarios || []);
+  const horarioHoyLabel = getHorarioHoyDisplay(horarioHoy);
+  const abiertoAhora = abierto == null ? (Array.isArray(c.horarios) && c.horarios.length > 0 ? isAbierto(c.horarios) : null) : Boolean(abierto);
+  const statusLabel = abiertoAhora == null ? "Horarios y contacto" : (abiertoAhora ? "Abierto ahora" : "Cerrado ahora");
+  const statusColor = abiertoAhora ? "#0E7A5F" : "#B42318";
+  const statusBg = abiertoAhora ? "#E6F8F1" : "#FEF3F2";
+  const statusBorder = abiertoAhora ? "#BCE8D6" : "#FECACA";
+  return <div style={{ ...S.card, "--color-background-primary": panelBg, "--color-background-secondary": panelSoftBg, "--color-text-primary": panelText, "--color-text-secondary": panelTextSec, "--color-border-secondary": panelBorder, "--color-border-tertiary": panelBorder, overflow: "hidden", marginBottom: 16, borderRadius: 18, border: `0.5px solid ${panelBorder}`, background: panelBg, boxShadow: "0 10px 26px rgba(15,23,42,0.08)" }}>
+    <div onClick={() => setOpen(o => !o)} style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px 16px", cursor: "pointer", userSelect: "none", background: `linear-gradient(180deg, ${panelBg}, ${panelSoftBg})` }}>
+      <div style={{ width: 38, height: 38, borderRadius: 999, background: "#E6F1FB", color: "#0C447C", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><circle cx="12" cy="10" r="3" stroke="currentColor" strokeWidth="1.8" /></svg>
+      </div>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <span style={{ fontSize: 14.5, fontWeight: 800, color: panelText }}>Info del local</span>
+          {abiertoAhora != null && <span style={{ display: "inline-flex", alignItems: "center", gap: 6, borderRadius: 999, padding: "4px 8px", background: statusBg, border: `1px solid ${statusBorder}`, color: statusColor, fontSize: 11, fontWeight: 800, lineHeight: 1 }}>
+            <span style={{ width: 6, height: 6, borderRadius: 99, background: statusColor }} />
+            {statusLabel}
+          </span>}
+        </div>
+        <div style={{ fontSize: 12.5, color: panelTextSec, marginTop: 3, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{horarioHoyLabel ? `Hoy ${horarioHoyLabel}` : "Horarios, direccion y contacto"}</div>
+      </div>
+      <svg width="15" height="15" viewBox="0 0 12 12" fill="none" style={{ transition: "transform .2s", transform: open ? "rotate(180deg)" : "rotate(0)", color: panelTextSec, flexShrink: 0 }}><path d="M2 4l4 4 4-4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg>
+    </div>
+    {open && <div style={{ borderTop: `0.5px solid ${panelBorder}`, padding: "12px", background: panelSoftBg, display: "grid", gap: 10 }}>
+      {abiertoAhora != null && <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", padding: "10px 12px", borderRadius: 14, background: statusBg, border: `1px solid ${statusBorder}` }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
+          <span style={{ width: 10, height: 10, borderRadius: 999, background: statusColor, boxShadow: `0 0 0 4px ${abiertoAhora ? "rgba(14,122,95,0.12)" : "rgba(180,35,24,0.12)"}` }} />
+          <span style={{ fontSize: 13, fontWeight: 800, color: statusColor }}>{statusLabel}</span>
+        </div>
+        {horarioHoyLabel && <span style={{ fontSize: 12, color: statusColor, opacity: 0.9 }}>Hoy {horarioHoyLabel}</span>}
+      </div>}
       {c.instagram && <InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><rect x="2" y="2" width="20" height="20" rx="5" stroke="#72243E" strokeWidth="1.8" /><circle cx="12" cy="12" r="5" stroke="#72243E" strokeWidth="1.8" /><circle cx="17.5" cy="6.5" r="1" fill="#72243E" /></svg>} bg="#FBEAF0" label={`@${c.instagram}`} actions={<InfoActionLink href={instagramUrl} label="Instagram" tone="pink" icon={<svg width="12" height="12" viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="18" height="18" rx="4" stroke="currentColor" strokeWidth="2" /><circle cx="12" cy="12" r="4" stroke="currentColor" strokeWidth="2" /><circle cx="17.5" cy="6.5" r="1" fill="currentColor" /></svg>} />} />}
       {c.telefono && <InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07A19.5 19.5 0 013.85 13 19.79 19.79 0 01.77 4.38 2 2 0 012.76 2.2h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L6.91 9.91a16 16 0 006.06 6.06l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z" stroke="#085041" strokeWidth="1.8" /></svg>} bg="#E1F5EE" label={c.telefono} actions={<InfoActionLink href={whatsappUrl} label="WhatsApp" tone="green" icon={<svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M20 11.5a8.5 8.5 0 10-15.5 4.8L4 21l4.9-1.3A8.5 8.5 0 1020 11.5z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /><path d="M9.6 8.9c.2-.4.4-.4.6-.4h.5c.2 0 .4 0 .6.4.2.5.8 1.9.9 2 .1.2.1.4 0 .6l-.4.5c-.1.1-.2.3-.1.5.2.3.7 1.2 1.8 1.9 1.4.9 2.5 1.2 2.8 1.3.3.1.5.1.7-.1l.8-.9c.2-.2.4-.3.7-.2.2.1 1.6.8 1.9.9.3.1.4.2.5.3.1.1.1.7-.2 1.3-.3.6-1.6 1.2-2.2 1.3-.6.1-1.4.1-2.3-.2-.5-.2-1.1-.5-1.9-.9-3.4-1.9-5.6-5.1-5.8-5.3-.2-.2-1.4-1.8-1.4-3.4 0-1.6.8-2.4 1.1-2.7z" fill="currentColor" /></svg>} />} />}
       {c.direccion && <InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" stroke="#0C447C" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><circle cx="12" cy="10" r="3" stroke="#0C447C" strokeWidth="1.8" /></svg>} bg="#E6F1FB" label={c.direccion} actions={<InfoActionLink href={mapsUrl} label="Ver mapa" tone="gray" icon={<svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2V6z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /><path d="M9 4v14M15 6v14" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>} />} />}
-      {c.horarios?.length > 0 && <div style={{ display: "flex", gap: 10 }}><div style={{ width: 28, height: 28, borderRadius: 8, background: "#E6F1FB", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, marginTop: 1 }}><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="#0C447C" strokeWidth="1.8" /><path d="M12 6v6l4 2" stroke="#0C447C" strokeWidth="1.8" strokeLinecap="round" /></svg></div><div style={{ display: "grid", gap: 3 }}>{c.horarios.map((h, i) => <div key={i} style={{ fontSize: 13 }}><span style={{ color: "var(--color-text-secondary)" }}>{h.dia}: </span><span>{formatHorarioDisplay(h.hora)}</span></div>)}</div></div>}
+      {c.horarios?.length > 0 && <div style={{ display: "flex", gap: 10, padding: "10px 12px", borderRadius: 14, background: "var(--color-background-primary)", border: "0.5px solid var(--color-border-tertiary)" }}><div style={{ width: 32, height: 32, borderRadius: 999, background: "#E6F1FB", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, marginTop: 1 }}><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="#0C447C" strokeWidth="1.8" /><path d="M12 6v6l4 2" stroke="#0C447C" strokeWidth="1.8" strokeLinecap="round" /></svg></div><div style={{ display: "grid", gap: 3 }}>{c.horarios.map((h, i) => <div key={i} style={{ fontSize: 13 }}><span style={{ color: "var(--color-text-secondary)" }}>{h.dia}: </span><span style={{ fontWeight: 500 }}>{formatHorarioDisplay(h.hora)}</span></div>)}</div></div>}
     </div>}
   </div>;
 }
@@ -6944,6 +7026,68 @@ export default function App() {
     })()}
 
     {tab === "edicion" && editTab === "opciones" && <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      <AppCard sx={{ p: "16px 18px" }}>
+        <div style={{ display: "grid", gap: 12 }}>
+          <div>
+            <div style={{ fontSize: 14, fontWeight: 600 }}>Tema del menu del cliente</div>
+            <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3 }}>Aplica una paleta lista para que el menu se vea mas amigable sin configurar color por color.</div>
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(3, minmax(0, 1fr))", gap: 10 }}>
+            {MENU_COLOR_PRESETS.map(preset => {
+              const active = comercio?.menuPaletaPreset === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => {
+                    if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
+                    upd(cid, c => ({ ...c, ...preset.colors, menuPaletaPreset: preset.id }));
+                  }}
+                  style={{
+                    textAlign: "left",
+                    border: active ? "2px solid var(--color-text-primary)" : "1px solid var(--color-border-tertiary)",
+                    background: "var(--color-background-primary)",
+                    color: "var(--color-text-primary)",
+                    borderRadius: 16,
+                    padding: 12,
+                    cursor: "pointer",
+                    boxShadow: active ? "0 10px 24px rgba(15,23,42,0.12)" : "none",
+                  }}
+                >
+                  <div style={{ display: "flex", gap: 5, marginBottom: 10 }}>
+                    {preset.swatches.map(color => <span key={color} style={{ width: 20, height: 20, borderRadius: 999, background: color, border: "1px solid rgba(15,23,42,0.16)", flexShrink: 0 }} />)}
+                  </div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    <span style={{ fontSize: 13, fontWeight: 800 }}>{preset.name}</span>
+                    {active && <span style={{ borderRadius: 999, padding: "3px 7px", background: "#E6F8F1", border: "1px solid #BCE8D6", color: "#0E7A5F", fontSize: 10.5, fontWeight: 800 }}>Activo</span>}
+                  </div>
+                  <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 4, lineHeight: 1.35 }}>{preset.description}</div>
+                </button>
+              );
+            })}
+          </div>
+          <div style={{ display: "flex", justifyContent: "flex-end" }}>
+            <Btn
+              small
+              onClick={() => {
+                if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
+                upd(cid, c => ({
+                  ...c,
+                  menuPaletaPreset: null,
+                  colorPrimario: null,
+                  colorTexto: null,
+                  colorFondo: null,
+                  colorCard: null,
+                  colorTextoGeneral: null,
+                  colorBordeBtn: null,
+                }));
+              }}
+            >
+              Volver a automatico
+            </Btn>
+          </div>
+        </div>
+      </AppCard>
       <AppCard sx={{ p: "16px 18px", border: comercio?.forzarCierre ? "2px solid #E8390E" : undefined }}>
         <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
           <div style={{ flex: 1 }}>
