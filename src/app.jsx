@@ -812,6 +812,14 @@ const MENU_COLOR_PRESETS = [
     swatches: ["#F4F7F6", "#FFFFFF", "#1E6F6A", "#E07A3F", "#183234"],
   },
 ];
+function getActiveMenuColorPresetId(comercio) {
+  if (comercio?.menuPaletaPreset) return comercio.menuPaletaPreset;
+  return MENU_COLOR_PRESETS.find(preset => {
+    return Object.entries(preset.colors).every(([key, value]) => {
+      return String(comercio?.[key] || "").toLowerCase() === String(value || "").toLowerCase();
+    });
+  })?.id || null;
+}
 const ENVIOS_OPT = ["Delivery propio", "Retiro en local", "PedidosYa", "Rappi", "iFood"];
 const PAGOS_OPT = ["Efectivo", "Mercado Pago", "Transferencia"];
 const ENABLE_DB_SEED = String(import.meta.env.VITE_ENABLE_DB_SEED || "").toLowerCase() === "true";
@@ -4510,6 +4518,7 @@ export default function App() {
     return next;
   });
   const comercio = data.find(c => c.id === cid);
+  const activeMenuColorPresetId = getActiveMenuColorPresetId(comercio);
   const comercioMenuPublicUrl = getPublicMenuUrlFromSlug(comercio?.slug || "");
   useEffect(() => {
     if (!showMenuQrModal) return;
@@ -7036,7 +7045,7 @@ export default function App() {
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
               <span style={{ fontSize: 14, fontWeight: 600 }}>Temas</span>
-              {comercio?.menuPaletaPreset && <span style={{ borderRadius: 999, padding: "3px 8px", background: "#E6F8F1", border: "1px solid #BCE8D6", color: "#0E7A5F", fontSize: 11, fontWeight: 800 }}>Activo</span>}
+              {activeMenuColorPresetId && <span style={{ borderRadius: 999, padding: "3px 8px", background: "#E6F8F1", border: "1px solid #BCE8D6", color: "#0E7A5F", fontSize: 11, fontWeight: 800 }}>Activo</span>}
             </div>
             <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3 }}>Paletas listas para el menu del cliente.</div>
           </div>
@@ -7045,7 +7054,7 @@ export default function App() {
         {opcionesTemasOpen && <div style={{ borderTop: "0.5px solid var(--color-border-tertiary)", padding: "14px 18px 16px", display: "grid", gap: 12 }}>
           <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(3, minmax(0, 1fr))", gap: 10 }}>
             {MENU_COLOR_PRESETS.map(preset => {
-              const active = comercio?.menuPaletaPreset === preset.id;
+              const active = activeMenuColorPresetId === preset.id;
               return (
                 <button
                   key={preset.id}
