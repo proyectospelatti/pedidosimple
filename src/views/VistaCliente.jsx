@@ -1074,7 +1074,7 @@ export default function VistaCliente({
     </div>;
   }
 
-  if (step === "menu") return <div style={{ maxWidth: 480, margin: "0 auto", padding: "12px 16px 100px", boxSizing: "border-box", background: T.bg, color: T.text, fontFamily: fuente.family, minHeight: (isDark || hasCustom) ? "100vh" : undefined }}>
+  if (step === "menu") return <div style={{ maxWidth: 480, margin: "0 auto", padding: "12px 4px 100px", boxSizing: "border-box", background: T.bg, color: T.text, fontFamily: fuente.family, minHeight: (isDark || hasCustom) ? "100vh" : undefined }}>
     {personalizando && <div style={{ position: "fixed", inset: 0, zIndex: 100, display: "flex", alignItems: "flex-end", justifyContent: "center", background: "rgba(0,0,0,.4)" }}>
       <div style={{ background: "var(--color-background-primary)", borderRadius: "18px 18px 0 0", width: "100%", maxWidth: 480, maxHeight: "80vh", display: "flex", flexDirection: "column" }}><div style={{ width: 36, height: 4, borderRadius: 999, background: "var(--color-border-secondary)", margin: "12px auto 0" }} />
         {showPersonalizandoImage && <div style={{ padding: "10px 20px 0" }}>
