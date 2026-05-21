@@ -721,6 +721,7 @@ export default function VistaCliente({
   const heroBackground = bannerUrl && showBanner && bannerEstilo !== "sin_banner"
     ? `linear-gradient(180deg, rgba(0,0,0,0.14), rgba(0,0,0,0.5)), url(${bannerUrl})`
     : `linear-gradient(135deg, ${accentColor || (isDark ? "#1E293B" : "#111827")}, ${isDark ? "#0F172A" : "#374151"})`;
+  const heroMinHeight = bannerEstilo === "compacto" ? 136 : 164;
   const productImageFallbackBg = accentColor
     ? `linear-gradient(135deg, ${accentColor}18, ${accentColor}33)`
     : isDark
@@ -798,17 +799,30 @@ export default function VistaCliente({
     color: T.text,
     borderRadius: isModern ? 12 : isMinimal ? 10 : 0,
   };
+  const checkoutCompactFieldStyle = {
+    ...checkoutFieldStyle,
+    minHeight: 42,
+    padding: "9px 12px",
+    fontSize: 14,
+    borderRadius: isModern ? 14 : isMinimal ? 12 : 8,
+    border: `1px solid ${checkoutPanelBorder}`,
+    background: checkoutUsesDarkSurface ? "rgba(255,255,255,0.035)" : checkoutInputBg,
+    boxShadow: checkoutUsesDarkSurface ? "inset 0 1px 0 rgba(255,255,255,0.06)" : "inset 0 1px 2px rgba(15,23,42,0.04)",
+    outline: "none",
+  };
   const themedPrimaryButtonStyle = {
     width: "100%",
     minHeight: 46,
     border: T.btnBorder,
-    borderRadius: isModern ? 14 : isMinimal ? 12 : 0,
+    borderRadius: isModern ? 16 : isMinimal ? 14 : 12,
     background: T.btnBg,
     color: T.btnText,
     fontWeight: 850,
     fontSize: 15,
     cursor: "pointer",
-    boxShadow: isModern ? `0 12px 24px ${accentColor ? `${accentColor}33` : "rgba(15,23,42,0.18)"}` : "none",
+    boxShadow: isModern
+      ? `0 12px 24px ${accentColor ? `${accentColor}33` : "rgba(15,23,42,0.18)"}, inset 0 1px 0 rgba(255,255,255,0.18)`
+      : "inset 0 1px 0 rgba(255,255,255,0.16)",
   };
 
   useEffect(() => {
@@ -1139,18 +1153,18 @@ export default function VistaCliente({
     </div>;
   }
 
-  function StepBar() {
+  function StepBar({ compact = false }) {
     if (step === "menu" || step === "confirmado") return null;
     const labels = ["Ped.", "Datos", "Env.", "Pago"];
-    return <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 7, marginBottom: 18 }}>
+    return <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 7, marginBottom: compact ? 10 : 18 }}>
       {labels.map((l, i) => {
         const done = i < si - 1;
         const active = i === si - 1;
         const markerBg = done ? "#1D9E75" : active ? "#3F6FB5" : "var(--color-background-secondary)";
         return <div key={l} style={{ minWidth: 0 }}>
-        <div style={{ height: 4, borderRadius: 999, background: markerBg, marginBottom: 7 }} />
+        <div style={{ height: compact ? 3 : 4, borderRadius: 999, background: markerBg, marginBottom: compact ? 5 : 7 }} />
         <div style={{ display: "flex", alignItems: "center", gap: 4, minWidth: 0 }}>
-          <div style={{ width: 20, height: 20, borderRadius: 999, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 10.5, fontWeight: 800, background: markerBg, color: done || active ? "#fff" : T.textSec, flexShrink: 0 }}>{done ? "✓" : i + 1}</div>
+          <div style={{ width: compact ? 18 : 20, height: compact ? 18 : 20, borderRadius: 999, display: "flex", alignItems: "center", justifyContent: "center", fontSize: compact ? 10 : 10.5, fontWeight: 800, background: markerBg, color: done || active ? "#fff" : T.textSec, flexShrink: 0 }}>{done ? "✓" : i + 1}</div>
           <span style={{ fontSize: 10.8, color: active ? T.text : T.textSec, fontWeight: active ? 800 : 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{l}</span>
         </div>
       </div>;
@@ -1158,22 +1172,23 @@ export default function VistaCliente({
     </div>;
   }
 
-  function CheckoutHeader({ title, subtitle, backTo, backText = "Atras", chip }) {
-    return <div style={{ display: "grid", gap: 12, marginBottom: 18 }}>
+  function CheckoutHeader({ title, subtitle, backTo, backText = "Atras", chip, compact = false }) {
+    return <div style={{ display: "grid", gap: compact ? 8 : 12, marginBottom: compact ? 10 : 18 }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
         <button
           type="button"
           onClick={() => setStep(backTo)}
           style={{
-            minHeight: 38,
+            minHeight: compact ? 32 : 38,
             border: `1px solid ${T.border}`,
-            borderRadius: isModern ? 12 : isMinimal ? 10 : 0,
+            borderRadius: isModern ? 14 : isMinimal ? 12 : 10,
             background: checkoutSoftBg,
             color: T.text,
-            padding: "8px 12px",
+            padding: compact ? "6px 10px" : "8px 12px",
             fontSize: 12.5,
             fontWeight: 800,
             cursor: "pointer",
+            boxShadow: checkoutUsesDarkSurface ? "inset 0 1px 0 rgba(255,255,255,0.06)" : "inset 0 1px 2px rgba(15,23,42,0.04)",
           }}
         >
           {backText}
@@ -1181,10 +1196,20 @@ export default function VistaCliente({
         {chip}
       </div>
       <div style={{ minWidth: 0 }}>
-        <div style={{ fontWeight: 900, fontSize: 24, lineHeight: 1.08, color: T.text, letterSpacing: 0 }}>{title}</div>
-        {subtitle && <div style={{ fontSize: 13, color: T.textSec, marginTop: 6, lineHeight: 1.42, maxWidth: 360 }}>{subtitle}</div>}
+        <div style={{ fontWeight: 900, fontSize: compact ? 21 : 24, lineHeight: 1.08, color: T.text, letterSpacing: 0 }}>{title}</div>
+        {subtitle && <div style={{ fontSize: compact ? 12 : 13, color: T.textSec, marginTop: compact ? 3 : 6, lineHeight: compact ? 1.3 : 1.42, maxWidth: 360 }}>{subtitle}</div>}
       </div>
     </div>;
+  }
+
+  function CompactCheckoutField({ label, hint, children }) {
+    return <label style={{ display: "grid", gap: 4 }}>
+      <span style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 12, color: T.textSec, fontWeight: 750 }}>
+        <span>{label}</span>
+        {hint && <span style={{ fontWeight: 600, opacity: 0.8 }}>{hint}</span>}
+      </span>
+      {children}
+    </label>;
   }
 
   function CheckoutSummary({ includeEnvio = false, compact = false }) {
@@ -1315,27 +1340,27 @@ export default function VistaCliente({
         </div>
       </div>
     </div>}
-    <div style={{ marginBottom: 14, borderRadius: 18, overflow: "hidden", background: heroBackground, backgroundSize: "cover", backgroundPosition: "center", color: "#fff", minHeight: bannerEstilo === "compacto" ? 172 : 210, position: "relative", boxShadow: isModern ? "0 16px 40px rgba(15,23,42,0.16)" : "none" }}>
+    <div style={{ marginBottom: 12, borderRadius: 18, overflow: "hidden", background: heroBackground, backgroundSize: "cover", backgroundPosition: "center", color: "#fff", minHeight: heroMinHeight, position: "relative", boxShadow: isModern ? "0 14px 34px rgba(15,23,42,0.15)" : "none" }}>
       {bannerUrl && showBanner && bannerEstilo !== "sin_banner" && <img src={bannerUrl} alt="" onError={() => setShowBanner(false)} style={{ position: "absolute", width: 1, height: 1, opacity: 0, pointerEvents: "none" }} />}
-      <div style={{ position: "absolute", inset: 0, background: bannerUrl && showBanner && bannerEstilo !== "sin_banner" ? "linear-gradient(180deg, rgba(0,0,0,0.08), rgba(0,0,0,0.58))" : "linear-gradient(180deg, rgba(0,0,0,0.08), rgba(0,0,0,0.26))" }} />
-      <div style={{ position: "relative", minHeight: bannerEstilo === "compacto" ? 172 : 210, padding: "18px 18px 16px", display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 18 }}>
-        <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
-          {!hideBack && <button onClick={onBack} style={{ border: "1px solid rgba(255,255,255,0.42)", background: "rgba(255,255,255,0.16)", color: "#fff", borderRadius: 12, padding: "8px 11px", fontSize: 12, fontWeight: 700, cursor: "pointer", backdropFilter: "blur(10px)" }}>{backLabel}</button>}
+      <div style={{ position: "absolute", inset: 0, background: bannerUrl && showBanner && bannerEstilo !== "sin_banner" ? "linear-gradient(180deg, rgba(0,0,0,0.18), rgba(0,0,0,0.62))" : "linear-gradient(180deg, rgba(0,0,0,0.05), rgba(0,0,0,0.22))" }} />
+      <div style={{ position: "relative", minHeight: heroMinHeight, padding: "14px 16px", display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 16 }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: hideBack ? "flex-end" : "space-between", gap: 12 }}>
+          {!hideBack && <button onClick={onBack} style={{ border: "1px solid rgba(255,255,255,0.35)", background: "rgba(255,255,255,0.14)", color: "#fff", borderRadius: 999, padding: "7px 10px", fontSize: 12, fontWeight: 750, cursor: "pointer", backdropFilter: "blur(10px)" }}>{backLabel}</button>}
           <span style={{ display: "inline-flex", alignItems: "center", gap: 7, border: "1px solid rgba(255,255,255,0.35)", background: "rgba(255,255,255,0.18)", color: "#fff", borderRadius: 999, padding: "7px 10px", fontSize: 12, fontWeight: 700, backdropFilter: "blur(10px)" }}>
             <span style={{ width: 8, height: 8, borderRadius: 99, background: cerrado ? "#FCA5A5" : "#86EFAC", boxShadow: cerrado ? "0 0 0 3px rgba(252,165,165,0.2)" : "0 0 0 3px rgba(134,239,172,0.2)" }} />
             {abiertoLabel}
           </span>
         </div>
-        <div style={{ display: "grid", gap: 12 }}>
-          <div style={{ display: "flex", alignItems: "flex-end", gap: 12 }}>
-            {logoUrl && <img src={logoUrl} alt="Logo" style={{ width: 58, height: 58, borderRadius: 16, objectFit: "cover", flexShrink: 0, border: "1px solid rgba(255,255,255,0.45)", boxShadow: "0 8px 24px rgba(0,0,0,0.24)" }} />}
+        <div style={{ display: "grid", gridTemplateColumns: logoUrl ? "48px minmax(0, 1fr)" : "minmax(0, 1fr)", alignItems: "end", gap: 12 }}>
+          {logoUrl && <img src={logoUrl} alt="Logo" style={{ width: 48, height: 48, borderRadius: 14, objectFit: "cover", border: "1px solid rgba(255,255,255,0.42)", boxShadow: "0 8px 22px rgba(0,0,0,0.22)" }} />}
+          <div style={{ minWidth: 0, display: "grid", gap: 7 }}>
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontWeight: 800, fontSize: 28, lineHeight: 1.05, fontFamily: T.headerFont, color: "#fff", textShadow: "0 2px 12px rgba(0,0,0,0.3)" }}>{comercio.nombre}</div>
-              {comercio.descripcion && <div style={{ fontSize: 13, color: "rgba(255,255,255,0.86)", marginTop: 6, lineHeight: 1.35, maxWidth: 380 }}>{comercio.descripcion}</div>}
+              <div style={{ fontWeight: 850, fontSize: 26, lineHeight: 1.02, fontFamily: T.headerFont, color: "#fff", textShadow: "0 2px 12px rgba(0,0,0,0.28)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{comercio.nombre}</div>
+              {comercio.descripcion && <div style={{ fontSize: 12.5, color: "rgba(255,255,255,0.86)", marginTop: 4, lineHeight: 1.3, maxWidth: 420, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{comercio.descripcion}</div>}
             </div>
-          </div>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <span style={{ borderRadius: 999, padding: "7px 10px", background: "rgba(255,255,255,0.18)", border: "1px solid rgba(255,255,255,0.24)", color: "#fff", fontSize: 12, fontWeight: 700 }}>{serviciosResumen}</span>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <span style={{ borderRadius: 999, padding: "6px 9px", background: "rgba(255,255,255,0.16)", border: "1px solid rgba(255,255,255,0.24)", color: "#fff", fontSize: 12, fontWeight: 750, backdropFilter: "blur(10px)" }}>{serviciosResumen}</span>
+            </div>
           </div>
         </div>
       </div>
@@ -1581,30 +1606,36 @@ export default function VistaCliente({
     </div>
   </div>;
 
-  if (step === "datos") return <div style={{ ...checkoutPageBase, padding: `18px ${checkoutPagePaddingX} 28px` }}>
-    <StepBar />
+  if (step === "datos") return <div style={{ ...checkoutPageBase, padding: `10px ${checkoutPagePaddingX} 18px` }}>
+    <StepBar compact />
     <CheckoutHeader
       title="Tus datos"
-      subtitle="Los usamos para identificar el pedido y coordinar la entrega o el retiro."
+      subtitle="Completá lo necesario para coordinar el pedido."
       backTo="carrito"
+      compact
     />
-    <div style={{ ...checkoutCardBase, padding: "16px", marginBottom: 16, display: "grid", gap: 14 }}>
-      <Field label="Nombre completo"><input autoComplete="name" value={clienteForm.nombre} onChange={(e) => setClienteForm((f) => ({ ...f, nombre: e.target.value }))} placeholder="Maria Garcia" style={checkoutFieldStyle} /></Field>
-      <Field label="Telefono" hint="WhatsApp o celular"><input autoComplete="tel" inputMode="tel" type="tel" value={clienteForm.telefono || ""} onChange={(e) => setClienteForm((f) => ({ ...f, telefono: e.target.value }))} placeholder="11 4567-8901" style={checkoutFieldStyle} /></Field>
-      <Field label="Direccion / referencia" hint="Calle, altura, piso o seña"><input autoComplete="street-address" value={clienteForm.direccion} onChange={(e) => setClienteForm((f) => ({ ...f, direccion: e.target.value }))} placeholder="Av. Corrientes 1234, CABA" style={checkoutFieldStyle} /></Field>
-      <Field label="Comentario para el pedido (opcional)">
+    <div style={{ ...checkoutCardBase, padding: "12px", marginBottom: 10, display: "grid", gap: 9 }}>
+      <CompactCheckoutField label="Nombre completo">
+        <input autoComplete="name" value={clienteForm.nombre} onChange={(e) => setClienteForm((f) => ({ ...f, nombre: e.target.value }))} placeholder="Maria Garcia" style={checkoutCompactFieldStyle} />
+      </CompactCheckoutField>
+      <CompactCheckoutField label="Telefono" hint="WhatsApp o celular">
+        <input autoComplete="tel" inputMode="tel" type="tel" value={clienteForm.telefono || ""} onChange={(e) => setClienteForm((f) => ({ ...f, telefono: e.target.value }))} placeholder="11 4567-8901" style={checkoutCompactFieldStyle} />
+      </CompactCheckoutField>
+      <CompactCheckoutField label="Direccion / referencia" hint="Calle, altura, piso">
+        <input autoComplete="street-address" value={clienteForm.direccion} onChange={(e) => setClienteForm((f) => ({ ...f, direccion: e.target.value }))} placeholder="Av. Corrientes 1234, CABA" style={checkoutCompactFieldStyle} />
+      </CompactCheckoutField>
+      <CompactCheckoutField label="Comentario" hint="Opcional">
         <textarea
           value={comentarioPedido}
           onChange={(e) => setComentarioPedido(e.target.value)}
           placeholder="Ej: Sin cebolla, tocar timbre 2 veces, etc."
-          rows={3}
+          rows={2}
           maxLength={280}
-          style={{ ...checkoutFieldStyle, resize: "vertical", minHeight: 72, fontFamily: "inherit" }}
+          style={{ ...checkoutCompactFieldStyle, resize: "none", minHeight: 52, fontFamily: "inherit", lineHeight: 1.35 }}
         />
-      </Field>
+      </CompactCheckoutField>
     </div>
-    <CheckoutSummary compact />
-    {(!clienteForm.nombre.trim() || !clienteForm.telefono?.trim() || !clienteForm.direccion.trim()) && <div style={{ fontSize: 12, color: T.textSec, margin: "-4px 2px 12px", lineHeight: 1.45 }}>Completá nombre, telefono y direccion para seguir.</div>}
+    {(!clienteForm.nombre.trim() || !clienteForm.telefono?.trim() || !clienteForm.direccion.trim()) && <div style={{ fontSize: 11.5, color: T.textSec, margin: "0 2px 8px", lineHeight: 1.35 }}>Completá nombre, telefono y direccion para seguir.</div>}
     <CheckoutPrimaryButton disabled={!clienteForm.nombre.trim() || !clienteForm.telefono?.trim() || !clienteForm.direccion.trim()} onClick={() => setStep("envio")}>Elegir entrega</CheckoutPrimaryButton>
   </div>;
 
