@@ -707,8 +707,6 @@ export default function VistaCliente({
     stickyBg: colorFondo || (isDark ? "#0F172A" : undefined),
     headerFont: fuente.family,
   };
-  const menuItemsLabel = `${menuActivos.length} producto${menuActivos.length === 1 ? "" : "s"}`;
-  const categoriasLabel = `${cats.length} categoria${cats.length === 1 ? "" : "s"}`;
   const abiertoLabel = cerrado ? "Cerrado ahora" : "Abierto ahora";
   const envioTiposActivos = (comercio.envios || [])
     .filter((e) => e?.on)
@@ -719,6 +717,7 @@ export default function VistaCliente({
     deliveryDisponible ? "Delivery" : null,
     aceptaRetiro ? "Retiro" : null,
   ].filter(Boolean).join(" + ") || "Consultar envio";
+  const hasContactoCliente = Boolean(comercio.contacto?.instagram || comercio.contacto?.telefono || comercio.contacto?.direccion || comercio.contacto?.horarios?.length > 0);
   const heroBackground = bannerUrl && showBanner && bannerEstilo !== "sin_banner"
     ? `linear-gradient(180deg, rgba(0,0,0,0.14), rgba(0,0,0,0.5)), url(${bannerUrl})`
     : `linear-gradient(135deg, ${accentColor || (isDark ? "#1E293B" : "#111827")}, ${isDark ? "#0F172A" : "#374151"})`;
@@ -743,6 +742,8 @@ export default function VistaCliente({
     const b = parseInt(hex.slice(4, 6), 16);
     return `rgba(${r}, ${g}, ${b}, ${alpha})`;
   };
+  const menuAccentSoft = colorToRgba(accentColor || (isDark ? "#F1F5F9" : "#111827"), isDark ? 0.18 : 0.1, isDark ? "rgba(255,255,255,0.14)" : "rgba(15,23,42,0.08)");
+  const menuAccentBorder = colorToRgba(accentColor || (isDark ? "#F1F5F9" : "#111827"), isDark ? 0.42 : 0.22, isDark ? "rgba(255,255,255,0.28)" : "rgba(15,23,42,0.16)");
   const isDarkHexColor = (value) => {
     const raw = String(value || "").trim();
     const match = raw.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
@@ -1190,23 +1191,26 @@ export default function VistaCliente({
     const envioCosto = Number(envioSeleccionado?.costo ?? 0);
     const sinDescuento = carrito.reduce((a, c) => a + c.precio * c.qty, 0);
     const ahorro = sinDescuento - subtotal;
-    return <div style={{ ...checkoutCardBase, padding: compact ? "12px 14px" : "14px 16px", marginBottom: 16, background: checkoutSoftBg, boxShadow: "none" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: 13, padding: "3px 0" }}>
-        <span style={{ color: T.textSec }}>{totalItems} {totalItems === 1 ? "producto" : "productos"}</span>
-        <span style={{ fontWeight: 700 }}>$ {formatMoney(subtotal)}</span>
+    return <div style={{ ...checkoutCardBase, padding: compact ? "12px 14px" : "15px 16px", marginBottom: 16, background: checkoutSoftBg, boxShadow: "none" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, fontSize: 13, padding: "3px 0" }}>
+        <span style={{ color: T.textSec, display: "grid", gap: 1 }}>
+          <span>Productos</span>
+          <span style={{ fontSize: 11, opacity: 0.85 }}>{totalItems} {totalItems === 1 ? "item" : "items"}</span>
+        </span>
+        <span style={{ fontWeight: 750 }}>$ {formatMoney(subtotal)}</span>
       </div>
       {ahorro > 0 && <div style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: 13, color: "#16A34A", padding: "3px 0" }}>
         <span>Descuento por volumen</span>
         <span style={{ fontWeight: 800 }}>- $ {formatMoney(ahorro)}</span>
       </div>}
-      {includeEnvio && envioSeleccionado && <div style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: 13, padding: "3px 0" }}>
+      {includeEnvio && envioSeleccionado && <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, fontSize: 13, padding: "6px 0 3px" }}>
         <span style={{ color: T.textSec }}>{envioSeleccionado.tipo}</span>
-        <span style={{ fontWeight: 700 }}>{envioCosto === 0 ? "Gratis" : `$ ${formatMoney(envioCosto)}`}</span>
+        <span style={{ fontWeight: 750 }}>{envioCosto === 0 ? "Gratis" : `$ ${formatMoney(envioCosto)}`}</span>
       </div>}
-      <Divider m="8px 0" />
+      <Divider m="10px 0" />
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12 }}>
         <span style={{ fontSize: 14, color: T.textSec }}>Total</span>
-        <span style={{ fontSize: 20, fontWeight: 900, fontVariantNumeric: "tabular-nums" }}>$ {formatMoney(includeEnvio && envioSeleccionado ? total : subtotal)}</span>
+        <span style={{ fontSize: 22, fontWeight: 950, fontVariantNumeric: "tabular-nums", letterSpacing: 0 }}>$ {formatMoney(includeEnvio && envioSeleccionado ? total : subtotal)}</span>
       </div>
     </div>;
   }
@@ -1332,8 +1336,6 @@ export default function VistaCliente({
           </div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <span style={{ borderRadius: 999, padding: "7px 10px", background: "rgba(255,255,255,0.18)", border: "1px solid rgba(255,255,255,0.24)", color: "#fff", fontSize: 12, fontWeight: 700 }}>{serviciosResumen}</span>
-            <span style={{ borderRadius: 999, padding: "7px 10px", background: "rgba(255,255,255,0.18)", border: "1px solid rgba(255,255,255,0.24)", color: "#fff", fontSize: 12, fontWeight: 700 }}>{menuItemsLabel}</span>
-            {cats.length > 0 && <span style={{ borderRadius: 999, padding: "7px 10px", background: "rgba(255,255,255,0.18)", border: "1px solid rgba(255,255,255,0.24)", color: "#fff", fontSize: 12, fontWeight: 700 }}>{categoriasLabel}</span>}
           </div>
         </div>
       </div>
@@ -1352,18 +1354,7 @@ export default function VistaCliente({
         <div style={{ fontSize: 13, color: "#8A6010", marginTop: 3, lineHeight: 1.5 }}>Los pedidos pueden presentar demoras debido a las condiciones climáticas. Agradecemos su comprensión y paciencia.</div>
       </div>
     </div>}
-    {(comercio.contacto?.instagram || comercio.contacto?.telefono || comercio.contacto?.direccion || comercio.contacto?.horarios?.length > 0) && <ContactoClientePanel contacto={comercio.contacto} abierto={comercioAbierto} theme={{ bgCard: T.bgCard, softBg: T.bg, text: T.text, textSec: T.textSec, border: T.border }} />}
-    <div style={{ ...S.card, marginBottom: 12, padding: "13px 14px", display: "flex", alignItems: "center", gap: 10, background: T.bgCard, border: T.cardBorder, borderRadius: T.cardRadius }}>
-      <Dot color={deliveryDisponible ? STATUS.success.lighter : STATUS.error.main} />
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 14, fontWeight: 500, color: deliveryDisponible ? (isDark ? "#6EE7B7" : "#0E5A43") : (isDark ? "#FCA5A5" : "#8E2626") }}>
-          {deliveryDisponible ? "Delivery disponible" : "Delivery no disponible"}
-        </div>
-        <div style={{ fontSize: 12, color: T.textSec, marginTop: 2 }}>
-          {deliveryMensaje}
-        </div>
-      </div>
-    </div>
+    {hasContactoCliente && <ContactoClientePanel contacto={comercio.contacto} abierto={comercioAbierto} theme={{ bgCard: T.bgCard, softBg: T.bg, text: T.text, textSec: T.textSec, border: T.border }} />}
     {trackingDisponible&&typeof onOpenTracking==="function"&&<div style={{marginBottom:12}}>
       <Btn full onClick={() => onOpenTracking(trackingDisponible)}>Seguir ultimo pedido</Btn>
     </div>}
@@ -1476,7 +1467,24 @@ export default function VistaCliente({
                 {item.precioOriginal > 0 && <span style={{ fontSize: 13, color: T.textSec, textDecoration: "line-through" }}>$ {formatMoney(item.precioOriginal)}</span>}
                 {(() => { const us = getItemUnidadesActivas(item); if (us.length > 1) return null; return <span style={{ fontSize: 16, fontWeight: 800, color: item.precioOriginal > 0 ? STATUS.error.urgent : T.text }}>{getItemPrecioResumen(item)}</span>; })()}
                 {item.disponibleParaDelivery === false && <Chip c="amber" small>Solo retiro</Chip>}
-                {enC > 0 && <Chip c="green">{enC} en pedido</Chip>}
+                {enC > 0 && <span style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 5,
+                  minHeight: 22,
+                  padding: "3px 8px",
+                  borderRadius: 999,
+                  background: menuAccentSoft,
+                  border: `1px solid ${menuAccentBorder}`,
+                  color: accentColor || T.text,
+                  fontSize: 11,
+                  fontWeight: 850,
+                  lineHeight: 1,
+                  whiteSpace: "nowrap",
+                }}>
+                  <span style={{ width: 6, height: 6, borderRadius: 999, background: accentColor || T.text, opacity: 0.9 }} />
+                  {enC} en pedido
+                </span>}
               </div>
               {item.grupoVolumen && Array.isArray(item.escalaVolumen) && item.escalaVolumen.length > 0 && <div style={{ marginTop: 6, fontSize: 12, color: "#16A34A", lineHeight: 1.35 }}>
                 Combiná: {getEscalasCompactasTexto(item.escalaVolumen)}
@@ -1635,7 +1643,7 @@ export default function VistaCliente({
     </div>
     {enviosActivos.length === 0 && <div style={{ ...checkoutCardBase, padding: "14px 16px", marginBottom: 16, fontSize: 14, color: T.textSec }}>No hay tipos de envio activos.</div>}
     {carritoTieneSoloRetiro && <div style={{ ...S.card, padding: "12px 14px", marginBottom: 12, fontSize: 13, color: "#7A4F00", background: "#FFF8E1", borderColor: "#F5C842" }}>Este pedido incluye productos solo para retiro en local. El delivery queda deshabilitado.</div>}
-    {envioSelActual && <div style={{ ...checkoutCardBase, background: checkoutSoftBg, boxShadow: "none", padding: "12px 16px", marginBottom: 16, display: "flex", justifyContent: "space-between", fontSize: 14 }}><span style={{ color: T.textSec }}>Total estimado</span><span style={{ fontWeight: 800 }}>$ {(subtotal + envioSelActual.costo).toLocaleString("es-AR")}</span></div>}
+    {envioSelActual && <CheckoutSummary includeEnvio compact />}
     <CheckoutPrimaryButton disabled={!envioSelActual} onClick={() => setStep("pago")}>Elegir pago</CheckoutPrimaryButton>
   </div>;
 
@@ -1688,7 +1696,7 @@ export default function VistaCliente({
     </div>
     {!envioSeleccionado && <div style={{ ...checkoutCardBase, padding: "14px 16px", marginBottom: 16, fontSize: 14, color: T.textSec }}>Selecciona un tipo de envio disponible para continuar.</div>}
     {!orderBackendReady && <div style={{ ...S.card, padding: "14px 16px", marginBottom: 16, fontSize: 14, color: "var(--color-text-danger)", background: "var(--color-background-danger)", border: "1px solid var(--color-border-danger)" }}>Conexion con base de datos no disponible. No se pueden enviar pedidos ahora.</div>}
-    {pagoSel && envioSeleccionado && <><div style={{ ...checkoutCardBase, background: checkoutSoftBg, boxShadow: "none", padding: "14px 16px", marginBottom: 16 }}>{carrito.map((c) => <div key={c.key} style={{ display: "flex", justifyContent: "space-between", fontSize: 14, padding: "3px 0" }}><span style={{ color: T.textSec }}>{c.nombre} {c.qty}</span><span>$ {formatMoney(c.precio * c.qty)}</span></div>)}<Divider m="8px 0" /><div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, padding: "3px 0" }}><span style={{ color: T.textSec }}>{envioSeleccionado?.tipo}</span><span>{envioSeleccionado?.costo === 0 ? "Gratis" : `$ ${formatMoney(envioSeleccionado?.costo)}`}</span></div><div style={{ display: "flex", justifyContent: "space-between", fontSize: 16, fontWeight: 800, paddingTop: 8 }}><span>Total</span><span>$ {formatMoney(total)}</span></div></div>
+    {pagoSel && envioSeleccionado && <><CheckoutSummary includeEnvio />
       {pagoEsEfectivo && <div style={{ marginBottom: 14 }}>
         <Field label="Pagas con ($)" hint={`Total: $ ${total.toLocaleString("es-AR")}`}>
           <input aria-label="Monto de dinero en efectivo" type="number" min={total} step="1" value={efectivoCon} onChange={(e) => setEfectivoCon(e.target.value)} placeholder={`Ej: ${Math.ceil(total / 1000) * 1000}`} style={checkoutFieldStyle} />
