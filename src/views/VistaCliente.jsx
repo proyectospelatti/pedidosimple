@@ -731,6 +731,84 @@ export default function VistaCliente({
     ? `${accentColor}24`
     : isDark ? "rgba(255,255,255,0.08)" : "rgba(255,255,255,0.62)";
   const productImageFallbackIconColor = accentColor || (isDark ? "#CBD5E1" : "#0F766E");
+  const colorToRgba = (value, alpha, fallback) => {
+    const raw = String(value || "").trim();
+    const match = raw.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+    if (!match) return fallback;
+    const hex = match[1].length === 3
+      ? match[1].split("").map((ch) => `${ch}${ch}`).join("")
+      : match[1];
+    const r = parseInt(hex.slice(0, 2), 16);
+    const g = parseInt(hex.slice(2, 4), 16);
+    const b = parseInt(hex.slice(4, 6), 16);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  };
+  const isDarkHexColor = (value) => {
+    const raw = String(value || "").trim();
+    const match = raw.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+    if (!match) return false;
+    const hex = match[1].length === 3
+      ? match[1].split("").map((ch) => `${ch}${ch}`).join("")
+      : match[1];
+    const r = parseInt(hex.slice(0, 2), 16);
+    const g = parseInt(hex.slice(2, 4), 16);
+    const b = parseInt(hex.slice(4, 6), 16);
+    return (r * 0.299 + g * 0.587 + b * 0.114) < 92;
+  };
+  const prefersDarkSurface = typeof window !== "undefined"
+    && typeof window.matchMedia === "function"
+    && window.matchMedia("(prefers-color-scheme: dark)").matches;
+  const checkoutUsesDarkSurface = isDark || isMinimal || prefersDarkSurface || isDarkHexColor(colorFondo);
+  const checkoutTintColor = colorTextoGeneral || accentColor || (isDark ? "#FFFFFF" : "#111827");
+  const checkoutSoftBg = checkoutUsesDarkSurface
+    ? "rgba(255,255,255,0.12)"
+    : hasCustom
+      ? colorToRgba(checkoutTintColor, 0.14, "rgba(255,255,255,0.12)")
+      : "rgba(15,23,42,0.055)";
+  const checkoutPanelBorder = checkoutUsesDarkSurface
+    ? "1px solid rgba(226,232,240,0.22)"
+    : hasCustom
+      ? `1px solid ${colorToRgba(checkoutTintColor, 0.26, "rgba(255,255,255,0.28)")}`
+      : "1px solid rgba(15,23,42,0.1)";
+  const checkoutInputBg = checkoutUsesDarkSurface ? "rgba(0,0,0,0.22)" : T.bgCard;
+  const checkoutPagePaddingX = "2px";
+  const checkoutPageBase = {
+    maxWidth: 600,
+    margin: "0 auto",
+    boxSizing: "border-box",
+    background: T.bg,
+    color: T.text,
+    fontFamily: fuente.family,
+    minHeight: "100vh",
+  };
+  const checkoutCardBase = {
+    ...S.card,
+    background: T.bgCard,
+    border: checkoutPanelBorder,
+    borderRadius: T.cardRadius,
+    boxShadow: isModern || hasCustom || isDark ? "0 14px 30px rgba(0,0,0,0.18), inset 0 1px 0 rgba(255,255,255,0.04)" : T.cardShadow,
+    color: T.text,
+  };
+  const checkoutFieldStyle = {
+    width: "100%",
+    boxSizing: "border-box",
+    background: checkoutInputBg,
+    border: `1px solid ${T.searchBorder}`,
+    color: T.text,
+    borderRadius: isModern ? 12 : isMinimal ? 10 : 0,
+  };
+  const themedPrimaryButtonStyle = {
+    width: "100%",
+    minHeight: 46,
+    border: T.btnBorder,
+    borderRadius: isModern ? 14 : isMinimal ? 12 : 0,
+    background: T.btnBg,
+    color: T.btnText,
+    fontWeight: 850,
+    fontSize: 15,
+    cursor: "pointer",
+    boxShadow: isModern ? `0 12px 24px ${accentColor ? `${accentColor}33` : "rgba(15,23,42,0.18)"}` : "none",
+  };
 
   useEffect(() => {
     onCheckMercadoPagoConfigRef.current = onCheckMercadoPagoConfig;
@@ -1062,16 +1140,91 @@ export default function VistaCliente({
 
   function StepBar() {
     if (step === "menu" || step === "confirmado") return null;
-    const labels = ["Pedido", "Tus datos", "Envio", "Pago"];
-    return <div style={{ display: "flex", alignItems: "center", gap: 4, marginBottom: 20 }}>
-      {labels.map((l, i) => <div key={l} style={{ display: "flex", alignItems: "center", gap: 4 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
-          <div style={{ width: 22, height: 22, borderRadius: 999, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 500, background: i < si - 1 ? "#1D9E75" : i === si - 1 ? "var(--color-text-primary)" : "var(--color-background-secondary)", color: i <= si - 1 ? "#fff" : "var(--color-text-secondary)" }}>{i < si - 1 ? "" : i + 1}</div>
-          <span style={{ fontSize: 12, color: i === si - 1 ? "var(--color-text-primary)" : "var(--color-text-secondary)", fontWeight: i === si - 1 ? 500 : 400 }}>{l}</span>
+    const labels = ["Ped.", "Datos", "Env.", "Pago"];
+    return <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 7, marginBottom: 18 }}>
+      {labels.map((l, i) => {
+        const done = i < si - 1;
+        const active = i === si - 1;
+        const markerBg = done ? "#1D9E75" : active ? "#3F6FB5" : "var(--color-background-secondary)";
+        return <div key={l} style={{ minWidth: 0 }}>
+        <div style={{ height: 4, borderRadius: 999, background: markerBg, marginBottom: 7 }} />
+        <div style={{ display: "flex", alignItems: "center", gap: 4, minWidth: 0 }}>
+          <div style={{ width: 20, height: 20, borderRadius: 999, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 10.5, fontWeight: 800, background: markerBg, color: done || active ? "#fff" : T.textSec, flexShrink: 0 }}>{done ? "✓" : i + 1}</div>
+          <span style={{ fontSize: 10.8, color: active ? T.text : T.textSec, fontWeight: active ? 800 : 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{l}</span>
         </div>
-        {i < labels.length - 1 && <div style={{ width: 16, height: "0.5px", background: "var(--color-border-secondary)", margin: "0 2px" }} />}
-      </div>)}
+      </div>;
+      })}
     </div>;
+  }
+
+  function CheckoutHeader({ title, subtitle, backTo, backText = "Atras", chip }) {
+    return <div style={{ display: "grid", gap: 12, marginBottom: 18 }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+        <button
+          type="button"
+          onClick={() => setStep(backTo)}
+          style={{
+            minHeight: 38,
+            border: `1px solid ${T.border}`,
+            borderRadius: isModern ? 12 : isMinimal ? 10 : 0,
+            background: checkoutSoftBg,
+            color: T.text,
+            padding: "8px 12px",
+            fontSize: 12.5,
+            fontWeight: 800,
+            cursor: "pointer",
+          }}
+        >
+          {backText}
+        </button>
+        {chip}
+      </div>
+      <div style={{ minWidth: 0 }}>
+        <div style={{ fontWeight: 900, fontSize: 24, lineHeight: 1.08, color: T.text, letterSpacing: 0 }}>{title}</div>
+        {subtitle && <div style={{ fontSize: 13, color: T.textSec, marginTop: 6, lineHeight: 1.42, maxWidth: 360 }}>{subtitle}</div>}
+      </div>
+    </div>;
+  }
+
+  function CheckoutSummary({ includeEnvio = false, compact = false }) {
+    const envioCosto = Number(envioSeleccionado?.costo ?? 0);
+    const sinDescuento = carrito.reduce((a, c) => a + c.precio * c.qty, 0);
+    const ahorro = sinDescuento - subtotal;
+    return <div style={{ ...checkoutCardBase, padding: compact ? "12px 14px" : "14px 16px", marginBottom: 16, background: checkoutSoftBg, boxShadow: "none" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: 13, padding: "3px 0" }}>
+        <span style={{ color: T.textSec }}>{totalItems} {totalItems === 1 ? "producto" : "productos"}</span>
+        <span style={{ fontWeight: 700 }}>$ {formatMoney(subtotal)}</span>
+      </div>
+      {ahorro > 0 && <div style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: 13, color: "#16A34A", padding: "3px 0" }}>
+        <span>Descuento por volumen</span>
+        <span style={{ fontWeight: 800 }}>- $ {formatMoney(ahorro)}</span>
+      </div>}
+      {includeEnvio && envioSeleccionado && <div style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: 13, padding: "3px 0" }}>
+        <span style={{ color: T.textSec }}>{envioSeleccionado.tipo}</span>
+        <span style={{ fontWeight: 700 }}>{envioCosto === 0 ? "Gratis" : `$ ${formatMoney(envioCosto)}`}</span>
+      </div>}
+      <Divider m="8px 0" />
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12 }}>
+        <span style={{ fontSize: 14, color: T.textSec }}>Total</span>
+        <span style={{ fontSize: 20, fontWeight: 900, fontVariantNumeric: "tabular-nums" }}>$ {formatMoney(includeEnvio && envioSeleccionado ? total : subtotal)}</span>
+      </div>
+    </div>;
+  }
+
+  function CheckoutPrimaryButton({ children, disabled, onClick }) {
+    return <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      style={{
+        ...themedPrimaryButtonStyle,
+        opacity: disabled ? 0.52 : 1,
+        cursor: disabled ? "not-allowed" : "pointer",
+        filter: disabled ? "grayscale(0.15)" : "none",
+      }}
+    >
+      {children}
+    </button>;
   }
 
   if (step === "menu") return <div style={{ maxWidth: 480, margin: "0 auto", padding: "12px 4px 100px", boxSizing: "border-box", background: T.bg, color: T.text, fontFamily: fuente.family, minHeight: (isDark || hasCustom) ? "100vh" : undefined }}>
@@ -1350,29 +1503,41 @@ export default function VistaCliente({
       </button></div></div>}
   </div>;
 
-  if (step === "carrito") return <div style={{ maxWidth: 480, margin: "0 auto", padding: "24px 0" }}>
+  if (step === "carrito") return <div style={{ ...checkoutPageBase, padding: `18px ${checkoutPagePaddingX} 104px` }}>
     <StepBar />
-    <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}><Btn small onClick={() => setStep("menu")}>← Seguir eligiendo</Btn><div style={{ flex: 1, fontWeight: 500, fontSize: 18 }}>Tu pedido</div><Chip c="gray">{totalItems} {totalItems === 1 ? "item" : "items"}</Chip></div>
-    <div style={{ ...S.card, overflow: "hidden", marginBottom: 16 }}>
-      {carrito.map((c, idx, arr) => <div key={c.key}>
-        <div style={{ display: "flex", alignItems: "center", gap: 14, padding: "13px 16px" }}>
-          {c.imagen && <img src={getVersionedImageSrc(c.imagen, c.imagenVersion)} alt={c.nombre || "Producto"} style={{ width: 56, height: 56, objectFit: "cover", borderRadius: isModern ? 10 : 0, border: `0.5px solid ${T.border}`, flexShrink: 0 }} />}
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 15 }}>{c.nombre}</div>
-            <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 3 }}>{c.ingredientes.map((g) => formatIngredienteTexto(g)).filter(Boolean).join(", ")}</div>
+    <CheckoutHeader
+      title="Revisa tu pedido"
+      subtitle="Ajusta cantidades o elimina productos antes de continuar."
+      backTo="menu"
+      backText="Seguir eligiendo"
+      chip={<Chip c="gray">{totalItems} {totalItems === 1 ? "item" : "items"}</Chip>}
+    />
+    <div style={{ display: "grid", gap: 10, marginBottom: 14 }}>
+      {carrito.map((c, idx) => <div key={c.key} style={{ ...checkoutCardBase, overflow: "hidden", background: checkoutSoftBg }}>
+        <div style={{ display: "grid", gridTemplateColumns: c.imagen ? "58px minmax(0, 1fr)" : "minmax(0, 1fr)", gap: 12, padding: "16px" }}>
+          {c.imagen && <img src={getVersionedImageSrc(c.imagen, c.imagenVersion)} alt={c.nombre || "Producto"} style={{ width: 58, height: 58, objectFit: "cover", borderRadius: isModern ? 10 : 0, border: `0.5px solid ${T.border}`, flexShrink: 0 }} />}
+          <div style={{ minWidth: 0, display: "grid", gap: 12 }}>
+            <div style={{ minWidth: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: 10, alignItems: "start" }}>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: 16, fontWeight: 900, lineHeight: 1.2, color: T.text }}>{c.nombre}</div>
+                <div style={{ fontSize: 12, color: T.textSec, marginTop: 4, lineHeight: 1.35 }}>{c.ingredientes.map((g) => formatIngredienteTexto(g)).filter(Boolean).join(", ")}</div>
+              </div>
+              <span style={{ fontSize: 15, fontWeight: 900, minWidth: 84, textAlign: "right", fontVariantNumeric: "tabular-nums", color: T.text }}>$ {formatMoney(c.precio * c.qty)}</span>
             {Array.isArray(c.ingredientesQuitados) && c.ingredientesQuitados.length > 0 && (
-              <div style={{ fontSize: 12, color: "#B45309", marginTop: 2 }}>
+              <div style={{ gridColumn: "1 / -1", fontSize: 12, color: "#B45309", marginTop: 2 }}>
                 Sin: {c.ingredientesQuitados.map((g) => String(g?.nombre || "").trim()).filter(Boolean).join(", ")}
               </div>
             )}
+            </div>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+              <div style={{ display: "inline-flex", alignItems: "center", border: `1px solid ${T.searchBorder}`, background: checkoutSoftBg, borderRadius: 999, overflow: "hidden", minHeight: 36 }}>
+                <button aria-label={`Disminuir cantidad de ${c.nombre}`} onClick={() => setCarrito((p) => p.map((x) => x.key === c.key ? { ...x, qty: x.qty - 1 } : x).filter((x) => x.qty > 0))} style={{ width: 36, height: 36, border: "none", borderRadius: 0, background: "transparent", color: T.text, cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center" }}>-</button>
+                <span style={{ fontSize: 15, fontWeight: 800, minWidth: 28, textAlign: "center" }}>{c.qty}</span>
+                <button aria-label={`Aumentar cantidad de ${c.nombre}`} onClick={() => setCarrito((p) => p.map((x) => x.key === c.key ? { ...x, qty: x.qty + 1 } : x))} style={{ width: 36, height: 36, border: "none", borderRadius: 0, background: "transparent", color: T.text, cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center" }}>+</button>
+              </div>
+              <button title="Eliminar item" onClick={() => setCarrito((p) => p.filter((x) => x.key !== c.key))} style={{ height: 36, padding: "0 12px", borderRadius: 999, border: "0.5px solid #E5A4A4", background: "#FFF4F4", color: "#B63A3A", cursor: "pointer", fontSize: 12, fontWeight: 800 }}>Quitar</button>
+            </div>
           </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
-            <button aria-label={`Disminuir cantidad de ${c.nombre}`} onClick={() => setCarrito((p) => p.map((x) => x.key === c.key ? { ...x, qty: x.qty - 1 } : x).filter((x) => x.qty > 0))} style={{ width: 30, height: 30, borderRadius: 999, border: "0.5px solid var(--color-border-secondary)", background: "none", cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center" }}>-</button>
-            <span style={{ fontSize: 15, fontWeight: 500, minWidth: 18, textAlign: "center" }}>{c.qty}</span>
-            <button aria-label={`Aumentar cantidad de ${c.nombre}`} onClick={() => setCarrito((p) => p.map((x) => x.key === c.key ? { ...x, qty: x.qty + 1 } : x))} style={{ width: 30, height: 30, borderRadius: 999, border: "0.5px solid var(--color-border-secondary)", background: "none", cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center" }}>+</button>
-            <button title="Eliminar item" onClick={() => setCarrito((p) => p.filter((x) => x.key !== c.key))} style={{ height: 30, padding: "0 10px", borderRadius: 999, border: "0.5px solid #E5A4A4", background: "#FFF4F4", color: "#B63A3A", cursor: "pointer", fontSize: 12, fontWeight: 500 }}>Quitar</button>
-          </div>
-          <span style={{ fontSize: 14, fontWeight: 500, minWidth: 80, textAlign: "right" }}>$ {formatMoney(c.precio * c.qty)}</span>
         </div>
         {(() => {
           if (!c.grupoVolumen || !(c.escalaVolumen || []).length) return null;
@@ -1392,27 +1557,33 @@ export default function VistaCliente({
             {activa && !siguiente && <span style={{ color: "var(--color-text-tertiary)" }}>Tenés {totalGrupo} {totalGrupo === 1 ? "unidad" : "unidades"} combinadas en este grupo.</span>}
           </div>;
         })()}
-        {idx < arr.length - 1 && <Divider />}
       </div>)}
     </div>
     {carrito.length === 0 && <div style={{ ...S.card, padding: "14px 16px", marginBottom: 16, fontSize: 14, color: "var(--color-text-secondary)" }}>Tu carrito esta vacio. Agrega productos para continuar.</div>}
     {mitadSinCompletar && <div style={{ ...S.card, padding: "12px 16px", marginBottom: 12, fontSize: 13, color: "#7A4F00", background: "#FFF8E1", borderColor: "#F5C842", display: "flex", alignItems: "center", gap: 8 }}>⚠ Te falta 1 mitad para completar la pizza. Agregá otra mitad antes de continuar.</div>}
-    {(() => {
-      const sinDescuento = carrito.reduce((a, c) => a + c.precio * c.qty, 0);
-      const ahorro = sinDescuento - subtotal;
-      return ahorro > 0 ? <div style={{ display: "flex", justifyContent: "space-between", padding: "4px 4px 6px", fontSize: 13, color: "#16A34A" }}><span>Descuento por volumen</span><span style={{ fontWeight: 600 }}>- $ {formatMoney(ahorro)}</span></div> : null;
-    })()}
-    <div style={{ display: "flex", justifyContent: "space-between", padding: "4px 4px 16px", fontSize: 15 }}><span style={{ color: "var(--color-text-secondary)" }}>Subtotal</span><span style={{ fontWeight: 500 }}>$ {subtotal.toLocaleString("es-AR")}</span></div>
-    <Btn primary full disabled={carrito.length === 0 || mitadSinCompletar} onClick={() => setStep("datos")}>Continuar </Btn>
+    {carrito.length > 0 && <CheckoutSummary />}
+    <div className={(isDark || hasCustom) ? undefined : "glass-panel"} style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 60, borderTop: `1px solid ${T.border}`, background: T.stickyBg || T.bg }}>
+      <div style={{ width: "calc(100% - 24px)", maxWidth: 600, margin: "0 auto", boxSizing: "border-box", padding: `12px ${checkoutPagePaddingX} calc(16px + env(safe-area-inset-bottom, 0px))`, display: "grid", gap: 10 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12 }}>
+          <span style={{ fontSize: 13, color: T.textSec }}>Subtotal</span>
+          <span style={{ fontSize: 19, fontWeight: 900 }}>$ {subtotal.toLocaleString("es-AR")}</span>
+        </div>
+        <CheckoutPrimaryButton disabled={carrito.length === 0 || mitadSinCompletar} onClick={() => setStep("datos")}>Continuar con mis datos</CheckoutPrimaryButton>
+      </div>
+    </div>
   </div>;
 
-  if (step === "datos") return <div style={{ maxWidth: 480, margin: "0 auto", padding: "24px 0" }}>
+  if (step === "datos") return <div style={{ ...checkoutPageBase, padding: `18px ${checkoutPagePaddingX} 28px` }}>
     <StepBar />
-    <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}><Btn ghost small onClick={() => setStep("carrito")}>Atras</Btn><div style={{ fontWeight: 500, fontSize: 18 }}>Tus datos</div></div>
-    <div style={{ display: "grid", gap: 14, marginBottom: 20 }}>
-      <Field label="Nombre completo"><input value={clienteForm.nombre} onChange={(e) => setClienteForm((f) => ({ ...f, nombre: e.target.value }))} placeholder="Maria Garcia" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
-      <Field label="Telefono"><input type="tel" value={clienteForm.telefono || ""} onChange={(e) => setClienteForm((f) => ({ ...f, telefono: e.target.value }))} placeholder="11 4567-8901" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
-      <Field label="Direccion / referencia"><input value={clienteForm.direccion} onChange={(e) => setClienteForm((f) => ({ ...f, direccion: e.target.value }))} placeholder="Av. Corrientes 1234, CABA" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
+    <CheckoutHeader
+      title="Tus datos"
+      subtitle="Los usamos para identificar el pedido y coordinar la entrega o el retiro."
+      backTo="carrito"
+    />
+    <div style={{ ...checkoutCardBase, padding: "16px", marginBottom: 16, display: "grid", gap: 14 }}>
+      <Field label="Nombre completo"><input autoComplete="name" value={clienteForm.nombre} onChange={(e) => setClienteForm((f) => ({ ...f, nombre: e.target.value }))} placeholder="Maria Garcia" style={checkoutFieldStyle} /></Field>
+      <Field label="Telefono" hint="WhatsApp o celular"><input autoComplete="tel" inputMode="tel" type="tel" value={clienteForm.telefono || ""} onChange={(e) => setClienteForm((f) => ({ ...f, telefono: e.target.value }))} placeholder="11 4567-8901" style={checkoutFieldStyle} /></Field>
+      <Field label="Direccion / referencia" hint="Calle, altura, piso o seña"><input autoComplete="street-address" value={clienteForm.direccion} onChange={(e) => setClienteForm((f) => ({ ...f, direccion: e.target.value }))} placeholder="Av. Corrientes 1234, CABA" style={checkoutFieldStyle} /></Field>
       <Field label="Comentario para el pedido (opcional)">
         <textarea
           value={comentarioPedido}
@@ -1420,55 +1591,58 @@ export default function VistaCliente({
           placeholder="Ej: Sin cebolla, tocar timbre 2 veces, etc."
           rows={3}
           maxLength={280}
-          style={{ width: "100%", boxSizing: "border-box", resize: "vertical", minHeight: 72, fontFamily: "inherit" }}
+          style={{ ...checkoutFieldStyle, resize: "vertical", minHeight: 72, fontFamily: "inherit" }}
         />
       </Field>
     </div>
-    <Btn primary full disabled={!clienteForm.nombre.trim() || !clienteForm.telefono?.trim() || !clienteForm.direccion.trim()} onClick={() => setStep("envio")}>Continuar </Btn>
+    <CheckoutSummary compact />
+    {(!clienteForm.nombre.trim() || !clienteForm.telefono?.trim() || !clienteForm.direccion.trim()) && <div style={{ fontSize: 12, color: T.textSec, margin: "-4px 2px 12px", lineHeight: 1.45 }}>Completá nombre, telefono y direccion para seguir.</div>}
+    <CheckoutPrimaryButton disabled={!clienteForm.nombre.trim() || !clienteForm.telefono?.trim() || !clienteForm.direccion.trim()} onClick={() => setStep("envio")}>Elegir entrega</CheckoutPrimaryButton>
   </div>;
 
-  if (step === "envio") return <div style={{ maxWidth: 480, margin: "0 auto", padding: "24px 0" }}>
+  if (step === "envio") return <div style={{ ...checkoutPageBase, padding: `18px ${checkoutPagePaddingX} 28px` }}>
     <StepBar />
-    <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}><Btn ghost small onClick={() => setStep("datos")}>Atras</Btn><div style={{ fontWeight: 500, fontSize: 18 }}>Tipo de envio</div></div>
-    <div style={{ display: "grid", gap: 8, marginBottom: 16 }}>
+    <CheckoutHeader title="Tipo de envio" subtitle="Elegí cómo querés recibir tu pedido." backTo="datos" />
+    <div style={{ display: "grid", gap: 10, marginBottom: 16 }}>
       {enviosActivos.map((e) => {
         const estaCerrado = !e.abierto;
         return <div
           key={e.id}
           onClick={() => { if (!estaCerrado) setEnvioSel(e); }}
           style={{
-            ...S.card,
+            ...checkoutCardBase,
             padding: "14px 16px",
             cursor: estaCerrado ? "not-allowed" : "pointer",
             display: "flex",
             alignItems: "center",
             gap: 14,
             opacity: estaCerrado ? 0.6 : 1,
-            border: envioSelActual?.id === e.id ? "2px solid var(--color-text-primary)" : "0.5px solid var(--color-border-tertiary)"
+            border: envioSelActual?.id === e.id ? `2px solid ${T.btnBg}` : T.cardBorder,
+            background: envioSelActual?.id === e.id ? checkoutSoftBg : T.bgCard,
           }}
         >
-          <div style={{ width: 20, height: 20, borderRadius: 0, border: `2px solid ${envioSelActual?.id === e.id ? "var(--color-text-primary)" : "var(--color-border-secondary)"}`, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{envioSelActual?.id === e.id && <div style={{ width: 10, height: 10, borderRadius: 0, background: "var(--color-text-primary)" }} />}</div>
+          <div style={{ width: 20, height: 20, borderRadius: 999, border: `2px solid ${envioSelActual?.id === e.id ? T.btnBg : T.searchBorder}`, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{envioSelActual?.id === e.id && <div style={{ width: 10, height: 10, borderRadius: 999, background: T.btnBg }} />}</div>
           <div style={{ flex: 1 }}>
-            <div style={{ fontSize: 15 }}>{e.tipo}</div>
-            <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 2 }}>{e.costo === 0 ? "Sin costo adicional" : `+ $ ${e.costo.toLocaleString("es-AR")}`}</div>
-            {e.cerradoPorPedidos && <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 4 }}>No disponible fuera del horario de pedidos{formatHorarioHoy(hoy) ? `  Hoy: ${formatHorarioHoy(hoy)}` : ""}</div>}
-            {!e.cerradoPorPedidos && e.usaHorarioPropio && <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 4 }}>{e.abierto ? "Disponible ahora" : "Cerrado ahora"}{formatHorarioHoy(e.hoyHorario) ? `  Hoy: ${formatHorarioHoy(e.hoyHorario)}` : ""}</div>}
+            <div style={{ fontSize: 15, color: T.text, fontWeight: 750 }}>{e.tipo}</div>
+            <div style={{ fontSize: 13, color: T.textSec, marginTop: 2 }}>{e.costo === 0 ? "Sin costo adicional" : `+ $ ${e.costo.toLocaleString("es-AR")}`}</div>
+            {e.cerradoPorPedidos && <div style={{ fontSize: 12, color: T.textSec, marginTop: 4 }}>No disponible fuera del horario de pedidos{formatHorarioHoy(hoy) ? `  Hoy: ${formatHorarioHoy(hoy)}` : ""}</div>}
+            {!e.cerradoPorPedidos && e.usaHorarioPropio && <div style={{ fontSize: 12, color: T.textSec, marginTop: 4 }}>{e.abierto ? "Disponible ahora" : "Cerrado ahora"}{formatHorarioHoy(e.hoyHorario) ? `  Hoy: ${formatHorarioHoy(e.hoyHorario)}` : ""}</div>}
           </div>
           {envioSelActual?.id === e.id && <Chip c="green">Seleccionado</Chip>}
           {estaCerrado && <Chip c="red">Cerrado</Chip>}
         </div>;
       })}
     </div>
-    {enviosActivos.length === 0 && <div style={{ ...S.card, padding: "14px 16px", marginBottom: 16, fontSize: 14, color: "var(--color-text-secondary)" }}>No hay tipos de envio activos.</div>}
+    {enviosActivos.length === 0 && <div style={{ ...checkoutCardBase, padding: "14px 16px", marginBottom: 16, fontSize: 14, color: T.textSec }}>No hay tipos de envio activos.</div>}
     {carritoTieneSoloRetiro && <div style={{ ...S.card, padding: "12px 14px", marginBottom: 12, fontSize: 13, color: "#7A4F00", background: "#FFF8E1", borderColor: "#F5C842" }}>Este pedido incluye productos solo para retiro en local. El delivery queda deshabilitado.</div>}
-    {envioSelActual && <div style={{ background: "var(--color-background-secondary)", borderRadius: R.lg, padding: "12px 16px", marginBottom: 16, display: "flex", justifyContent: "space-between", fontSize: 14 }}><span style={{ color: "var(--color-text-secondary)" }}>Total estimado</span><span style={{ fontWeight: 500 }}>$ {(subtotal + envioSelActual.costo).toLocaleString("es-AR")}</span></div>}
-    <Btn primary full disabled={!envioSelActual} onClick={() => setStep("pago")}>Elegir pago </Btn>
+    {envioSelActual && <div style={{ ...checkoutCardBase, background: checkoutSoftBg, boxShadow: "none", padding: "12px 16px", marginBottom: 16, display: "flex", justifyContent: "space-between", fontSize: 14 }}><span style={{ color: T.textSec }}>Total estimado</span><span style={{ fontWeight: 800 }}>$ {(subtotal + envioSelActual.costo).toLocaleString("es-AR")}</span></div>}
+    <CheckoutPrimaryButton disabled={!envioSelActual} onClick={() => setStep("pago")}>Elegir pago</CheckoutPrimaryButton>
   </div>;
 
-  if (step === "pago") return <div style={{ maxWidth: 480, margin: "0 auto", padding: "24px 0" }}>
+  if (step === "pago") return <div style={{ ...checkoutPageBase, padding: `18px ${checkoutPagePaddingX} 28px` }}>
     <StepBar />
-    <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}><Btn ghost small onClick={() => setStep("envio")}>Atras</Btn><div style={{ fontWeight: 500, fontSize: 18 }}>Metodo de pago</div></div>
-    <div style={{ display: "grid", gap: 8, marginBottom: 16 }}>
+    <CheckoutHeader title="Metodo de pago" subtitle="Confirmá el pago y revisá el total antes de enviar." backTo="envio" />
+    <div style={{ display: "grid", gap: 10, marginBottom: 16 }}>
       {comercio.pagos.filter((p) => p.on).map((p) => {
         const metodoTransferencia = isTransferenciaMetodo(p.metodo);
         const metodoMercadoPago = normalizeText(p.metodo) === "mercado pago";
@@ -1492,49 +1666,50 @@ export default function VistaCliente({
             if (normalizeText(p.metodo) !== "efectivo") setEfectivoCon("");
           }}
           style={{
-            ...S.card,
+            ...checkoutCardBase,
             padding: "14px 16px",
             cursor: disabled ? "not-allowed" : "pointer",
             display: "flex",
             alignItems: "center",
             gap: 14,
             opacity: disabled ? 0.55 : 1,
-            border: pagoSel?.id === p.id ? "2px solid var(--color-text-primary)" : "0.5px solid var(--color-border-tertiary)",
+            border: pagoSel?.id === p.id ? `2px solid ${T.btnBg}` : T.cardBorder,
+            background: pagoSel?.id === p.id ? checkoutSoftBg : T.bgCard,
           }}
         >
-          <div style={{ width: 20, height: 20, borderRadius: 0, border: `2px solid ${pagoSel?.id === p.id ? "var(--color-text-primary)" : "var(--color-border-secondary)"}`, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-            {pagoSel?.id === p.id && <div style={{ width: 10, height: 10, borderRadius: 0, background: "var(--color-text-primary)" }} />}
+          <div style={{ width: 20, height: 20, borderRadius: 999, border: `2px solid ${pagoSel?.id === p.id ? T.btnBg : T.searchBorder}`, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+            {pagoSel?.id === p.id && <div style={{ width: 10, height: 10, borderRadius: 999, background: T.btnBg }} />}
           </div>
-          <span style={{ flex: 1, fontSize: 15 }}>{p.metodo}</span>
+          <span style={{ flex: 1, fontSize: 15, color: T.text, fontWeight: 750 }}>{p.metodo}</span>
           {disabled && <Chip c="red" small>{mercadoPagoDisabled && mercadoPagoConfigState.loading ? "Verificando" : "No disponible"}</Chip>}
           {pagoSel?.id === p.id && !disabled && <Chip c="green">Seleccionado</Chip>}
         </div>;
       })}
     </div>
-    {!envioSeleccionado && <div style={{ ...S.card, padding: "14px 16px", marginBottom: 16, fontSize: 14, color: "var(--color-text-secondary)" }}>Selecciona un tipo de envio disponible para continuar.</div>}
+    {!envioSeleccionado && <div style={{ ...checkoutCardBase, padding: "14px 16px", marginBottom: 16, fontSize: 14, color: T.textSec }}>Selecciona un tipo de envio disponible para continuar.</div>}
     {!orderBackendReady && <div style={{ ...S.card, padding: "14px 16px", marginBottom: 16, fontSize: 14, color: "var(--color-text-danger)", background: "var(--color-background-danger)", border: "1px solid var(--color-border-danger)" }}>Conexion con base de datos no disponible. No se pueden enviar pedidos ahora.</div>}
-    {pagoSel && envioSeleccionado && <><div style={{ background: "var(--color-background-secondary)", borderRadius: R.lg, padding: "14px 16px", marginBottom: 16 }}>{carrito.map((c) => <div key={c.key} style={{ display: "flex", justifyContent: "space-between", fontSize: 14, padding: "3px 0" }}><span style={{ color: "var(--color-text-secondary)" }}>{c.nombre} {c.qty}</span><span>$ {formatMoney(c.precio * c.qty)}</span></div>)}<Divider m="8px 0" /><div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, padding: "3px 0" }}><span style={{ color: "var(--color-text-secondary)" }}>{envioSeleccionado?.tipo}</span><span>{envioSeleccionado?.costo === 0 ? "Gratis" : `$ ${formatMoney(envioSeleccionado?.costo)}`}</span></div><div style={{ display: "flex", justifyContent: "space-between", fontSize: 16, fontWeight: 500, paddingTop: 8 }}><span>Total</span><span>$ {formatMoney(total)}</span></div></div>
+    {pagoSel && envioSeleccionado && <><div style={{ ...checkoutCardBase, background: checkoutSoftBg, boxShadow: "none", padding: "14px 16px", marginBottom: 16 }}>{carrito.map((c) => <div key={c.key} style={{ display: "flex", justifyContent: "space-between", fontSize: 14, padding: "3px 0" }}><span style={{ color: T.textSec }}>{c.nombre} {c.qty}</span><span>$ {formatMoney(c.precio * c.qty)}</span></div>)}<Divider m="8px 0" /><div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, padding: "3px 0" }}><span style={{ color: T.textSec }}>{envioSeleccionado?.tipo}</span><span>{envioSeleccionado?.costo === 0 ? "Gratis" : `$ ${formatMoney(envioSeleccionado?.costo)}`}</span></div><div style={{ display: "flex", justifyContent: "space-between", fontSize: 16, fontWeight: 800, paddingTop: 8 }}><span>Total</span><span>$ {formatMoney(total)}</span></div></div>
       {pagoEsEfectivo && <div style={{ marginBottom: 14 }}>
         <Field label="Pagas con ($)" hint={`Total: $ ${total.toLocaleString("es-AR")}`}>
-          <input aria-label="Monto de dinero en efectivo" type="number" min={total} step="1" value={efectivoCon} onChange={(e) => setEfectivoCon(e.target.value)} placeholder={`Ej: ${Math.ceil(total / 1000) * 1000}`} style={{ width: "100%", boxSizing: "border-box" }} />
+          <input aria-label="Monto de dinero en efectivo" type="number" min={total} step="1" value={efectivoCon} onChange={(e) => setEfectivoCon(e.target.value)} placeholder={`Ej: ${Math.ceil(total / 1000) * 1000}`} style={checkoutFieldStyle} />
         </Field>
         {!montoEfectivoValido && <div style={{ fontSize: 12, color: "var(--color-text-danger)", marginTop: 4 }}>Ingresa un monto igual o mayor al total.</div>}
       </div>}
-      {pagoEsMercadoPago && <div style={{ marginBottom: 14, ...S.card, padding: "12px 14px", background: "var(--color-background-secondary)" }}>
-        <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>
+      {pagoEsMercadoPago && <div style={{ marginBottom: 14, ...checkoutCardBase, padding: "12px 14px", background: checkoutSoftBg, boxShadow: "none" }}>
+        <div style={{ fontSize: 13, color: T.textSec }}>
           Al confirmar, te redirigimos a Mercado Pago para completar el pago.
         </div>
         {mercadoPagoBloqueado && <div style={{ fontSize: 12, color: "var(--color-text-danger)", marginTop: 6 }}>
           {mercadoPagoMensajeBloqueo}
         </div>}
       </div>}
-      {pagoEsTransferencia && <div style={{ marginBottom: 14, ...S.card, padding: "12px 14px", background: "var(--color-background-secondary)" }}>
-        <div style={{ fontSize: 12, fontWeight: 600, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: .7, marginBottom: 8 }}>Datos para transferencia</div>
+      {pagoEsTransferencia && <div style={{ marginBottom: 14, ...checkoutCardBase, padding: "12px 14px", background: checkoutSoftBg, boxShadow: "none" }}>
+        <div style={{ fontSize: 12, fontWeight: 600, color: T.textSec, textTransform: "uppercase", letterSpacing: .7, marginBottom: 8 }}>Datos para transferencia</div>
         {!transferenciaConfigurada && <div style={{ fontSize: 12, color: "var(--color-text-danger)" }}>Este comercio aun no configuro alias o CBU/CVU.</div>}
-        {transferenciaInfo.titular && <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 13, padding: "2px 0" }}><span style={{ color: "var(--color-text-secondary)" }}>Titular</span><span style={{ textAlign: "right" }}>{transferenciaInfo.titular}</span></div>}
-        {transferenciaInfo.alias && <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 13, padding: "2px 0" }}><span style={{ color: "var(--color-text-secondary)" }}>Alias</span><span style={{ textAlign: "right" }}>{transferenciaInfo.alias}</span></div>}
-        {transferenciaInfo.cbu && <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 13, padding: "2px 0" }}><span style={{ color: "var(--color-text-secondary)" }}>CBU</span><span style={{ textAlign: "right" }}>{transferenciaInfo.cbu}</span></div>}
-        {transferenciaInfo.cuit && <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 13, padding: "2px 0" }}><span style={{ color: "var(--color-text-secondary)" }}>CUIT</span><span style={{ textAlign: "right" }}>{transferenciaInfo.cuit}</span></div>}
+        {transferenciaInfo.titular && <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 13, padding: "2px 0" }}><span style={{ color: T.textSec }}>Titular</span><span style={{ textAlign: "right" }}>{transferenciaInfo.titular}</span></div>}
+        {transferenciaInfo.alias && <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 13, padding: "2px 0" }}><span style={{ color: T.textSec }}>Alias</span><span style={{ textAlign: "right" }}>{transferenciaInfo.alias}</span></div>}
+        {transferenciaInfo.cbu && <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 13, padding: "2px 0" }}><span style={{ color: T.textSec }}>CBU</span><span style={{ textAlign: "right" }}>{transferenciaInfo.cbu}</span></div>}
+        {transferenciaInfo.cuit && <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 13, padding: "2px 0" }}><span style={{ color: T.textSec }}>CUIT</span><span style={{ textAlign: "right" }}>{transferenciaInfo.cuit}</span></div>}
         {transferenciaWhatsapp && <div style={{ marginTop: 8 }}>
           <a href={transferenciaWhatsapp} target="_blank" rel="noreferrer" style={{ fontSize: 13, textDecoration: "none", color: "#085041", fontWeight: 600 }}>
             Enviar comprobante por WhatsApp
@@ -1542,7 +1717,7 @@ export default function VistaCliente({
         </div>}
       </div>}
       {mitadSinCompletar && <div style={{ ...S.card, padding: "12px 16px", marginBottom: 12, fontSize: 13, color: "#7A4F00", background: "#FFF8E1", borderColor: "#F5C842", display: "flex", alignItems: "center", gap: 8 }}>⚠ Te falta 1 mitad para completar el pedido. Volvé al carrito y agregá la otra mitad.</div>}
-      <Btn primary full disabled={sendingPedido || !orderBackendReady || !montoEfectivoValido || transferenciaBloqueada || mercadoPagoBloqueado || mitadSinCompletar} onClick={async () => {
+      <CheckoutPrimaryButton disabled={sendingPedido || !orderBackendReady || !montoEfectivoValido || transferenciaBloqueada || mercadoPagoBloqueado || mitadSinCompletar} onClick={async () => {
         if (sendingPedido) return;
         if (transferenciaBloqueada) {
           if (typeof notify === "function") {
@@ -1634,7 +1809,7 @@ export default function VistaCliente({
           }
         }
         setSendingPedido(false);
-      }}>{sendingPedido ? "Guardando..." : "Confirmar pedido"}</Btn></>}
+      }}>{sendingPedido ? "Guardando..." : "Confirmar pedido"}</CheckoutPrimaryButton></>}
   </div>;
 
   return <div style={{ maxWidth: 480, margin: "0 auto", padding: "48px 0", textAlign: "center" }}>
