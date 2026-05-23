@@ -580,6 +580,7 @@ export default function VistaCliente({
   const limitarRetiroPorApertura = forzarApertura && forzarAperturaModo === "solo_delivery";
   const comercioAbierto = !forzarCierre && (forzarApertura || !comercioTieneHorario || isAbierto(horariosComercio));
   const cerrado = !comercioAbierto;
+  const cierreTemporalNota = String(comercio?.cierreTemporalNota || comercio?.notaCierreTemporal || comercio?.contacto?.cierreTemporalNota || "").trim();
   const hoy = comercioTieneHorario ? getHorarioHoy(horariosComercio) : null;
   const enviosActivos = (comercio.envios || []).filter((e) => {
     if (!e.on) return false;
@@ -757,9 +758,7 @@ export default function VistaCliente({
     const b = parseInt(hex.slice(4, 6), 16);
     return (r * 0.299 + g * 0.587 + b * 0.114) < 92;
   };
-  const prefersDarkSurface = typeof window !== "undefined"
-    && typeof window.matchMedia === "function"
-    && window.matchMedia("(prefers-color-scheme: dark)").matches;
+  const prefersDarkSurface = false;
   const checkoutUsesDarkSurface = isDark || isMinimal || prefersDarkSurface || isDarkHexColor(colorFondo);
   const checkoutTintColor = colorTextoGeneral || accentColor || (isDark ? "#FFFFFF" : "#111827");
   const checkoutSoftBg = checkoutUsesDarkSurface
@@ -1379,6 +1378,13 @@ export default function VistaCliente({
         <div style={{ fontSize: 13, color: "#8A6010", marginTop: 3, lineHeight: 1.5 }}>Los pedidos pueden presentar demoras debido a las condiciones climáticas. Agradecemos su comprensión y paciencia.</div>
       </div>
     </div>}
+    {forzarCierre && cierreTemporalNota && <div style={{ marginBottom: 14, borderRadius: 14, border: "1px solid #FECACA", background: "#FEF2F2", padding: "14px 18px", display: "flex", alignItems: "flex-start", gap: 12 }}>
+      <span style={{ fontSize: 20, flexShrink: 0, lineHeight: 1 }}>⏳</span>
+      <div>
+        <div style={{ fontSize: 14, fontWeight: 700, color: "#991B1B" }}>Estamos cerrados temporalmente</div>
+        <div style={{ fontSize: 13, color: "#B42318", marginTop: 3, lineHeight: 1.5 }}>{cierreTemporalNota}</div>
+      </div>
+    </div>}
     {hasContactoCliente && <ContactoClientePanel contacto={comercio.contacto} abierto={comercioAbierto} theme={{ bgCard: T.bgCard, softBg: T.bg, text: T.text, textSec: T.textSec, border: T.border }} />}
     {trackingDisponible&&typeof onOpenTracking==="function"&&<div style={{marginBottom:12}}>
       <Btn full onClick={() => onOpenTracking(trackingDisponible)}>Seguir ultimo pedido</Btn>
@@ -1520,7 +1526,7 @@ export default function VistaCliente({
         })}
       </div>
     </div>; })}
-    {cerrado && totalItems === 0 ? <div className={(isDark || hasCustom) ? undefined : "glass-panel"} style={{ position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 50, borderTop: `1px solid ${STATUS.error.border}`, background: (isDark || hasCustom) ? T.bg : undefined }}><div style={{ maxWidth: 480, margin: "0 auto", padding: "16px 20px 32px", display: "flex", alignItems: "center", gap: 12 }}><Dot color={STATUS.error.main} /><div><div style={{ fontSize: 14, fontWeight: 500, color: STATUS.error.darkText }}>No estamos tomando pedidos ahora</div><div style={{ fontSize: 12, color: STATUS.error.text, marginTop: 1 }}>{forzarCierre ? "Volvemos pronto. Gracias por tu paciencia!" : formatHorarioHoy(hoy) ? `Horario de pedidos hoy: ${formatHorarioHoy(hoy)}` : "Sin horario de pedidos para hoy"}</div></div></div></div>
+    {cerrado && totalItems === 0 ? <div className={(isDark || hasCustom) ? undefined : "glass-panel"} style={{ position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 50, borderTop: `1px solid ${STATUS.error.border}`, background: (isDark || hasCustom) ? T.bg : undefined }}><div style={{ maxWidth: 480, margin: "0 auto", padding: "16px 20px 32px", display: "flex", alignItems: "center", gap: 12 }}><Dot color={STATUS.error.main} /><div><div style={{ fontSize: 14, fontWeight: 500, color: STATUS.error.darkText }}>No estamos tomando pedidos ahora</div><div style={{ fontSize: 12, color: STATUS.error.text, marginTop: 1 }}>{forzarCierre ? (cierreTemporalNota || "Volvemos pronto. Gracias por tu paciencia!") : formatHorarioHoy(hoy) ? `Horario de pedidos hoy: ${formatHorarioHoy(hoy)}` : "Sin horario de pedidos para hoy"}</div></div></div></div>
       : totalItems > 0 && <div className={(isDark || hasCustom) ? undefined : "glass-panel"} style={{ position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 50, borderTop: isDark ? "1px solid #334155" : `0.5px solid ${T.border}`, background: T.stickyBg || T.bg }}><div style={{ maxWidth: 480, margin: "0 auto", padding: "12px 14px 24px" }}><button className="anim-card-hover" onClick={() => setStep("carrito")} style={{ width: "100%", background: T.btnBg, color: T.btnText, border: T.btnBorder, borderRadius: 18, padding: "12px 14px", cursor: "pointer", display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: 12, alignItems: "center", textAlign: "left", boxShadow: "0 12px 34px rgba(0,0,0,0.28)" }}>
         <span style={{ minWidth: 0, display: "grid", gap: 3 }}>
           <span style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>

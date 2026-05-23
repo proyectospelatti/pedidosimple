@@ -13,7 +13,9 @@ export function PrimaryButton({ children, small, full, disabled, onClick, sx, ..
       sx={{
         minHeight: small ? 40 : 44,
         fontWeight: 700,
-        borderRadius: 0,
+        borderRadius: 1.25,
+        px: small ? 2 : 2.5,
+        boxShadow: "0 10px 22px rgba(63, 111, 181, 0.18)",
         ...sx,
       }}
       {...rest}
@@ -37,8 +39,13 @@ export function SecondaryButton({ children, small, full, disabled, onClick, sx, 
         color: "text.primary",
         borderColor: "divider",
         fontWeight: 650,
-        borderRadius: 0,
-        '&:hover': { borderColor: "text.secondary" },
+        borderRadius: 1.25,
+        px: small ? 2 : 2.5,
+        backgroundColor: (theme) => theme.palette.mode === "dark" ? alpha("#fff", 0.06) : "rgba(255,255,255,0.72)",
+        '&:hover': {
+          borderColor: "text.secondary",
+          backgroundColor: (theme) => theme.palette.mode === "dark" ? alpha("#fff", 0.1) : "rgba(255,255,255,0.92)",
+        },
         ...sx,
       }}
       {...rest}
@@ -58,7 +65,7 @@ export function DangerButton({ children, small, full, disabled, onClick, ghost, 
         fullWidth={!!full}
         disabled={disabled}
         onClick={onClick}
-        sx={{ minHeight: small ? 40 : 44, fontWeight: 700, borderRadius: 0, ...sx }}
+        sx={{ minHeight: small ? 40 : 44, fontWeight: 700, borderRadius: 1.25, ...sx }}
         {...rest}
       >
         {children}
@@ -76,7 +83,7 @@ export function DangerButton({ children, small, full, disabled, onClick, ghost, 
       onClick={onClick}
       sx={{
         minHeight: small ? 40 : 44,
-        borderRadius: 0,
+        borderRadius: 1.25,
         backgroundColor: (theme) => alpha(theme.palette.error.main, theme.palette.mode === "dark" ? 0.16 : 0.1),
         borderColor: (theme) => alpha(theme.palette.error.main, 0.45),
         color: "error.main",
@@ -111,7 +118,7 @@ export function StatusChip({ tone = "gray", small, children, sx, ...rest }) {
       label={children}
       size={small ? "small" : "medium"}
       sx={{
-        borderRadius: 0,
+        borderRadius: 1,
         backgroundColor: colors.bg,
         color: colors.fg,
         border: `1px solid ${colors.border}`,
@@ -131,13 +138,15 @@ export function AppCard({ children, sx, ...rest }) {
     <Paper
       elevation={0}
       sx={{
-        borderRadius: 0,
+        borderRadius: 1.5,
         border: "1px solid",
         borderColor: "divider",
-        backgroundColor: "background.paper",
+        backgroundColor: (theme) => theme.palette.mode === "dark" ? "rgba(26,26,24,0.9)" : "rgba(255,255,255,0.9)",
+        backdropFilter: "blur(14px)",
+        WebkitBackdropFilter: "blur(14px)",
         boxShadow: (theme) => theme.palette.mode === "dark"
           ? "0 4px 12px rgba(0,0,0,0.24)"
-          : "0 6px 14px rgba(0,0,0,0.06)",
+          : "0 16px 38px rgba(75,49,22,0.08)",
         ...sx,
       }}
       {...rest}
@@ -183,9 +192,25 @@ export function ResponsiveTabs({ tabs, value, onChange, sx }) {
       allowScrollButtonsMobile
       sx={{
         minHeight: 42,
-        borderBottom: "1px solid",
+        border: "1px solid",
         borderColor: "divider",
-        '& .MuiTabs-flexContainer': { gap: 0.35 },
+        borderRadius: 1.5,
+        backgroundColor: (theme) => theme.palette.mode === "dark" ? alpha("#fff", 0.06) : "rgba(255,255,255,0.72)",
+        px: 0.6,
+        py: 0.5,
+        '& .MuiTabs-indicator': { display: "none" },
+        '& .MuiTabs-flexContainer': { gap: 0.5 },
+        '& .MuiTab-root': {
+          minHeight: 36,
+          borderRadius: 1,
+          px: 1.7,
+          color: "text.secondary",
+        },
+        '& .MuiTab-root.Mui-selected': {
+          color: "text.primary",
+          backgroundColor: "background.paper",
+          boxShadow: "0 6px 16px rgba(75,49,22,0.1)",
+        },
         ...sx,
       }}
     >

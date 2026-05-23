@@ -643,6 +643,7 @@ function normalizeComercioModel(comercio) {
     mesasHabilitadas: comercio?.mesasHabilitadas !== false && comercio?.contacto?.mesasHabilitadas !== false,
     mitadItemRequerido: Boolean(comercio?.mitadItemRequerido),
     forzarCierre: Boolean(comercio?.forzarCierre),
+    cierreTemporalNota: String(comercio?.cierreTemporalNota || comercio?.notaCierreTemporal || comercio?.contacto?.cierreTemporalNota || "").trim(),
     forzarApertura: Boolean(comercio?.forzarApertura),
     forzarAperturaModo,
     forzarAperturaSoloRetiro: forzarAperturaModo === "solo_retiro",
@@ -1797,8 +1798,8 @@ function getWhatsAppComprobanteUrl(value, message) {
 }
 
 //  DESIGN TOKENS 
-const R = { sm: "0px", md: "0px", lg: "0px", xl: "0px" };
-const S = { card: { background: "var(--color-surface-card)", border: "1px solid var(--color-border-tertiary)", borderRadius: R.lg, boxShadow: "0 6px 14px rgba(0,0,0,0.06)" } };
+const R = { sm: "4px", md: "6px", lg: "8px", xl: "10px" };
+const S = { card: { background: "rgba(255,255,255,0.9)", border: "1px solid var(--color-border-tertiary)", borderRadius: R.lg, boxShadow: "0 16px 38px rgba(75,49,22,0.08)", backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)" } };
 
 //  ATOMS 
 function Toggle({ val, onChange, size = 22 }) { return <div onClick={() => onChange(!val)} style={{ cursor: "pointer", width: size * 1.9, height: size, borderRadius: 99, background: val ? "#1D9E75" : "var(--color-border-secondary)", position: "relative", transition: "background .2s", flexShrink: 0 }}><div style={{ position: "absolute", top: size * .13, left: val ? size * .9 : size * .13, width: size * .72, height: size * .72, borderRadius: 99, background: "#fff", transition: "left .2s" }} /></div>; }
@@ -1808,7 +1809,7 @@ function Chip({ c = "gray", small, children }) {
 }
 
 function Dot({ color }) { return <span style={{ display: "inline-block", width: 7, height: 7, borderRadius: 99, background: color, flexShrink: 0 }} />; }
-function Avatar({ siglas, color, textColor, size = 40 }) { return <div style={{ width: size, height: size, borderRadius: size * .28, background: color, color: textColor, display: "flex", alignItems: "center", justifyContent: "center", fontSize: size * .28, fontWeight: 500, flexShrink: 0, letterSpacing: .5, boxShadow: "0 2px 8px rgba(0,0,0,0.1)" }}>{siglas}</div>; }
+function Avatar({ siglas, color, textColor, size = 40 }) { return <div style={{ width: size, height: size, borderRadius: size * .34, background: color, color: textColor, display: "flex", alignItems: "center", justifyContent: "center", fontSize: size * .28, fontWeight: 800, flexShrink: 0, letterSpacing: .5, boxShadow: "0 12px 24px rgba(0,0,0,0.14)" }}>{siglas}</div>; }
 function Divider({ m }) { return <div style={{ height: "0.5px", background: "var(--color-border-tertiary)", margin: m || 0 }} />; }
 function Checkbox({ checked, onChange, label, muted, disabled }) {
   const toggle = () => {
@@ -1865,7 +1866,7 @@ function IconBtn({ onClick, children, danger, title }) {
 function Btn({ onClick, children, small, danger, ghost, primary, full, disabled }) {
   if (primary) return <PrimaryButton onClick={onClick} small={small} full={full} disabled={disabled}>{children}</PrimaryButton>;
   if (danger) return <DangerButton onClick={onClick} small={small} full={full} disabled={disabled} ghost={ghost}>{children}</DangerButton>;
-  if (ghost) return <SecondaryButton onClick={onClick} small={small} full={full} disabled={disabled} sx={{ borderColor: "transparent", backgroundColor: "transparent", borderRadius: "4px" }}>{children}</SecondaryButton>;
+  if (ghost) return <SecondaryButton onClick={onClick} small={small} full={full} disabled={disabled} sx={{ borderColor: "transparent", backgroundColor: "transparent", borderRadius: "6px" }}>{children}</SecondaryButton>;
   return <SecondaryButton onClick={onClick} small={small} full={full} disabled={disabled}>{children}</SecondaryButton>;
 }
 function Field({ label, hint, children }) { return <div><div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6, alignItems: "baseline", flexWrap: "wrap", gap: 6 }}><span style={{ fontSize: 13, fontWeight: 600, color: "var(--color-text-secondary)" }}>{label}</span>{hint && <span style={{ fontSize: 12, color: "var(--color-text-tertiary)" }}>{hint}</span>}</div>{children}</div>; }
@@ -3163,6 +3164,7 @@ function VistaCliente({ comercio, onBack, onNuevoPedido, hideBack = false, backL
   const montoEfectivo = Number(efectivoCon || 0);
   const montoEfectivoValido = !pagoEsEfectivo || (Number.isFinite(montoEfectivo) && montoEfectivo >= total);
   const cerrado = forzarCierre ? true : (forzarApertura ? false : (comercio.contacto?.horarios?.length > 0 && !isAbierto(comercio.contacto.horarios)));
+  const cierreTemporalNota = String(comercio?.cierreTemporalNota || comercio?.notaCierreTemporal || comercio?.contacto?.cierreTemporalNota || "").trim();
   const hoy = getHorarioHoy(comercio.contacto?.horarios || []);
   const bannerUrl = String(comercio.contacto?.banner || "").trim();
   const [showBanner, setShowBanner] = useState(Boolean(bannerUrl));
@@ -3324,7 +3326,7 @@ function VistaCliente({ comercio, onBack, onNuevoPedido, hideBack = false, backL
         })}
       </div>
     </div>)}
-    {cerrado ? <div style={{ position: "fixed", bottom: 20, left: "50%", transform: "translateX(-50%)", width: "calc(100% - 32px)", maxWidth: 440, zIndex: 50 }}><div style={{ background: "#FCEBEB", border: "0.5px solid #F09595", borderRadius: 14, padding: "14px 18px", display: "flex", alignItems: "center", gap: 12 }}><Dot color="#E24B4A" /><div><div style={{ fontSize: 14, fontWeight: 500, color: "#791F1F" }}>Cerrado en este momento</div><div style={{ fontSize: 12, color: "#A32D2D", marginTop: 1 }}>{getHorarioHoyDisplay(hoy) ? `Hoy: ${getHorarioHoyDisplay(hoy)}` : "Sin horario para hoy"}</div></div></div></div>
+    {cerrado ? <div style={{ position: "fixed", bottom: 20, left: "50%", transform: "translateX(-50%)", width: "calc(100% - 32px)", maxWidth: 440, zIndex: 50 }}><div style={{ background: "#FCEBEB", border: "0.5px solid #F09595", borderRadius: 14, padding: "14px 18px", display: "flex", alignItems: "center", gap: 12 }}><Dot color="#E24B4A" /><div><div style={{ fontSize: 14, fontWeight: 500, color: "#791F1F" }}>Cerrado en este momento</div><div style={{ fontSize: 12, color: "#A32D2D", marginTop: 1 }}>{forzarCierre ? (cierreTemporalNota || "Volvemos pronto. Gracias por tu paciencia!") : getHorarioHoyDisplay(hoy) ? `Hoy: ${getHorarioHoyDisplay(hoy)}` : "Sin horario para hoy"}</div></div></div></div>
       : totalItems > 0 && <div style={{ position: "fixed", bottom: 20, left: "50%", transform: "translateX(-50%)", width: "calc(100% - 32px)", maxWidth: 440, zIndex: 50 }}><button onClick={() => setStep("carrito")} style={{ width: "100%", background: "var(--color-text-primary)", color: "var(--color-background-primary)", border: "none", borderRadius: 16, padding: "15px 20px", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 15, fontWeight: 500, boxShadow: "0 8px 32px rgba(0,0,0,0.22), 0 2px 8px rgba(0,0,0,0.12)" }}><span style={{ background: "rgba(255,255,255,.2)", borderRadius: 99, padding: "3px 11px", fontSize: 13, fontWeight: 400 }}>{totalItems} {totalItems === 1 ? "item" : "items"}</span><span>Ver pedido</span><span>$ {subtotal.toLocaleString("es-AR")}</span></button></div>}
   </div>;
 
@@ -5606,15 +5608,15 @@ export default function App() {
     : null;
 
   function Topbar() {
-    return <AppCard sx={{ mb: 3, p: "12px 14px", borderRadius: 3 }}>
+    return <AppCard sx={{ mb: 2.5, p: "10px 12px", borderRadius: 4, background: "rgba(255,255,255,0.86)", borderColor: "rgba(89,62,36,0.14)" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: isMobile ? "stretch" : "center", flexDirection: isMobile ? "column" : "row", gap: isMobile ? 10 : 0 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-          <div style={{ width: 30, height: 30, borderRadius: 8, background: "#EEEDFE", display: "flex", alignItems: "center", justifyContent: "center" }}><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><rect x="3" y="11" width="18" height="11" rx="2" stroke="#3C3489" strokeWidth="2" /><path d="M7 11V7a5 5 0 0110 0v4" stroke="#3C3489" strokeWidth="2" strokeLinecap="round" /></svg></div>
-          <span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>{session.nombre}</span>
+          <div style={{ width: 34, height: 34, borderRadius: 12, background: "linear-gradient(135deg, #fff7ed, #eef4ff)", display: "flex", alignItems: "center", justifyContent: "center", border: "1px solid rgba(89,62,36,0.1)" }}><svg width="15" height="15" viewBox="0 0 24 24" fill="none"><rect x="3" y="11" width="18" height="11" rx="2" stroke="#315d99" strokeWidth="2" /><path d="M7 11V7a5 5 0 0110 0v4" stroke="#315d99" strokeWidth="2" strokeLinecap="round" /></svg></div>
+          <span style={{ fontSize: 13, color: "var(--color-text-primary)", fontWeight: 800 }}>{session.nombre}</span>
           <Chip c={session.role === "superadmin" ? "purple" : session.role === "mozo" ? "amber" : "teal"} small>{session.role === "superadmin" ? "Super admin" : session.role === "mozo" ? "Mozo" : "Comercio"}</Chip>
           <Chip c={dbEnabled ? "green" : "gray"} small>{dbEnabled ? "Online" : "Local"}</Chip>
         </div>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: isMobile ? "stretch" : "flex-end" }}>
           {(session.role === "comercio" || session.role === "superadmin" || session.role === "mozo") && <Btn small full={isMobile} onClick={() => {
             const targetComercio = session.role === "superadmin"
               ? (
@@ -6663,12 +6665,31 @@ export default function App() {
   ];
   const EDIT_TABS = [{ id: "menu", label: "Menu" }, { id: "envios", label: "Envíos" }, { id: "pagos", label: "Pagos" }, { id: "opciones", label: "Opciones" }];
 
-  return withToasts(<div style={{ padding: isMobile ? "16px 0" : "24px", width: "100%", maxWidth: "100%", boxSizing: "border-box" }}>
+  return withToasts(<div style={{ padding: isMobile ? "14px 0 24px" : "22px 0 34px", width: "100%", maxWidth: 1500, margin: "0 auto", boxSizing: "border-box" }}>
     {renderModal()}
     {renderMenuQrModal()}
     {renderConfirmActionModal()}
     {showAI && <AIAgent comercio={comercio} onUpdateComercio={u => { const normalized = normalizeComercioModel(u); setData(p => p.map(c => c.id === cid ? normalized : c)); persistComercio(normalized); }} onClose={() => setShowAI(false)} />}
     <Topbar />
+    {comercio && <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, marginBottom: 12, flexWrap: "wrap" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+        {session.role === "superadmin" && <Btn ghost small onClick={() => setAppView("admin-sa")}>Comercios</Btn>}
+        <span style={{ fontSize: 13, fontWeight: 850, color: "var(--color-text-primary)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{comercio?.nombre || "Comercio"}</span>
+      </div>
+      <button
+        type="button"
+        onClick={() => {
+          if (!comercio?.slug) {
+            notify("Este comercio no tiene slug para generar el QR.", "error");
+            return;
+          }
+          setShowMenuQrModal(true);
+        }}
+        style={{ minHeight: 40, borderRadius: 6, border: "1px solid rgba(89,62,36,0.18)", background: "rgba(255,255,255,0.9)", color: "#473019", padding: "0 16px", fontSize: 13, fontWeight: 800, boxShadow: "0 8px 18px rgba(75,49,22,0.08)" }}
+      >
+        QR menú
+      </button>
+    </div>}
 
     {/* Alerta nuevo pedido */}
     {newPedidoAlert && <div style={{ background: "#EAF3DE", border: "0.5px solid #97C459", borderRadius: R.lg, padding: "12px 16px", marginBottom: 16, display: "flex", alignItems: "center", gap: 10, flexWrap: isMobile ? "wrap" : "nowrap" }}>
@@ -6678,14 +6699,48 @@ export default function App() {
     </div>}
 
     {/* Header comercio */}
-    {comercio ? <AppCard sx={{ p: "14px 16px", mb: 2.5 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: isMobile ? "wrap" : "nowrap" }}>
-        {session.role === "superadmin" && <><Btn ghost small onClick={() => setAppView("admin-sa")}> Comercios</Btn><div style={{ width: "0.5px", height: 20, background: "var(--color-border-secondary)" }} /></>}
-        <Avatar siglas={comercio?.siglas || "?"} color={comercio?.color || "#e67e22"} textColor={comercio?.textColor || "#fff"} size={38} />
-        <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 500, fontSize: 16 }}>{comercio?.nombre || "Comercio"}</div><div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 1, wordBreak: "break-all" }}>/menu/{comercio?.slug || ""}</div></div>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, marginLeft: isMobile ? 0 : "auto", width: isMobile ? "100%" : "auto", justifyContent: isMobile ? "flex-end" : "flex-start", flexWrap: "wrap" }}>
-          <Btn
-            small
+    {comercio ? (() => {
+      const activeProducts = (comercio.menu || []).filter(i => i.on).length;
+      const visibleProducts = (comercio.menu || []).filter(i => i.on && isMenuItemAvailableInApp(i)).length;
+      const activeOrders = pedidos.filter(p => Number(p.comercioId) === Number(cid) && !isPedidoFinalizado(p)).length;
+      const primary = comercio?.color || comercio?.colorPrimario || "#d8954f";
+      const text = comercio?.textColor || "#fff";
+      return <AppCard sx={{ display: "none", p: 0, mb: 2.25, overflow: "hidden", borderColor: "rgba(120,76,35,0.16)", background: "linear-gradient(135deg, rgba(255,255,255,0.98), rgba(255,247,235,0.94))" }}>
+      <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "minmax(0, 1fr) minmax(340px, 0.56fr)" }}>
+        <div style={{ padding: isMobile ? "16px" : "20px 24px", display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 18, minHeight: isMobile ? "auto" : 168, background: `linear-gradient(135deg, ${primary} 0%, rgba(37,32,27,0.84) 100%)`, color: text }}>
+          <div style={{ display: "flex", alignItems: "flex-start", gap: 14 }}>
+            {session.role === "superadmin" && <Btn ghost small onClick={() => setAppView("admin-sa")}>Comercios</Btn>}
+            <Avatar siglas={comercio?.siglas || "?"} color="rgba(255,255,255,0.2)" textColor={text} size={54} />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: 12, fontWeight: 800, textTransform: "uppercase", opacity: 0.78 }}>Panel del comercio</div>
+              <div style={{ fontSize: isMobile ? 26 : 30, lineHeight: 1.05, fontWeight: 850, marginTop: 4, wordBreak: "break-word" }}>{comercio?.nombre || "Comercio"}</div>
+              <div style={{ fontSize: 13, opacity: 0.86, marginTop: 8, wordBreak: "break-all" }}>/menu/{comercio?.slug || ""}</div>
+            </div>
+          </div>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <span style={{ display: "inline-flex", alignItems: "center", minHeight: 32, borderRadius: 999, padding: "0 12px", background: "rgba(255,255,255,0.16)", border: "1px solid rgba(255,255,255,0.22)", fontSize: 12, fontWeight: 800, lineHeight: 1 }}>
+              {comercio?.forzarCierre ? "Cerrado temporalmente" : comercio?.forzarApertura ? "Apertura forzada" : "Menu online"}
+            </span>
+            <span style={{ display: "inline-flex", alignItems: "center", minHeight: 32, borderRadius: 999, padding: "0 12px", background: "rgba(255,255,255,0.16)", border: "1px solid rgba(255,255,255,0.22)", fontSize: 12, fontWeight: 800, lineHeight: 1 }}>
+              {activeOrders} pedidos activos
+            </span>
+          </div>
+        </div>
+        <div style={{ padding: isMobile ? "16px" : "16px 18px", display: "grid", gap: 12, alignContent: "center", color: "#171716" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+            {[
+              ["Productos", activeProducts],
+              ["Visibles", visibleProducts],
+              ["Envios", (comercio.envios || []).filter(i => i.on).length],
+              ["Pagos", (comercio.pagos || []).filter(i => i.on).length],
+            ].map(([label, value]) => <div key={label} style={{ border: "1px solid rgba(89,62,36,0.12)", borderRadius: R.md, padding: "10px 12px", minHeight: 62, background: "rgba(255,250,244,0.84)" }}>
+              <div style={{ fontSize: 21, lineHeight: 1, fontWeight: 850 }}>{value}</div>
+              <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 5 }}>{label}</div>
+            </div>)}
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
+          <button
+            type="button"
             onClick={() => {
               if (!comercio?.slug) {
                 notify("Este comercio no tiene slug para generar el QR.", "error");
@@ -6693,14 +6748,18 @@ export default function App() {
               }
               setShowMenuQrModal(true);
             }}
+            style={{ minHeight: 40, borderRadius: 999, border: "1px solid rgba(89,62,36,0.18)", background: "rgba(255,255,255,0.88)", color: "#473019", padding: "0 16px", fontSize: 13, fontWeight: 800, boxShadow: "0 8px 18px rgba(75,49,22,0.08)" }}
           >
             QR menú
-          </Btn>
+          </button>
+          <Btn small primary onClick={() => setAppView("cliente")}>Ver menu</Btn>
           {session.role === "superadmin" && <><Toggle val={comercio?.activo} onChange={v => upd(cid, c => ({ ...c, activo: v }))} />
             <Chip c={comercio?.activo ? "green" : "red"}>{comercio?.activo ? "Activo" : "Inactivo"}</Chip></>}
+          </div>
         </div>
       </div>
-    </AppCard> : <div style={{ padding: "20px 16px", textAlign: "center", color: "var(--color-text-secondary)", fontSize: 14 }}>Cargando comercio...</div>}
+    </AppCard>;
+    })() : <div style={{ padding: "20px 16px", textAlign: "center", color: "var(--color-text-secondary)", fontSize: 14 }}>Cargando comercio...</div>}
 
     {tab === "edicion" && (
       <AppCard sx={{
@@ -6731,7 +6790,7 @@ export default function App() {
     )}
 
     {/* Tabs */}
-    <ResponsiveTabs tabs={TABS} value={tab} onChange={setTab} sx={{ mb: 2.75 }} />
+    <ResponsiveTabs tabs={TABS} value={tab} onChange={setTab} sx={{ mb: 2.25, maxWidth: isMobile ? "100%" : 560 }} />
 
     {/* PEDIDOS - alertas de opciones activas */}
     {tab === "pedidos" && (() => {
@@ -6798,7 +6857,7 @@ export default function App() {
     </div>}
 
     {/* EDICION */}
-    {tab === "edicion" && <ResponsiveTabs tabs={EDIT_TABS} value={editTab} onChange={setEditTab} sx={{ mb: 2.25, background: "var(--color-background-secondary)", borderRadius: 0, p: 0.5 }} />}
+    {tab === "edicion" && <ResponsiveTabs tabs={EDIT_TABS} value={editTab} onChange={setEditTab} sx={{ mb: 2.25, background: "rgba(255,255,255,0.72)", p: 0.5 }} />}
 
     {/* MENU */}
     {tab === "edicion" && editTab === "menu" && (() => {
@@ -7187,15 +7246,34 @@ export default function App() {
         </div>}
       </AppCard>
       <AppCard sx={{ p: "16px 18px", border: comercio?.forzarCierre ? "2px solid #E8390E" : undefined }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-          <div style={{ flex: 1 }}>
-            <div style={{ fontSize: 14, fontWeight: 500, display: "flex", alignItems: "center", gap: 8 }}>
-              {comercio?.forzarCierre && <span style={{ background: "#E8390E", color: "#fff", fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 99 }}>CERRADO</span>}
-              Cerrar comercio temporalmente
+        <div style={{ display: "grid", gap: 12 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+            <div style={{ flex: 1 }}>
+              <div style={{ fontSize: 14, fontWeight: 500, display: "flex", alignItems: "center", gap: 8 }}>
+                {comercio?.forzarCierre && <span style={{ background: "#E8390E", color: "#fff", fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 99 }}>CERRADO</span>}
+                Cerrar comercio temporalmente
+              </div>
+              <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3 }}>Cuando está activado, los clientes no pueden hacer pedidos. Útil para cuando no podés atender.</div>
             </div>
-            <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3 }}>Cuando está activado, los clientes no pueden hacer pedidos. Útil para cuando no podés atender.</div>
+            <Toggle val={Boolean(comercio?.forzarCierre)} onChange={v => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } upd(cid, c => ({ ...c, forzarCierre: v, forzarApertura: v ? false : Boolean(c?.forzarApertura), forzarAperturaModo: v ? "ambos" : String(c?.forzarAperturaModo || "ambos"), forzarAperturaSoloRetiro: false })); }} />
           </div>
-          <Toggle val={Boolean(comercio?.forzarCierre)} onChange={v => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } upd(cid, c => ({ ...c, forzarCierre: v, forzarApertura: v ? false : Boolean(c?.forzarApertura), forzarAperturaModo: v ? "ambos" : String(c?.forzarAperturaModo || "ambos"), forzarAperturaSoloRetiro: false })); }} />
+          <div style={{ display: "grid", gap: 6 }}>
+            <label style={{ fontSize: 12, fontWeight: 700, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: 0.5 }}>Mensaje para clientes</label>
+            <textarea
+              value={String(comercio?.cierreTemporalNota || "")}
+              disabled={!menuEditMode}
+              maxLength={180}
+              onChange={(e) => {
+                if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
+                upd(cid, c => ({ ...c, cierreTemporalNota: e.target.value.slice(0, 180) }));
+              }}
+              placeholder="Ej: Cerrado por mantenimiento. Volvemos a las 20 hs."
+              style={{ width: "100%", boxSizing: "border-box", minHeight: 76, resize: "vertical", opacity: menuEditMode ? 1 : 0.7 }}
+            />
+            <div style={{ fontSize: 12, color: "var(--color-text-tertiary)" }}>
+              Se muestra en el menú online solo mientras el comercio está cerrado temporalmente.
+            </div>
+          </div>
         </div>
       </AppCard>
       <AppCard sx={{ p: "16px 18px", border: comercio?.forzarApertura && !comercio?.forzarCierre ? "2px solid #2D8A43" : undefined }}>

@@ -81,7 +81,7 @@ export function createAppTheme(mode = "light") {
       ...palette,
     },
     shape: {
-      borderRadius: 12,
+      borderRadius: 8,
     },
     typography: {
       fontFamily: '"Manrope", "Segoe UI", sans-serif',
@@ -133,7 +133,7 @@ export function createAppTheme(mode = "light") {
         },
         styleOverrides: {
           root: {
-            borderRadius: 4,
+            borderRadius: 6,
             minHeight: 44,
             paddingInline: 16,
             fontWeight: 700,
@@ -190,7 +190,7 @@ export function createAppTheme(mode = "light") {
       MuiTabs: {
         styleOverrides: {
           indicator: {
-            height: 2,
+            height: 0,
             borderRadius: 999,
           },
         },

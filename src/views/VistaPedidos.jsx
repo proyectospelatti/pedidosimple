@@ -9,7 +9,7 @@ import { STATUS, SOCIAL } from "../ui/colors";
 import { isMenuItemAvailableNow } from "../lib/itemAvailability";
 
 /** Esquinas poco redondeadas: cajas más cuadradas y formales */
-const R = "0px";
+const R = "8px";
 const PEDIDO_RECHAZO_MOTIVOS = [
   { code: "sin_stock", label: "Sin stock del producto solicitado" },
   { code: "fuera_zona", label: "Fuera de zona de entrega" },
@@ -36,12 +36,12 @@ const pedidoActionSecondarySx = {
   boxSizing: "border-box",
 };
 const PEDIDO_CARD_SECTION = {
-  background: "var(--color-background-secondary)",
+  background: "rgba(255,242,226,0.72)",
   border: "1px solid var(--color-border-tertiary)",
   borderRadius: R,
 };
 const PEDIDO_DETAIL_SECTION = {
-  background: "var(--color-background-secondary)",
+  background: "rgba(255,242,226,0.72)",
   border: "1px solid var(--color-border-tertiary)",
   borderRadius: R,
   padding: "12px 14px",
@@ -570,7 +570,7 @@ export default function VistaPedidos({
   function nextEstado(pedido) {
     const est = ESTADOS.find((e) => e.id === pedido.estado);
     if (!est?.next) return false;
-    const requiereComprobante = est.id === "pendiente" && isTransferenciaPago(pedido?.pago);
+    const requiereComprobante = est.id === "pendiente" && pedido?.esPedidoManual !== true && isTransferenciaPago(pedido?.pago);
     if (requiereComprobante && !transferenciaComprobanteValidado(pedido?.pago)) {
       if (typeof notify === "function") {
         notify("Primero marca el comprobante de transferencia como recibido.", "error");
@@ -1220,29 +1220,48 @@ export default function VistaPedidos({
     const qtyPersonalizacion = Math.max(1, Math.floor(Number(manualQtyTemp || 1)));
     const totalPersonalizacion = roundManualMoney(precioPersonalizacion * qtyPersonalizacion);
     const puedeAgregarPersonalizacion = !minimoPersonalizacion || seleccionadosPersonalizacion >= minimoPersonalizacion;
+    const manualPanelStyle = {
+      border: "1px solid var(--color-border-secondary)",
+      borderRadius: R,
+      background: "var(--color-background-primary)",
+      boxShadow: "0 10px 28px rgba(15, 23, 42, 0.06)",
+    };
+    const manualSectionTitleStyle = {
+      fontSize: 12,
+      fontWeight: 800,
+      letterSpacing: 0.5,
+      textTransform: "uppercase",
+      color: "var(--color-text-secondary)",
+    };
 
     return <>
-      <Modal title="Pedido manual (presencial)" onClose={closeManualModal} size={1140}>
-        <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1.02fr .98fr .92fr", gap: isMobile ? 14 : 18 }}>
-          <div style={{ display: "grid", gap: 10 }}>
-            <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Buscá productos y tocá <strong>Personalizar</strong>.</div>
+      <Modal title="Pedido manual" onClose={closeManualModal} size={1180}>
+        <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "minmax(0, 1.28fr) minmax(360px, .82fr)", gap: isMobile ? 14 : 18, alignItems: "start" }}>
+          <div style={{ ...manualPanelStyle, padding: isMobile ? 12 : 14, display: "grid", gap: 12 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
+              <div>
+                <div style={manualSectionTitleStyle}>Carta</div>
+                <div style={{ fontSize: 20, fontWeight: 800, marginTop: 2 }}>Agregar productos</div>
+              </div>
+              <Chip c="gray" small>{menuFiltrado.length} visibles</Chip>
+            </div>
             <input
               value={manualBusq}
               onChange={(e) => setManualBusq(e.target.value)}
               placeholder="Buscar por nombre o categoría..."
-              style={{ width: "100%", boxSizing: "border-box", marginBottom: 6 }}
+              style={{ width: "100%", boxSizing: "border-box" }}
             />
-            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
               {Array.from(new Set(menuActivos.map(i => displayValue(i.cat, "Sin categoría")))).map(cat => (
                 <Chip key={cat} c={manualBusq.toLowerCase() === cat.toLowerCase() ? "blue" : "gray"} small onClick={() => setManualBusq(manualBusq.toLowerCase() === cat.toLowerCase() ? "" : cat)} style={{ cursor: "pointer" }}>{cat}</Chip>
               ))}
             </div>
             {!manualShowTempForm ? (
-              <button type="button" onClick={() => setManualShowTempForm(true)} style={{ textAlign: "left", fontSize: 13, color: "var(--color-text-brand)", background: "transparent", border: "none", cursor: "pointer", display: "inline-block", width: "fit-content", padding: "4px 0", marginBottom: 8 }}>+ Agregar ítem fuera de carta</button>
+              <button type="button" onClick={() => setManualShowTempForm(true)} style={{ textAlign: "left", fontSize: 13, fontWeight: 700, color: "var(--color-text-brand)", background: "transparent", border: "none", cursor: "pointer", display: "inline-block", width: "fit-content", padding: "4px 0" }}>+ Agregar item fuera de carta</button>
             ) : (
-              <div style={{ border: "1px solid var(--color-border-secondary)", borderRadius: R, padding: "10px 10px", display: "grid", gap: 8, marginBottom: 8 }}>
+              <div style={{ border: "1px solid var(--color-border-secondary)", borderRadius: R, padding: "10px 10px", display: "grid", gap: 8, background: "var(--color-background-secondary)" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                  <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Item temporario (fuera de menú)</div>
+                  <div style={{ fontSize: 12, fontWeight: 800, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: 0.5 }}>Item fuera de menu</div>
                   <button type="button" onClick={() => setManualShowTempForm(false)} style={{ background: "transparent", border: "none", color: "var(--color-text-secondary)", cursor: "pointer", fontSize: 16 }}>×</button>
                 </div>
                 <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "minmax(0, 1fr) 120px auto", gap: 8 }}>
@@ -1267,14 +1286,14 @@ export default function VistaPedidos({
                 </div>
               </div>
             )}
-            <div style={{ border: "1px solid var(--color-border-secondary)", borderRadius: R, maxHeight: 360, overflowY: "auto" }}>
+            <div style={{ border: "1px solid var(--color-border-secondary)", borderRadius: R, maxHeight: isMobile ? 360 : 500, overflowY: "auto", background: "var(--color-background-secondary)" }}>
               {menuFiltrado.map((item) => {
                 const unidadesActivas = getManualItemUnidadesActivas(item);
                 const precioResumen = unidadesActivas.length > 0
                   ? unidadesActivas.map((unidad) => `${unidad.nombre}: $ ${formatManualMoney(unidad.precio)}`).join(" · ")
                   : `$ ${formatManualMoney(item?.precio || 0)}`;
                 return (
-                  <div key={item.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 10px", borderBottom: "1px solid var(--color-border-tertiary)" }}>
+                  <div key={item.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "11px 12px", borderBottom: "1px solid var(--color-border-tertiary)", background: "var(--color-background-primary)" }}>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontSize: 13, fontWeight: 600 }}>{displayValue(item.nombre, "Producto")}</div>
                       <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>{displayValue(item.cat, "Sin categoría")} · {precioResumen}</div>
@@ -1284,7 +1303,7 @@ export default function VistaPedidos({
                         </div>
                       )}
                     </div>
-                    <Btn small onClick={() => addManualItem(item)}>Personalizar</Btn>
+                    <Btn small onClick={() => addManualItem(item)}>Agregar</Btn>
                   </div>
                 );
               })}
@@ -1292,8 +1311,12 @@ export default function VistaPedidos({
             </div>
           </div>
 
-          <div style={{ display: "grid", gap: 10 }}>
-            <div style={{ fontSize: 14, fontWeight: 700 }}>Datos del pedido</div>
+          <div style={{ display: "grid", gap: 12, alignContent: "start", position: isMobile ? "static" : "sticky", top: 12 }}>
+          <div style={{ ...manualPanelStyle, padding: isMobile ? 12 : 14, display: "grid", gap: 10 }}>
+            <div>
+              <div style={manualSectionTitleStyle}>Datos</div>
+              <div style={{ fontSize: 18, fontWeight: 800, marginTop: 2 }}>Cliente y cobro</div>
+            </div>
             <input value={manualCliente} onChange={(e) => setManualCliente(e.target.value)} placeholder="Cliente (ej: Mostrador)" style={{ width: "100%", boxSizing: "border-box" }} />
             <input value={manualComentario} onChange={(e) => setManualComentario(e.target.value)} placeholder="Comentario (opcional)" style={{ width: "100%", boxSizing: "border-box" }} />
             <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 132px", gap: 10 }}>
@@ -1376,14 +1399,20 @@ export default function VistaPedidos({
             )}
           </div>
 
-          <div style={{ display: "grid", gap: 10, alignContent: "start" }}>
-            <div style={{ fontSize: 14, fontWeight: 700 }}>Items seleccionados</div>
-            <div style={{ border: "1px solid var(--color-border-secondary)", borderRadius: R, maxHeight: isMobile ? 240 : 410, overflowY: "auto" }}>
-              {manualItems.length === 0 && <div style={{ padding: "10px", fontSize: 13, color: "var(--color-text-secondary)" }}>Sin productos cargados.</div>}
+          <div style={{ ...manualPanelStyle, padding: isMobile ? 12 : 14, display: "grid", gap: 10, alignContent: "start" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+              <div>
+                <div style={manualSectionTitleStyle}>Pedido</div>
+                <div style={{ fontSize: 18, fontWeight: 800, marginTop: 2 }}>Items seleccionados</div>
+              </div>
+              <Chip c={manualItems.length ? "blue" : "gray"} small>{manualItems.length} items</Chip>
+            </div>
+            <div style={{ border: "1px solid var(--color-border-secondary)", borderRadius: R, maxHeight: isMobile ? 240 : 330, overflowY: "auto", background: "var(--color-background-secondary)" }}>
+              {manualItems.length === 0 && <div style={{ padding: "22px 14px", fontSize: 13, color: "var(--color-text-secondary)", textAlign: "center" }}>Agrega productos desde la carta para armar el pedido.</div>}
               {manualItems.map((item) => {
                 const lineKey = String(item?.lineKey || item?.mergeKey || item?.itemId);
                 return (
-                  <div key={lineKey} style={{ display: "grid", gridTemplateColumns: "1fr auto", alignItems: "center", gap: 8, padding: "8px 10px", borderBottom: "1px solid var(--color-border-tertiary)" }}>
+                  <div key={lineKey} style={{ display: "grid", gridTemplateColumns: "1fr auto", alignItems: "center", gap: 8, padding: "10px 12px", borderBottom: "1px solid var(--color-border-tertiary)", background: "var(--color-background-primary)" }}>
                     <div>
                       <div style={{ fontSize: 13, fontWeight: 600, display: "flex", alignItems: "center", gap: 6 }}>
                         <span>{displayValue(item?.nombre, "Producto")}</span>
@@ -1417,20 +1446,23 @@ export default function VistaPedidos({
               })}
             </div>
 
-            <div style={{ border: "1px solid var(--color-border-secondary)", borderRadius: R, padding: "9px 10px", display: "grid", gap: 4 }}>
+            <div style={{ border: "1px solid var(--color-border-secondary)", borderRadius: R, padding: "12px", display: "grid", gap: 7, background: "var(--color-background-secondary)" }}>
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}><span>Subtotal</span><strong>$ {formatManualMoney(subtotal)}</strong></div>
               {ahorroVolumen > 0 && <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "#15803d" }}><span>Descuento por volumen</span><strong>- $ {formatManualMoney(ahorroVolumen)}</strong></div>}
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}><span>Envío</span><strong>$ {formatManualMoney(envioCostoNum)}</strong></div>
-              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 15 }}><span>Total</span><strong>$ {formatManualMoney(total)}</strong></div>
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 18, paddingTop: 6, borderTop: "1px solid var(--color-border-tertiary)" }}><span>Total</span><strong>$ {formatManualMoney(total)}</strong></div>
               {invalidEfectivoVisible && <div style={{ fontSize: 12, color: "var(--color-text-danger)" }}>El monto con el que paga debe cubrir el total.</div>}
               {missingDeliveryUser && <div style={{ fontSize: 12, color: "var(--color-text-danger)" }}>Seleccioná un repartidor para continuar con delivery.</div>}
             </div>
 
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              <Btn onClick={closeManualModal}>Cancelar</Btn>
-              <Btn primary disabled={!canSave} onClick={() => createManualPedido({ printAfterCreate: false })}>Guardar en historial</Btn>
-              <Btn primary disabled={!canSave} onClick={() => createManualPedido({ printAfterCreate: true })}>Cobrar e imprimir</Btn>
+            <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 8 }}>
+              <Btn full onClick={closeManualModal}>Cancelar</Btn>
+              <Btn full primary disabled={!canSave} onClick={() => createManualPedido({ printAfterCreate: false })}>Guardar en historial</Btn>
+              <div style={{ gridColumn: isMobile ? "auto" : "1 / -1" }}>
+                <Btn full primary disabled={!canSave} onClick={() => createManualPedido({ printAfterCreate: true })}>Cobrar e imprimir</Btn>
+              </div>
             </div>
+          </div>
           </div>
         </div>
       </Modal>
@@ -1475,7 +1507,7 @@ export default function VistaPedidos({
               <div style={{ fontSize: 12, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: 0.7 }}>Ingredientes</div>
               {minimoPersonalizacion && <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Mínimo: {minimoPersonalizacion}</div>}
               {limitePersonalizacion && <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Máximo: {limitePersonalizacion} ({seleccionadosPersonalizacion}/{limitePersonalizacion})</div>}
-              <div style={{ border: "1px solid var(--color-border-secondary)", borderRadius: R, maxHeight: 220, overflowY: "auto" }}>
+              <div style={{ border: "1px solid var(--color-border-secondary)", borderRadius: R, maxHeight: 280, overflowY: "auto" }}>
                 {ingredientesPersonalizacion.map((ingrediente) => {
                   const checked = manualIngrTemp[ingrediente.id] !== false;
                   const obligatorio = ingrediente?.removable === false;
@@ -2131,7 +2163,7 @@ export default function VistaPedidos({
     const calificacion = normalizePedidoCalificacion(ped?.calificacion ?? ped?.cliente?._pedidoCalificacion ?? ped?.cliente?.calificacion);
     const est = ESTADOS.find((e) => e.id === ped.estado);
     const estadoVisual = getEstadoVisual(ped);
-    const bloqueoTomarPedido = ped?.estado === "pendiente" && isTransferenciaPago(ped?.pago) && !transferenciaComprobanteValidado(ped?.pago);
+    const bloqueoTomarPedido = ped?.estado === "pendiente" && ped?.esPedidoManual !== true && isTransferenciaPago(ped?.pago) && !transferenciaComprobanteValidado(ped?.pago);
     const comentarioPedido = String(ped.cliente?.comentario || "").trim();
     const motivoRechazoTexto = String(ped?.motivoRechazoTexto || ped?.cliente?._motivoRechazoTexto || "").trim();
     const totalItemsCount = (ped.items || []).reduce((acc, i) => acc + Number(i?.qty || 0), 0);
@@ -2590,19 +2622,17 @@ export default function VistaPedidos({
         p: 0,
         mb: 2,
         overflow: "hidden",
-        borderColor: "divider",
-        background: (theme) => (theme.palette.mode === "dark"
-          ? "linear-gradient(155deg, rgba(29, 158, 117, 0.11) 0%, rgba(27, 27, 25, 1) 48%)"
-          : "linear-gradient(155deg, rgba(29, 158, 117, 0.09) 0%, rgba(248, 248, 247, 1) 42%)"),
+        borderColor: "rgba(89,62,36,0.14)",
+        background: "linear-gradient(155deg, rgba(29,158,117,0.09) 0%, rgba(255,255,255,0.96) 44%, rgba(255,247,235,0.9) 100%)",
       }}
     >
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "14px 16px 10px", flexWrap: "wrap" }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: isMobile ? "14px" : "16px 18px 12px", flexWrap: "wrap" }}>
         <SectionHeader
           title="Pedidos"
           subtitle={headerSubtitle}
           sx={{ mb: 0 }}
         />
-        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", justifyContent: isMobile ? "stretch" : "flex-end", width: isMobile ? "100%" : "auto" }}>
           {typeof onCreateManualPedido === "function" && (
             <SecondaryButton small onClick={openManualPedidoModal}>
               Pedido manual
@@ -2614,11 +2644,11 @@ export default function VistaPedidos({
               aria-label="Vista de pedidos"
               style={{
                 display: "flex",
-                borderRadius: R,
-                border: "1px solid var(--color-border-secondary)",
+                borderRadius: 8,
+                border: "1px solid rgba(89,62,36,0.16)",
                 overflow: "hidden",
-                background: "var(--color-background-primary)",
-                boxShadow: "inset 0 1px 0 rgba(255,255,255,0.06)",
+                background: "rgba(255,255,255,0.72)",
+                boxShadow: "inset 0 1px 0 rgba(255,255,255,0.62)",
               }}
             >
               {[
@@ -2637,7 +2667,7 @@ export default function VistaPedidos({
                     padding: "7px 12px",
                     fontSize: 12,
                     fontWeight: modoKanban === mode ? 750 : 500,
-                    background: modoKanban === mode ? "var(--color-background-tertiary)" : "transparent",
+                    background: modoKanban === mode ? "#fff2e2" : "transparent",
                     color: modoKanban === mode ? "var(--color-text-primary)" : "var(--color-text-secondary)",
                     border: "none",
                     cursor: "pointer",
@@ -2669,9 +2699,8 @@ export default function VistaPedidos({
           mb: 0,
           px: 1,
           minHeight: 44,
-          borderTop: "1px solid",
-          borderColor: "divider",
-          background: (theme) => (theme.palette.mode === "dark" ? "rgba(0,0,0,0.12)" : "rgba(255,255,255,0.35)"),
+          borderColor: "rgba(89,62,36,0.12)",
+          background: "rgba(255,255,255,0.48)",
         }}
       />
     </AppCard>
@@ -2735,7 +2764,7 @@ export default function VistaPedidos({
         { id: "en_camino",label: "En camino", value: enCaminoHoy,    tone: "teal",  hint: "despachados",       accent: "#0D9488", emoji: "🛵" },
       ];
       return (
-        <div style={{ display: "grid", gap: 10, gridTemplateColumns: isMobile ? "1fr 1fr" : "repeat(4, 1fr)", marginBottom: 16 }}>
+        <div style={{ display: "grid", gap: 10, gridTemplateColumns: isMobile ? "1fr 1fr" : "repeat(4, minmax(0, 1fr))", marginBottom: 16 }}>
           {FILTRO_CARDS.map((card) => {
             const isActive = filtroEstado === card.id;
             return (
@@ -2744,22 +2773,21 @@ export default function VistaPedidos({
                 onClick={() => setFiltroEstado(isActive && card.id !== "todos" ? "todos" : card.id)}
                 sx={{
                   borderRadius: R,
-                  p: "13px 14px",
+                  p: "12px 14px",
                   display: "grid",
-                  gap: 1,
+                  gap: 0.75,
                   cursor: "pointer",
                   borderColor: isActive ? card.accent : "divider",
                   borderWidth: isActive ? 2 : 1,
                   transition: "all 0.2s ease",
                   userSelect: "none",
                   transform: isActive ? "translateY(-2px)" : "none",
-                  borderTop: `3px solid ${isActive ? card.accent : "var(--color-border-secondary)"}`,
+                  borderTop: `4px solid ${isActive ? card.accent : "rgba(89,62,36,0.12)"}`,
+                  background: isActive ? "rgba(255,255,255,0.98)" : "rgba(255,255,255,0.82)",
                   "&:hover": {
                     borderColor: card.accent,
                     transform: "translateY(-2px)",
-                    boxShadow: (theme) => theme.palette.mode === "dark"
-                      ? "0 8px 24px rgba(0,0,0,0.35)"
-                      : "0 8px 24px rgba(15, 23, 42, 0.09)",
+                    boxShadow: "0 10px 26px rgba(75,49,22,0.1)",
                   },
                 }}
               >
@@ -2767,7 +2795,7 @@ export default function VistaPedidos({
                   <span style={{ fontSize: 11.5, fontWeight: isActive ? 750 : 550, color: isActive ? card.accent : "var(--color-text-tertiary)", textTransform: "uppercase", letterSpacing: 0.6 }}>{card.label}</span>
                   <span style={{ width: 8, height: 8, borderRadius: 99, background: card.accent, opacity: isActive ? 1 : 0.4 }} />
                 </div>
-                <div style={{ fontSize: 26, fontWeight: 800, lineHeight: 1.1, color: isActive ? card.accent : "var(--color-text-primary)", fontVariantNumeric: "tabular-nums" }}>{card.value}</div>
+                <div style={{ fontSize: 28, fontWeight: 850, lineHeight: 1.05, color: isActive ? card.accent : "var(--color-text-primary)", fontVariantNumeric: "tabular-nums" }}>{card.value}</div>
                 <div style={{ display: "flex" }}>
                   <Chip c={isActive ? card.tone : "gray"} small>{card.hint}</Chip>
                 </div>
@@ -2802,9 +2830,9 @@ export default function VistaPedidos({
           position: filtro === "activos" ? "sticky" : "relative",
           top: filtro === "activos" ? 8 : undefined,
           zIndex: filtro === "activos" ? 6 : undefined,
-          marginBottom: 12,
-          background: filtro === "activos" ? "var(--color-background-primary)" : "transparent",
-          padding: filtro === "activos" ? "8px 0" : 0,
+          marginBottom: 14,
+          background: filtro === "activos" ? "linear-gradient(180deg, var(--color-background-primary), rgba(255,250,244,0.78))" : "transparent",
+          padding: filtro === "activos" ? "8px 0 6px" : 0,
         }}
       >
         <div style={{ position: "relative" }}>
@@ -2821,17 +2849,17 @@ export default function VistaPedidos({
             onBlur={() => setBusquedaFocus(false)}
             style={{
               width: "100%",
-              height: 42,
+              height: 46,
               paddingLeft: 38,
               paddingRight: busqueda ? 44 : 12,
               fontSize: 13.5,
-              borderRadius: R,
-              border: busqueda || busquedaFocus ? "1.5px solid var(--color-border-primary)" : "1px solid var(--color-border-secondary)",
-              background: "var(--color-background-secondary)",
+              borderRadius: 8,
+              border: busqueda || busquedaFocus ? "1.5px solid #d8954f" : "1px solid rgba(89,62,36,0.16)",
+              background: "rgba(255,255,255,0.86)",
               color: "var(--color-text-primary)",
               fontFamily: "inherit",
               outline: "none",
-              boxShadow: busquedaFocus ? "0 0 0 3px rgba(29, 158, 117, 0.2)" : "none",
+              boxShadow: busquedaFocus ? "0 0 0 4px rgba(216,149,79,0.16)" : "0 8px 22px rgba(75,49,22,0.05)",
               transition: "border-color 0.15s, box-shadow 0.15s",
             }}
           />
@@ -3235,9 +3263,10 @@ export default function VistaPedidos({
           const est = ESTADOS.find((e) => e.id === detalle.estado);
           const esTransferencia = isTransferenciaPago(detalle.pago);
           const comprobanteRecibido = detalle.pago?.comprobanteTransferenciaRecibido === true;
-          const bloqueoTomarPedido = detalle?.estado === "pendiente" && esTransferencia && !transferenciaComprobanteValidado(detalle?.pago);
+          const esManual = detalle?.esPedidoManual === true;
+          const bloqueoTomarPedido = detalle?.estado === "pendiente" && !esManual && esTransferencia && !transferenciaComprobanteValidado(detalle?.pago);
           return <div style={{ display: "flex", gap: 8, paddingTop: 4, flexWrap: "wrap" }}>
-            {esTransferencia && (
+            {esTransferencia && !esManual && (
               comprobanteRecibido
                 ? <Btn full onClick={() => marcarComprobanteTransferencia(detalle, false)}>Desmarcar comprobante</Btn>
                 : <Btn full primary onClick={() => marcarComprobanteTransferencia(detalle, true)}>Marcar comprobante recibido</Btn>
