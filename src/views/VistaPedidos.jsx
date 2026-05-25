@@ -1092,7 +1092,10 @@ export default function VistaPedidos({
 
     setCreatingManualPedido(true);
     try {
-      const result = await onCreateManualPedido(pedidoPayload, { skipTransferenciaValidation: true });
+      const result = await onCreateManualPedido(pedidoPayload, {
+        skipTransferenciaValidation: true,
+        requireRemotePersist: true,
+      });
       if (!result?.ok || !result?.pedido) {
         if (typeof notify === "function") notify(result?.error?.message || "No se pudo crear el pedido manual.", "error");
         return;

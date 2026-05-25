@@ -4954,6 +4954,12 @@ export default function App() {
         pago: normalizePagoModel(pedido?.pago),
       });
       const persisted = await persistPedido(nuevoPedido);
+      if (persisted.localOnly === true && options?.requireRemotePersist === true && dbEnabled && dbReady) {
+        return {
+          ok: false,
+          error: persisted.syncError || persisted.error || new Error("No se pudo guardar el pedido en la base de datos."),
+        };
+      }
       if (persisted.ok) {
         const normalizedPedido = normalizePedidoModel({
           ...nuevoPedido,

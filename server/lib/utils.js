@@ -251,11 +251,17 @@ export function mapPedidoDbRowToModel(row) {
     return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
   })();
   const cliente = { ...(clienteRaw || {}) };
+  const esPedidoManual = row?.es_pedido_manual != null
+    ? Boolean(row.es_pedido_manual)
+    : clienteRaw?._esPedidoManual === true;
+  const origenPedido = String(row?.origen_pedido ?? clienteRaw?._origenPedido ?? "").trim();
   delete cliente._pedidoCalificacion;
   delete cliente._pedidoCalificacionAt;
   delete cliente._motivoRechazoCodigo;
   delete cliente._motivoRechazoTexto;
   delete cliente._motivoRechazoAt;
+  delete cliente._esPedidoManual;
+  delete cliente._origenPedido;
   const notasInternasRaw = parseJson(row.notas_internas, null);
   const notasInternas = Array.isArray(notasInternasRaw)
     ? notasInternasRaw
@@ -279,6 +285,8 @@ export function mapPedidoDbRowToModel(row) {
     deliveryAt: row.delivery_at ? new Date(row.delivery_at).toISOString() : null,
     deliveryUserId: row.delivery_user_id || null,
     trackingToken: String(row.tracking_token || "").trim() || null,
+    ...(esPedidoManual ? { esPedidoManual: true } : {}),
+    ...(origenPedido ? { origenPedido } : {}),
     ...(calificacion != null ? { calificacion } : {}),
     ...(calificacionAtIso ? { calificacionAt: calificacionAtIso } : {}),
     ...(motivoRechazoCodigo ? { motivoRechazoCodigo } : {}),
@@ -341,6 +349,17 @@ export function mapPedidoModelToDbRow(pedido) {
     clientePayload._motivoRechazoCodigo = motivoRechazoCodigo || "otro";
     clientePayload._motivoRechazoTexto = motivoRechazoTexto;
     clientePayload._motivoRechazoAt = motivoRechazoAt || new Date().toISOString();
+  }
+  if (pedido?.esPedidoManual === true) {
+    clientePayload._esPedidoManual = true;
+  } else {
+    delete clientePayload._esPedidoManual;
+  }
+  const origenPedido = String(pedido?.origenPedido ?? clientePayload?._origenPedido ?? "").trim();
+  if (origenPedido) {
+    clientePayload._origenPedido = origenPedido;
+  } else {
+    delete clientePayload._origenPedido;
   }
   const notasInternasRaw = Array.isArray(pedido?.notasInternas) ? pedido.notasInternas : null;
   const notasInternas = notasInternasRaw && notasInternasRaw.length > 0

@@ -458,25 +458,59 @@ function calcularTotalGrupo(items = []) {
     : calcularTotalGrupoConEscalaPorUnidad(items, escalas);
 }
 
-function sanitizePedidoItemsForPersist(items = [], comercio = null) {
+function sanitizeManualPedidoItemForPersist(rawItem = {}, index = 0) {
+  const qty = Math.max(1, Math.floor(toNumber(rawItem?.qty, 1)));
+  const precioBase = roundMoney(rawItem?.precioBase);
+  const precioExtras = roundMoney(rawItem?.precioExtras);
+  const precio = roundMoney(rawItem?.precio || (precioBase + precioExtras));
+  const nombre = String(rawItem?.nombre || `Item ${index + 1}`).trim();
+  if (!nombre) {
+    throw new Error(`El item #${index + 1} no tiene nombre valido.`);
+  }
+  if (!Number.isFinite(precio) || precio <= 0) {
+    throw new Error(`El item "${nombre}" no tiene precio valido.`);
+  }
+  const itemId = Number(rawItem?.itemId || 0);
+  return {
+    itemId: Number.isFinite(itemId) && itemId > 0 ? itemId : null,
+    nombre,
+    disponibleParaDelivery: rawItem?.disponibleParaDelivery !== false,
+    qty,
+    precio,
+    precioBase: precioBase > 0 ? precioBase : precio,
+    precioExtras,
+    esTemporario: rawItem?.esTemporario === true || !(Number.isFinite(itemId) && itemId > 0),
+    ingredientes: Array.isArray(rawItem?.ingredientes) ? rawItem.ingredientes : [],
+    ingredientesQuitados: Array.isArray(rawItem?.ingredientesQuitados) ? rawItem.ingredientesQuitados : [],
+    unidad: rawItem?.unidad && typeof rawItem.unidad === "object" ? rawItem.unidad : null,
+    grupoCantidad: Math.max(1, Math.floor(toNumber(rawItem?.grupoCantidad, 1))),
+    grupoVolumen: String(rawItem?.grupoVolumen || "").trim().toLowerCase() || null,
+    escalaVolumen: normalizeEscalasVolumen(rawItem?.escalaVolumen || []),
+  };
+}
+
+function sanitizePedidoItemsForPersist(items = [], comercio = null, options = {}) {
   if (!Array.isArray(items) || items.length === 0) {
     return { items: [], subtotal: 0 };
   }
+  const allowManualItems = options?.allowManualItems === true;
   const menu = Array.isArray(comercio?.menu) ? comercio.menu : [];
   const nextItems = items.map((rawItem, index) => {
     const itemId = Number(rawItem?.itemId || 0);
     if (!Number.isFinite(itemId) || itemId <= 0) {
+      if (allowManualItems) return sanitizeManualPedidoItemForPersist(rawItem, index);
       throw new Error(`El item #${index + 1} no tiene itemId valido.`);
     }
     const menuItem = menu.find((entry) => Number(entry?.id) === itemId);
     if (!menuItem || menuItem.on === false) {
+      if (allowManualItems) return sanitizeManualPedidoItemForPersist(rawItem, index);
       throw new Error(`El item #${index + 1} no existe o no esta disponible.`);
     }
-    if (menuItem.disponibleEnApp === false) {
+    if (!allowManualItems && menuItem.disponibleEnApp === false) {
       throw new Error(`El item "${menuItem.nombre}" no esta disponible en el menu online.`);
     }
     const itemHorarios = sanitizeHorarios(menuItem?.horarios);
-    if (itemHorarios.length > 0 && !isAbiertoAhora(itemHorarios)) {
+    if (!allowManualItems && itemHorarios.length > 0 && !isAbiertoAhora(itemHorarios)) {
       throw new Error(`El item "${menuItem.nombre}" no esta disponible en este horario.`);
     }
     const qty = Math.max(1, Math.floor(toNumber(rawItem?.qty, 1)));
@@ -571,6 +605,7 @@ function sanitizePedidoItemsForPersist(items = [], comercio = null) {
 }
 
 function sanitizePedidoPayloadForPersist(payload = {}, comercio = null) {
+  const isManualPanelPedido = payload?.esPedidoManual === true || String(payload?.origenPedido || "").trim() === "manual_panel";
   if (!comercio || comercio.activo === false || comercio.softDeleted === true) {
     throw new Error("El comercio no esta disponible para recibir pedidos.");
   }
@@ -579,11 +614,11 @@ function sanitizePedidoPayloadForPersist(payload = {}, comercio = null) {
   const forzarApertura = Boolean(comercio?.forzarApertura);
   const forzarAperturaModo = getForzarAperturaModo(comercio);
   const comercioAbierto = !forzarCierre && (forzarApertura || horariosComercio.length === 0 || isAbiertoAhora(horariosComercio));
-  if (!comercioAbierto) {
+  if (!isManualPanelPedido && !comercioAbierto) {
     throw new Error("El comercio esta cerrado en este momento.");
   }
 
-  const { items, subtotal } = sanitizePedidoItemsForPersist(payload?.items || [], comercio);
+  const { items, subtotal } = sanitizePedidoItemsForPersist(payload?.items || [], comercio, { allowManualItems: isManualPanelPedido });
   const envioPayload = payload?.envio && typeof payload.envio === "object" ? payload.envio : {};
   const envioId = Number(envioPayload?.id || 0);
   const envios = Array.isArray(comercio?.envios) ? comercio.envios : [];
@@ -591,29 +626,30 @@ function sanitizePedidoPayloadForPersist(payload = {}, comercio = null) {
     if (envioId > 0 && Number(entry?.id) === envioId) return true;
     return normalizeText(entry?.tipo || "") === normalizeText(envioPayload?.tipo || "");
   });
-  if (!envioConfig || envioConfig.on === false) {
+  if ((!envioConfig || envioConfig.on === false) && !isManualPanelPedido) {
     throw new Error("El tipo de envio seleccionado no esta disponible.");
   }
-  const envioEsRetiro = isRetiroTipo(envioConfig?.tipo || envioPayload?.tipo);
-  if (forzarApertura && forzarAperturaModo === "solo_retiro" && !envioEsRetiro) {
+  const envioSource = envioConfig || envioPayload;
+  const envioEsRetiro = isRetiroTipo(envioSource?.tipo || envioPayload?.tipo);
+  if (!isManualPanelPedido && forzarApertura && forzarAperturaModo === "solo_retiro" && !envioEsRetiro) {
     throw new Error("En este horario solo esta disponible el retiro en local.");
   }
-  if (forzarApertura && forzarAperturaModo === "solo_delivery" && envioEsRetiro) {
+  if (!isManualPanelPedido && forzarApertura && forzarAperturaModo === "solo_delivery" && envioEsRetiro) {
     throw new Error("En este horario solo esta disponible el delivery.");
   }
-  if (!forzarApertura && comercio.deliverySuspendido && !envioEsRetiro) {
+  if (!isManualPanelPedido && !forzarApertura && comercio.deliverySuspendido && !envioEsRetiro) {
     throw new Error("El delivery no esta disponible en este momento.");
   }
   const horariosEnvio = sanitizeHorarios(envioConfig?.horarios);
-  if (!forzarApertura && horariosEnvio.length > 0 && !isAbiertoAhora(horariosEnvio)) {
+  if (!isManualPanelPedido && !forzarApertura && horariosEnvio.length > 0 && !isAbiertoAhora(horariosEnvio)) {
     throw new Error("El tipo de envio seleccionado no esta disponible en este horario.");
   }
   const envio = {
-    ...envioConfig,
-    tipo: String(envioConfig?.tipo || envioPayload?.tipo || "").trim(),
-    costo: roundMoney(envioConfig?.costo),
+    ...envioSource,
+    tipo: String(envioSource?.tipo || envioPayload?.tipo || "").trim(),
+    costo: isManualPanelPedido ? roundMoney(envioPayload?.costo) : roundMoney(envioConfig?.costo),
   };
-  if (!envioEsRetiro && items.some((item) => item?.disponibleParaDelivery === false)) {
+  if (!isManualPanelPedido && !envioEsRetiro && items.some((item) => item?.disponibleParaDelivery === false)) {
     throw new Error("El pedido incluye productos solo para retiro en local.");
   }
   const pagoPayload = payload?.pago && typeof payload.pago === "object" ? payload.pago : {};
@@ -623,11 +659,12 @@ function sanitizePedidoPayloadForPersist(payload = {}, comercio = null) {
     if (pagoId > 0 && Number(entry?.id) === pagoId) return true;
     return normalizeText(entry?.metodo || "") === normalizeText(pagoPayload?.metodo || "");
   });
-  if (!pagoConfig || pagoConfig.on === false) {
+  if ((!pagoConfig || pagoConfig.on === false) && !isManualPanelPedido) {
     throw new Error("El metodo de pago seleccionado no esta disponible.");
   }
-  const pagoMetodo = normalizeText(pagoConfig?.metodo || pagoPayload?.metodo);
-  if (pagoMetodo === "transferencia" || pagoMetodo.includes("transfer")) {
+  const pagoSource = pagoConfig || pagoPayload;
+  const pagoMetodo = normalizeText(pagoSource?.metodo || pagoPayload?.metodo);
+  if (!isManualPanelPedido && (pagoMetodo === "transferencia" || pagoMetodo.includes("transfer"))) {
     const transferencia = comercio?.contacto?.transferencia || {};
     if (!String(transferencia.alias || "").trim() && !String(transferencia.cbu || "").trim()) {
       throw new Error("El comercio no tiene datos de transferencia configurados.");
@@ -638,7 +675,7 @@ function sanitizePedidoPayloadForPersist(payload = {}, comercio = null) {
     ...payload,
     items,
     envio,
-    pago: { ...pagoPayload, id: pagoConfig.id, metodo: pagoConfig.metodo },
+    pago: { ...pagoPayload, ...(pagoSource?.id != null ? { id: pagoSource.id } : {}), metodo: pagoSource?.metodo || pagoPayload?.metodo },
     total,
   };
 }
