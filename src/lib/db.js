@@ -178,6 +178,13 @@ export async function upsertComercio(comercio) {
   });
 }
 
+export async function updateComercio(comercioId, changes) {
+  return requestDbHttp(`/api/comercios/${comercioId}`, {
+    method: "PATCH",
+    body: changes || {},
+  });
+}
+
 export async function upsertPedido(pedido) {
   return requestDbHttp(`/api/pedidos/${pedido?.id}/upsert`, {
     method: "PUT",

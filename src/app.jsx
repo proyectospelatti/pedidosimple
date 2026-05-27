@@ -23,6 +23,7 @@ import {
   subscribePedidos,
   setPushSubscriptionEnabledByEndpoint,
   updatePedido,
+  updateComercio,
   upsertComercio,
   upsertPanelUser,
   upsertPushSubscription,
@@ -1749,6 +1750,84 @@ function buildComercioSyncSignature(comercio) {
     delete payload.menuPaletaPreset;
   }
   return JSON.stringify(payload);
+}
+function isPlainObject(value) {
+  return Boolean(value && typeof value === "object" && !Array.isArray(value));
+}
+function arePatchValuesEqual(a, b) {
+  return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+}
+const COMERCIO_PATCH_FIELDS = [
+  "nombre",
+  "siglas",
+  "slug",
+  "color",
+  "textColor",
+  "activo",
+  "descripcion",
+  "softDeleted",
+  "softDeletedAt",
+  "mitadItemRequerido",
+  "forzarCierre",
+  "forzarApertura",
+  "forzarAperturaModo",
+  "forzarAperturaSoloRetiro",
+  "avisoDemora",
+  "deliverySuspendido",
+  "pedidoDemoradoHabilitado",
+  "pedidoDemoradoUmbralMinutos",
+  "mesasHabilitadas",
+  "cierreTemporalNota",
+  "ticketAnchoMm",
+  "menu",
+  "envios",
+  "pagos",
+  "menuTema",
+  "menuFuente",
+  "bannerEstilo",
+  "logoUrl",
+  "colorPrimario",
+  "colorTexto",
+  "colorFondo",
+  "colorCard",
+  "colorTextoGeneral",
+  "colorBordeBtn",
+];
+const COMERCIO_CONTACTO_PATCH_FIELDS = [
+  "instagram",
+  "telefono",
+  "direccion",
+  "banner",
+  "horarios",
+  "transferencia",
+  "menuCategorias",
+  "mesasHabilitadas",
+  "tiempoCancelacion",
+  "pedidoDemoradoHabilitado",
+  "pedidoDemoradoUmbralMinutos",
+  "cierreTemporalNota",
+];
+function buildComercioPatch(prevComercio, nextComercio) {
+  const prev = normalizeComercioModel(prevComercio);
+  const next = normalizeComercioModel(nextComercio);
+  const patch = {};
+  for (const field of COMERCIO_PATCH_FIELDS) {
+    if (!arePatchValuesEqual(prev?.[field], next?.[field])) {
+      patch[field] = next?.[field];
+    }
+  }
+  const prevContacto = normalizeComercioContacto(prev?.contacto || {});
+  const nextContacto = normalizeComercioContacto(next?.contacto || {});
+  const contactoPatch = {};
+  for (const field of COMERCIO_CONTACTO_PATCH_FIELDS) {
+    if (!arePatchValuesEqual(prevContacto?.[field], nextContacto?.[field])) {
+      contactoPatch[field] = nextContacto?.[field];
+    }
+  }
+  if (Object.keys(contactoPatch).length > 0) {
+    patch.contacto = contactoPatch;
+  }
+  return Object.keys(patch).length > 0 ? patch : null;
 }
 function getHorarioHoyDisplay(hoy) {
   if (!hoy) return "";
@@ -4455,11 +4534,12 @@ export default function App() {
     }
   }, [newPedidoAlert, pedidos, session, appView]);
 
-  function persistComercio(comercio) {
+  function persistComercio(comercio, changes = null) {
     if (!dbEnabled || !dbReady) return;
     const normalized = normalizeComercioModel(comercio);
     const comercioId = Number(normalized?.id);
     const signature = buildComercioSyncSignature(normalized);
+    const hasPatch = Number.isFinite(comercioId) && comercioId > 0 && isPlainObject(changes) && Object.keys(changes).length > 0;
     lastLocalComercioMutationAtRef.current = Date.now();
     if (Number.isFinite(comercioId) && comercioId > 0) {
       dirtyComercioIdsRef.current.add(comercioId);
@@ -4473,7 +4553,15 @@ export default function App() {
     comercioUpdateInFlightRef.current += 1;
     let syncDelayMs = 1400;
     let forceSync = false;
-    upsertComercio(normalized)
+    const persistRequest = hasPatch
+      ? updateComercio(comercioId, changes).then((result) => {
+        if (result?.error && [404, 405].includes(Number(result.error.status))) {
+          return upsertComercio(normalized);
+        }
+        return result;
+      })
+      : upsertComercio(normalized);
+    persistRequest
       .then(({ error }) => {
         if (error) {
           console.error("Error guardando comercio:", error.message);
@@ -4589,12 +4677,14 @@ export default function App() {
   const upd = (id, fn) => setData(prev => {
     lastLocalComercioMutationAtRef.current = Date.now();
     let updated = null;
+    let changes = null;
     const next = prev.map(c => {
       if (c.id !== id) return c;
       updated = normalizeComercioModel(fn(c));
+      changes = buildComercioPatch(c, updated);
       return updated;
     });
-    if (updated) persistComercio(updated);
+    if (updated) persistComercio(updated, changes);
     return next;
   });
   const comercio = data.find(c => c.id === cid);

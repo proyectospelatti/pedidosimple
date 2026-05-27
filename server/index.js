@@ -1849,6 +1849,165 @@ app.put("/api/comercios/:id", async (req, res) => {
   }
 });
 
+const COMERCIO_PATCH_FIELDS = new Set([
+  "nombre",
+  "siglas",
+  "slug",
+  "color",
+  "textColor",
+  "activo",
+  "descripcion",
+  "softDeleted",
+  "softDeletedAt",
+  "mitadItemRequerido",
+  "forzarCierre",
+  "forzarApertura",
+  "forzarAperturaModo",
+  "forzarAperturaSoloRetiro",
+  "avisoDemora",
+  "deliverySuspendido",
+  "pedidoDemoradoHabilitado",
+  "pedidoDemoradoUmbralMinutos",
+  "mesasHabilitadas",
+  "cierreTemporalNota",
+  "ticketAnchoMm",
+  "menu",
+  "envios",
+  "pagos",
+  "menuTema",
+  "menuFuente",
+  "bannerEstilo",
+  "logoUrl",
+  "colorPrimario",
+  "colorTexto",
+  "colorFondo",
+  "colorCard",
+  "colorTextoGeneral",
+  "colorBordeBtn",
+]);
+const COMERCIO_CONTACTO_PATCH_FIELDS = new Set([
+  "instagram",
+  "telefono",
+  "direccion",
+  "banner",
+  "horarios",
+  "transferencia",
+  "menuCategorias",
+  "mesasHabilitadas",
+  "tiempoCancelacion",
+  "pedidoDemoradoHabilitado",
+  "pedidoDemoradoUmbralMinutos",
+  "cierreTemporalNota",
+]);
+const COMERCIO_PATCH_COLUMN_BY_FIELD = {
+  nombre: "nombre",
+  siglas: "siglas",
+  slug: "slug",
+  color: "color",
+  textColor: "text_color",
+  activo: "activo",
+  descripcion: "descripcion",
+  softDeleted: "soft_deleted",
+  softDeletedAt: "soft_deleted_at",
+  mitadItemRequerido: "mitad_item_requerido",
+  forzarCierre: "forzar_cierre",
+  menu: "menu_json",
+  envios: "envios_json",
+  pagos: "pagos_json",
+  menuTema: "menu_tema",
+  menuFuente: "menu_fuente",
+  bannerEstilo: "banner_estilo",
+  logoUrl: "logo_url",
+  colorPrimario: "color_primario",
+  colorTexto: "color_texto",
+  colorFondo: "color_fondo",
+  colorCard: "color_card",
+  colorTextoGeneral: "color_texto_general",
+  colorBordeBtn: "color_borde_btn",
+};
+const COMERCIO_CONTACTO_BACKED_FIELDS = new Set([
+  "forzarApertura",
+  "forzarAperturaModo",
+  "forzarAperturaSoloRetiro",
+  "avisoDemora",
+  "deliverySuspendido",
+  "pedidoDemoradoHabilitado",
+  "pedidoDemoradoUmbralMinutos",
+  "mesasHabilitadas",
+  "cierreTemporalNota",
+  "ticketAnchoMm",
+]);
+
+function hasOwn(value, key) {
+  return Object.prototype.hasOwnProperty.call(value || {}, key);
+}
+
+function isPlainObject(value) {
+  return Boolean(value && typeof value === "object" && !Array.isArray(value));
+}
+
+function mergeComercioPatch(current, patch) {
+  const next = { ...(current || {}) };
+  for (const key of COMERCIO_PATCH_FIELDS) {
+    if (hasOwn(patch, key)) next[key] = patch[key];
+  }
+  if (isPlainObject(patch?.contacto)) {
+    const contacto = { ...(current?.contacto || {}) };
+    for (const key of COMERCIO_CONTACTO_PATCH_FIELDS) {
+      if (hasOwn(patch.contacto, key)) contacto[key] = patch.contacto[key];
+    }
+    next.contacto = contacto;
+  }
+  return next;
+}
+
+app.patch("/api/comercios/:id", async (req, res) => {
+  try {
+    const actor = await requireActor(req, res);
+    if (!actor) return;
+    const comercioId = Number(req.params.id || req.body?.id || 0);
+    if (!canManageComercio(actor, comercioId) && actor.role !== "superadmin") return fail(res, 403, "No autorizado.");
+    const patch = req.body || {};
+    if (!isPlainObject(patch)) return fail(res, 400, "Payload invalido.");
+
+    const currentRow = await queryOne("SELECT * FROM comercios WHERE id = ? LIMIT 1", [comercioId]);
+    if (!currentRow) return fail(res, 404, "Comercio no encontrado.");
+
+    const current = mapComercioDbRowToModel(currentRow);
+    const next = mergeComercioPatch(current, patch);
+    const row = mapComercioModelToDbRow({ ...next, id: comercioId });
+    const assignments = [];
+    const values = [];
+
+    for (const [field, column] of Object.entries(COMERCIO_PATCH_COLUMN_BY_FIELD)) {
+      if (!hasOwn(patch, field)) continue;
+      assignments.push(`${column} = ?`);
+      values.push(row[column]);
+    }
+
+    const shouldUpdateContacto = hasOwn(patch, "contacto")
+      || [...COMERCIO_CONTACTO_BACKED_FIELDS].some((field) => hasOwn(patch, field));
+    if (shouldUpdateContacto) {
+      assignments.push("contacto_json = ?");
+      values.push(row.contacto_json);
+    }
+    if (hasOwn(patch, "tiempoCancelacion") || hasOwn(patch?.contacto, "tiempoCancelacion")) {
+      assignments.push("tiempo_cancelacion = ?");
+      values.push(row.tiempo_cancelacion);
+    }
+
+    if (assignments.length === 0) return ok(res, { id: comercioId, updated: false });
+
+    await query(
+      `UPDATE comercios SET ${assignments.join(", ")}, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
+      [...values, comercioId],
+    );
+    return ok(res, { id: comercioId, updated: true });
+  } catch (error) {
+    return fail(res, 500, "No se pudo actualizar el comercio.", error?.message || error);
+  }
+});
+
 app.post("/api/pedidos", async (req, res) => {
   try {
     const pedido = req.body || {};

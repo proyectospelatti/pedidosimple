@@ -85,6 +85,7 @@ export function normalizeComercioContacto(contacto) {
     direccion: String(base.direccion || "").trim(),
     banner: String(base.banner || ""),
     horarios: Array.isArray(base.horarios) ? base.horarios : [],
+    cierreTemporalNota: String(base.cierreTemporalNota || "").trim(),
     transferencia: {
       titular: String(transferencia.titular || EMPTY_TRANSFERENCIA_INFO.titular).trim(),
       alias: String(transferencia.alias || EMPTY_TRANSFERENCIA_INFO.alias).trim(),
@@ -196,6 +197,9 @@ export function mapComercioModelToDbRow(comercio) {
       ...(comercio.mesasHabilitadas === false ? { mesasHabilitadas: false } : { mesasHabilitadas: true }),
       ...(comercio.mitadItemRequerido ? { mitadItemRequerido: true } : {}),
       ...(comercio.forzarCierre ? { forzarCierre: true } : {}),
+      ...(String(comercio.cierreTemporalNota || contacto.cierreTemporalNota || "").trim()
+        ? { cierreTemporalNota: String(comercio.cierreTemporalNota || contacto.cierreTemporalNota || "").trim() }
+        : {}),
       ...(comercio.forzarApertura ? { forzarApertura: true } : {}),
       ...(comercio.forzarApertura ? { forzarAperturaModo } : {}),
       ...(forzarAperturaModo === "solo_retiro" ? { forzarAperturaSoloRetiro: true } : {}),
