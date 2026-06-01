@@ -1960,7 +1960,46 @@ const R = { sm: "4px", md: "6px", lg: "8px", xl: "10px" };
 const S = { card: { background: "rgba(255,255,255,0.9)", border: "1px solid var(--color-border-tertiary)", borderRadius: R.lg, boxShadow: "0 16px 38px rgba(75,49,22,0.08)", backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)" } };
 
 //  ATOMS 
-function Toggle({ val, onChange, size = 22 }) { return <div onClick={() => onChange(!val)} style={{ cursor: "pointer", width: size * 1.9, height: size, borderRadius: 99, background: val ? "#1D9E75" : "var(--color-border-secondary)", position: "relative", transition: "background .2s", flexShrink: 0 }}><div style={{ position: "absolute", top: size * .13, left: val ? size * .9 : size * .13, width: size * .72, height: size * .72, borderRadius: 99, background: "#fff", transition: "left .2s" }} /></div>; }
+function Toggle({ val, onChange, size = 22, disabled = false }) {
+  const [optimisticVal, setOptimisticVal] = useState(Boolean(val));
+  useEffect(() => {
+    setOptimisticVal(Boolean(val));
+  });
+  const handleClick = () => {
+    if (disabled) return;
+    const next = !optimisticVal;
+    setOptimisticVal(next);
+    const runChange = () => {
+      if (typeof onChange === "function") onChange(next);
+    };
+    if (typeof window !== "undefined") window.setTimeout(runChange, 0);
+    else runChange();
+  };
+  return (
+    <button
+      type="button"
+      aria-pressed={optimisticVal}
+      disabled={disabled}
+      onClick={handleClick}
+      style={{
+        appearance: "none",
+        border: "none",
+        padding: 0,
+        cursor: disabled ? "not-allowed" : "pointer",
+        width: size * 1.9,
+        height: size,
+        borderRadius: 99,
+        background: optimisticVal ? "#1D9E75" : "var(--color-border-secondary)",
+        position: "relative",
+        transition: "background .12s",
+        flexShrink: 0,
+        opacity: disabled ? 0.6 : 1,
+      }}
+    >
+      <span style={{ position: "absolute", top: size * .13, left: optimisticVal ? size * .9 : size * .13, width: size * .72, height: size * .72, borderRadius: 99, background: "#fff", transition: "left .12s" }} />
+    </button>
+  );
+}
 
 function Chip({ c = "gray", small, children }) {
   return <StatusChip tone={c} small={small}>{children}</StatusChip>;
@@ -3723,15 +3762,17 @@ export default function App() {
       danger: danger !== false,
     });
   }
-  function markComercioLocalDirty(comercio) {
+  function markComercioLocalDirty(comercio, options = {}) {
     const normalized = normalizeComercioModel(comercio);
     const comercioId = Number(normalized?.id);
     if (!Number.isFinite(comercioId) || comercioId <= 0) return normalized;
+    const computeSignature = options?.computeSignature !== false;
+    const previousState = dirtyComercioStateRef.current.get(comercioId) || {};
     lastLocalComercioMutationAtRef.current = Date.now();
     dirtyComercioIdsRef.current.add(comercioId);
     dirtyComercioStateRef.current.set(comercioId, {
-      ...(dirtyComercioStateRef.current.get(comercioId) || {}),
-      signature: buildComercioSyncSignature(normalized),
+      ...previousState,
+      signature: computeSignature ? buildComercioSyncSignature(normalized) : (previousState.signature || ""),
       until: Date.now() + 8000,
       mismatchCount: 0,
       warned: false,
@@ -4601,8 +4642,8 @@ export default function App() {
     }
   }, [newPedidoAlert, pedidos, session, appView]);
 
-  function persistComercio(comercio, changes = null) {
-    const normalized = markComercioLocalDirty(comercio);
+  function persistComercio(comercio, changes = null, options = {}) {
+    const normalized = options?.alreadyMarked ? normalizeComercioModel(comercio) : markComercioLocalDirty(comercio);
     if (!dbEnabled || !dbReady) return;
     const comercioId = Number(normalized?.id);
     const signature = buildComercioSyncSignature(normalized);
@@ -4741,16 +4782,26 @@ export default function App() {
     };
   }, []);
 
+  function schedulePersistComercio(prevComercio, nextComercio) {
+    const runPersist = () => {
+      const normalized = markComercioLocalDirty(nextComercio);
+      const changes = buildComercioPatch(prevComercio, normalized);
+      persistComercio(normalized, changes, { alreadyMarked: true });
+    };
+    if (typeof window !== "undefined") window.setTimeout(runPersist, 0);
+    else runPersist();
+  }
+
   const upd = (id, fn) => setData(prev => {
+    let previous = null;
     let updated = null;
-    let changes = null;
     const next = prev.map(c => {
       if (c.id !== id) return c;
-      updated = markComercioLocalDirty(fn(c));
-      changes = buildComercioPatch(c, updated);
+      previous = c;
+      updated = markComercioLocalDirty(fn(c), { computeSignature: false });
       return updated;
     });
-    if (updated) persistComercio(updated, changes);
+    if (updated && previous) schedulePersistComercio(previous, updated);
     return next;
   });
   const comercio = data.find(c => c.id === cid);
