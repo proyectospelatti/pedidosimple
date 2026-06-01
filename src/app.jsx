@@ -1798,6 +1798,38 @@ function buildComercioSyncSignature(comercio) {
   }
   return JSON.stringify(payload);
 }
+function mergeFetchedComercios(remoteComercios, localComercios = [], options = {}) {
+  const remote = Array.isArray(remoteComercios) ? remoteComercios.map(normalizeComercioModel) : [];
+  const local = Array.isArray(localComercios) ? localComercios.map(normalizeComercioModel) : [];
+  const dirtyIds = options?.dirtyIds instanceof Set ? options.dirtyIds : new Set();
+  const dirtyState = options?.dirtyState instanceof Map ? options.dirtyState : new Map();
+  const now = Date.now();
+  const localById = new Map(local.map((c) => [Number(c?.id), c]));
+  const merged = remote.map((remoteComercio) => {
+    const id = Number(remoteComercio?.id);
+    if (!Number.isFinite(id) || !dirtyIds.has(id)) return remoteComercio;
+    const localComercio = localById.get(id);
+    if (!localComercio) return remoteComercio;
+    const state = dirtyState.get(id) || {};
+    const expectedSignature = String(state.signature || "").trim();
+    const remoteSignature = buildComercioSyncSignature(remoteComercio);
+    if (expectedSignature && remoteSignature === expectedSignature) {
+      dirtyIds.delete(id);
+      dirtyState.delete(id);
+      return remoteComercio;
+    }
+    const lockedUntil = Number(state.until || 0);
+    if (lockedUntil && now < lockedUntil) return localComercio;
+    dirtyState.set(id, { ...state, mismatchCount: Number(state.mismatchCount || 0) + 1 });
+    return localComercio;
+  });
+  for (const [localId, localComercio] of localById.entries()) {
+    if (!Number.isFinite(localId) || !dirtyIds.has(localId)) continue;
+    if (merged.some((c) => Number(c?.id) === localId)) continue;
+    merged.push(localComercio);
+  }
+  return merged;
+}
 function isPlainObject(value) {
   return Boolean(value && typeof value === "object" && !Array.isArray(value));
 }
@@ -3691,6 +3723,22 @@ export default function App() {
       danger: danger !== false,
     });
   }
+  function markComercioLocalDirty(comercio) {
+    const normalized = normalizeComercioModel(comercio);
+    const comercioId = Number(normalized?.id);
+    if (!Number.isFinite(comercioId) || comercioId <= 0) return normalized;
+    lastLocalComercioMutationAtRef.current = Date.now();
+    dirtyComercioIdsRef.current.add(comercioId);
+    dirtyComercioStateRef.current.set(comercioId, {
+      ...(dirtyComercioStateRef.current.get(comercioId) || {}),
+      signature: buildComercioSyncSignature(normalized),
+      until: Date.now() + 8000,
+      mismatchCount: 0,
+      warned: false,
+      lastSaveOk: false,
+    });
+    return normalized;
+  }
   async function runConfirmAction() {
     const action = confirmAction;
     if (!action) return;
@@ -4118,7 +4166,12 @@ export default function App() {
           ? (comerciosRes.data ? [comerciosRes.data] : [])
           : (Array.isArray(comerciosRes.data) ? comerciosRes.data : []);
         const comerciosNoEliminados = comerciosDesdeDb.filter(c => !isComercioSoftDeleted(c));
-        if (isPublicComercioRoute || isPublicTrackingRoute || Array.isArray(comerciosRes.data)) setData(comerciosDesdeDb.map(normalizeComercioModel));
+        if (isPublicComercioRoute || isPublicTrackingRoute || Array.isArray(comerciosRes.data)) {
+          setData(prev => mergeFetchedComercios(comerciosDesdeDb, prev, {
+            dirtyIds: dirtyComercioIdsRef.current,
+            dirtyState: dirtyComercioStateRef.current,
+          }));
+        }
         if (Array.isArray(pedidosRes.data)) {
           setPedidos(prev => mergeFetchedPedidos(pedidosRes.data, prev, { localLocks: dirtyPedidoStateRef.current }));
         }
@@ -4323,46 +4376,10 @@ export default function App() {
           ? (comerciosRes.data ? [comerciosRes.data] : [])
           : comerciosRes.data
         ).map(normalizeComercioModel);
-        if (dirtyComercioIdsRef.current.size > 0) {
-          const localComercios = Array.isArray(dataRef.current) ? dataRef.current : [];
-          const localById = new Map(localComercios.map((c) => [Number(c?.id), normalizeComercioModel(c)]));
-          const merged = remoteComercios.map((remote) => {
-            const id = Number(remote?.id);
-            if (!Number.isFinite(id) || !dirtyComercioIdsRef.current.has(id)) return remote;
-            const local = localById.get(id);
-            const expectedState = dirtyComercioStateRef.current.get(id);
-            const expectedSignature = String(expectedState?.signature || "").trim();
-            const remoteSignature = buildComercioSyncSignature(remote);
-            if (expectedSignature && remoteSignature === expectedSignature) {
-              dirtyComercioIdsRef.current.delete(id);
-              dirtyComercioStateRef.current.delete(id);
-              return remote;
-            }
-            if (expectedState) {
-              const mismatchCount = Number(expectedState.mismatchCount || 0) + 1;
-              const nextState = {
-                ...expectedState,
-                mismatchCount,
-              };
-              const shouldWarn = expectedState.lastSaveOk === true && mismatchCount >= 3 && expectedState.warned !== true;
-              if (shouldWarn) {
-                notify("No pudimos confirmar la imagen en el servidor todavia. Si al recargar se pierde, revisa el tamano de la imagen o la columna menu_json (LONGTEXT).", "warning");
-                nextState.warned = true;
-              }
-              dirtyComercioStateRef.current.set(id, nextState);
-            }
-            return local || remote;
-          });
-          for (const [localId, localComercio] of localById.entries()) {
-            if (!Number.isFinite(localId)) continue;
-            if (!dirtyComercioIdsRef.current.has(localId)) continue;
-            if (merged.some((c) => Number(c?.id) === localId)) continue;
-            merged.push(localComercio);
-          }
-          setData(merged);
-        } else {
-          setData(remoteComercios);
-        }
+        setData(prev => mergeFetchedComercios(remoteComercios, prev, {
+          dirtyIds: dirtyComercioIdsRef.current,
+          dirtyState: dirtyComercioStateRef.current,
+        }));
       }
     };
 
@@ -4585,19 +4602,19 @@ export default function App() {
   }, [newPedidoAlert, pedidos, session, appView]);
 
   function persistComercio(comercio, changes = null) {
+    const normalized = markComercioLocalDirty(comercio);
     if (!dbEnabled || !dbReady) return;
-    const normalized = normalizeComercioModel(comercio);
     const comercioId = Number(normalized?.id);
     const signature = buildComercioSyncSignature(normalized);
     const hasPatch = Number.isFinite(comercioId) && comercioId > 0 && isPlainObject(changes) && Object.keys(changes).length > 0;
-    lastLocalComercioMutationAtRef.current = Date.now();
     if (Number.isFinite(comercioId) && comercioId > 0) {
-      dirtyComercioIdsRef.current.add(comercioId);
       dirtyComercioStateRef.current.set(comercioId, {
+        ...(dirtyComercioStateRef.current.get(comercioId) || {}),
         signature,
         mismatchCount: 0,
         warned: false,
         lastSaveOk: false,
+        until: Date.now() + 8000,
       });
     }
     comercioUpdateInFlightRef.current += 1;
@@ -4725,12 +4742,11 @@ export default function App() {
   }, []);
 
   const upd = (id, fn) => setData(prev => {
-    lastLocalComercioMutationAtRef.current = Date.now();
     let updated = null;
     let changes = null;
     const next = prev.map(c => {
       if (c.id !== id) return c;
-      updated = normalizeComercioModel(fn(c));
+      updated = markComercioLocalDirty(fn(c));
       changes = buildComercioPatch(c, updated);
       return updated;
     });
