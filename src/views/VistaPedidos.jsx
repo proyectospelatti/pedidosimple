@@ -355,6 +355,13 @@ export default function VistaPedidos({
     }
     return fallback;
   };
+  const formatPedidoFechaSolicitado = (pedido) => {
+    const base = pedido?.createdAt || pedido?.created_at || pedido?.hora;
+    if (!base) return "";
+    const fecha = new Date(base);
+    if (Number.isNaN(fecha.getTime())) return "";
+    return fecha.toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" });
+  };
   const isTransferenciaPago = (pago) => displayValue(pago?.metodo, "").toLowerCase().includes("transfer");
   const transferenciaComprobanteValidado = (pago) => {
     const estado = String(pago?.estado || "").toLowerCase().replace(/\s+/g, "_");
@@ -2993,6 +3000,12 @@ export default function VistaPedidos({
             <span style={{ marginLeft: "auto", fontSize: 12, color: isPedidoDemorado(detalle) ? "#991B1B" : "var(--color-text-tertiary)", fontVariantNumeric: "tabular-nums", fontWeight: isPedidoDemorado(detalle) ? 700 : 500 }}>{timeAgo(detalle.hora)}</span>
           </div>
           <div style={{ fontSize: 19, fontWeight: 700, color: "var(--color-text-primary)", lineHeight: 1.2 }}>{displayValue(detalle.cliente?.nombre, "Cliente")}</div>
+          {formatPedidoFechaSolicitado(detalle) && (
+            <div style={{ fontSize: 12, color: "var(--color-text-secondary)", fontVariantNumeric: "tabular-nums" }}>
+              <span style={{ color: "var(--color-text-tertiary)", fontSize: 11, fontWeight: 600, textTransform: "uppercase", letterSpacing: .6, marginRight: 6 }}>Solicitado</span>
+              {formatPedidoFechaSolicitado(detalle)}
+            </div>
+          )}
         </div>
 
         {/* ── Card Cliente ── */}
