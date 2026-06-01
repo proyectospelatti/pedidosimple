@@ -180,6 +180,7 @@ export default function VistaPedidos({
   onCreateManualPedido,
   onUpdatePedido,
   onDeletePedido,
+  pendingPedidoIds = [],
   isMobile,
   estados,
   deliveryUsers = [],
@@ -198,7 +199,15 @@ export default function VistaPedidos({
     if (Object.hasOwn(urgenteOptimistic, ped.id)) return urgenteOptimistic[ped.id];
     return Boolean(ped.urgente);
   }
+  const isPedidoUpdating = (pedidoOrId) => {
+    const id = typeof pedidoOrId === "object" ? pedidoOrId?.id : pedidoOrId;
+    if (id == null) return false;
+    if (pendingPedidoIds instanceof Set) return pendingPedidoIds.has(String(id));
+    if (Array.isArray(pendingPedidoIds)) return pendingPedidoIds.map(String).includes(String(id));
+    return false;
+  };
   function toggleUrgente(ped) {
+    if (isPedidoUpdating(ped)) return;
     const nextVal = !isPedidoUrgente(ped);
     setUrgenteOptimistic(prev => ({ ...prev, [ped.id]: nextVal }));
     onUpdatePedido(ped.id, { urgente: nextVal });
@@ -244,6 +253,7 @@ export default function VistaPedidos({
   }
 
   function agregarNotaInterna(pedidoId, texto) {
+    if (isPedidoUpdating(pedidoId)) return;
     const ped = pedidos.find(p => p.id === pedidoId);
     const notas = [...getNotasInternas(ped || {}), { id: `n-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, texto, creadoAt: new Date().toISOString() }];
     onUpdatePedido(pedidoId, { notasInternas: notas, notaInterna: null, notaInternaAt: null });
@@ -253,6 +263,7 @@ export default function VistaPedidos({
   }
 
   function editarNotaInterna(pedidoId, notaId, nuevoTexto) {
+    if (isPedidoUpdating(pedidoId)) return;
     const ped = pedidos.find(p => p.id === pedidoId);
     const notas = getNotasInternas(ped || {}).map(n => n.id === notaId ? { ...n, texto: nuevoTexto, editadoAt: new Date().toISOString() } : n);
     onUpdatePedido(pedidoId, { notasInternas: notas, notaInterna: null, notaInternaAt: null });
@@ -262,6 +273,7 @@ export default function VistaPedidos({
   }
 
   function eliminarNotaInterna(pedidoId, notaId) {
+    if (isPedidoUpdating(pedidoId)) return;
     const ped = pedidos.find(p => p.id === pedidoId);
     const notas = getNotasInternas(ped || {}).filter(n => n.id !== notaId);
     onUpdatePedido(pedidoId, { notasInternas: notas.length ? notas : null, notaInterna: null, notaInternaAt: null });
@@ -272,6 +284,7 @@ export default function VistaPedidos({
 
   function guardarNotaInterna() {
     if (!editNotaInterna) return;
+    if (isPedidoUpdating(editNotaInterna.pedidoId)) return;
     const texto = (editNotaInterna.texto || "").trim();
     if (!texto) return;
     if (editNotaInterna.notaId) {
@@ -575,6 +588,7 @@ export default function VistaPedidos({
   const entregadosHoy = pedidosHoy.filter((p) => p.estado === "entregado").length;
 
   function nextEstado(pedido) {
+    if (isPedidoUpdating(pedido)) return false;
     const est = ESTADOS.find((e) => e.id === pedido.estado);
     if (!est?.next) return false;
     const requiereComprobante = est.id === "pendiente" && pedido?.esPedidoManual !== true && isTransferenciaPago(pedido?.pago);
@@ -1130,6 +1144,7 @@ export default function VistaPedidos({
 
   function renderDeliveryAssignmentModal() {
     if (!assignDelivery) return null;
+    const updating = isPedidoUpdating(assignDelivery.pedidoId);
     return (
       <Modal title={assignDelivery.reasignando ? "Cambiar repartidor" : "Asignar repartidor"} onClose={() => setAssignDelivery(null)} size={400}>
         <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 12 }}>
@@ -1139,7 +1154,9 @@ export default function VistaPedidos({
           {deliveryUsers.map((u) => (
             <button
               key={u.id}
+              disabled={updating}
               onClick={() => {
+                if (updating) return;
                 const changes = assignDelivery.reasignando
                   ? { deliveryUserId: u.id }
                   : { estado: "en_camino", deliveryUserId: u.id };
@@ -1157,7 +1174,8 @@ export default function VistaPedidos({
                 background: "var(--color-background-secondary)",
                 border: "1px solid var(--color-border-secondary)",
                 borderRadius: R,
-                cursor: "pointer",
+                cursor: updating ? "not-allowed" : "pointer",
+                opacity: updating ? 0.58 : 1,
                 textAlign: "left",
                 width: "100%",
                 transition: "all 0.15s",
@@ -1609,6 +1627,7 @@ export default function VistaPedidos({
       ? pedidoOrId
       : pedidos.find((p) => Number(p?.id) === Number(pedidoOrId));
     if (!pedido?.id) return;
+    if (isPedidoUpdating(pedido)) return;
     setRechazoDialog({
       pedido,
       onRejected: typeof opts.onRejected === "function" ? opts.onRejected : null,
@@ -1619,6 +1638,7 @@ export default function VistaPedidos({
 
   function confirmarRechazoPedido() {
     if (!rechazoDialog?.pedido?.id) return;
+    if (isPedidoUpdating(rechazoDialog.pedido.id)) return;
     const motivoCodigo = String(rechazoDialog.motivoCodigo || "").trim();
     const motivoBase = PEDIDO_RECHAZO_MOTIVOS.find((m) => m.code === motivoCodigo);
     if (!motivoBase) {
@@ -1658,6 +1678,7 @@ export default function VistaPedidos({
     if (!rechazoDialog?.pedido?.id) return null;
     const motivoCodigo = String(rechazoDialog.motivoCodigo || "").trim();
     const esOtro = motivoCodigo === "otro";
+    const updating = isPedidoUpdating(rechazoDialog.pedido.id);
     return (
       <Modal title={`Rechazar pedido #${String(rechazoDialog.pedido.id).padStart(4, "0")}`} onClose={() => setRechazoDialog(null)} size={500}>
         <div style={{ display: "grid", gap: 12 }}>
@@ -1671,6 +1692,7 @@ export default function VistaPedidos({
                 <button
                   key={motivo.code}
                   type="button"
+                  disabled={updating}
                   onClick={() => setRechazoDialog((prev) => ({ ...prev, motivoCodigo: motivo.code }))}
                   style={{
                     width: "100%",
@@ -1682,7 +1704,8 @@ export default function VistaPedidos({
                     color: "var(--color-text-primary)",
                     fontSize: 13,
                     fontWeight: activo ? 700 : 500,
-                    cursor: "pointer",
+                    cursor: updating ? "not-allowed" : "pointer",
+                    opacity: updating ? 0.58 : 1,
                     fontFamily: "inherit",
                   }}
                 >
@@ -1700,6 +1723,7 @@ export default function VistaPedidos({
                 rows={3}
                 maxLength={220}
                 value={rechazoDialog.motivoOtroTexto || ""}
+                disabled={updating}
                 onChange={(e) => setRechazoDialog((prev) => ({ ...prev, motivoOtroTexto: e.target.value }))}
                 placeholder="Ej: No pudimos validar el domicilio para este horario."
                 style={{ width: "100%", boxSizing: "border-box", resize: "vertical", fontFamily: "inherit" }}
@@ -1708,7 +1732,7 @@ export default function VistaPedidos({
           )}
           <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap", marginTop: 2 }}>
             <Btn onClick={() => setRechazoDialog(null)}>Cancelar</Btn>
-            <Btn danger primary onClick={confirmarRechazoPedido}>Rechazar pedido</Btn>
+            <Btn danger primary disabled={updating} onClick={confirmarRechazoPedido}>Rechazar pedido</Btn>
           </div>
         </div>
       </Modal>
@@ -1753,6 +1777,7 @@ export default function VistaPedidos({
     if (confirmed) executeDelete();
   }
   function marcarComprobanteTransferencia(pedido, recibido) {
+    if (isPedidoUpdating(pedido)) return;
     if (!pedido?.id) return;
     const nextPago = {
       ...(pedido.pago || {}),
@@ -2172,6 +2197,7 @@ export default function VistaPedidos({
     const demoraMinutos = esDemorado ? (getPedidoEdadMinutos(ped) || 0) : 0;
     const calificacion = normalizePedidoCalificacion(ped?.calificacion ?? ped?.cliente?._pedidoCalificacion ?? ped?.cliente?.calificacion);
     const est = ESTADOS.find((e) => e.id === ped.estado);
+    const updating = isPedidoUpdating(ped);
     const estadoVisual = getEstadoVisual(ped);
     const bloqueoTomarPedido = ped?.estado === "pendiente" && ped?.esPedidoManual !== true && isTransferenciaPago(ped?.pago) && !transferenciaComprobanteValidado(ped?.pago);
     const comentarioPedido = String(ped.cliente?.comentario || "").trim();
@@ -2387,7 +2413,7 @@ export default function VistaPedidos({
               <SecondaryButton small sx={pedidoActionSecondarySx} onClick={() => setDetalle(ped)}>Ver detalle</SecondaryButton>
 
               {ped.estado === "en_camino" && (deliveryUsers || []).length > 1 && String(ped.envio?.tipo || "").toLowerCase().includes("delivery propio") && (
-                <SecondaryButton small sx={pedidoActionSecondarySx} onClick={() => setAssignDelivery({ pedidoId: ped.id, reasignando: true })}>
+                <SecondaryButton small sx={pedidoActionSecondarySx} disabled={updating} onClick={() => setAssignDelivery({ pedidoId: ped.id, reasignando: true })}>
                   <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
                     <IconMoto size={13} color="currentColor" /> Cambiar delivery
                   </span>
@@ -2397,6 +2423,7 @@ export default function VistaPedidos({
               <button
                 type="button"
                 onClick={(e) => { e.stopPropagation(); toggleUrgente(ped); }}
+                disabled={updating}
                 title={esUrgente ? "Quitar urgencia" : "Marcar como urgente"}
                 style={{
                   flexShrink: 0,
@@ -2409,7 +2436,8 @@ export default function VistaPedidos({
                   border: esUrgente ? `1.5px solid ${STATUS.error.urgent}` : "1px solid var(--color-border-secondary)",
                   background: esUrgente ? "rgba(232,57,14,0.12)" : "var(--color-background-primary)",
                   color: esUrgente ? STATUS.error.urgent : "var(--color-text-secondary)",
-                  cursor: "pointer",
+                  cursor: updating ? "not-allowed" : "pointer",
+                  opacity: updating ? 0.58 : 1,
                   fontFamily: "inherit",
                   transition: "background 0.15s, border-color 0.15s",
                   display: "inline-flex",
@@ -2467,10 +2495,10 @@ export default function VistaPedidos({
               }}
               >
                 {ped.estado === "pendiente" && (
-                  <Btn small danger full={isMobile || compact} onClick={() => rechazar(ped)}>Rechazar</Btn>
+                  <Btn small danger full={isMobile || compact} disabled={updating} onClick={() => rechazar(ped)}>Rechazar</Btn>
                 )}
                 {bloqueoTomarPedido && (
-                  <Btn small primary full={isMobile || compact} onClick={() => marcarComprobanteTransferencia(ped, true)}>
+                  <Btn small primary full={isMobile || compact} disabled={updating} onClick={() => marcarComprobanteTransferencia(ped, true)}>
                     <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
                       <svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M3 8l3.5 3.5L13 4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
                       Comprobante
@@ -2478,7 +2506,7 @@ export default function VistaPedidos({
                   </Btn>
                 )}
                 {est?.next && (
-                  <Btn small primary full={isMobile || compact} disabled={bloqueoTomarPedido} onClick={() => nextEstado(ped)}>
+                  <Btn small primary full={isMobile || compact} disabled={bloqueoTomarPedido || updating} onClick={() => nextEstado(ped)}>
                     {est.nextLabel}
                   </Btn>
                 )}
@@ -3181,7 +3209,7 @@ export default function VistaPedidos({
               Notas internas {(() => { const c = getNotasInternas(detalle).length; return c > 0 ? `(${c})` : ""; })()}
             </div>
             {!(editNotaInterna?.pedidoId === detalle.id && !editNotaInterna?.notaId) && (
-              <button type="button" onClick={() => setEditNotaInterna({ pedidoId: detalle.id, texto: "" })} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 12, color: "#3B82F6", fontWeight: 600, fontFamily: "inherit", padding: 0 }}>
+              <button type="button" disabled={isPedidoUpdating(detalle)} onClick={() => setEditNotaInterna({ pedidoId: detalle.id, texto: "" })} style={{ background: "none", border: "none", cursor: isPedidoUpdating(detalle) ? "not-allowed" : "pointer", opacity: isPedidoUpdating(detalle) ? 0.58 : 1, fontSize: 12, color: "#3B82F6", fontWeight: 600, fontFamily: "inherit", padding: 0 }}>
                 + Nueva nota
               </button>
             )}
@@ -3200,7 +3228,7 @@ export default function VistaPedidos({
                 onKeyDown={e => { if (e.key === "Escape") setEditNotaInterna(null); if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) guardarNotaInterna(); }}
               />
               <div style={{ display: "flex", gap: 6, fontSize: 11, alignItems: "center" }}>
-                <Btn small primary onClick={guardarNotaInterna}>Agregar</Btn>
+                <Btn small primary disabled={isPedidoUpdating(detalle)} onClick={guardarNotaInterna}>Agregar</Btn>
                 <button type="button" onClick={() => setEditNotaInterna(null)} style={{ background: "none", border: "1px solid #93C5FD", borderRadius: 6, cursor: "pointer", fontSize: 12, color: "#1E40AF", fontWeight: 600, fontFamily: "inherit", padding: "4px 12px" }}>Cancelar</button>
                 <span style={{ color: "#64748b", marginLeft: "auto" }}>Ctrl+Enter para guardar</span>
               </div>
@@ -3229,9 +3257,9 @@ export default function VistaPedidos({
                         onKeyDown={e => { if (e.key === "Escape") setEditNotaInterna(null); if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) guardarNotaInterna(); }}
                       />
                       <div style={{ display: "flex", gap: 6 }}>
-                        <Btn small primary onClick={guardarNotaInterna}>Guardar</Btn>
+                        <Btn small primary disabled={isPedidoUpdating(detalle)} onClick={guardarNotaInterna}>Guardar</Btn>
                         <button type="button" onClick={() => setEditNotaInterna(null)} style={{ background: "none", border: "1px solid #93C5FD", borderRadius: 6, cursor: "pointer", fontSize: 12, color: "#1E40AF", fontWeight: 600, fontFamily: "inherit", padding: "4px 12px" }}>Cancelar</button>
-                        <Btn small danger onClick={() => eliminarNotaInterna(detalle.id, nota.id)}>Eliminar</Btn>
+                        <Btn small danger disabled={isPedidoUpdating(detalle)} onClick={() => eliminarNotaInterna(detalle.id, nota.id)}>Eliminar</Btn>
                       </div>
                     </div>
                   ) : (
@@ -3241,7 +3269,7 @@ export default function VistaPedidos({
                         <span style={{ fontSize: 10.5, color: "#60A5FA" }}>
                           {formatFecha(fecha)}{editado ? ` · editado ${formatFecha(editado)}` : ""}
                         </span>
-                        <button type="button" onClick={() => setEditNotaInterna({ pedidoId: detalle.id, notaId: nota.id, texto: nota.texto })} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 11, color: "#3B82F6", fontWeight: 600, fontFamily: "inherit", padding: "2px 4px" }}>
+                        <button type="button" disabled={isPedidoUpdating(detalle)} onClick={() => setEditNotaInterna({ pedidoId: detalle.id, notaId: nota.id, texto: nota.texto })} style={{ background: "none", border: "none", cursor: isPedidoUpdating(detalle) ? "not-allowed" : "pointer", opacity: isPedidoUpdating(detalle) ? 0.58 : 1, fontSize: 11, color: "#3B82F6", fontWeight: 600, fontFamily: "inherit", padding: "2px 4px" }}>
                           Editar
                         </button>
                       </div>
@@ -3284,11 +3312,11 @@ export default function VistaPedidos({
           return <div style={{ display: "flex", gap: 8, paddingTop: 4, flexWrap: "wrap" }}>
             {esTransferencia && !esManual && (
               comprobanteRecibido
-                ? <Btn full onClick={() => marcarComprobanteTransferencia(detalle, false)}>Desmarcar comprobante</Btn>
-                : <Btn full primary onClick={() => marcarComprobanteTransferencia(detalle, true)}>Marcar comprobante recibido</Btn>
+                ? <Btn full disabled={isPedidoUpdating(detalle)} onClick={() => marcarComprobanteTransferencia(detalle, false)}>Desmarcar comprobante</Btn>
+                : <Btn full primary disabled={isPedidoUpdating(detalle)} onClick={() => marcarComprobanteTransferencia(detalle, true)}>Marcar comprobante recibido</Btn>
             )}
-            {detalle.estado === "pendiente" && <Btn danger full onClick={() => rechazar(detalle, { onRejected: () => setDetalle(null) })}>Rechazar pedido</Btn>}
-            {est?.next && <Btn primary full disabled={bloqueoTomarPedido} onClick={() => {
+            {detalle.estado === "pendiente" && <Btn danger full disabled={isPedidoUpdating(detalle)} onClick={() => rechazar(detalle, { onRejected: () => setDetalle(null) })}>Rechazar pedido</Btn>}
+            {est?.next && <Btn primary full disabled={bloqueoTomarPedido || isPedidoUpdating(detalle)} onClick={() => {
               const advanced = nextEstado(detalle);
               if (advanced) setDetalle({ ...detalle, estado: est.next });
               else setDetalle(null);

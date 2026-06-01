@@ -174,7 +174,9 @@ function loadPersistedPedidos() {
 function savePersistedPedidos(pedidos) {
   if (typeof window === "undefined") return;
   try {
-    const payload = Array.isArray(pedidos) ? pedidos : [];
+    const payload = Array.isArray(pedidos)
+      ? pedidos.map(({ _localSyncLockedUntil, ...pedido }) => pedido)
+      : [];
     if (payload.length === 0) {
       window.localStorage.removeItem(PEDIDOS_STORAGE_KEY);
       return;
@@ -1259,6 +1261,30 @@ function withoutMenuCategoria(comercio, categoria, replacementCategoria = null) 
     },
   };
 }
+function renameMenuCategoria(comercio, categoriaActual, categoriaNueva) {
+  const oldKey = normalizeText(categoriaActual);
+  const nextCategoria = normalizeCategoriaNombre(categoriaNueva);
+  if (!oldKey || !nextCategoria) return comercio;
+  const menuOriginal = Array.isArray(comercio?.menu) ? comercio.menu : [];
+  const menu = menuOriginal.map(item => (
+    normalizeText(item?.cat) === oldKey ? { ...item, cat: nextCategoria } : item
+  ));
+  const stored = getStoredMenuCategorias(comercio).map(cat => (
+    normalizeText(cat) === oldKey ? nextCategoria : cat
+  ));
+  const merged = uniqueCategorias([
+    ...stored,
+    ...menu.map(i => i?.cat),
+  ]);
+  return {
+    ...comercio,
+    menu,
+    contacto: {
+      ...(comercio?.contacto || {}),
+      menuCategorias: merged,
+    },
+  };
+}
 
 function parseHorario(s) {
   if (!s) return null;
@@ -1677,17 +1703,38 @@ function sortPedidosByRecency(list) {
     return timeB - timeA;
   });
 }
-function mergeFetchedPedidos(remotePedidos, localPedidos = []) {
+function mergeFetchedPedidos(remotePedidos, localPedidos = [], options = {}) {
+  const localLocks = options?.localLocks instanceof Map ? options.localLocks : null;
+  const now = Date.now();
   const remote = Array.isArray(remotePedidos) ? remotePedidos.map(normalizePedidoModel) : [];
   const local = Array.isArray(localPedidos) ? localPedidos.map(normalizePedidoModel) : [];
-  const merged = [...remote];
+  const localByKey = new Map();
+  for (const pedido of local) {
+    for (const key of getPedidoIdentityKeys(pedido)) localByKey.set(key, pedido);
+  }
+  const merged = remote.map((remotePedido) => {
+    const localPedido = getPedidoIdentityKeys(remotePedido)
+      .map((key) => localByKey.get(key))
+      .find(Boolean);
+    if (!localPedido) return remotePedido;
+    const lockId = String(localPedido.id || remotePedido.id || "");
+    const lock = lockId && localLocks ? localLocks.get(lockId) : null;
+    const lockedUntil = Number(lock?.until || localPedido?._localSyncLockedUntil || 0);
+    if (!lockedUntil || now >= lockedUntil) return remotePedido;
+    const remoteUpdated = new Date(remotePedido?.updatedAt || remotePedido?.updated_at || remotePedido?.hora || 0).getTime();
+    const localUpdated = Number(lock?.updatedAtMs || 0) || new Date(localPedido?.updatedAt || localPedido?.hora || 0).getTime();
+    if (Number.isFinite(remoteUpdated) && Number.isFinite(localUpdated) && remoteUpdated > localUpdated) return remotePedido;
+    return normalizePedidoModel({ ...localPedido, _localSyncLockedUntil: lockedUntil });
+  });
   const knownKeys = new Set(remote.flatMap(getPedidoIdentityKeys));
 
   for (const pedido of local) {
-    if (!pedido?.pendingSync) continue;
+    const lockId = String(pedido?.id || "");
+    const lockedUntil = Number(localLocks?.get(lockId)?.until || pedido?._localSyncLockedUntil || 0);
+    if (!pedido?.pendingSync && (!lockedUntil || now >= lockedUntil)) continue;
     const identityKeys = getPedidoIdentityKeys(pedido);
     if (identityKeys.some(key => knownKeys.has(key))) continue;
-    merged.push(normalizePedidoModel({ ...pedido, pendingSync: true }));
+    merged.push(normalizePedidoModel({ ...pedido, pendingSync: pedido?.pendingSync === true, _localSyncLockedUntil: lockedUntil || undefined }));
     identityKeys.forEach(key => knownKeys.add(key));
   }
 
@@ -3558,6 +3605,7 @@ export default function App() {
   const [expandedItem, setExpandedItem] = useState(null);
   const [newIngr, setNewIngr] = useState({});
   const [newCatName, setNewCatName] = useState("");
+  const [editingCategory, setEditingCategory] = useState(null);
   const [menuSearch, setMenuSearch] = useState("");
   const [editIngr, setEditIngr] = useState(null);
   const [showAI, setShowAI] = useState(false);
@@ -3567,6 +3615,7 @@ export default function App() {
   const [notificationPermission, setNotificationPermission] = useState(() => getBrowserNotificationPermission());
   const [pushEndpoint, setPushEndpoint] = useState("");
   const [pushSupported, setPushSupported] = useState(() => canUseWebPush());
+  const [pendingPedidoIds, setPendingPedidoIds] = useState(() => new Set());
   const [dbEnabled, setDbEnabled] = useState(false);
   const [dbReady, setDbReady] = useState(false);
   const [isMobile, setIsMobile] = useState(() => typeof window !== "undefined" ? window.innerWidth <= 760 : false);
@@ -3607,6 +3656,7 @@ export default function App() {
   const syncUsersNowRef = useRef(() => { });
   const dataRef = useRef(data);
   const pedidoUpdateInFlightRef = useRef(0);
+  const dirtyPedidoStateRef = useRef(new Map());
   const comercioUpdateInFlightRef = useRef(0);
   const lastPersistComercioErrorAtRef = useRef(0);
   const dirtyComercioIdsRef = useRef(new Set());
@@ -4070,7 +4120,7 @@ export default function App() {
         const comerciosNoEliminados = comerciosDesdeDb.filter(c => !isComercioSoftDeleted(c));
         if (isPublicComercioRoute || isPublicTrackingRoute || Array.isArray(comerciosRes.data)) setData(comerciosDesdeDb.map(normalizeComercioModel));
         if (Array.isArray(pedidosRes.data)) {
-          setPedidos(prev => mergeFetchedPedidos(pedidosRes.data, prev));
+          setPedidos(prev => mergeFetchedPedidos(pedidosRes.data, prev, { localLocks: dirtyPedidoStateRef.current }));
         }
         if (Array.isArray(usersRes.data)) {
           setUsers(mergeFetchedUsers(usersRes.data, comerciosNoEliminados));
@@ -4246,7 +4296,7 @@ export default function App() {
         queuePedidosSync({ force: true, delayMs: getRetryDelayMs(pedidosErrorStreak) });
       } else if (Array.isArray(pedidosRes.data)) {
         pedidosErrorStreak = 0;
-        setPedidos(prev => mergeFetchedPedidos(pedidosRes.data, prev));
+        setPedidos(prev => mergeFetchedPedidos(pedidosRes.data, prev, { localLocks: dirtyPedidoStateRef.current }));
       }
     };
 
@@ -4868,6 +4918,39 @@ export default function App() {
     });
     setNewCatName("");
   }
+  function openEditMenuCategoria(categoria) {
+    if (!menuEditMode) { notify("ActivÃ¡ el modo ediciÃ³n para realizar cambios", "warning"); return; }
+    const normalized = normalizeCategoriaNombre(categoria);
+    if (!normalized) return;
+    setEditingCategory({ original: normalized, nombre: normalized });
+    setModal("editCategoria");
+  }
+  function saveEditMenuCategoria() {
+    if (!menuEditMode) { notify("ActivÃ¡ el modo ediciÃ³n para realizar cambios", "warning"); return; }
+    const original = normalizeCategoriaNombre(editingCategory?.original);
+    const nombre = normalizeCategoriaNombre(editingCategory?.nombre);
+    if (!original || !nombre) {
+      notify("Escribi un nombre para la categoria.", "warning");
+      return;
+    }
+    if (normalizeText(original) === normalizeText(nombre)) {
+      setEditingCategory(null);
+      setModal(null);
+      return;
+    }
+    const duplicada = getMenuCategorias(comercio).some(cat => (
+      normalizeText(cat) !== normalizeText(original)
+      && normalizeText(cat) === normalizeText(nombre)
+    ));
+    if (duplicada) {
+      notify("Ya existe una categoria con ese nombre.", "error");
+      return;
+    }
+    upd(cid, c => renameMenuCategoria(c, original, nombre));
+    setEditingCategory(null);
+    setModal(null);
+    notify("Categoria actualizada.", "success");
+  }
   function requestDeleteMenuCategoria(rawCategoria) {
     if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
     const categoria = normalizeCategoriaNombre(rawCategoria);
@@ -5126,7 +5209,24 @@ export default function App() {
   }
 
   async function onUpdatePedido(id, changes) {
+    const pedidoIdKey = String(id || "");
+    const localUpdatedAt = new Date().toISOString();
+    const localUpdatedAtMs = new Date(localUpdatedAt).getTime();
+    if (pedidoIdKey) {
+      dirtyPedidoStateRef.current.set(pedidoIdKey, {
+        until: Date.now() + 6000,
+        updatedAtMs: localUpdatedAtMs,
+      });
+      setPendingPedidoIds(prev => {
+        const next = new Set(prev);
+        next.add(pedidoIdKey);
+        return next;
+      });
+    }
     const normalizedChanges = { ...changes };
+    if (!Object.hasOwn(normalizedChanges, "updatedAt")) {
+      normalizedChanges.updatedAt = localUpdatedAt;
+    }
     if (Object.hasOwn(normalizedChanges, "estado")) {
       normalizedChanges.estado = normalizePedidoEstado(normalizedChanges.estado);
     }
@@ -5155,7 +5255,7 @@ export default function App() {
         const patch = {
           estado: "rechazado",
           rechazado: true,
-          updatedAt: new Date().toISOString(),
+          updatedAt: localUpdatedAt,
         };
         if (motivoRechazoTexto) {
           const motivoCodigoFinal = String(data?.motivoRechazoCodigo || motivoRechazoCodigo || "otro").trim();
@@ -5190,7 +5290,7 @@ export default function App() {
         }
       }
       if (esRechazo) {
-        normalizedChanges.updatedAt = new Date().toISOString();
+        normalizedChanges.updatedAt = localUpdatedAt;
       }
 
       // Al marcar entregado, si el pago es en efectivo actualizar estado a cobrado
@@ -5206,6 +5306,7 @@ export default function App() {
       const result = await persistPedidoChanges(id, normalizedChanges);
       if (!result.ok) {
         if (snapshot) setPedidos(p => p.map(x => x.id === id ? snapshot : x));
+        if (pedidoIdKey) dirtyPedidoStateRef.current.delete(pedidoIdKey);
         notify("No se pudo actualizar el pedido en la base de datos.", "error");
       } else {
         setPedidos(prev => prev.map(x => (
@@ -5216,6 +5317,20 @@ export default function App() {
       }
     } finally {
       pedidoUpdateInFlightRef.current -= 1;
+      if (pedidoIdKey) {
+        window.setTimeout(() => {
+          setPendingPedidoIds(prev => {
+            if (!prev.has(pedidoIdKey)) return prev;
+            const next = new Set(prev);
+            next.delete(pedidoIdKey);
+            return next;
+          });
+        }, 250);
+        window.setTimeout(() => {
+          const lock = dirtyPedidoStateRef.current.get(pedidoIdKey);
+          if (lock && Date.now() >= Number(lock.until || 0)) dirtyPedidoStateRef.current.delete(pedidoIdKey);
+        }, 6200);
+      }
       syncPedidosNowRef.current?.({ force: true, delayMs: 120 });
     }
   }
@@ -5955,6 +6070,34 @@ export default function App() {
           setModal(null);
           setForm({});
         }}>{isEdit ? "Guardar cambios" : "Crear comercio"}</Btn>
+      </Modal>;
+    }
+
+    if (modal === "editCategoria") {
+      const nombre = String(editingCategory?.nombre || "");
+      const original = String(editingCategory?.original || "");
+      const normalizedNombre = normalizeCategoriaNombre(nombre);
+      const sinCambios = normalizeText(original) === normalizeText(normalizedNombre);
+      const duplicada = normalizedNombre && getMenuCategorias(comercio).some(cat => (
+        normalizeText(cat) !== normalizeText(original)
+        && normalizeText(cat) === normalizeText(normalizedNombre)
+      ));
+      return <Modal title="Editar categoria" onClose={() => { setEditingCategory(null); setModal(null); }}>
+        <Field label="Nombre de la categoria">
+          <input
+            value={nombre}
+            onChange={e => setEditingCategory(prev => ({ ...(prev || {}), nombre: e.target.value }))}
+            onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); saveEditMenuCategoria(); } }}
+            placeholder="Ej: Hamburguesas"
+            style={{ width: "100%", boxSizing: "border-box" }}
+            autoFocus
+          />
+        </Field>
+        {duplicada && <div style={{ fontSize: 12, color: "var(--color-text-danger)" }}>Ya existe una categoria con ese nombre.</div>}
+        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
+          <Btn onClick={() => { setEditingCategory(null); setModal(null); }}>Cancelar</Btn>
+          <Btn primary disabled={!normalizedNombre || duplicada || sinCambios} onClick={saveEditMenuCategoria}>Guardar nombre</Btn>
+        </div>
       </Modal>;
     }
 
@@ -6924,6 +7067,7 @@ export default function App() {
         onCreateManualPedido={onNuevoPedido}
         onUpdatePedido={onUpdatePedido}
         onDeletePedido={onDeletePedido}
+        pendingPedidoIds={pendingPedidoIds}
         isMobile={isMobile}
         estados={ESTADOS}
         deliveryUsers={users.filter(u => Number(u.comercioId) === Number(cid) && u.role === "delivery")}
@@ -7032,6 +7176,7 @@ export default function App() {
                 }}
               >
                 <Chip c="gray" small>{count > 0 ? `${cat} (${count})` : cat}</Chip>
+                {menuEditMode && <IconBtn title={`Editar categoria ${cat}`} onClick={() => openEditMenuCategoria(cat)} />}
                 {menuEditMode && idx > 0 && <IconBtn title={`Subir ${cat}`} onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } upd(cid, c => { const arr = getMenuCategorias(c); const i = arr.indexOf(cat); if (i <= 0) return c; const next = [...arr];[next[i - 1], next[i]] = [next[i], next[i - 1]]; return { ...c, contacto: { ...(c.contacto || {}), menuCategorias: next } }; }); }}>↑</IconBtn>}
                 {menuEditMode && idx < cats.length - 1 && <IconBtn title={`Bajar ${cat}`} onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } upd(cid, c => { const arr = getMenuCategorias(c); const i = arr.indexOf(cat); if (i >= arr.length - 1) return c; const next = [...arr];[next[i], next[i + 1]] = [next[i + 1], next[i]]; return { ...c, contacto: { ...(c.contacto || {}), menuCategorias: next } }; }); }}>↓</IconBtn>}
                 {menuEditMode && <IconBtn danger title={`Eliminar categoria ${cat}`} onClick={() => requestDeleteMenuCategoria(cat)}>x</IconBtn>}
