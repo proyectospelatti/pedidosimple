@@ -649,6 +649,12 @@ function sanitizePedidoPayloadForPersist(payload = {}, comercio = null) {
     tipo: String(envioSource?.tipo || envioPayload?.tipo || "").trim(),
     costo: isManualPanelPedido ? roundMoney(envioPayload?.costo) : roundMoney(envioConfig?.costo),
   };
+  if (isManualPanelPedido && !envioEsRetiro) {
+    const direccionManual = String(payload?.cliente?.direccion || "").trim();
+    if (!direccionManual || normalizeText(direccionManual) === normalizeText("Compra presencial")) {
+      throw new Error("Ingresá la dirección para el pedido con delivery.");
+    }
+  }
   if (!isManualPanelPedido && !envioEsRetiro && items.some((item) => item?.disponibleParaDelivery === false)) {
     throw new Error("El pedido incluye productos solo para retiro en local.");
   }

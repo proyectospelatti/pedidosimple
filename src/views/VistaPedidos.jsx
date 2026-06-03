@@ -229,6 +229,7 @@ export default function VistaPedidos({
   const [manualMontoCon, setManualMontoCon] = useState("");
   const [manualEnvioTipo, setManualEnvioTipo] = useState("Retiro en local");
   const [manualEnvioCosto, setManualEnvioCosto] = useState("0");
+  const [manualDireccion, setManualDireccion] = useState("");
   const [manualDeliveryUserId, setManualDeliveryUserId] = useState("");
   const [manualTempNombre, setManualTempNombre] = useState("");
   const [manualTempPrecio, setManualTempPrecio] = useState("");
@@ -833,6 +834,7 @@ export default function VistaPedidos({
     setManualMontoCon("");
     setManualEnvioTipo(String(envioDefault?.tipo || "Retiro en local"));
     setManualEnvioCosto(String(Number(envioDefault?.costo || 0)));
+    setManualDireccion("");
     setManualDeliveryUserId("");
     setManualTempNombre("");
     setManualTempPrecio("");
@@ -1017,6 +1019,7 @@ export default function VistaPedidos({
     const subtotal = subtotalManual;
     const envioEsDelivery = String(manualEnvioTipo || "").toLowerCase().includes("delivery");
     const envioEsRetiro = String(manualEnvioTipo || "").toLowerCase().includes("retiro");
+    const envioRequiereDireccion = !envioEsRetiro;
     const envioCostoNum = envioEsRetiro ? 0 : Math.max(0, Number(manualEnvioCosto || 0) || 0);
     const total = subtotal + envioCostoNum;
     if (manualItems.length === 0 || total <= 0) {
@@ -1025,6 +1028,10 @@ export default function VistaPedidos({
     }
     if (envioEsDelivery && !String(manualDeliveryUserId || "").trim()) {
       if (typeof notify === "function") notify("Seleccioná un repartidor para pedidos con delivery.", "warning");
+      return;
+    }
+    if (envioRequiereDireccion && !String(manualDireccion || "").trim()) {
+      if (typeof notify === "function") notify("Ingresá la dirección para el pedido con delivery.", "warning");
       return;
     }
     const pagoMetodo = String(manualPagoMetodo || "Efectivo");
@@ -1047,7 +1054,7 @@ export default function VistaPedidos({
       cliente: {
         nombre: String(manualCliente || "Mostrador").trim() || "Mostrador",
         telefono: "",
-        direccion: "Compra presencial",
+        direccion: envioRequiereDireccion ? String(manualDireccion || "").trim() : "Compra presencial",
         comentario: String(manualComentario || "").trim(),
       },
       items: manualItems.map((item) => ({
@@ -1216,12 +1223,14 @@ export default function VistaPedidos({
     const montoConNum = pagoEsEfectivo ? Number(manualMontoCon || 0) : 0;
     const envioEsRetiro = String(manualEnvioTipo || "").toLowerCase().includes("retiro");
     const envioEsDelivery = String(manualEnvioTipo || "").toLowerCase().includes("delivery");
+    const envioRequiereDireccion = !envioEsRetiro;
     const envioCostoNum = envioEsRetiro ? 0 : Math.max(0, Number(manualEnvioCosto || 0) || 0);
     const total = subtotal + envioCostoNum;
     const invalidEfectivo = pagoEsEfectivo && (manualMontoCon !== "" && (!Number.isFinite(montoConNum) || montoConNum < total));
     const invalidEfectivoVisible = !envioEsRetiro && invalidEfectivo;
     const missingDeliveryUser = envioEsDelivery && !String(manualDeliveryUserId || "").trim();
-    const canSave = manualItems.length > 0 && total > 0 && !invalidEfectivoVisible && !missingDeliveryUser && !creatingManualPedido;
+    const missingDireccion = envioRequiereDireccion && !String(manualDireccion || "").trim();
+    const canSave = manualItems.length > 0 && total > 0 && !invalidEfectivoVisible && !missingDeliveryUser && !missingDireccion && !creatingManualPedido;
     const closeManualModal = () => {
       setShowManualPedido(false);
       resetManualPersonalizacion();
@@ -1360,6 +1369,7 @@ export default function VistaPedidos({
                   } else if (envioSelected) {
                     setManualEnvioCosto(String(Number(envioSelected?.costo || 0)));
                   }
+                  if (isRetiro) setManualDireccion("");
                   if (!String(nextTipo || "").toLowerCase().includes("delivery")) setManualDeliveryUserId("");
                 }}
                 style={{ width: "100%", boxSizing: "border-box" }}
@@ -1384,6 +1394,14 @@ export default function VistaPedidos({
                 }}
               />
             </div>
+            {envioRequiereDireccion && (
+              <input
+                value={manualDireccion}
+                onChange={(e) => setManualDireccion(e.target.value)}
+                placeholder="Direccion / referencia del cliente"
+                style={{ width: "100%", boxSizing: "border-box" }}
+              />
+            )}
             {envioEsDelivery && (
               <select
                 value={manualDeliveryUserId}
@@ -1481,6 +1499,7 @@ export default function VistaPedidos({
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 18, paddingTop: 6, borderTop: "1px solid var(--color-border-tertiary)" }}><span>Total</span><strong>$ {formatManualMoney(total)}</strong></div>
               {invalidEfectivoVisible && <div style={{ fontSize: 12, color: "var(--color-text-danger)" }}>El monto con el que paga debe cubrir el total.</div>}
               {missingDeliveryUser && <div style={{ fontSize: 12, color: "var(--color-text-danger)" }}>Seleccioná un repartidor para continuar con delivery.</div>}
+              {missingDireccion && <div style={{ fontSize: 12, color: "var(--color-text-danger)" }}>Ingresa la direccion para continuar con delivery.</div>}
             </div>
 
             <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 8 }}>

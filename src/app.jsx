@@ -2012,8 +2012,8 @@ function Toggle({ val, onChange, size = 22, disabled = false }) {
   );
 }
 
-function Chip({ c = "gray", small, children }) {
-  return <StatusChip tone={c} small={small}>{children}</StatusChip>;
+function Chip({ c = "gray", small, children, ...props }) {
+  return <StatusChip tone={c} small={small} {...props}>{children}</StatusChip>;
 }
 
 function Dot({ color }) { return <span style={{ display: "inline-block", width: 7, height: 7, borderRadius: 99, background: color, flexShrink: 0 }} />; }
