@@ -7,9 +7,36 @@ const ACCESS_OPTIONS = [
 ];
 
 const FEATURE_BLOCKS = [
-  { title: "Pedidos sin intermediarios", desc: "Recibi cada orden en tu panel, cambia estados al instante y manten al cliente informado." },
-  { title: "Operacion para salon y delivery", desc: "Mesas, mozos, cocina y repartidores conviven en el mismo flujo, sin saltar entre sistemas." },
-  { title: "Listo para trabajar desde el celular", desc: "La experiencia esta pensada para pantallas chicas: botones grandes, lectura clara y accesos directos." },
+  { title: "Pedidos sin intermediarios", desc: "Cada orden llega al panel del comercio, con estados claros y seguimiento para el cliente." },
+  { title: "Salon y delivery en el mismo circuito", desc: "Mesas, mozos, cocina y repartidores trabajan con accesos separados sobre la misma operacion." },
+  { title: "Hecho para horas pico", desc: "Botones grandes, lectura rapida, filtros utiles y acciones pensadas para operar desde celular o PC." },
+];
+
+const IMPACT_METRICS = [
+  { value: "0%", label: "comision por pedido" },
+  { value: "3", label: "accesos separados" },
+  { value: "7 dias", label: "prueba gratis" },
+];
+
+const VISUAL_STORIES = [
+  {
+    image: "/landing-kitchen.jpg",
+    label: "Cocina",
+    title: "Pedidos claros cuando hay movimiento",
+    desc: "El equipo ve que preparar, en que estado esta cada orden y que falta para despachar.",
+  },
+  {
+    image: "/landing-delivery.jpg",
+    label: "Delivery",
+    title: "Repartidores con foco en entregar",
+    desc: "Cada delivery entra a su vista, revisa direccion y confirma avances sin tocar el panel principal.",
+  },
+  {
+    image: "/landing-pizza.jpg",
+    label: "Menu digital",
+    title: "Una experiencia simple para el cliente",
+    desc: "Tus clientes piden desde el link, eligen productos y siguen el estado desde el celular.",
+  },
 ];
 
 const WORKFLOW_STEPS = [
@@ -27,7 +54,7 @@ const ROLE_PANELS = [
 const PLANS = [
   {
     name: "Plan Pedidos",
-    price: "$20.000",
+    price: "$25.000",
     detail: "por mes",
     description: "Pensado para comercios que quieren vender online y ordenar la operacion de pedidos.",
     items: ["Menu digital", "Panel de pedidos", "Estados y seguimiento", "Accesos de comercio y delivery"],
@@ -139,7 +166,6 @@ function Nav() {
       <div className="shell topbar-inner">
         <a href="/" className="brand-mark" aria-label="PedidoSimple">
           <LogoMark />
-          <span>PedidoSimple</span>
         </a>
         <nav className="desktop-nav" aria-label="Principal">
           <a href="#funciones">Funciones</a>
@@ -147,7 +173,6 @@ function Nav() {
           <a href="#flujo">Flujo</a>
         </nav>
         <div className="desktop-actions">
-          <a href="/menu/pizzeria-test-qa" className="ghost-link">Ver demo</a>
           <AccessMenu />
         </div>
         <button
@@ -166,7 +191,6 @@ function Nav() {
           <a href="#funciones" onClick={() => setMobileOpen(false)}>Funciones</a>
           <a href="#roles" onClick={() => setMobileOpen(false)}>Accesos</a>
           <a href="#flujo" onClick={() => setMobileOpen(false)}>Flujo</a>
-          <a href="/menu/pizzeria-test-qa" onClick={() => setMobileOpen(false)}>Ver demo</a>
           <AccessMenu className="mobile-access-menu" primary onNavigate={() => setMobileOpen(false)} />
         </div>
       </div>
@@ -177,18 +201,16 @@ function Nav() {
 function Hero() {
   return (
     <section className="hero-section">
-      <div className="hero-orb hero-orb-left" />
-      <div className="hero-orb hero-orb-right" />
       <div className="hero-grid shell">
         <div className="hero-copy" data-reveal>
-          <div className="eyebrow">Operacion digital para gastronomia</div>
+          <div className="eyebrow">Sistema para gastronomia</div>
           <h1>
-            Vende, coordina y entrega
-            <span>desde una sola pantalla.</span>
+            PedidoSimple
+            <span>Pedidos, mesas y delivery bajo control.</span>
           </h1>
           <p className="hero-text">
-            PedidoSimple concentra pedidos, salon, delivery y seguimiento en una experiencia clara para
-            tu equipo y comoda para tus clientes.
+            Vende por menu digital, ordena el salon y coordina repartidores desde una pantalla clara,
+            sin comisiones por pedido y sin depender de apps de terceros.
           </p>
           <p className="hero-offer">Pedi una prueba gratis de 1 semana y probalo en tu comercio.</p>
           <a href="https://wa.me/542352487435" target="_blank" rel="noreferrer" className="hero-whatsapp">
@@ -197,12 +219,14 @@ function Hero() {
           </a>
           <div className="hero-actions">
             <AccessMenu primary />
-            <a href="/menu/pizzeria-test-qa" className="secondary-button">Recorrer demo</a>
           </div>
           <div className="hero-meta">
-            <span>Sin comisiones por pedido</span>
-            <span>Roles separados para cada equipo</span>
-            <span>Disenado para desktop y mobile</span>
+            {IMPACT_METRICS.map((item) => (
+              <span key={item.label}>
+                <strong>{item.value}</strong>
+                {item.label}
+              </span>
+            ))}
           </div>
         </div>
 
@@ -245,6 +269,11 @@ function Hero() {
             <strong>Tu pedido ya esta saliendo</strong>
             <p>Estado visible en tiempo real, sin mensajes cruzados ni llamadas.</p>
           </div>
+          <div className="hero-phone">
+            <span>Vista cliente</span>
+            <strong>#2384</strong>
+            <p>Preparando</p>
+          </div>
         </div>
       </div>
     </section>
@@ -265,6 +294,31 @@ function SupportStrip() {
             <p>{feature.desc}</p>
           </article>
         ))}
+      </div>
+    </section>
+  );
+}
+
+function VisualProofSection() {
+  return (
+    <section className="visual-proof-section">
+      <div className="shell">
+        <div className="section-heading" data-reveal>
+          <span className="section-kicker">Operacion real</span>
+          <h2>PedidoSimple acompana lo que pasa en cocina, mostrador y reparto.</h2>
+        </div>
+        <div className="visual-proof-grid">
+          {VISUAL_STORIES.map((item) => (
+            <article key={item.title} className="visual-card" data-reveal>
+              <img src={item.image} alt={item.title} loading="lazy" />
+              <div className="visual-card-copy">
+                <span>{item.label}</span>
+                <h3>{item.title}</h3>
+                <p>{item.desc}</p>
+              </div>
+            </article>
+          ))}
+        </div>
       </div>
     </section>
   );
@@ -370,7 +424,6 @@ function FinalCta() {
         </div>
         <div className="cta-actions">
           <AccessMenu primary />
-          <a href="/menu/pizzeria-test-qa" className="ghost-link strong-link">Ver ejemplo real</a>
         </div>
       </div>
     </section>
@@ -402,10 +455,7 @@ function Footer() {
       <div className="shell footer-inner">
         <div className="footer-brand">
           <LogoMark small />
-          <div>
-            <strong>PedidoSimple</strong>
-            <span>Pedidos, mesas y delivery en un mismo sistema.</span>
-          </div>
+          <span>Pedidos, mesas y delivery en un mismo sistema.</span>
         </div>
         <div className="footer-links">
           <a href="/login">Comercio</a>
@@ -424,15 +474,16 @@ export default function Landing() {
     <div className="landing-shell">
       <style>{`
         :root {
-          --landing-bg: #f6efe6;
-          --landing-surface: rgba(255, 250, 244, 0.72);
-          --landing-ink: #1f1813;
-          --landing-muted: #6e6258;
-          --landing-border: rgba(70, 52, 37, 0.12);
-          --landing-terracotta: #cf6337;
-          --landing-terracotta-deep: #a34928;
-          --landing-teal: #1d7c72;
-          --landing-shadow: 0 24px 80px rgba(75, 47, 30, 0.12);
+          --landing-bg: #f7f9f6;
+          --landing-surface: rgba(255, 255, 252, 0.86);
+          --landing-ink: #161b1a;
+          --landing-muted: #5f6a66;
+          --landing-border: rgba(24, 32, 30, 0.12);
+          --landing-terracotta: #c45b32;
+          --landing-terracotta-deep: #934324;
+          --landing-teal: #12766f;
+          --landing-blue: #245b9d;
+          --landing-shadow: 0 18px 54px rgba(30, 44, 41, 0.10);
           --landing-font-display: "Sora", "Trebuchet MS", sans-serif;
           --landing-font-body: "IBM Plex Sans", "Segoe UI", sans-serif;
         }
@@ -443,9 +494,8 @@ export default function Landing() {
         .landing-shell {
           color: var(--landing-ink);
           background:
-            radial-gradient(circle at top left, rgba(207, 99, 55, 0.14), transparent 30%),
-            radial-gradient(circle at right 18%, rgba(29, 124, 114, 0.12), transparent 24%),
-            linear-gradient(180deg, #fbf5ee 0%, #f6efe6 42%, #f3eadf 100%);
+            linear-gradient(135deg, rgba(36, 91, 157, 0.08) 0%, transparent 34%),
+            linear-gradient(180deg, #fbfdf8 0%, #f7f9f6 46%, #eef5f1 100%);
           font-family: var(--landing-font-body);
           overflow-x: clip;
         }
@@ -482,9 +532,9 @@ export default function Landing() {
           justify-content: space-between;
           gap: 20px;
           padding: 14px 18px;
-          background: rgba(255, 248, 242, 0.76);
+          background: rgba(255, 255, 252, 0.84);
           border: 1px solid var(--landing-border);
-          border-radius: 999px;
+          border-radius: 8px;
           backdrop-filter: blur(18px);
           box-shadow: 0 10px 30px rgba(92, 63, 41, 0.08);
         }
@@ -492,12 +542,42 @@ export default function Landing() {
         .brand-mark {
           display: inline-flex;
           align-items: center;
-          gap: 12px;
+          gap: 10px;
           color: var(--landing-ink);
           text-decoration: none;
           font-family: var(--landing-font-display);
           font-weight: 700;
           letter-spacing: -0.04em;
+        }
+
+        .logo-lockup {
+          display: inline-flex;
+          align-items: center;
+          gap: 10px;
+          flex-shrink: 0;
+        }
+
+        .logo-icon {
+          width: 38px;
+          height: 38px;
+          object-fit: contain;
+          display: block;
+        }
+
+        .logo-wordmark {
+          width: 142px;
+          height: auto;
+          object-fit: contain;
+          display: block;
+        }
+
+        .logo-lockup.is-small .logo-icon {
+          width: 30px;
+          height: 30px;
+        }
+
+        .logo-lockup.is-small .logo-wordmark {
+          width: 118px;
         }
 
         .desktop-nav,
@@ -583,9 +663,9 @@ export default function Landing() {
           align-items: stretch;
           gap: 12px;
           padding: 20px;
-          background: rgba(255, 248, 242, 0.96);
+          background: rgba(255, 255, 252, 0.98);
           border: 1px solid var(--landing-border);
-          border-radius: 28px;
+          border-radius: 8px;
           box-shadow: var(--landing-shadow);
         }
 
@@ -625,7 +705,7 @@ export default function Landing() {
         .access-trigger,
         .secondary-button {
           border: 0;
-          border-radius: 999px;
+          border-radius: 8px;
           min-height: 52px;
           padding: 0 22px;
           font: inherit;
@@ -640,7 +720,7 @@ export default function Landing() {
           align-items: center;
           justify-content: center;
           gap: 10px;
-          background: rgba(255, 255, 255, 0.78);
+          background: rgba(255, 255, 252, 0.88);
           color: var(--landing-ink);
           border: 1px solid rgba(90, 64, 47, 0.11);
           box-shadow: 0 10px 24px rgba(91, 61, 38, 0.08);
@@ -652,9 +732,9 @@ export default function Landing() {
         }
 
         .access-trigger-primary {
-          background: linear-gradient(135deg, var(--landing-terracotta) 0%, #da7f49 100%);
+          background: linear-gradient(135deg, var(--landing-teal) 0%, #179b8e 100%);
           color: #fff8f1;
-          box-shadow: 0 18px 34px rgba(207, 99, 55, 0.28);
+          box-shadow: 0 18px 34px rgba(18, 118, 111, 0.24);
         }
 
         .access-trigger svg { transition: transform 0.2s ease; }
@@ -666,9 +746,9 @@ export default function Landing() {
           right: 0;
           min-width: 290px;
           padding: 10px;
-          background: rgba(255, 251, 247, 0.98);
+          background: rgba(255, 255, 252, 0.98);
           border: 1px solid rgba(89, 64, 46, 0.14);
-          border-radius: 22px;
+          border-radius: 8px;
           box-shadow: var(--landing-shadow);
           opacity: 0;
           pointer-events: none;
@@ -687,19 +767,19 @@ export default function Landing() {
           flex-direction: column;
           gap: 4px;
           padding: 14px 14px 14px 16px;
-          border-radius: 16px;
+          border-radius: 8px;
           color: var(--landing-ink);
           text-decoration: none;
           transition: background 0.18s ease;
         }
 
-        .access-option:hover { background: rgba(207, 99, 55, 0.08); }
+        .access-option:hover { background: rgba(18, 118, 111, 0.08); }
         .access-option-title { font-weight: 700; }
         .access-option-desc { font-size: 0.93rem; line-height: 1.45; color: var(--landing-muted); }
 
         .hero-section {
           position: relative;
-          padding: calc(5.6rem + 4vw) 0 5.4rem;
+          padding: calc(5.2rem + 3vw) 0 5.4rem;
           min-height: calc(100svh - 72px);
         }
 
@@ -747,7 +827,7 @@ export default function Landing() {
         .hero-copy h1 span {
           display: block;
           margin-top: 12px;
-          color: var(--landing-terracotta);
+          color: var(--landing-blue);
         }
 
         .hero-text,
@@ -770,7 +850,7 @@ export default function Landing() {
         .hero-offer {
           margin: 14px 0 0;
           font-weight: 700;
-          color: var(--landing-terracotta-deep);
+          color: var(--landing-teal);
         }
 
         .hero-whatsapp {
@@ -779,7 +859,7 @@ export default function Landing() {
           gap: 2px;
           margin-top: 18px;
           padding: 14px 18px;
-          border-radius: 20px;
+          border-radius: 8px;
           text-decoration: none;
           background: rgba(29, 124, 114, 0.1);
           border: 1px solid rgba(29, 124, 114, 0.18);
@@ -807,25 +887,38 @@ export default function Landing() {
           display: inline-flex;
           align-items: center;
           justify-content: center;
-          background: rgba(255, 255, 255, 0.46);
+          background: rgba(255, 255, 252, 0.74);
           color: var(--landing-ink);
           border: 1px solid rgba(90, 64, 47, 0.11);
           box-shadow: 0 10px 24px rgba(91, 61, 38, 0.05);
         }
 
         .hero-meta {
-          gap: 12px;
-          flex-wrap: wrap;
-          margin-top: 24px;
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 10px;
+          margin-top: 28px;
         }
 
         .hero-meta span {
-          padding: 8px 14px;
-          border-radius: 999px;
-          background: rgba(255, 255, 255, 0.52);
-          border: 1px solid rgba(90, 64, 47, 0.1);
+          display: grid;
+          gap: 4px;
+          min-height: 74px;
+          align-content: center;
+          padding: 12px 14px;
+          border-radius: 8px;
+          background: rgba(255, 255, 252, 0.82);
+          border: 1px solid var(--landing-border);
           color: var(--landing-muted);
           font-size: 0.93rem;
+        }
+
+        .hero-meta strong {
+          display: block;
+          color: var(--landing-ink);
+          font-family: var(--landing-font-display);
+          font-size: 1.45rem;
+          line-height: 1;
         }
 
         .hero-stage {
@@ -847,9 +940,25 @@ export default function Landing() {
 
         .hero-board {
           position: relative;
-          border-radius: 32px;
+          border-radius: 8px;
           padding: 26px;
           min-height: 420px;
+          overflow: hidden;
+        }
+
+        .hero-board::before {
+          content: "";
+          position: absolute;
+          inset: 0;
+          background:
+            linear-gradient(120deg, rgba(255,255,252,0.92), rgba(255,255,252,0.78)),
+            url("/landing-kitchen.jpg") center/cover;
+          opacity: 0.42;
+        }
+
+        .hero-board > * {
+          position: relative;
+          z-index: 1;
         }
 
         .hero-ticket {
@@ -857,8 +966,48 @@ export default function Landing() {
           left: -18px;
           bottom: 12px;
           width: min(280px, 72%);
-          border-radius: 26px;
+          border-radius: 8px;
           padding: 20px 20px 22px;
+        }
+
+        .hero-phone {
+          position: absolute;
+          right: -8px;
+          top: 60px;
+          width: 132px;
+          min-height: 176px;
+          padding: 16px 14px;
+          border-radius: 8px;
+          background: #12211f;
+          color: #effff9;
+          box-shadow: 0 18px 48px rgba(18, 33, 31, 0.20);
+          border: 1px solid rgba(255,255,255,0.08);
+        }
+
+        .hero-phone span {
+          color: rgba(239,255,249,0.72);
+          font-size: 0.76rem;
+          font-weight: 800;
+          text-transform: uppercase;
+          letter-spacing: 0.08em;
+        }
+
+        .hero-phone strong {
+          display: block;
+          margin-top: 18px;
+          font-family: var(--landing-font-display);
+          font-size: 1.5rem;
+        }
+
+        .hero-phone p {
+          display: inline-flex;
+          margin: 16px 0 0;
+          padding: 7px 9px;
+          border-radius: 8px;
+          background: rgba(24, 178, 141, 0.18);
+          color: #8ff2d7;
+          font-weight: 800;
+          font-size: 0.86rem;
         }
 
         .ticket-kicker { color: var(--landing-teal); }
@@ -900,7 +1049,7 @@ export default function Landing() {
         .board-metrics > div {
           flex: 1;
           padding: 18px;
-          border-radius: 24px;
+          border-radius: 8px;
           background: rgba(255, 255, 255, 0.58);
           border: 1px solid rgba(90, 64, 47, 0.09);
         }
@@ -922,7 +1071,7 @@ export default function Landing() {
           gap: 14px;
           margin-top: 18px;
           padding: 16px 18px;
-          border-radius: 24px;
+          border-radius: 8px;
           background: linear-gradient(135deg, rgba(207, 99, 55, 0.12), rgba(255, 255, 255, 0.4));
           border: 1px solid rgba(207, 99, 55, 0.14);
         }
@@ -969,7 +1118,7 @@ export default function Landing() {
 
         .lane-list article {
           padding: 16px 18px;
-          border-radius: 22px;
+          border-radius: 8px;
           background: rgba(255, 255, 255, 0.48);
           border: 1px solid rgba(90, 64, 47, 0.08);
         }
@@ -985,34 +1134,17 @@ export default function Landing() {
           line-height: 1.6;
         }
 
-        .hero-orb {
-          position: absolute;
-          border-radius: 999px;
-          pointer-events: none;
-          filter: blur(30px);
-          animation: floatOrb 7s ease-in-out infinite alternate;
-        }
-
-        .hero-orb-left {
-          top: 8%;
-          left: -120px;
-          width: 320px;
-          height: 320px;
-          background: rgba(207, 99, 55, 0.16);
-        }
-
-        .hero-orb-right {
-          right: -100px;
-          bottom: 8%;
-          width: 280px;
-          height: 280px;
-          background: rgba(29, 124, 114, 0.16);
-          animation-delay: 1.2s;
-        }
-
         .support-strip,
         .final-cta {
           padding: 36px 0 90px;
+        }
+
+        .visual-proof-section {
+          padding: 90px 0;
+          background:
+            linear-gradient(180deg, rgba(255,255,252,0.28), rgba(232,242,239,0.72));
+          border-top: 1px solid rgba(24, 32, 30, 0.08);
+          border-bottom: 1px solid rgba(24, 32, 30, 0.08);
         }
 
         .section-heading {
@@ -1053,11 +1185,85 @@ export default function Landing() {
           gap: 14px;
         }
 
+        .visual-proof-grid {
+          display: grid;
+          grid-template-columns: 1.1fr 0.9fr 0.9fr;
+          gap: 16px;
+          align-items: stretch;
+        }
+
+        .visual-card {
+          position: relative;
+          min-height: 360px;
+          overflow: hidden;
+          border-radius: 8px;
+          border: 1px solid rgba(24, 32, 30, 0.12);
+          box-shadow: var(--landing-shadow);
+          background: #111;
+        }
+
+        .visual-card:first-child {
+          min-height: 430px;
+        }
+
+        .visual-card img {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          display: block;
+          transform: scale(1.01);
+        }
+
+        .visual-card::after {
+          content: "";
+          position: absolute;
+          inset: 0;
+          background: linear-gradient(180deg, rgba(10, 16, 15, 0.10) 0%, rgba(10, 16, 15, 0.78) 100%);
+        }
+
+        .visual-card-copy {
+          position: absolute;
+          left: 0;
+          right: 0;
+          bottom: 0;
+          z-index: 1;
+          padding: 24px;
+          color: #fff;
+        }
+
+        .visual-card-copy span {
+          display: inline-flex;
+          padding: 6px 9px;
+          border-radius: 8px;
+          background: rgba(255,255,255,0.16);
+          border: 1px solid rgba(255,255,255,0.22);
+          font-size: 0.75rem;
+          font-weight: 800;
+          text-transform: uppercase;
+          letter-spacing: 0.1em;
+        }
+
+        .visual-card-copy h3 {
+          margin: 14px 0 0;
+          max-width: 360px;
+          font-family: var(--landing-font-display);
+          font-size: clamp(1.35rem, 2.3vw, 2rem);
+          line-height: 1.08;
+          letter-spacing: -0.03em;
+        }
+
+        .visual-card-copy p {
+          max-width: 390px;
+          margin: 12px 0 0;
+          color: rgba(255,255,255,0.82);
+          line-height: 1.55;
+        }
+
         .feature-line {
           justify-content: space-between;
           gap: 24px;
           padding: 24px 26px;
-          border-radius: 26px;
+          border-radius: 8px;
         }
 
         .feature-line h3,
@@ -1080,7 +1286,7 @@ export default function Landing() {
         }
 
         .roles-section {
-          background: linear-gradient(180deg, rgba(255, 248, 242, 0.35) 0%, rgba(246, 238, 229, 0.82) 100%);
+          background: linear-gradient(180deg, rgba(255, 255, 252, 0.42) 0%, rgba(238, 245, 241, 0.86) 100%);
           border-top: 1px solid rgba(70, 52, 37, 0.08);
           border-bottom: 1px solid rgba(70, 52, 37, 0.08);
         }
@@ -1093,7 +1299,7 @@ export default function Landing() {
 
         .role-panel {
           padding: 28px;
-          border-radius: 28px;
+          border-radius: 8px;
           min-height: 240px;
         }
 
@@ -1119,14 +1325,14 @@ export default function Landing() {
           gap: 20px;
           align-items: flex-start;
           padding: 22px 24px;
-          border-radius: 26px;
+          border-radius: 8px;
         }
 
         .workflow-index {
           flex: 0 0 auto;
           width: 56px;
           height: 56px;
-          border-radius: 18px;
+          border-radius: 8px;
           display: inline-flex;
           align-items: center;
           justify-content: center;
@@ -1147,7 +1353,7 @@ export default function Landing() {
 
         .pricing-card {
           padding: 30px;
-          border-radius: 30px;
+          border-radius: 8px;
           background: var(--landing-surface);
           border: 1px solid var(--landing-border);
           box-shadow: var(--landing-shadow);
@@ -1204,7 +1410,7 @@ export default function Landing() {
 
         .pricing-item {
           padding: 12px 14px;
-          border-radius: 18px;
+          border-radius: 8px;
           background: rgba(255, 255, 255, 0.46);
           border: 1px solid rgba(90, 64, 47, 0.09);
           font-weight: 600;
@@ -1216,7 +1422,7 @@ export default function Landing() {
           justify-content: space-between;
           gap: 28px;
           padding: 30px 34px;
-          border-radius: 34px;
+          border-radius: 8px;
         }
 
         .cta-actions {
@@ -1236,7 +1442,7 @@ export default function Landing() {
           align-items: center;
           gap: 12px;
           padding: 14px 16px 14px 14px;
-          border-radius: 22px;
+          border-radius: 8px;
           background: linear-gradient(135deg, #1faa79 0%, #128c7e 100%);
           color: #f6fffb;
           text-decoration: none;
@@ -1253,7 +1459,7 @@ export default function Landing() {
           top: -10px;
           left: 16px;
           padding: 4px 10px;
-          border-radius: 999px;
+          border-radius: 8px;
           background: #f4fff9;
           color: #128c7e;
           font-size: 0.72rem;
@@ -1291,14 +1497,8 @@ export default function Landing() {
           gap: 14px;
         }
 
-        .footer-brand strong {
-          display: block;
-          font-family: var(--landing-font-display);
-        }
-
         .footer-brand span {
           display: block;
-          margin-top: 4px;
           color: var(--landing-muted);
         }
 
@@ -1308,12 +1508,31 @@ export default function Landing() {
           justify-content: flex-end;
         }
 
-        @keyframes floatOrb {
-          from { transform: translate3d(0, 0, 0) scale(1); }
-          to { transform: translate3d(18px, -22px, 0) scale(1.06); }
+        @media (max-width: 1100px) {
+          .hero-phone {
+            display: none;
+          }
+
+          .hero-ticket {
+            position: static;
+            width: 100%;
+            margin-top: 14px;
+          }
+
+          .floating-whatsapp {
+            width: 58px;
+            height: 58px;
+            justify-content: center;
+            padding: 0;
+          }
+
+          .floating-whatsapp-copy,
+          .floating-whatsapp-badge {
+            display: none;
+          }
         }
 
-        @media (max-width: 920px) {
+        @media (max-width: 760px) {
           .desktop-nav,
           .desktop-actions {
             display: none;
@@ -1324,23 +1543,24 @@ export default function Landing() {
             display: flex;
           }
 
-          .topbar-inner { border-radius: 26px; }
+          .topbar-inner { border-radius: 8px; }
 
           .hero-grid,
           .workflow-grid,
           .roles-grid,
-          .pricing-grid {
+          .pricing-grid,
+          .visual-proof-grid {
             grid-template-columns: 1fr;
+          }
+
+          .visual-card,
+          .visual-card:first-child {
+            min-height: 320px;
           }
 
           .hero-stage {
             min-height: auto;
-            padding-bottom: 148px;
-          }
-
-          .hero-ticket {
-            left: 12px;
-            bottom: 0;
+            padding-bottom: 154px;
           }
 
           .feature-line,
@@ -1356,7 +1576,7 @@ export default function Landing() {
           .shell { width: min(100% - 20px, 1180px); }
           .topbar { padding-top: 12px; }
           .topbar-inner { padding: 12px 14px; }
-          .brand-mark span { font-size: 1rem; }
+          .logo-wordmark { width: 126px; }
 
           .hero-section {
             padding-top: 5rem;
@@ -1364,6 +1584,10 @@ export default function Landing() {
           }
 
           .hero-copy h1 { font-size: clamp(2.35rem, 12vw, 3.5rem); }
+
+          .hero-meta {
+            grid-template-columns: 1fr;
+          }
 
           .hero-actions,
           .cta-actions {
@@ -1394,7 +1618,7 @@ export default function Landing() {
 
           .hero-board {
             padding: 20px;
-            border-radius: 26px;
+            border-radius: 8px;
           }
 
           .board-metrics { display: grid; grid-template-columns: 1fr; }
@@ -1406,7 +1630,15 @@ export default function Landing() {
             margin-top: 14px;
           }
 
+          .hero-phone {
+            position: static;
+            width: 100%;
+            min-height: 0;
+            margin-top: 14px;
+          }
+
           .support-strip,
+          .visual-proof-section,
           .roles-section,
           .workflow-section,
           .final-cta {
@@ -1418,7 +1650,7 @@ export default function Landing() {
           .role-panel,
           .workflow-step,
           .cta-band {
-            border-radius: 24px;
+            border-radius: 8px;
             padding: 22px;
           }
 
@@ -1431,15 +1663,25 @@ export default function Landing() {
 
           .floating-whatsapp {
             right: 12px;
-            left: 12px;
+            left: auto;
             bottom: 12px;
+            width: 58px;
+            height: 58px;
             max-width: none;
+            justify-content: center;
+            padding: 0;
+          }
+
+          .floating-whatsapp-copy,
+          .floating-whatsapp-badge {
+            display: none;
           }
         }
       `}</style>
       <Nav />
       <Hero />
       <SupportStrip />
+      <VisualProofSection />
       <RolesSection />
       <WorkflowSection />
       <PricingSection />
@@ -1459,18 +1701,11 @@ function ChevronDown() {
 }
 
 function LogoMark({ small = false }) {
-  const size = small ? 28 : 34;
   return (
-    <svg width={size} height={size} viewBox="0 0 34 34" fill="none" aria-hidden="true">
-      <rect width="34" height="34" rx="11" fill="url(#pedido-simple-gradient)" />
-      <path d="M10 11.5h14M10 17h11M10 22.5h9" stroke="#FFF7F2" strokeWidth="2.4" strokeLinecap="round" />
-      <defs>
-        <linearGradient id="pedido-simple-gradient" x1="3" y1="4" x2="31" y2="30" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#D96A38" />
-          <stop offset="1" stopColor="#1D7C72" />
-        </linearGradient>
-      </defs>
-    </svg>
+    <span className={`logo-lockup${small ? " is-small" : ""}`} aria-hidden="true">
+      <img className="logo-icon" src="/pedidosimple-icon.png" alt="" />
+      <img className="logo-wordmark" src="/pedidosimple-wordmark.png" alt="" />
+    </span>
   );
 }
 
