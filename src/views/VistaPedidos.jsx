@@ -561,6 +561,10 @@ export default function VistaPedidos({
     if (desde === hasta) return formatFechaInforme(desde);
     return `${formatFechaInforme(desde)} al ${formatFechaInforme(hasta)}`;
   };
+  const getPedidoFechaInforme = (pedido) => {
+    const key = String(pedido?.fechaDia || "").trim() || toDateKey(pedido?.createdAt || pedido?.created_at || pedido?.hora);
+    return key ? formatFechaInforme(key) : "";
+  };
   const rangoInformeTexto = formatRangoInforme(historialRango.desde, historialRango.hasta);
   const rangoInformeSlug = historialRango.desde && historialRango.hasta
     ? (historialRango.desde === historialRango.hasta ? historialRango.desde : `${historialRango.desde}_a_${historialRango.hasta}`)
@@ -1294,7 +1298,31 @@ export default function VistaPedidos({
               ))}
             </div>
             {!manualShowTempForm ? (
-              <button type="button" onClick={() => setManualShowTempForm(true)} style={{ textAlign: "left", fontSize: 13, fontWeight: 700, color: "var(--color-text-brand)", background: "transparent", border: "none", cursor: "pointer", display: "inline-block", width: "fit-content", padding: "4px 0" }}>+ Agregar item fuera de carta</button>
+              <button
+                type="button"
+                onClick={() => setManualShowTempForm(true)}
+                style={{
+                  width: "100%",
+                  minHeight: 42,
+                  border: "1.5px dashed var(--color-text-brand)",
+                  borderRadius: R,
+                  background: "rgba(29, 158, 117, 0.10)",
+                  color: "var(--color-text-brand)",
+                  cursor: "pointer",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: 8,
+                  fontFamily: "inherit",
+                  fontSize: 13,
+                  fontWeight: 800,
+                  padding: "10px 12px",
+                  boxShadow: "0 8px 18px rgba(29, 158, 117, 0.10)",
+                }}
+              >
+                <span style={{ fontSize: 18, lineHeight: 1 }}>+</span>
+                Agregar item fuera de carta
+              </button>
             ) : (
               <div style={{ border: "1px solid var(--color-border-secondary)", borderRadius: R, padding: "10px 10px", display: "grid", gap: 8, background: "var(--color-background-secondary)" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -1821,9 +1849,10 @@ export default function VistaPedidos({
   }
 
   function descargarCSV() {
-    const headers = ["#", "Cliente", "Telefono", "Direccion", "Items", "Total", "Envio", "Metodo pago", "Estado pago", "Estado", "Hora"];
+    const headers = ["#", "Cliente", "Telefono", "Direccion", "Items", "Total", "Envio", "Metodo pago", "Estado pago", "Estado", "Fecha", "Hora"];
     const rows = informePedidos.map((p) => {
       const items = (p.items || []).map((i) => `${i.nombre} x${i.qty}`).join(" | ");
+      const fecha = getPedidoFechaInforme(p);
       const hora = p.hora ? new Date(p.hora).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" }) : "";
       const estado = isRejected(p) ? "Rechazado" : (ESTADOS.find((e) => e.id === p.estado)?.label || p.estado);
       return [
@@ -1837,6 +1866,7 @@ export default function VistaPedidos({
         p.pago?.metodo || "",
         p.pago?.estado || "",
         estado,
+        fecha,
         hora,
       ].map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",");
     });
@@ -1866,6 +1896,7 @@ export default function VistaPedidos({
       </tr>`).join("");
     const pedidoRows = informePedidos.map((p) => {
       const estado = isRejected(p) ? "Rechazado" : (ESTADOS.find((e) => e.id === p.estado)?.label || p.estado);
+      const fechaPedido = getPedidoFechaInforme(p);
       const hora = p.hora ? new Date(p.hora).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" }) : "";
       const items = (p.items || []).map((i) => `${i.nombre} x${i.qty}`).join(", ");
       return `<tr>
@@ -1875,6 +1906,7 @@ export default function VistaPedidos({
         <td style="text-align:right${isRejected(p) ? ";color:#aaa;text-decoration:line-through" : ""}">${isRejected(p) ? "—" : `$ ${Number(p.total || 0).toLocaleString("es-AR")}`}</td>
         <td>${isRejected(p) ? "—" : esc(p.pago?.metodo || "-")}</td>
         <td style="color:${isRejected(p) ? "#E24B4A" : "inherit"}">${esc(estado)}</td>
+        <td style="text-align:center">${esc(fechaPedido || "-")}</td>
         <td style="text-align:center">${hora}</td>
       </tr>`;
     }).join("");
@@ -1942,8 +1974,8 @@ export default function VistaPedidos({
   <div class="section">
     <h2>Detalle de pedidos</h2>
     <table>
-      <thead><tr><th>#</th><th>Cliente</th><th>Items</th><th style="text-align:right">Total</th><th>Pago</th><th>Estado</th><th style="text-align:center">Hora</th></tr></thead>
-      <tbody>${pedidoRows || "<tr><td colspan='7' style='color:#aaa'>Sin pedidos</td></tr>"}</tbody>
+      <thead><tr><th>#</th><th>Cliente</th><th>Items</th><th style="text-align:right">Total</th><th>Pago</th><th>Estado</th><th style="text-align:center">Fecha</th><th style="text-align:center">Hora</th></tr></thead>
+      <tbody>${pedidoRows || "<tr><td colspan='8' style='color:#aaa'>Sin pedidos</td></tr>"}</tbody>
     </table>
   </div>
 
