@@ -389,6 +389,7 @@ export default function Landing() {
         body { background: var(--bg); }
 
         .landing-page {
+          box-sizing: border-box;
           min-height: 100vh;
           overflow-x: clip;
           color: var(--ink);
@@ -401,8 +402,15 @@ export default function Landing() {
         }
 
         .shell {
+          box-sizing: border-box;
           width: min(1180px, calc(100% - 32px));
           margin: 0 auto;
+        }
+
+        .landing-page *,
+        .landing-page *::before,
+        .landing-page *::after {
+          box-sizing: border-box;
         }
 
         [data-reveal] {
@@ -633,7 +641,7 @@ export default function Landing() {
         .hero {
           position: relative;
           min-height: 100vh;
-          padding: 126px 0 72px;
+          padding: 132px 0 76px;
           display: grid;
           align-items: end;
         }
@@ -642,18 +650,19 @@ export default function Landing() {
           position: absolute;
           inset: 0;
           background:
-            linear-gradient(90deg, rgba(8,11,16,.96) 0%, rgba(8,11,16,.78) 43%, rgba(8,11,16,.2) 100%),
-            linear-gradient(180deg, rgba(8,11,16,.18) 0%, #080b10 100%),
-            url("/landing-hero-restaurant.jpg") center/cover;
+            radial-gradient(circle at 28% 58%, rgba(255,103,64,.16), transparent 28%),
+            linear-gradient(90deg, rgba(8,11,16,.98) 0%, rgba(8,11,16,.82) 48%, rgba(8,11,16,.34) 100%),
+            linear-gradient(180deg, rgba(8,11,16,.08) 0%, #080b10 100%),
+            url("/landing-hero-restaurant.jpg") center right/cover;
         }
 
         .hero-grid {
           position: relative;
           z-index: 6;
           display: grid;
-          grid-template-columns: minmax(0, 1.05fr) minmax(360px, .75fr);
-          gap: 44px;
-          align-items: end;
+          grid-template-columns: minmax(0, 0.92fr) minmax(380px, 0.78fr);
+          gap: clamp(38px, 5vw, 72px);
+          align-items: center;
         }
 
         .kicker {
@@ -680,15 +689,15 @@ export default function Landing() {
         }
 
         .hero-copy h1 {
-          max-width: 760px;
-          font-size: clamp(4.2rem, 11vw, 9.8rem);
+          max-width: 690px;
+          font-size: clamp(3.9rem, 7vw, 6.35rem);
         }
 
         .hero-lede {
           max-width: 660px;
-          margin: 28px 0 0;
+          margin: 26px 0 0;
           color: rgba(247,243,234,.78);
-          font-size: clamp(1.15rem, 2vw, 1.45rem);
+          font-size: clamp(1.12rem, 1.55vw, 1.32rem);
           line-height: 1.55;
         }
 
@@ -702,12 +711,17 @@ export default function Landing() {
 
         .command-panel {
           position: relative;
+          width: 100%;
+          max-width: 100%;
+          min-width: 0;
           padding: 20px;
           border: 1px solid rgba(255,255,255,0.18);
           border-radius: 26px;
-          background: linear-gradient(180deg, rgba(14,18,25,.86), rgba(14,18,25,.62));
+          background:
+            linear-gradient(180deg, rgba(20,24,33,.9), rgba(14,18,25,.66)),
+            rgba(255,255,255,.04);
           backdrop-filter: blur(22px);
-          box-shadow: var(--shadow);
+          box-shadow: 0 30px 90px rgba(0,0,0,.46);
         }
 
         .panel-header {
@@ -733,7 +747,7 @@ export default function Landing() {
           display: grid;
           gap: 6px;
           margin-top: 18px;
-          padding: 18px;
+          padding: 20px;
         }
 
         .ticket span,
@@ -748,6 +762,9 @@ export default function Landing() {
         }
 
         .ticket strong { font-size: 1.22rem; }
+        .ticket.active {
+          background: linear-gradient(135deg, rgba(255,255,255,.09), rgba(255,255,255,.04));
+        }
         .ticket small,
         .route-card small {
           color: var(--muted);
@@ -764,6 +781,7 @@ export default function Landing() {
         .mini-grid div {
           padding: 16px;
           min-height: 96px;
+          background: linear-gradient(180deg, rgba(255,255,255,.09), rgba(255,255,255,.045));
         }
 
         .mini-grid strong {
@@ -779,13 +797,13 @@ export default function Landing() {
           display: grid;
           gap: 7px;
           margin-top: 12px;
-          padding: 18px;
+          padding: 20px;
           background: linear-gradient(135deg, rgba(111,229,220,.16), rgba(255,255,255,.06));
         }
 
         .capability-strip {
           position: relative;
-          z-index: 1;
+          z-index: 0;
           display: grid;
           grid-template-columns: repeat(3, 1fr);
           gap: 1px;
@@ -1089,6 +1107,7 @@ export default function Landing() {
           .desktop-nav,
           .desktop-actions { display: none; }
           .mobile-toggle { display: inline-flex; }
+          .floating-whatsapp { display: none; }
           .hero-grid,
           .split-grid,
           .pricing-layout,
@@ -1104,6 +1123,7 @@ export default function Landing() {
           }
           .command-panel {
             max-width: 560px;
+            margin-top: 8px;
           }
         }
 
@@ -1112,9 +1132,9 @@ export default function Landing() {
           .logo-wordmark { width: 132px; }
           .hero {
             min-height: auto;
-            padding: 108px 0 56px;
+            padding: 104px 0 54px;
           }
-          .hero-copy h1 { font-size: clamp(3.35rem, 18vw, 5.4rem); }
+          .hero-copy h1 { font-size: clamp(2.85rem, 13.4vw, 4.25rem); }
           .hero-lede { font-size: 1rem; }
           .hero-actions,
           .cta-card {
@@ -1137,7 +1157,37 @@ export default function Landing() {
             grid-template-columns: 1fr;
           }
           .mini-grid {
-            grid-template-columns: 1fr;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 8px;
+          }
+          .command-panel {
+            padding: 14px;
+            border-radius: 22px;
+          }
+          .ticket {
+            margin-top: 14px;
+            padding: 16px;
+            border-radius: 16px;
+          }
+          .ticket strong {
+            font-size: 1.04rem;
+            line-height: 1.35;
+          }
+          .mini-grid div {
+            min-height: 76px;
+            padding: 12px 10px;
+            border-radius: 16px;
+          }
+          .mini-grid strong {
+            font-size: 1.55rem;
+          }
+          .mini-grid span {
+            margin-top: 6px;
+            font-size: .82rem;
+          }
+          .route-card {
+            padding: 16px;
+            border-radius: 16px;
           }
           .system-section,
           .operation-section,

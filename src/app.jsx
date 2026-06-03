@@ -3689,6 +3689,8 @@ export default function App() {
   const [newCatName, setNewCatName] = useState("");
   const [editingCategory, setEditingCategory] = useState(null);
   const [menuSearch, setMenuSearch] = useState("");
+  const [bulkPriceForm, setBulkPriceForm] = useState({ percent: "10", scope: "all", round: "100" });
+  const [productAdvancedOpen, setProductAdvancedOpen] = useState(false);
   const [editIngr, setEditIngr] = useState(null);
   const [showAI, setShowAI] = useState(false);
   const [opcionesTemasOpen, setOpcionesTemasOpen] = useState(false);
@@ -3969,6 +3971,11 @@ export default function App() {
     setItemImageMsg("");
     setItemImageMsgTone("info");
     setItemImageProgress(0);
+  }, [modal]);
+
+  useEffect(() => {
+    if (modal === "addItem") setProductAdvancedOpen(false);
+    if (modal === "editItem") setProductAdvancedOpen(true);
   }, [modal]);
 
   useEffect(() => {
@@ -4966,6 +4973,111 @@ export default function App() {
   const comerciosVisiblesIds = new Set(comerciosVisibles.map(c => Number(c.id)));
   const pedidosVisibles = pedidos.filter(p => comerciosVisiblesIds.has(Number(p?.comercioId)));
   function updItem(iid, fn) { upd(cid, c => ({ ...c, menu: c.menu.map(i => i.id === iid ? fn(i) : i) })); }
+  function getBulkPriceSettings() {
+    const percent = Number(String(bulkPriceForm.percent || "").replace(",", "."));
+    const round = Math.max(0, Math.floor(Number(bulkPriceForm.round || 0)));
+    return {
+      percent: Number.isFinite(percent) ? percent : 0,
+      multiplier: Number.isFinite(percent) ? 1 + (percent / 100) : 1,
+      round,
+      scope: String(bulkPriceForm.scope || "all"),
+    };
+  }
+  function roundBulkPrice(value, roundStep) {
+    const parsed = Number(value || 0);
+    if (!Number.isFinite(parsed) || parsed <= 0) return 0;
+    const adjusted = Math.max(1, parsed);
+    if (!roundStep) return Math.round(adjusted);
+    return Math.max(roundStep, Math.round(adjusted / roundStep) * roundStep);
+  }
+  function adjustBulkPriceValue(value, settings) {
+    const parsed = Number(value || 0);
+    if (!Number.isFinite(parsed) || parsed <= 0) return parsed || 0;
+    return roundBulkPrice(parsed * settings.multiplier, settings.round);
+  }
+  function isItemInBulkPriceScope(item, settings) {
+    if (settings.scope === "all") return true;
+    return normalizeText(item?.cat) === normalizeText(settings.scope);
+  }
+  function getBulkPricePreview(comercioActual = comercio) {
+    const settings = getBulkPriceSettings();
+    const menu = Array.isArray(comercioActual?.menu) ? comercioActual.menu : [];
+    const affectedItems = menu.filter(item => isItemInBulkPriceScope(item, settings));
+    let pricePoints = 0;
+    const samples = [];
+    affectedItems.forEach(item => {
+      const basePrice = Number(item?.precio || 0);
+      if (basePrice > 0) {
+        pricePoints += 1;
+        if (samples.length < 3) {
+          samples.push({
+            nombre: item.nombre || "Producto",
+            before: basePrice,
+            after: adjustBulkPriceValue(basePrice, settings),
+          });
+        }
+      }
+      (Array.isArray(item?.unidades) ? item.unidades : []).forEach(unidad => {
+        const unitPrice = Number(unidad?.precio || 0);
+        if (unitPrice > 0) {
+          pricePoints += 1;
+          if (samples.length < 3) {
+            samples.push({
+              nombre: `${item.nombre || "Producto"} (${unidad.nombre || "variante"})`,
+              before: unitPrice,
+              after: adjustBulkPriceValue(unitPrice, settings),
+            });
+          }
+        }
+      });
+    });
+    return { ...settings, affectedItems, affectedCount: affectedItems.length, pricePoints, samples };
+  }
+  function applyBulkPriceAdjust() {
+    if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
+    const preview = getBulkPricePreview();
+    if (!Number.isFinite(preview.percent) || preview.percent === 0) {
+      notify("Indica un porcentaje distinto de 0.", "warning");
+      return;
+    }
+    if (preview.percent <= -100) {
+      notify("El porcentaje no puede dejar precios en cero.", "error");
+      return;
+    }
+    if (preview.pricePoints <= 0) {
+      notify("No hay precios para ajustar en ese alcance.", "warning");
+      return;
+    }
+    const scopeLabel = preview.scope === "all" ? "todo el menu" : `la categoria ${preview.scope}`;
+    const actionLabel = preview.percent > 0 ? `subir ${preview.percent}%` : `bajar ${Math.abs(preview.percent)}%`;
+    setModal(null);
+    askConfirm({
+      title: "Ajustar precios del menu",
+      message: `Se van a ${actionLabel} ${preview.pricePoints} precios en ${preview.affectedCount} productos de ${scopeLabel}. Esta accion modifica precios base y variantes.`,
+      confirmLabel: "Aplicar ajuste",
+      danger: false,
+      onConfirm: () => {
+        upd(cid, c => ({
+          ...c,
+          menu: (c.menu || []).map(item => {
+            if (!isItemInBulkPriceScope(item, preview)) return item;
+            const unidades = Array.isArray(item.unidades)
+              ? item.unidades.map(unidad => ({
+                ...unidad,
+                precio: adjustBulkPriceValue(unidad.precio, preview),
+              }))
+              : [];
+            return {
+              ...item,
+              precio: adjustBulkPriceValue(item.precio, preview),
+              unidades,
+            };
+          }),
+        }));
+        notify("Precios actualizados.", "success");
+      },
+    });
+  }
   function saveEditIngr() {
     if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
     if (!editIngr?.nombre?.trim()) return;
@@ -6179,6 +6291,74 @@ export default function App() {
       </Modal>;
     }
 
+    if (modal === "bulkPriceAdjust") {
+      const cats = getMenuCategorias(comercio);
+      const preview = getBulkPricePreview(comercio);
+      return <Modal title="Ajuste masivo de precios" onClose={() => setModal(null)} size={560}>
+        <div style={{ display: "grid", gap: 14 }}>
+          <div style={{ fontSize: 13, color: "var(--color-text-secondary)", lineHeight: 1.5 }}>
+            Configura el porcentaje y revisa la vista previa. Antes de aplicar, te vamos a pedir confirmacion.
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "120px minmax(160px, 1fr) 150px", gap: 10, alignItems: "end" }}>
+            <Field label="Porcentaje">
+              <input
+                type="number"
+                step="0.1"
+                value={bulkPriceForm.percent}
+                onChange={e => setBulkPriceForm(prev => ({ ...prev, percent: e.target.value }))}
+                placeholder="10"
+                style={{ width: "100%", boxSizing: "border-box" }}
+              />
+            </Field>
+            <Field label="Aplicar a">
+              <select
+                value={bulkPriceForm.scope}
+                onChange={e => setBulkPriceForm(prev => ({ ...prev, scope: e.target.value }))}
+                style={{ width: "100%", boxSizing: "border-box" }}
+              >
+                <option value="all">Todo el menu</option>
+                {cats.map(cat => <option key={cat} value={cat}>{cat}</option>)}
+              </select>
+            </Field>
+            <Field label="Redondear">
+              <select
+                value={bulkPriceForm.round}
+                onChange={e => setBulkPriceForm(prev => ({ ...prev, round: e.target.value }))}
+                style={{ width: "100%", boxSizing: "border-box" }}
+              >
+                <option value="0">Sin redondeo</option>
+                <option value="10">A $10</option>
+                <option value="50">A $50</option>
+                <option value="100">A $100</option>
+                <option value="500">A $500</option>
+              </select>
+            </Field>
+          </div>
+          <div style={{ border: "1px solid var(--color-border-secondary)", borderRadius: R.md, padding: "12px 14px", background: "var(--color-background-secondary)", display: "grid", gap: 8 }}>
+            <div style={{ fontSize: 12, color: "var(--color-text-secondary)", lineHeight: 1.45 }}>
+              Vista previa: {preview.pricePoints} precios en {preview.affectedCount} productos
+              {preview.scope !== "all" ? ` de ${preview.scope}` : ""}.
+            </div>
+            {preview.samples.length > 0 ? <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              {preview.samples.map(sample => (
+                <span key={`${sample.nombre}-${sample.before}`} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "6px 9px", borderRadius: 999, background: "var(--color-background-primary)", border: "1px solid var(--color-border-secondary)", fontSize: 12, color: "var(--color-text-secondary)" }}>
+                  <strong style={{ color: "var(--color-text-primary)" }}>{sample.nombre}</strong>
+                  $ {Number(sample.before || 0).toLocaleString("es-AR")} → $ {Number(sample.after || 0).toLocaleString("es-AR")}
+                </span>
+              ))}
+            </div> : <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>No hay precios para ajustar con esta configuracion.</div>}
+          </div>
+          {!menuEditMode && <div style={{ fontSize: 12, color: "var(--color-text-danger)" }}>Activa el modo edicion para poder aplicar el ajuste.</div>}
+          <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 10 }}>
+            <Btn full onClick={() => setModal(null)}>Cancelar</Btn>
+            <Btn full primary disabled={!menuEditMode || preview.pricePoints <= 0 || Number(preview.percent) === 0} onClick={applyBulkPriceAdjust}>
+              Continuar
+            </Btn>
+          </div>
+        </div>
+      </Modal>;
+    }
+
     if (modal === "addItem" || modal === "editItem") {
       const isEdit = modal === "editItem";
       const categoriasDisponibles = getMenuCategorias(comercio);
@@ -6188,8 +6368,128 @@ export default function App() {
       const categoriaSelectValue = usarNuevaCategoria ? "__nueva__" : (categoriaExistente || categoriasDisponibles[0] || "__nueva__");
       const horariosDraft = form.horarios || [];
       const horariosCheck = validateHorarioRows(horariosDraft);
-      return <Modal title={isEdit ? "Editar producto" : "Nuevo producto"} onClose={() => setModal(null)}>
-        <Field label="Nombre"><input value={form.nombre || ""} onChange={e => setForm(f => ({ ...f, nombre: e.target.value }))} placeholder="Milanesa napolitana" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
+      const unidadesPreview = buildUnidadesFromForm(form);
+      const precioPreview = normalizeMoney(form.precio) || (unidadesPreview[0]?.precio || 0);
+      const categoriaPreview = categoriaActual || (categoriaSelectValue !== "__nueva__" ? categoriaSelectValue : "Categoria");
+      const nombrePreview = String(form.nombre || "").trim() || "Nombre del producto";
+      const descripcionPreview = String(form.descripcion || "").trim();
+      const etiquetaPreview = String(form.etiqueta || "").trim();
+      const resetProductForm = () => {
+        setItemImageMsg("");
+        setItemImageMsgTone("info");
+        setItemImageBusy(false);
+        setItemImageProgress(0);
+        setProductAdvancedOpen(false);
+        setForm({
+          nombre: "",
+          cat: categoriasDisponibles[0] || "",
+          catCustom: categoriasDisponibles.length === 0,
+          descripcion: "",
+          imagen: "",
+          precio: "",
+          variantes: [],
+          minIngredientes: "",
+          maxIngredientes: "",
+          etiqueta: "",
+          precioOriginal: "",
+          grupoVolumen: "",
+          escalaVolumen: [],
+          disponibleEnApp: true,
+          disponibleParaDelivery: true,
+          sector: "cocina",
+          horarios: [],
+        });
+      };
+      const addVariantPreset = (nombre, grupoCantidad = "") => {
+        setForm(f => ({
+          ...f,
+          variantes: [
+            ...(f.variantes || []),
+            {
+              nombre,
+              precio: "",
+              grupoCantidad: f.grupoVolumen ? grupoCantidad : "",
+              ...(comercio?.mitadItemRequerido ? { esMitad: inferEsMitadDesdeNombre(nombre) } : {}),
+            },
+          ],
+        }));
+      };
+      const saveProduct = ({ keepOpen = false } = {}) => {
+        const unidades = buildUnidadesFromForm(form);
+        const precioBase = normalizeMoney(form.precio);
+        const precioFinal = precioBase > 0 ? precioBase : (unidades[0]?.precio || 0);
+        const imagenFinal = String(form.imagen || "").trim();
+        const imagenVersionNueva = Date.now();
+        const nombreFinal = String(form.nombre || "").trim();
+        if (!nombreFinal) { notify("Escribi un nombre para el producto.", "warning"); return; }
+        if (precioFinal <= 0) { notify("Indica un precio o una variante con precio.", "warning"); return; }
+        const precioOriginalFinal = normalizeMoney(form.precioOriginal);
+        if (precioOriginalFinal > 0 && precioOriginalFinal <= precioFinal) { notify("El precio original debe ser mayor al precio actual.", "error"); return; }
+        const { minIngredientes, maxIngredientes } = normalizeIngredientLimits(form.minIngredientes, form.maxIngredientes);
+        const escalasVolumen = normalizeEscalaVolumenList(form.escalaVolumen);
+        const categoriaSeleccionada = normalizeCategoriaNombre(form.cat);
+        if (!categoriaSeleccionada) {
+          notify("Debes indicar una categoria para el producto.", "error");
+          return;
+        }
+        if (horariosCheck.errors.length > 0) {
+          notify(horariosCheck.errors[0], "error");
+          return;
+        }
+        const horarios = horariosCheck.horarios;
+        if (isEdit) {
+          upd(cid, c => {
+            const updated = withMenuCategoria(c, categoriaSeleccionada);
+            return {
+              ...updated,
+              menu: updated.menu.map(i => i.id === editId ? {
+                ...i,
+                nombre: nombreFinal,
+                cat: categoriaSeleccionada || i.cat,
+                descripcion: form.descripcion || "",
+                imagen: imagenFinal,
+                imagenVersion: imagenFinal
+                  ? (String(i.imagen || "").trim() === imagenFinal ? (i.imagenVersion || imagenVersionNueva) : imagenVersionNueva)
+                  : null,
+                precio: precioFinal,
+                unidades,
+                minIngredientes,
+                maxIngredientes,
+                disponibleEnApp: form.disponibleEnApp !== false,
+                disponibleParaDelivery: form.disponibleParaDelivery !== false,
+                sector: normalizeMenuSector(form.sector),
+                etiqueta: String(form.etiqueta || "").trim(),
+                precioOriginal: normalizeMoney(form.precioOriginal),
+                grupoVolumen: String(form.grupoVolumen || "").trim().toLowerCase() || null,
+                escalaVolumen: escalasVolumen,
+                horarios,
+              } : i),
+            };
+          });
+          setModal(null);
+          return;
+        }
+        const id = Math.max(0, ...(comercio.menu || []).map(i => i.id)) + 1;
+        upd(cid, c => {
+          const updated = withMenuCategoria(c, categoriaSeleccionada);
+          return {
+            ...updated,
+            menu: [...updated.menu, { id, cat: categoriaSeleccionada, nombre: nombreFinal, descripcion: form.descripcion || "", imagen: imagenFinal, imagenVersion: imagenFinal ? imagenVersionNueva : null, precio: precioFinal, unidades, minIngredientes, maxIngredientes, on: true, ingredientes: [], disponibleEnApp: form.disponibleEnApp !== false, disponibleParaDelivery: form.disponibleParaDelivery !== false, sector: normalizeMenuSector(form.sector), etiqueta: String(form.etiqueta || "").trim(), precioOriginal: normalizeMoney(form.precioOriginal), grupoVolumen: String(form.grupoVolumen || "").trim().toLowerCase() || null, escalaVolumen: escalasVolumen, horarios }],
+          };
+        });
+        notify("Producto agregado.", "success");
+        if (keepOpen) {
+          resetProductForm();
+        } else {
+          setModal(null);
+        }
+      };
+      return <Modal title={isEdit ? "Editar producto" : "Nuevo producto"} onClose={() => setModal(null)} size={680}>
+        <div style={{ padding: "10px 12px", border: "0.5px solid var(--color-border-secondary)", borderRadius: R.md, background: "var(--color-background-secondary)", color: "var(--color-text-secondary)", fontSize: 13, lineHeight: 1.45 }}>
+          Completa nombre, categoria y precio para publicarlo rapido. Imagen, variantes, horarios y promos son opcionales.
+        </div>
+        <div style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: 0, color: "var(--color-text-tertiary)" }}>Datos principales</div>
+        <Field label="Nombre"><input value={form.nombre || ""} onChange={e => setForm(f => ({ ...f, nombre: e.target.value }))} placeholder="Milanesa napolitana" style={{ width: "100%", boxSizing: "border-box" }} autoFocus /></Field>
         <Field label="Categoria" hint="Selecciona una existente o crea una nueva">
           <select
             value={categoriaSelectValue}
@@ -6214,6 +6514,22 @@ export default function App() {
           />}
         </Field>
         <Field label="Descripcion"><input value={form.descripcion || ""} onChange={e => setForm(f => ({ ...f, descripcion: e.target.value }))} placeholder="Descripcion breve" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
+        <Field label="Precio ($)"><input type="number" value={form.precio || ""} onChange={e => setForm(f => ({ ...f, precio: e.target.value }))} placeholder="0" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
+        <div style={{ border: "0.5px solid var(--color-border-secondary)", borderRadius: R.md, background: "var(--color-background-secondary)", padding: 12, display: "grid", gridTemplateColumns: isMobile ? "64px minmax(0, 1fr)" : "76px minmax(0, 1fr)", gap: 12, alignItems: "center" }}>
+          <div style={{ width: isMobile ? 64 : 76, height: isMobile ? 64 : 76, borderRadius: R.md, overflow: "hidden", background: "var(--color-background-primary)", border: "0.5px solid var(--color-border-tertiary)", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--color-text-tertiary)", fontSize: 11, fontWeight: 700 }}>
+            {form.imagen ? <img src={form.imagen} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} /> : "IMG"}
+          </div>
+          <div style={{ minWidth: 0, display: "grid", gap: 5 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap" }}>
+              <span style={{ fontSize: 11, color: "var(--color-text-tertiary)", textTransform: "uppercase", fontWeight: 700 }}>{categoriaPreview}</span>
+              {etiquetaPreview && <span style={{ fontSize: 11, color: "#B44524", background: "#FFF0EA", border: "0.5px solid #F5C4B3", borderRadius: 999, padding: "2px 7px", fontWeight: 700 }}>{etiquetaPreview}</span>}
+            </div>
+            <div style={{ fontSize: 15, fontWeight: 800, color: "var(--color-text-primary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{nombrePreview}</div>
+            {descripcionPreview && <div style={{ fontSize: 12, color: "var(--color-text-secondary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{descripcionPreview}</div>}
+            <div style={{ fontSize: 14, fontWeight: 800, color: "#1D9E75" }}>{precioPreview > 0 ? `$ ${Number(precioPreview).toLocaleString("es-AR")}` : "$ 0"}</div>
+          </div>
+        </div>
+        <div style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: 0, color: "var(--color-text-tertiary)", paddingTop: 4 }}>Imagen y disponibilidad</div>
         <Field label="Imagen del producto (opcional)" hint="JPG / PNG / WebP">
           <div style={{ display: "grid", gap: 8 }}>
             <input type="file" accept="image/png,image/jpeg,image/webp" onChange={onMenuItemImageFileChange} style={{ width: "100%", boxSizing: "border-box" }} />
@@ -6234,7 +6550,6 @@ export default function App() {
             </div>}
           </div>
         </Field>
-        <Field label="Precio ($)"><input type="number" value={form.precio || ""} onChange={e => setForm(f => ({ ...f, precio: e.target.value }))} placeholder="0" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
         <Field label="Disponibilidad">
           <div style={{ display: "grid", gap: 10 }}>
             <label style={{ display: "flex", alignItems: "flex-start", gap: 10, cursor: "pointer", userSelect: "none" }}>
@@ -6267,6 +6582,33 @@ export default function App() {
             </label>
           </div>
         </Field>
+        <button
+          type="button"
+          onClick={() => setProductAdvancedOpen(open => !open)}
+          aria-expanded={productAdvancedOpen}
+          style={{
+            width: "100%",
+            minHeight: 44,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 12,
+            padding: "10px 12px",
+            border: "0.5px solid var(--color-border-secondary)",
+            borderRadius: R.md,
+            background: "var(--color-background-secondary)",
+            color: "var(--color-text-primary)",
+            cursor: "pointer",
+            textAlign: "left",
+          }}
+        >
+          <span style={{ display: "grid", gap: 2 }}>
+            <span style={{ fontSize: 13, fontWeight: 700 }}>Opciones avanzadas</span>
+            <span style={{ fontSize: 12, color: "var(--color-text-secondary)", fontWeight: 400 }}>Horarios, variantes, promos, grupos e ingredientes.</span>
+          </span>
+          <span style={{ fontSize: 18, color: "var(--color-text-secondary)", lineHeight: 1 }}>{productAdvancedOpen ? "−" : "+"}</span>
+        </button>
+        {productAdvancedOpen && <>
         <Field label="Horario para este producto (opcional)" hint={<button onClick={() => setForm(f => ({ ...f, horarios: [...(f.horarios || []), { dia: "", closed: false, allDay: false, openTime: "08:00", closeTime: "21:00" }] }))} style={{ fontSize: 12, padding: "2px 9px", borderRadius: R.sm, border: "0.5px solid var(--color-border-secondary)", background: "transparent", cursor: "pointer", color: "var(--color-text-secondary)" }}>+ Agregar</button>}>
           <div style={{ display: "grid", gap: 7 }}>
             {(form.horarios || []).map((h, i) => <div key={i} style={{ display: "flex", gap: 7, alignItems: "center", flexWrap: "wrap" }}>
@@ -6297,6 +6639,31 @@ export default function App() {
         </Field>
         <Field label="Variantes / Opciones" hint={form.grupoVolumen ? "Opcional. Si este producto participa en combos, podés indicar cuántas unidades aporta cada variante." : "Opcional. Ej: Unidad, Media docena, Docena. El cliente elige al agregar."}>
           <div style={{ display: "grid", gap: 6 }}>
+            <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
+              {[
+                ["Unidad", "1"],
+                ["Media docena", "6"],
+                ["Docena", "12"],
+              ].map(([nombre, cantidad]) => (
+                <button
+                  key={nombre}
+                  type="button"
+                  onClick={() => addVariantPreset(nombre, cantidad)}
+                  style={{
+                    border: "0.5px solid var(--color-border-secondary)",
+                    background: "var(--color-background-secondary)",
+                    color: "var(--color-text-primary)",
+                    borderRadius: 999,
+                    padding: "6px 10px",
+                    fontSize: 12,
+                    fontWeight: 700,
+                    cursor: "pointer",
+                  }}
+                >
+                  + {nombre}
+                </button>
+              ))}
+            </div>
             {(form.variantes || []).map((v, i) => (
               <div key={i} style={{ display: "grid", gap: 6 }}>
                 <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: isMobile ? "wrap" : "nowrap" }}>
@@ -6376,72 +6743,16 @@ export default function App() {
             </div>
           </>}
         </Field>
+        <div style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: 0, color: "var(--color-text-tertiary)", paddingTop: 4 }}>Promocion y reglas</div>
         <Field label="Etiqueta de promo" hint="Opcional. Ej: 2x1, 20% OFF, Promo"><input value={form.etiqueta || ""} onChange={e => setForm(f => ({ ...f, etiqueta: e.target.value.slice(0, 20) }))} placeholder="Dejar vacio si no hay promo" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
         <Field label="Precio original ($)" hint="Opcional. Se muestra tachado si hay promo.">{(() => { const po = normalizeMoney(form.precioOriginal); const pb = normalizeMoney(form.precio) || (buildUnidadesFromForm(form)[0]?.precio || 0); const invalido = po > 0 && pb > 0 && po <= pb; return <><input type="number" value={form.precioOriginal || ""} onChange={e => setForm(f => ({ ...f, precioOriginal: e.target.value }))} placeholder="0" style={{ width: "100%", boxSizing: "border-box", borderColor: invalido ? "var(--color-text-danger)" : undefined }} />{invalido && <div style={{ fontSize: 12, color: "var(--color-text-danger)", marginTop: 4 }}>El precio original debe ser mayor al precio actual.</div>}</> })()}</Field>
         <Field label="Minimo ingredientes" hint="Vacio o 0 = sin minimo"><input type="number" min="0" step="1" value={form.minIngredientes || ""} onChange={e => setForm(f => ({ ...f, minIngredientes: e.target.value }))} placeholder="Sin minimo" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
         <Field label="Limite ingredientes" hint="Vacio o 0 = sin limite"><input type="number" min="0" step="1" value={form.maxIngredientes || ""} onChange={e => setForm(f => ({ ...f, maxIngredientes: e.target.value }))} placeholder="Sin limite" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
-        <Btn primary full onClick={() => {
-          const unidades = buildUnidadesFromForm(form);
-          const precioBase = normalizeMoney(form.precio);
-          const precioFinal = precioBase > 0 ? precioBase : (unidades[0]?.precio || 0);
-          const imagenFinal = String(form.imagen || "").trim();
-          const imagenVersionNueva = Date.now();
-          if (!form.nombre || precioFinal <= 0) return;
-          const precioOriginalFinal = normalizeMoney(form.precioOriginal);
-          if (precioOriginalFinal > 0 && precioOriginalFinal <= precioFinal) { notify("El precio original debe ser mayor al precio actual.", "error"); return; }
-          const { minIngredientes, maxIngredientes } = normalizeIngredientLimits(form.minIngredientes, form.maxIngredientes);
-          const escalasVolumen = normalizeEscalaVolumenList(form.escalaVolumen);
-          const categoriaSeleccionada = normalizeCategoriaNombre(form.cat);
-          if (!categoriaSeleccionada) {
-            notify("Debes indicar una categoria para el producto.", "error");
-            return;
-          }
-          if (horariosCheck.errors.length > 0) {
-            notify(horariosCheck.errors[0], "error");
-            return;
-          }
-          const horarios = horariosCheck.horarios;
-          if (isEdit) {
-            upd(cid, c => {
-              const updated = withMenuCategoria(c, categoriaSeleccionada);
-              return {
-                ...updated,
-                menu: updated.menu.map(i => i.id === editId ? {
-                  ...i,
-                  nombre: form.nombre,
-                  cat: categoriaSeleccionada || i.cat,
-                  descripcion: form.descripcion || "",
-                  imagen: imagenFinal,
-                  imagenVersion: imagenFinal
-                    ? (String(i.imagen || "").trim() === imagenFinal ? (i.imagenVersion || imagenVersionNueva) : imagenVersionNueva)
-                    : null,
-                  precio: precioFinal,
-                  unidades,
-                  minIngredientes,
-                  maxIngredientes,
-                  disponibleEnApp: form.disponibleEnApp !== false,
-                  disponibleParaDelivery: form.disponibleParaDelivery !== false,
-                  sector: normalizeMenuSector(form.sector),
-                  etiqueta: String(form.etiqueta || "").trim(),
-                  precioOriginal: normalizeMoney(form.precioOriginal),
-                  grupoVolumen: String(form.grupoVolumen || "").trim().toLowerCase() || null,
-                  escalaVolumen: escalasVolumen,
-                  horarios,
-                } : i),
-              };
-            });
-          } else {
-            const id = Math.max(0, ...(comercio.menu || []).map(i => i.id)) + 1;
-            upd(cid, c => {
-              const updated = withMenuCategoria(c, categoriaSeleccionada);
-              return {
-                ...updated,
-                menu: [...updated.menu, { id, cat: categoriaSeleccionada, nombre: form.nombre, descripcion: form.descripcion || "", imagen: imagenFinal, imagenVersion: imagenFinal ? imagenVersionNueva : null, precio: precioFinal, unidades, minIngredientes, maxIngredientes, on: true, ingredientes: [], disponibleEnApp: form.disponibleEnApp !== false, disponibleParaDelivery: form.disponibleParaDelivery !== false, sector: normalizeMenuSector(form.sector), etiqueta: String(form.etiqueta || "").trim(), precioOriginal: normalizeMoney(form.precioOriginal), grupoVolumen: String(form.grupoVolumen || "").trim().toLowerCase() || null, escalaVolumen: escalasVolumen, horarios }],
-              };
-            });
-          }
-          setModal(null);
-        }}>{isEdit ? "Guardar cambios" : "Agregar producto"}</Btn>
+        </>}
+        <div style={{ display: "grid", gridTemplateColumns: isMobile || isEdit ? "1fr" : "1fr 1fr", gap: 10 }}>
+          {!isEdit && <Btn full onClick={() => saveProduct({ keepOpen: true })}>Guardar y crear otro</Btn>}
+          <Btn primary full onClick={() => saveProduct()}>{isEdit ? "Guardar cambios" : "Agregar producto"}</Btn>
+        </div>
       </Modal>;
     }
 
@@ -7263,6 +7574,22 @@ export default function App() {
           </div>
           {menuEditMode && menuSortMode && <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Arrastra una categoria sobre otra para cambiar su posición. También podes arrastrar productos entre categorias.</div>}
         </div>
+        <AppCard sx={{ p: isMobile ? 1.5 : 2, mb: 2, border: "1px solid rgba(29,158,117,0.18)", background: "linear-gradient(180deg, rgba(29,158,117,0.08), rgba(255,255,255,0.72))" }}>
+          <div style={{ display: "flex", alignItems: isMobile ? "stretch" : "center", justifyContent: "space-between", gap: 12, flexDirection: isMobile ? "column" : "row" }}>
+            <div>
+              <div style={{ fontSize: 14, fontWeight: 800, color: "var(--color-text-primary)" }}>Ajuste masivo de precios</div>
+              <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 3, lineHeight: 1.45 }}>
+                Sube o baja precios base y variantes desde una ventana con confirmacion.
+              </div>
+            </div>
+            <div style={{ display: "flex", gap: 8, alignItems: "center", justifyContent: isMobile ? "stretch" : "flex-end", flexWrap: "wrap" }}>
+              <Chip c={menuEditMode ? "green" : "gray"} small>{menuEditMode ? "edicion activa" : "requiere edicion"}</Chip>
+              <Btn small primary onClick={() => setModal("bulkPriceAdjust")}>
+                Ajuste masivo
+              </Btn>
+            </div>
+          </div>
+        </AppCard>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 16 }}>
           <span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>{comercio.menu.length} productos  {comercio.menu.filter(i => i.on).length} activos  {comercio.menu.filter(i => i.on && isMenuItemAvailableInApp(i)).length} visibles en app{menuSearchNorm ? `  ${menuItemsFiltrados.length} encontrados` : ""}</span>
           <div style={{ display: "flex", alignItems: "center", gap: 8, width: isMobile ? "100%" : "auto", justifyContent: isMobile ? "flex-end" : "flex-start", flexWrap: "wrap" }}>
