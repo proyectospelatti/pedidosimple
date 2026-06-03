@@ -1526,6 +1526,17 @@ export default function VistaCliente({
         })}
       </div>
     </div>; })}
+    <div style={{ margin: totalItems > 0 ? "18px 0 10px" : "18px 0 0", padding: "18px 8px 8px", textAlign: "center", fontSize: 11.5, lineHeight: 1.4, color: T.textSec, opacity: 0.82 }}>
+      creado con{" "}
+      <a
+        href="/"
+        target="_blank"
+        rel="noreferrer"
+        style={{ color: accentColor || T.text, fontWeight: 800, textDecoration: "none" }}
+      >
+        PedidoSimple
+      </a>
+    </div>
     {cerrado && totalItems === 0 ? <div className={(isDark || hasCustom) ? undefined : "glass-panel"} style={{ position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 50, borderTop: `1px solid ${STATUS.error.border}`, background: (isDark || hasCustom) ? T.bg : undefined }}><div style={{ maxWidth: 480, margin: "0 auto", padding: "16px 20px 32px", display: "flex", alignItems: "center", gap: 12 }}><Dot color={STATUS.error.main} /><div><div style={{ fontSize: 14, fontWeight: 500, color: STATUS.error.darkText }}>No estamos tomando pedidos ahora</div><div style={{ fontSize: 12, color: STATUS.error.text, marginTop: 1 }}>{forzarCierre ? (cierreTemporalNota || "Volvemos pronto. Gracias por tu paciencia!") : formatHorarioHoy(hoy) ? `Horario de pedidos hoy: ${formatHorarioHoy(hoy)}` : "Sin horario de pedidos para hoy"}</div></div></div></div>
       : totalItems > 0 && <div className={(isDark || hasCustom) ? undefined : "glass-panel"} style={{ position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 50, borderTop: isDark ? "1px solid #334155" : `0.5px solid ${T.border}`, background: T.stickyBg || T.bg }}><div style={{ maxWidth: 480, margin: "0 auto", padding: "12px 14px 24px" }}><button className="anim-card-hover" onClick={() => setStep("carrito")} style={{ width: "100%", background: T.btnBg, color: T.btnText, border: T.btnBorder, borderRadius: 18, padding: "12px 14px", cursor: "pointer", display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: 12, alignItems: "center", textAlign: "left", boxShadow: "0 12px 34px rgba(0,0,0,0.28)" }}>
         <span style={{ minWidth: 0, display: "grid", gap: 3 }}>

@@ -228,7 +228,6 @@ export default function VistaPedidos({
   const [manualPagoMetodo, setManualPagoMetodo] = useState("Efectivo");
   const [manualMontoCon, setManualMontoCon] = useState("");
   const [manualEnvioTipo, setManualEnvioTipo] = useState("Retiro en local");
-  const [manualEnvioCosto, setManualEnvioCosto] = useState("0");
   const [manualDireccion, setManualDireccion] = useState("");
   const [manualDeliveryUserId, setManualDeliveryUserId] = useState("");
   const [manualTempNombre, setManualTempNombre] = useState("");
@@ -837,7 +836,6 @@ export default function VistaPedidos({
     setManualPagoMetodo(String(pagoDefault));
     setManualMontoCon("");
     setManualEnvioTipo(String(envioDefault?.tipo || "Retiro en local"));
-    setManualEnvioCosto(String(Number(envioDefault?.costo || 0)));
     setManualDireccion("");
     setManualDeliveryUserId("");
     setManualTempNombre("");
@@ -1021,10 +1019,11 @@ export default function VistaPedidos({
       return;
     }
     const subtotal = subtotalManual;
+    const envioConfigurado = enviosActivos.find((env) => String(env?.tipo || "") === String(manualEnvioTipo || ""));
     const envioEsDelivery = String(manualEnvioTipo || "").toLowerCase().includes("delivery");
     const envioEsRetiro = String(manualEnvioTipo || "").toLowerCase().includes("retiro");
     const envioRequiereDireccion = !envioEsRetiro;
-    const envioCostoNum = envioEsRetiro ? 0 : Math.max(0, Number(manualEnvioCosto || 0) || 0);
+    const envioCostoNum = envioEsRetiro ? 0 : Math.max(0, Number(envioConfigurado?.costo || 0) || 0);
     const total = subtotal + envioCostoNum;
     if (manualItems.length === 0 || total <= 0) {
       if (typeof notify === "function") notify("Agregá al menos un producto al pedido.", "warning");
@@ -1225,10 +1224,11 @@ export default function VistaPedidos({
     const ahorroVolumen = Math.max(0, subtotalLineal - subtotal);
     const pagoEsEfectivo = String(manualPagoMetodo || "").toLowerCase().includes("efectivo");
     const montoConNum = pagoEsEfectivo ? Number(manualMontoCon || 0) : 0;
+    const envioConfigurado = enviosActivos.find((env) => String(env?.tipo || "") === String(manualEnvioTipo || ""));
     const envioEsRetiro = String(manualEnvioTipo || "").toLowerCase().includes("retiro");
     const envioEsDelivery = String(manualEnvioTipo || "").toLowerCase().includes("delivery");
     const envioRequiereDireccion = !envioEsRetiro;
-    const envioCostoNum = envioEsRetiro ? 0 : Math.max(0, Number(manualEnvioCosto || 0) || 0);
+    const envioCostoNum = envioEsRetiro ? 0 : Math.max(0, Number(envioConfigurado?.costo || 0) || 0);
     const total = subtotal + envioCostoNum;
     const invalidEfectivo = pagoEsEfectivo && (manualMontoCon !== "" && (!Number.isFinite(montoConNum) || montoConNum < total));
     const invalidEfectivoVisible = !envioEsRetiro && invalidEfectivo;
@@ -1390,13 +1390,7 @@ export default function VistaPedidos({
                 onChange={(e) => {
                   const nextTipo = e.target.value;
                   setManualEnvioTipo(nextTipo);
-                  const envioSelected = enviosActivos.find((env) => String(env?.tipo || "") === String(nextTipo));
                   const isRetiro = String(nextTipo || "").toLowerCase().includes("retiro");
-                  if (isRetiro) {
-                    setManualEnvioCosto("0");
-                  } else if (envioSelected) {
-                    setManualEnvioCosto(String(Number(envioSelected?.costo || 0)));
-                  }
                   if (isRetiro) setManualDireccion("");
                   if (!String(nextTipo || "").toLowerCase().includes("delivery")) setManualDeliveryUserId("");
                 }}
@@ -1406,21 +1400,26 @@ export default function VistaPedidos({
                   ? enviosActivos.map((e) => <option key={e.id} value={e.tipo}>{e.tipo}</option>)
                   : <option value="Retiro en local">Retiro en local</option>}
               </select>
-              <input
-                type="number"
-                min="0"
-                step="1"
-                value={envioEsRetiro ? "0" : manualEnvioCosto}
-                onChange={(e) => setManualEnvioCosto(e.target.value)}
-                placeholder="Envío"
-                disabled={envioEsRetiro}
+              <div
                 style={{
                   width: "100%",
                   boxSizing: "border-box",
-                  opacity: envioEsRetiro ? 0.55 : 1,
-                  cursor: envioEsRetiro ? "not-allowed" : "text",
+                  minHeight: 42,
+                  border: "1px solid var(--color-border-secondary)",
+                  borderRadius: R,
+                  background: "var(--color-background-secondary)",
+                  display: "grid",
+                  alignContent: "center",
+                  padding: "6px 10px",
+                  color: "var(--color-text-secondary)",
                 }}
-              />
+                title="Costo configurado en Envios"
+              >
+                <span style={{ fontSize: 10, textTransform: "uppercase", letterSpacing: 0.5 }}>Envio</span>
+                <strong style={{ fontSize: 13, color: "var(--color-text-primary)", fontVariantNumeric: "tabular-nums" }}>
+                  $ {formatManualMoney(envioCostoNum)}
+                </strong>
+              </div>
             </div>
             {envioRequiereDireccion && (
               <input
