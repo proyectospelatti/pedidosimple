@@ -1239,15 +1239,9 @@ export default function VistaCliente({
     </div>;
   }
 
-  function CompactCheckoutField({ label, hint, children }) {
-    return <label style={{ display: "grid", gap: 4 }}>
-      <span style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 12, color: T.textSec, fontWeight: 750 }}>
-        <span>{label}</span>
-        {hint && <span style={{ fontWeight: 600, opacity: 0.8 }}>{hint}</span>}
-      </span>
-      {children}
-    </label>;
-  }
+  const compactCheckoutFieldWrapStyle = { display: "grid", gap: 4 };
+  const compactCheckoutFieldLabelStyle = { display: "flex", justifyContent: "space-between", gap: 8, fontSize: 12, color: T.textSec, fontWeight: 750 };
+  const compactCheckoutFieldHintStyle = { fontWeight: 600, opacity: 0.8 };
 
   function aplicarCupon() {
     const codigo = normalizeCuponCode(cuponInput);
@@ -1714,16 +1708,20 @@ export default function VistaCliente({
       compact
     />
     <div style={{ ...checkoutCardBase, padding: "12px", marginBottom: 10, display: "grid", gap: 9 }}>
-      <CompactCheckoutField label="Nombre completo">
+      <label style={compactCheckoutFieldWrapStyle}>
+        <span style={compactCheckoutFieldLabelStyle}><span>Nombre completo</span></span>
         <input autoComplete="name" value={clienteForm.nombre} onChange={(e) => setClienteForm((f) => ({ ...f, nombre: e.target.value }))} placeholder="Maria Garcia" style={checkoutCompactFieldStyle} />
-      </CompactCheckoutField>
-      <CompactCheckoutField label="Telefono" hint="WhatsApp o celular">
+      </label>
+      <label style={compactCheckoutFieldWrapStyle}>
+        <span style={compactCheckoutFieldLabelStyle}><span>Telefono</span><span style={compactCheckoutFieldHintStyle}>WhatsApp o celular</span></span>
         <input autoComplete="tel" inputMode="tel" type="tel" value={clienteForm.telefono || ""} onChange={(e) => setClienteForm((f) => ({ ...f, telefono: e.target.value }))} placeholder="11 4567-8901" style={checkoutCompactFieldStyle} />
-      </CompactCheckoutField>
-      <CompactCheckoutField label="Direccion / referencia" hint="Calle, altura, piso">
+      </label>
+      <label style={compactCheckoutFieldWrapStyle}>
+        <span style={compactCheckoutFieldLabelStyle}><span>Direccion / referencia</span><span style={compactCheckoutFieldHintStyle}>Calle, altura, piso</span></span>
         <input autoComplete="street-address" value={clienteForm.direccion} onChange={(e) => setClienteForm((f) => ({ ...f, direccion: e.target.value }))} placeholder="Av. Corrientes 1234, CABA" style={checkoutCompactFieldStyle} />
-      </CompactCheckoutField>
-      <CompactCheckoutField label="Comentario" hint="Opcional">
+      </label>
+      <label style={compactCheckoutFieldWrapStyle}>
+        <span style={compactCheckoutFieldLabelStyle}><span>Comentario</span><span style={compactCheckoutFieldHintStyle}>Opcional</span></span>
         <textarea
           value={comentarioPedido}
           onChange={(e) => setComentarioPedido(e.target.value)}
@@ -1732,7 +1730,7 @@ export default function VistaCliente({
           maxLength={280}
           style={{ ...checkoutCompactFieldStyle, resize: "none", minHeight: 52, fontFamily: "inherit", lineHeight: 1.35 }}
         />
-      </CompactCheckoutField>
+      </label>
     </div>
     {(!clienteForm.nombre.trim() || !clienteForm.telefono?.trim() || !clienteForm.direccion.trim()) && <div style={{ fontSize: 11.5, color: T.textSec, margin: "0 2px 8px", lineHeight: 1.35 }}>Completá nombre, telefono y direccion para seguir.</div>}
     <CheckoutPrimaryButton disabled={!clienteForm.nombre.trim() || !clienteForm.telefono?.trim() || !clienteForm.direccion.trim()} onClick={() => setStep("envio")}>Elegir entrega</CheckoutPrimaryButton>
