@@ -96,6 +96,17 @@ export async function fetchPublicComercioById(comercioId) {
   return requestDbHttp(`/api/public/comercios/id/${id}`);
 }
 
+export async function validatePublicCuponBySlug(slug, payload) {
+  const normalizedSlug = String(slug || "").trim();
+  if (!normalizedSlug) {
+    return { data: null, error: new Error("Slug de comercio invalido.") };
+  }
+  return requestDbHttp(`/api/public/comercios/${encodeURIComponent(normalizedSlug)}/cupones/validar`, {
+    method: "POST",
+    body: payload || {},
+  });
+}
+
 export async function fetchPedidos() {
   return requestDbHttp("/api/pedidos");
 }

@@ -1,6 +1,7 @@
 ﻿import { useEffect, useRef, useState, useMemo } from "react";
 import { STATUS, SOCIAL, GRADIENTS, MENU_FONTS } from "../ui/colors";
 import { isMenuItemAvailableNow } from "../lib/itemAvailability";
+import { validatePublicCuponBySlug } from "../lib/db";
 
 export default function VistaCliente({
   comercio,
@@ -297,6 +298,7 @@ export default function VistaCliente({
   const [efectivoCon, setEfectivoCon] = useState("");
   const [cuponInput, setCuponInput] = useState("");
   const [cuponAplicado, setCuponAplicado] = useState(null);
+  const [validatingCupon, setValidatingCupon] = useState(false);
   const [catActiva, setCatActiva] = useState(null);
   const [busqueda, setBusqueda] = useState("");
   const [showHistorial, setShowHistorial] = useState(false);
@@ -1253,7 +1255,7 @@ export default function VistaCliente({
     }
   }
 
-  function aplicarCupon() {
+  async function aplicarCupon() {
     const codigo = normalizeCuponCode(cuponInput);
     if (!codigo) {
       if (typeof notify === "function") notify("Ingresa un cupon.", "warning");
@@ -1275,6 +1277,19 @@ export default function VistaCliente({
       setCuponAplicado(null);
       if (typeof notify === "function") notify("El cupon no genera descuento en este pedido.", "warning");
       return;
+    }
+    if (orderBackendReady && comercio?.slug) {
+      setValidatingCupon(true);
+      try {
+        const { error } = await validatePublicCuponBySlug(comercio.slug, { codigo, subtotal });
+        if (error) {
+          setCuponAplicado(null);
+          if (typeof notify === "function") notify(error.message || "No se pudo aplicar el cupon.", "error");
+          return;
+        }
+      } finally {
+        setValidatingCupon(false);
+      }
     }
     setCuponAplicado({ codigo: cupon.codigo });
     setCuponInput(cupon.codigo);
@@ -1689,7 +1704,7 @@ export default function VistaCliente({
       <div style={{ fontSize: 12, color: T.textSec, fontWeight: 800 }}>Cupón de descuento</div>
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: 8 }}>
         <input value={cuponInput} onChange={(e) => handleCuponInputChange(e.target.value)} placeholder="PROMO10" style={{ ...checkoutCompactFieldStyle, textTransform: "uppercase" }} />
-        <button type="button" onClick={aplicarCupon} style={{ border: `1px solid ${T.searchBorder}`, background: checkoutSoftBg, color: T.text, borderRadius: 12, padding: "0 12px", fontSize: 12, fontWeight: 850, cursor: "pointer" }}>Aplicar</button>
+        <button type="button" disabled={validatingCupon} onClick={aplicarCupon} style={{ border: `1px solid ${T.searchBorder}`, background: checkoutSoftBg, color: T.text, borderRadius: 12, padding: "0 12px", fontSize: 12, fontWeight: 850, cursor: validatingCupon ? "wait" : "pointer", opacity: validatingCupon ? 0.72 : 1 }}>{validatingCupon ? "Validando" : "Aplicar"}</button>
       </div>
       {cuponResumen && <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, fontSize: 13, color: "#16A34A" }}>
         <span>{cuponResumen.codigo} aplicado: - $ {formatMoney(cuponResumen.descuento)}</span>

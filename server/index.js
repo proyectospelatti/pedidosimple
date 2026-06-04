@@ -1568,6 +1568,25 @@ app.get("/api/public/comercios/id/:id", async (req, res) => {
   }
 });
 
+app.post("/api/public/comercios/:slug/cupones/validar", async (req, res) => {
+  if (!dbReady()) return fail(res, 500, "Falta configurar MySQL.");
+  try {
+    const slug = toLowerTrim(req.params.slug);
+    if (!slug) return fail(res, 400, "Slug de comercio invalido.");
+    const codigo = normalizeCuponCode(req.body?.codigo || req.body?.cupon?.codigo);
+    if (!codigo) return fail(res, 400, "Ingresa un cupon.");
+    const subtotal = roundMoney(req.body?.subtotal);
+    if (subtotal <= 0) return fail(res, 400, "Agrega productos para aplicar el cupon.");
+    const row = await queryOne("SELECT * FROM comercios WHERE slug = ? AND activo = 1 AND (soft_deleted = 0 OR soft_deleted IS NULL) LIMIT 1", [slug]);
+    if (!row) return fail(res, 404, "Comercio no disponible.");
+    const comercio = mapComercioDbRowToModel(row);
+    const cupon = await resolveCuponAplicado({ cupon: { codigo } }, comercio, subtotal);
+    return ok(res, { cupon });
+  } catch (error) {
+    return fail(res, 400, error?.message || "No se pudo validar el cupon.", error?.message || error);
+  }
+});
+
 app.get("/api/comercios", async (req, res) => {
   if (!dbReady()) return fail(res, 500, "Falta configurar MySQL.");
   try {
