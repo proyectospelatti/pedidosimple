@@ -3691,6 +3691,10 @@ export default function App() {
   const [menuSearch, setMenuSearch] = useState("");
   const [bulkPriceForm, setBulkPriceForm] = useState({ percent: "10", scope: "all", round: "100" });
   const [productAdvancedOpen, setProductAdvancedOpen] = useState(false);
+  const [menuItemFilter, setMenuItemFilter] = useState("all");
+  const [menuCompactMode, setMenuCompactMode] = useState(false);
+  const [selectedMenuItems, setSelectedMenuItems] = useState(() => new Set());
+  const [bulkMenuAction, setBulkMenuAction] = useState({ cat: "", sector: "cocina" });
   const [editIngr, setEditIngr] = useState(null);
   const [showAI, setShowAI] = useState(false);
   const [opcionesTemasOpen, setOpcionesTemasOpen] = useState(false);
@@ -3983,6 +3987,7 @@ export default function App() {
     setMenuSortMode(false);
     setMenuDragData(null);
     setMenuDropTarget(null);
+    setSelectedMenuItems(new Set());
   }, [menuEditMode, tab, editTab]);
 
   useEffect(() => {
@@ -4973,6 +4978,79 @@ export default function App() {
   const comerciosVisiblesIds = new Set(comerciosVisibles.map(c => Number(c.id)));
   const pedidosVisibles = pedidos.filter(p => comerciosVisiblesIds.has(Number(p?.comercioId)));
   function updItem(iid, fn) { upd(cid, c => ({ ...c, menu: c.menu.map(i => i.id === iid ? fn(i) : i) })); }
+  function setSelectedMenuItem(itemId, selected) {
+    setSelectedMenuItems(prev => {
+      const next = new Set(prev);
+      if (selected) next.add(Number(itemId));
+      else next.delete(Number(itemId));
+      return next;
+    });
+  }
+  function duplicateMenuItem(item) {
+    if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
+    upd(cid, c => {
+      const menu = Array.isArray(c.menu) ? c.menu : [];
+      const newId = Math.max(0, ...menu.map(i => Number(i.id) || 0)) + 1;
+      const sourceIndex = menu.findIndex(i => Number(i.id) === Number(item.id));
+      const copy = {
+        ...item,
+        id: newId,
+        nombre: `${item.nombre || "Producto"} copia`,
+        ingredientes: (item.ingredientes || []).map((ing, idx) => ({ ...ing, id: Date.now() + idx })),
+      };
+      const nextMenu = [...menu];
+      nextMenu.splice(sourceIndex >= 0 ? sourceIndex + 1 : nextMenu.length, 0, copy);
+      return withMenuCategoria({ ...c, menu: nextMenu }, copy.cat);
+    });
+    notify("Producto duplicado.", "success");
+  }
+  function updateMenuItemQuickPrice(itemId, rawValue) {
+    if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
+    const value = Number(String(rawValue || "").replace(",", "."));
+    if (!Number.isFinite(value) || value <= 0) {
+      notify("Indica un precio mayor a cero.", "warning");
+      return;
+    }
+    updItem(itemId, item => ({ ...item, precio: Math.round(value) }));
+    notify("Precio actualizado.", "success");
+  }
+  function applyBulkMenuPatch(patch, label = "Productos actualizados.") {
+    const ids = new Set([...selectedMenuItems].map(Number));
+    if (!menuEditMode || ids.size === 0) return;
+    upd(cid, c => ({ ...c, menu: (c.menu || []).map(item => ids.has(Number(item.id)) ? { ...item, ...patch } : item) }));
+    setSelectedMenuItems(new Set());
+    notify(label, "success");
+  }
+  function applyBulkMenuCategory(cat) {
+    const category = normalizeCategoriaNombre(cat);
+    const ids = new Set([...selectedMenuItems].map(Number));
+    if (!menuEditMode || ids.size === 0 || !category) return;
+    upd(cid, c => {
+      const updated = withMenuCategoria(c, category);
+      return { ...updated, menu: (updated.menu || []).map(item => ids.has(Number(item.id)) ? { ...item, cat: category } : item) };
+    });
+    setBulkMenuAction(prev => ({ ...prev, cat: "" }));
+    setSelectedMenuItems(new Set());
+    notify("Categoria actualizada.", "success");
+  }
+  function applyBulkMenuSector(sector) {
+    applyBulkMenuPatch({ sector: normalizeMenuSector(sector) }, "Sector actualizado.");
+  }
+  function deleteSelectedMenuItems() {
+    const ids = new Set([...selectedMenuItems].map(Number));
+    if (!menuEditMode || ids.size === 0) return;
+    askConfirm({
+      title: "Eliminar productos seleccionados",
+      message: `Se eliminaran ${ids.size} productos del menu. Esta accion no se puede deshacer.`,
+      confirmLabel: "Eliminar productos",
+      danger: true,
+      onConfirm: () => {
+        upd(cid, c => ({ ...c, menu: (c.menu || []).filter(item => !ids.has(Number(item.id))) }));
+        setSelectedMenuItems(new Set());
+        notify("Productos eliminados.", "success");
+      },
+    });
+  }
   function getBulkPriceSettings() {
     const percent = Number(String(bulkPriceForm.percent || "").replace(",", "."));
     const round = Math.max(0, Math.floor(Number(bulkPriceForm.round || 0)));
@@ -5248,7 +5326,7 @@ export default function App() {
     });
   }
   function onMenuDragStart(event, payload) {
-    if (!menuEditMode || !menuSortMode) return;
+    if (!menuEditMode) return;
     if (!payload || !payload.type) return;
     setMenuDragData(payload);
     setMenuDropTarget(null);
@@ -6287,6 +6365,70 @@ export default function App() {
         <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
           <Btn onClick={() => { setEditingCategory(null); setModal(null); }}>Cancelar</Btn>
           <Btn primary disabled={!normalizedNombre || duplicada || sinCambios} onClick={saveEditMenuCategoria}>Guardar nombre</Btn>
+        </div>
+      </Modal>;
+    }
+
+    if (modal === "adminCategorias") {
+      const cats = getMenuCategorias(comercio);
+      return <Modal title="Administrar categorias" onClose={() => setModal(null)} size={620}>
+        <div style={{ display: "grid", gap: 14 }}>
+          <div style={{ fontSize: 13, color: "var(--color-text-secondary)", lineHeight: 1.45 }}>
+            Ordena, renombra o elimina categorias desde un solo lugar. Si eliminas una categoria con productos, se moveran a otra categoria disponible.
+          </div>
+          <div style={{ display: "flex", gap: 8, flexWrap: isMobile ? "wrap" : "nowrap" }}>
+            <input
+              value={newCatName}
+              onChange={e => setNewCatName(e.target.value)}
+              onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); addMenuCategoria(newCatName); } }}
+              placeholder="Nueva categoria (ej: Hamburguesas)"
+              disabled={!menuEditMode}
+              style={{ flex: "1 1 220px", minWidth: 0 }}
+            />
+            <Btn disabled={!menuEditMode} onClick={() => addMenuCategoria(newCatName)}>Agregar categoria</Btn>
+          </div>
+          {!menuEditMode && <div style={{ fontSize: 12, color: "var(--color-text-danger)" }}>Activa el modo edicion para modificar categorias.</div>}
+          <div style={{ display: "grid", gap: 8 }}>
+            {cats.length === 0 && <div style={{ fontSize: 13, color: "var(--color-text-secondary)", padding: "14px 0" }}>Todavia no hay categorias.</div>}
+            {cats.map((cat, idx) => {
+              const count = (comercio.menu || []).filter(item => normalizeText(item?.cat) === normalizeText(cat)).length;
+              const isCatDropTarget = menuDropTarget?.type === "category" && menuDropTarget?.categoria === cat;
+              return <div
+                key={cat}
+                draggable={menuEditMode}
+                onDragStart={event => onMenuDragStart(event, { type: "category", categoria: cat })}
+                onDragEnd={resetMenuDragState}
+                onDragOver={event => {
+                  const payload = readMenuDragPayload(event);
+                  if (!menuEditMode || payload?.type !== "category" || payload?.categoria === cat) return;
+                  event.preventDefault();
+                  if (!isCatDropTarget) setMenuDropTarget({ type: "category", categoria: cat });
+                }}
+                onDragLeave={() => { if (isCatDropTarget) setMenuDropTarget(null); }}
+                onDrop={event => {
+                  const payload = readMenuDragPayload(event);
+                  event.preventDefault();
+                  if (payload?.type === "category" && payload?.categoria && payload?.categoria !== cat) moveMenuCategoriaTo(payload.categoria, cat);
+                  resetMenuDragState();
+                }}
+                style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "minmax(0, 1fr) auto", gap: 10, alignItems: "center", padding: "10px 12px", border: isCatDropTarget ? "1px dashed #1D9E75" : "0.5px solid var(--color-border-secondary)", borderRadius: R.md, background: isCatDropTarget ? "rgba(29,158,117,0.08)" : "var(--color-background-secondary)", cursor: menuEditMode ? "grab" : "default" }}
+              >
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+                    <span style={{ color: "var(--color-text-tertiary)", fontSize: 12, lineHeight: 1, fontWeight: 800 }}>::</span>
+                    <span style={{ fontSize: 14, fontWeight: 800, color: "var(--color-text-primary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{cat}</span>
+                  </div>
+                  <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 2 }}>{count} producto{count === 1 ? "" : "s"}</div>
+                </div>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: isMobile ? "flex-start" : "flex-end" }}>
+                  <Btn small disabled={!menuEditMode} onClick={() => openEditMenuCategoria(cat)}>Renombrar</Btn>
+                  <Btn small disabled={!menuEditMode || idx === 0} onClick={() => moveMenuCategoriaTo(cat, cats[idx - 1])}>Subir</Btn>
+                  <Btn small disabled={!menuEditMode || idx === cats.length - 1} onClick={() => moveMenuCategoriaTo(cat, cats[idx + 1])}>Bajar</Btn>
+                  <Btn small danger disabled={!menuEditMode} onClick={() => requestDeleteMenuCategoria(cat)}>Eliminar</Btn>
+                </div>
+              </div>;
+            })}
+          </div>
         </div>
       </Modal>;
     }
@@ -7492,16 +7634,60 @@ export default function App() {
     {tab === "edicion" && editTab === "menu" && (() => {
       const cats = getMenuCategorias(comercio);
       const menuSearchNorm = normalizeText(menuSearch);
+      const filterOptions = [
+        ["all", "Todos"],
+        ["active", "Activos"],
+        ["hidden", "Ocultos"],
+        ["noapp", "Sin app"],
+        ["nodelivery", "Sin delivery"],
+        ["promo", "Con promo"],
+        ["noimage", "Sin imagen"],
+      ];
       const menuItemsFiltrados = (comercio.menu || []).filter(item => {
+        const filterMatch = (
+          menuItemFilter === "all"
+          || (menuItemFilter === "active" && item.on !== false)
+          || (menuItemFilter === "hidden" && item.on === false)
+          || (menuItemFilter === "noapp" && item.disponibleEnApp === false)
+          || (menuItemFilter === "nodelivery" && item.disponibleParaDelivery === false)
+          || (menuItemFilter === "promo" && Boolean(String(item.etiqueta || "").trim()))
+          || (menuItemFilter === "noimage" && !String(item.imagen || "").trim())
+        );
+        if (!filterMatch) return false;
         if (!menuSearchNorm) return true;
         const ingredientes = (item.ingredientes || []).map(g => g?.nombre || "").join(" ");
         const texto = normalizeText(`${item.nombre || ""} ${item.descripcion || ""} ${item.cat || ""} ${ingredientes}`);
         return texto.includes(menuSearchNorm);
       });
+      const filteredIds = new Set(menuItemsFiltrados.map(item => Number(item.id)));
+      const selectedVisibleCount = [...selectedMenuItems].filter(id => filteredIds.has(Number(id))).length;
+      const allVisibleSelected = menuItemsFiltrados.length > 0 && selectedVisibleCount === menuItemsFiltrados.length;
       const catsVisibles = cats.filter(cat => menuItemsFiltrados.some(i => i.cat === cat));
       return <div style={menuEditMode ? { background: "rgba(29,158,117,0.06)", border: "1px solid rgba(29,158,117,0.2)", borderRadius: R.lg, padding: 12 } : {}}>
         <div style={{ marginBottom: 20 }}><ContactoPanel comercio={comercio} isMobile={isMobile} onSave={contacto => upd(cid, c => ({ ...c, contacto }))} /></div>
-        <div style={{ marginBottom: 14, display: "grid", gap: 8 }}>
+        <AppCard sx={{ p: isMobile ? 1.5 : 2, mb: 2 }}>
+          <div style={{ display: "flex", alignItems: isMobile ? "stretch" : "center", justifyContent: "space-between", gap: 12, flexDirection: isMobile ? "column" : "row" }}>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 14, fontWeight: 800, color: "var(--color-text-primary)" }}>Categorias del menu</div>
+              <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 3 }}>
+                {cats.length} categorias - {(comercio.menu || []).length} productos. Administra nombres, orden y eliminacion desde una ventana dedicada.
+              </div>
+            </div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: isMobile ? "stretch" : "flex-end" }}>
+              <Btn small disabled={!menuEditMode} onClick={() => setModal("adminCategorias")}>Administrar categorias</Btn>
+            </div>
+          </div>
+          {cats.length > 0 && <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 12 }}>
+            {cats.map(cat => {
+              const count = (comercio.menu || []).filter(item => normalizeText(item?.cat) === normalizeText(cat)).length;
+              return <Chip key={cat} c="gray" small>{cat} - {count}</Chip>;
+            })}
+          </div>}
+          {menuEditMode && <div style={{ marginTop: 12, padding: "9px 10px", borderRadius: R.md, border: "1px dashed rgba(29,158,117,0.45)", background: "rgba(29,158,117,0.08)", fontSize: 12, color: "#14795B", fontWeight: 700 }}>
+            Para ordenar categorias, entra a Administrar categorias y arrastra las filas. Los productos se pueden arrastrar entre categorias desde la lista.
+          </div>}
+        </AppCard>
+        {false && <div style={{ marginBottom: 14, display: "grid", gap: 8 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: isMobile ? "wrap" : "nowrap", gap: isMobile ? 8 : 0 }}>
             <span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Categorias del menu ({cats.length})</span>
             <div style={{ display: "flex", alignItems: "center", gap: 8, width: isMobile ? "100%" : "auto", flexWrap: isMobile ? "wrap" : "nowrap", justifyContent: isMobile ? "flex-end" : "flex-start" }}>
@@ -7573,7 +7759,7 @@ export default function App() {
             })}
           </div>
           {menuEditMode && menuSortMode && <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Arrastra una categoria sobre otra para cambiar su posición. También podes arrastrar productos entre categorias.</div>}
-        </div>
+        </div>}
         <AppCard sx={{ p: isMobile ? 1.5 : 2, mb: 2, border: "1px solid rgba(29,158,117,0.18)", background: "linear-gradient(180deg, rgba(29,158,117,0.08), rgba(255,255,255,0.72))" }}>
           <div style={{ display: "flex", alignItems: isMobile ? "stretch" : "center", justifyContent: "space-between", gap: 12, flexDirection: isMobile ? "column" : "row" }}>
             <div>
@@ -7601,6 +7787,38 @@ export default function App() {
             <Btn small disabled={!menuEditMode} onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } setItemImageMsg(""); setItemImageMsgTone("info"); setItemImageBusy(false); setItemImageProgress(0); setForm({ nombre: "", cat: cats[0] || "", catCustom: cats.length === 0, descripcion: "", imagen: "", precio: "", variantes: [], minIngredientes: "", maxIngredientes: "", grupoVolumen: "", escalaVolumen: [], disponibleEnApp: true, disponibleParaDelivery: true, sector: "cocina", horarios: [] }); setModal("addItem"); }}>+ Producto</Btn>
           </div>
         </div>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 12 }}>
+          {filterOptions.map(([value, label]) => (
+            <button key={value} type="button" onClick={() => setMenuItemFilter(value)} style={{ border: menuItemFilter === value ? "1px solid #1D9E75" : "0.5px solid var(--color-border-secondary)", background: menuItemFilter === value ? "rgba(29,158,117,0.12)" : "var(--color-background-primary)", color: menuItemFilter === value ? "#14795B" : "var(--color-text-secondary)", borderRadius: 999, padding: "6px 10px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>
+              {label}
+            </button>
+          ))}
+          <button type="button" onClick={() => setMenuCompactMode(v => !v)} style={{ marginLeft: isMobile ? 0 : "auto", border: menuCompactMode ? "1px solid #315D99" : "0.5px solid var(--color-border-secondary)", background: menuCompactMode ? "rgba(49,93,153,0.12)" : "var(--color-background-primary)", color: menuCompactMode ? "#315D99" : "var(--color-text-secondary)", borderRadius: 999, padding: "6px 10px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>
+            {menuCompactMode ? "Vista compacta" : "Vista normal"}
+          </button>
+        </div>
+        {menuEditMode && <AppCard sx={{ p: "10px 12px", mb: 2, border: selectedMenuItems.size > 0 ? "1px solid rgba(29,158,117,0.28)" : "1px solid rgba(0,0,0,0.08)", background: selectedMenuItems.size > 0 ? "rgba(29,158,117,0.08)" : "rgba(255,255,255,0.7)" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, fontWeight: 700, color: "var(--color-text-secondary)", cursor: "pointer" }}>
+              <input type="checkbox" checked={allVisibleSelected} onChange={e => setSelectedMenuItems(prev => { const next = new Set(prev); menuItemsFiltrados.forEach(item => { if (e.target.checked) next.add(Number(item.id)); else next.delete(Number(item.id)); }); return next; })} />
+              Seleccionar visibles ({selectedVisibleCount}/{menuItemsFiltrados.length})
+            </label>
+            <Btn small disabled={selectedMenuItems.size === 0} onClick={() => applyBulkMenuPatch({ on: true }, "Productos activados.")}>Activar</Btn>
+            <Btn small disabled={selectedMenuItems.size === 0} onClick={() => applyBulkMenuPatch({ on: false }, "Productos ocultados.")}>Ocultar</Btn>
+            <Btn small disabled={selectedMenuItems.size === 0} onClick={() => applyBulkMenuPatch({ disponibleEnApp: true }, "Visibles en app.")}>App on</Btn>
+            <Btn small disabled={selectedMenuItems.size === 0} onClick={() => applyBulkMenuPatch({ disponibleEnApp: false }, "Ocultos en app.")}>App off</Btn>
+            <Btn small disabled={selectedMenuItems.size === 0} onClick={() => applyBulkMenuPatch({ disponibleParaDelivery: true }, "Delivery activado.")}>Delivery on</Btn>
+            <Btn small disabled={selectedMenuItems.size === 0} onClick={() => applyBulkMenuPatch({ disponibleParaDelivery: false }, "Delivery desactivado.")}>Delivery off</Btn>
+            <select value={bulkMenuAction.cat} disabled={selectedMenuItems.size === 0} onChange={e => { setBulkMenuAction(prev => ({ ...prev, cat: e.target.value })); applyBulkMenuCategory(e.target.value); }} style={{ height: 34, fontSize: 12, minWidth: isMobile ? "100%" : 150 }}>
+              <option value="">Cambiar categoria</option>
+              {cats.map(cat => <option key={cat} value={cat}>{cat}</option>)}
+            </select>
+            <select value={bulkMenuAction.sector} disabled={selectedMenuItems.size === 0} onChange={e => { setBulkMenuAction(prev => ({ ...prev, sector: e.target.value })); applyBulkMenuSector(e.target.value); }} style={{ height: 34, fontSize: 12, minWidth: isMobile ? "100%" : 140 }}>
+              {MENU_SECTORES.map(sector => <option key={sector.id} value={sector.id}>{sector.label}</option>)}
+            </select>
+            <Btn small danger disabled={selectedMenuItems.size === 0} onClick={deleteSelectedMenuItems}>Eliminar</Btn>
+          </div>
+        </AppCard>}
         {cats.length === 0 && <div style={{ textAlign: "center", padding: "40px 0", color: "var(--color-text-secondary)" }}><div style={{ fontSize: 28, marginBottom: 8, opacity: .3 }}></div><div style={{ fontSize: 13 }}>Sin productos.</div></div>}
         {cats.length > 0 && menuItemsFiltrados.length === 0 && <AppCard sx={{ p: "14px 16px", mb: 2, color: "text.secondary", fontSize: 13 }}>No encontramos productos para esa busqueda.</AppCard>}
         {cats.length > 0 && menuItemsFiltrados.length > 0 && catsVisibles.length === 0 && <AppCard sx={{ p: "14px 16px", mb: 2, color: "text.secondary", fontSize: 13 }}>No hay productos para esa busqueda en las categorias cargadas.</AppCard>}
@@ -7612,7 +7830,7 @@ export default function App() {
               <div
                 onDragOver={event => {
                   const payload = readMenuDragPayload(event);
-                  if (!menuEditMode || !menuSortMode || payload?.type !== "item") return;
+                  if (!menuEditMode || payload?.type !== "item") return;
                   event.preventDefault();
                   if (!isCategoryEndDropTarget) setMenuDropTarget({ type: "category-end", categoria: cat });
                 }}
@@ -7642,7 +7860,24 @@ export default function App() {
                   background: isCategoryEndDropTarget ? "rgba(29,158,117,0.08)" : "transparent",
                 }}
               >
-                {cat}
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+                  <span>{cat} · {itemsCat.length} producto{itemsCat.length === 1 ? "" : "s"}</span>
+                  {menuEditMode && <button
+                    type="button"
+                    onClick={() => {
+                      setItemImageMsg("");
+                      setItemImageMsgTone("info");
+                      setItemImageBusy(false);
+                      setItemImageProgress(0);
+                      setProductAdvancedOpen(false);
+                      setForm({ nombre: "", cat, catCustom: false, descripcion: "", imagen: "", precio: "", variantes: [], minIngredientes: "", maxIngredientes: "", grupoVolumen: "", escalaVolumen: [], disponibleEnApp: true, disponibleParaDelivery: true, sector: "cocina", horarios: [] });
+                      setModal("addItem");
+                    }}
+                    style={{ border: "0.5px solid var(--color-border-secondary)", background: "var(--color-background-primary)", color: "var(--color-text-secondary)", borderRadius: 999, padding: "4px 8px", fontSize: 11, fontWeight: 700, cursor: "pointer", textTransform: "none", letterSpacing: 0 }}
+                  >
+                    + producto
+                  </button>}
+                </div>
               </div>
               <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
                 {itemsCat.length === 0 && <AppCard
@@ -7653,21 +7888,25 @@ export default function App() {
                   }}
                 >
                   <div style={{ padding: "14px 16px", fontSize: 13, color: "var(--color-text-secondary)" }}>
-                    {menuEditMode && menuSortMode ? "Solta un producto aca para agregarlo en esta categoria." : "Sin productos en esta categoria."}
+                    {menuEditMode ? "Solta un producto aca para agregarlo en esta categoria." : "Sin productos en esta categoria."}
                   </div>
                 </AppCard>}
                 {itemsCat.map((item, idx, arr) => {
                   const expanded = expandedItem === item.id;
                   const isItemDropTarget = menuDropTarget?.type === "item" && Number(menuDropTarget?.itemId) === Number(item.id);
                   const isDraggedItem = menuDragData?.type === "item" && Number(menuDragData?.itemId) === Number(item.id);
+                  const selected = selectedMenuItems.has(Number(item.id));
+                  const hasVariants = getItemUnidadesActivas(item).length > 0;
+                  const hasPromo = Boolean(String(item.etiqueta || "").trim());
+                  const missingImage = !String(item.imagen || "").trim();
                   return <AppCard
                     key={item.id}
-                    draggable={menuEditMode && menuSortMode}
+                    draggable={menuEditMode}
                     onDragStart={event => onMenuDragStart(event, { type: "item", itemId: item.id, categoria: item.cat })}
                     onDragEnd={resetMenuDragState}
                     onDragOver={event => {
                       const payload = readMenuDragPayload(event);
-                      if (!menuEditMode || !menuSortMode || payload?.type !== "item") return;
+                      if (!menuEditMode || payload?.type !== "item") return;
                       if (Number(payload.itemId) === Number(item.id)) return;
                       event.preventDefault();
                       event.stopPropagation();
@@ -7688,25 +7927,35 @@ export default function App() {
                     sx={{
                       overflow: "hidden",
                       borderColor: isItemDropTarget ? "#1D9E75" : "divider",
-                      backgroundColor: isItemDropTarget ? "rgba(29,158,117,0.08)" : "background.paper",
+                      backgroundColor: selected ? "rgba(29,158,117,0.1)" : isItemDropTarget ? "rgba(29,158,117,0.08)" : "background.paper",
                       opacity: isDraggedItem ? 0.66 : 1,
                     }}
                   >
-                    <div style={{ display: "flex", alignItems: isMobile ? "flex-start" : "center", flexDirection: isMobile ? "column" : "row", gap: 12, padding: "14px 16px" }}>
+                    <div style={{ display: "flex", alignItems: isMobile ? "flex-start" : "center", flexDirection: isMobile ? "column" : "row", gap: menuCompactMode ? 8 : 12, padding: menuCompactMode ? "9px 12px" : "14px 16px" }}>
+                      {menuEditMode && <input type="checkbox" checked={selected} onChange={e => setSelectedMenuItem(item.id, e.target.checked)} style={{ width: 18, height: 18, flexShrink: 0, marginTop: isMobile ? 2 : 0 }} />}
                       <div style={{ flex: 1, width: "100%", minWidth: 0 }}>
-                        <div style={{ fontSize: 14, color: item.on ? "var(--color-text-primary)" : "var(--color-text-secondary)" }}>{item.nombre}</div>
-                        <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 3, flexWrap: "wrap" }}><span style={{ fontSize: 13, fontWeight: 500 }}>{getPrecioResumen(item)}</span>{item.minIngredientes > 0 && <Chip c="amber" small>min {item.minIngredientes}</Chip>}{item.maxIngredientes > 0 && <Chip c="blue" small>max {item.maxIngredientes}</Chip>}{item.descripcion && <span style={{ fontSize: 12, color: "var(--color-text-tertiary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: isMobile ? "100%" : 180 }}>{item.descripcion}</span>}</div>
-                        {item.ingredientes.length > 0 && <div style={{ marginTop: 4, display: "flex", gap: 4, flexWrap: "wrap" }}>{item.ingredientes.slice(0, 3).map(g => <Chip key={g.id} c={g.on ? "gray" : "red"} small>{g.nombre}{Number(g.extra || 0) > 0 ? ` (+ $ ${Number(g.extra || 0).toLocaleString("es-AR")})` : ""}</Chip>)}{item.ingredientes.length > 3 && <Chip c="gray" small>+{item.ingredientes.length - 3}</Chip>}</div>}
+                        <div style={{ fontSize: menuCompactMode ? 13 : 14, color: item.on ? "var(--color-text-primary)" : "var(--color-text-secondary)", fontWeight: 700 }}>{item.nombre}</div>
+                        <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 3, flexWrap: "wrap" }}>
+                          {menuEditMode ? <input type="number" defaultValue={item.precio || ""} title="Precio rapido" onBlur={e => { if (String(e.target.value || "") !== String(item.precio || "")) updateMenuItemQuickPrice(item.id, e.target.value); }} onKeyDown={e => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { e.currentTarget.value = item.precio || ""; e.currentTarget.blur(); } }} style={{ width: 96, height: 30, fontSize: 13, fontWeight: 700, boxSizing: "border-box" }} /> : <span style={{ fontSize: 13, fontWeight: 500 }}>{getPrecioResumen(item)}</span>}
+                          {item.minIngredientes > 0 && <Chip c="amber" small>min {item.minIngredientes}</Chip>}
+                          {item.maxIngredientes > 0 && <Chip c="blue" small>max {item.maxIngredientes}</Chip>}
+                          {!menuCompactMode && item.descripcion && <span style={{ fontSize: 12, color: "var(--color-text-tertiary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: isMobile ? "100%" : 180 }}>{item.descripcion}</span>}
+                        </div>
+                        {!menuCompactMode && item.ingredientes.length > 0 && <div style={{ marginTop: 4, display: "flex", gap: 4, flexWrap: "wrap" }}>{item.ingredientes.slice(0, 3).map(g => <Chip key={g.id} c={g.on ? "gray" : "red"} small>{g.nombre}{Number(g.extra || 0) > 0 ? ` (+ $ ${Number(g.extra || 0).toLocaleString("es-AR")})` : ""}</Chip>)}{item.ingredientes.length > 3 && <Chip c="gray" small>+{item.ingredientes.length - 3}</Chip>}</div>}
                       </div>
                       <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0, alignSelf: isMobile ? "flex-end" : "center", flexWrap: "wrap", justifyContent: "flex-end" }}>
                         {!item.on && <Chip c="red" small>Off</Chip>}
                         {item.disponibleEnApp === false && <Chip c="gray" small>Sin app</Chip>}
                         {item.disponibleParaDelivery === false && <Chip c="amber" small>Solo retiro</Chip>}
+                        {hasPromo && <Chip c="amber" small>Promo</Chip>}
+                        {missingImage && <Chip c="gray" small>Sin imagen</Chip>}
+                        {hasVariants && <Chip c="blue" small>Variantes</Chip>}
                         <Chip c="blue" small>{getMenuSectorLabel(item.sector)}</Chip>
                         <IconBtn onClick={() => setExpandedItem(expanded ? null : item.id)}><svg width="14" height="14" viewBox="0 0 12 12" fill="none" style={{ transition: "transform .2s", transform: expanded ? "rotate(180deg)" : "rotate(0)" }}><path d="M2 4l4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg></IconBtn>
                         <Toggle val={item.on} onChange={v => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } updItem(item.id, i => ({ ...i, on: v })); }} size={20} />
                         {idx > 0 && <IconBtn title="Subir producto" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } moveMenuItem(item.id, cat, -1); }}>{"\u2191"}</IconBtn>}
                         {idx < arr.length - 1 && <IconBtn title="Bajar producto" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } moveMenuItem(item.id, cat, 1); }}>{"\u2193"}</IconBtn>}
+                        <IconBtn title="Duplicar producto" onClick={() => duplicateMenuItem(item)}>Cop.</IconBtn>
                         <IconBtn title="Editar producto" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } const variantesDraft = getItemUnidadesActivas(item).map(u => ({ nombre: u.nombre, precio: String(u.precio), grupoCantidad: u.grupoCantidad ? String(u.grupoCantidad) : "", ...(Object.prototype.hasOwnProperty.call(u, "esMitad") ? { esMitad: u.esMitad === true } : {}) })); const variantesConSugerencias = item.grupoVolumen ? completarGrupoCantidadVariantes(variantesDraft) : variantesDraft; setItemImageMsg(""); setItemImageMsgTone("info"); setItemImageBusy(false); setItemImageProgress(0); setForm({ nombre: item.nombre, cat: item.cat, descripcion: item.descripcion || "", imagen: item.imagen || "", precio: item.precio, variantes: comercio?.mitadItemRequerido ? completarEsMitadVariantes(variantesConSugerencias) : variantesConSugerencias, minIngredientes: item.minIngredientes || "", maxIngredientes: item.maxIngredientes || "", etiqueta: item.etiqueta || "", precioOriginal: item.precioOriginal || "", grupoVolumen: item.grupoVolumen || "", escalaVolumen: (item.escalaVolumen || []).map(e => ({ desde: String(e.desde), precioPorUnidad: e.precioPorUnidad ? String(e.precioPorUnidad) : "", precioTotal: e.precioTotal ? String(e.precioTotal) : "" })), disponibleEnApp: item.disponibleEnApp !== false, disponibleParaDelivery: item.disponibleParaDelivery !== false, sector: normalizeMenuSector(item.sector), horarios: normalizeHorarioRowsForEditor(item.horarios || []) }); setEditId(item.id); setModal("editItem"); }}><svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></IconBtn>
                         <IconBtn danger title="Eliminar producto" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } askConfirm({ title: "Eliminar producto", message: `Se eliminará \"${item.nombre}\" del menu. Esta accion no se puede deshacer.`, confirmLabel: "Eliminar producto", onConfirm: () => upd(cid, c => ({ ...c, menu: c.menu.filter(i => i.id !== item.id) })), danger: true }); }}>x</IconBtn>
                       </div>
@@ -7723,7 +7972,7 @@ export default function App() {
                     </div>}
                   </AppCard>;
                 })}
-                {itemsCat.length > 0 && menuEditMode && menuSortMode && <div
+                {itemsCat.length > 0 && menuEditMode && <div
                   onDragOver={event => {
                     const payload = readMenuDragPayload(event);
                     if (payload?.type !== "item") return;
