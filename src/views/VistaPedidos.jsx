@@ -47,6 +47,16 @@ const PEDIDO_DETAIL_SECTION = {
   padding: "12px 14px",
 };
 
+function getPedidoCuponCodigo(pedido) {
+  return String(
+    pedido?.pago?.cupon?.codigo
+    || pedido?.pago?.codigoCupon
+    || pedido?.cupon?.codigo
+    || pedido?.codigoCupon
+    || "",
+  ).trim().toUpperCase();
+}
+
 // ─── SVG Icon helpers ────────────────────────────────────────────────────────
 function IconLocation({ size = 13, color = "currentColor" }) {
   return (
@@ -3181,6 +3191,12 @@ export default function VistaPedidos({
                 <span style={{ color: "var(--color-text-secondary)" }}>Metodo de pago</span>
                 <span style={{ color: "var(--color-text-primary)", fontWeight: 500 }}>{displayValue(detalle.pago?.metodo, "-")}</span>
               </div>
+              {getPedidoCuponCodigo(detalle) && (
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, fontSize: 13, padding: "8px 10px", borderRadius: R, background: "rgba(22,163,74,0.10)", border: "1px solid rgba(22,163,74,0.22)" }}>
+                  <span style={{ color: "#166534", fontWeight: 800 }}>Usó un cupón</span>
+                  <span style={{ color: "#166534", fontWeight: 900, letterSpacing: 0.4 }}>{getPedidoCuponCodigo(detalle)}</span>
+                </div>
+              )}
               {(() => {
                 const pagoInfo = typeof getPagoEstadoInfo === "function" ? getPagoEstadoInfo(detalle.pago?.estado, detalle.pago?.metodo) : null;
                 if (!pagoInfo?.label) return null;
@@ -3229,7 +3245,7 @@ export default function VistaPedidos({
               )}
               {Number(detalle.pago?.descuentoCupon || 0) > 0 && (
                 <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}>
-                  <span style={{ color: "var(--color-text-secondary)" }}>Cupon {detalle.pago?.cupon?.codigo || ""}</span>
+                  <span style={{ color: "var(--color-text-secondary)" }}>Descuento cupón{getPedidoCuponCodigo(detalle) ? ` ${getPedidoCuponCodigo(detalle)}` : ""}</span>
                   <span style={{ color: "#16A34A", fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>- $ {Number(detalle.pago.descuentoCupon).toLocaleString("es-AR")}</span>
                 </div>
               )}
