@@ -7063,13 +7063,8 @@ export default function App() {
 
     if (modal === "addCupon" || modal === "editCupon") {
       const isEdit = modal === "editCupon";
-      const editLocked = !menuEditMode;
       const cupones = normalizeCupones(comercio?.contacto?.cupones || []);
       const saveCupon = () => {
-        if (editLocked) {
-          notify("Activa el modo edicion para modificar cupones.", "error");
-          return;
-        }
         const codigo = normalizeCuponCode(form.codigo);
         const tipo = String(form.tipo || "porcentaje") === "monto" ? "monto" : "porcentaje";
         const valor = Number(form.valor || 0);
@@ -7111,7 +7106,6 @@ export default function App() {
         setModal(null);
       };
       return <Modal title={isEdit ? "Editar cupon" : "Nuevo cupon"} onClose={() => setModal(null)}>
-        {editLocked && <div style={{ fontSize: 12, color: "var(--color-text-danger)" }}>Activa el modo edicion para guardar cambios en cupones.</div>}
         <Field label="Codigo"><input value={form.codigo || ""} onChange={e => setForm(f => ({ ...f, codigo: normalizeCuponCode(e.target.value) }))} placeholder="PROMO10" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
         <Field label="Tipo"><select value={form.tipo || "porcentaje"} onChange={e => setForm(f => ({ ...f, tipo: e.target.value }))} style={{ width: "100%", boxSizing: "border-box" }}><option value="porcentaje">Porcentaje</option><option value="monto">Monto fijo</option></select></Field>
         <Field label={form.tipo === "monto" ? "Descuento ($)" : "Descuento (%)"}><input type="number" min="0" step="1" value={form.valor || ""} onChange={e => setForm(f => ({ ...f, valor: e.target.value }))} placeholder={form.tipo === "monto" ? "1000" : "10"} style={{ width: "100%", boxSizing: "border-box" }} /></Field>
@@ -7126,7 +7120,7 @@ export default function App() {
         </label>
         <div style={{ display: "flex", gap: 8 }}>
           <Btn full onClick={() => setModal(null)}>Cancelar</Btn>
-          <Btn full primary disabled={editLocked} onClick={saveCupon}>{isEdit ? "Guardar" : "Crear cupon"}</Btn>
+          <Btn full primary onClick={saveCupon}>{isEdit ? "Guardar" : "Crear cupon"}</Btn>
         </div>
       </Modal>;
     }
@@ -8179,7 +8173,7 @@ export default function App() {
       return <div>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: isMobile ? "wrap" : "nowrap", gap: isMobile ? 8 : 0, marginBottom: 16 }}>
           <span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>{cupones.length} cupon{cupones.length === 1 ? "" : "es"}</span>
-          <Btn small disabled={!menuEditMode} onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } setForm({ codigo: "", tipo: "porcentaje", valor: "", minimo: "", activo: true, usoUnico: false }); setEditId(null); setModal("addCupon"); }}>+ Cupón</Btn>
+          <Btn small onClick={() => { setForm({ codigo: "", tipo: "porcentaje", valor: "", minimo: "", activo: true, usoUnico: false }); setEditId(null); setModal("addCupon"); }}>+ Cupón</Btn>
         </div>
         <AppCard sx={{ overflow: "hidden" }}>
           {cupones.length === 0 && <div style={{ padding: "14px 16px", fontSize: 13, color: "var(--color-text-secondary)" }}>Todavía no hay cupones configurados.</div>}
@@ -8195,9 +8189,9 @@ export default function App() {
                   Descuento: {formatCupon(cupon)}{Number(cupon.minimo || 0) > 0 ? ` · Minimo $ ${Number(cupon.minimo).toLocaleString("es-AR")}` : ""}
                 </div>
               </div>
-              <Btn small disabled={!menuEditMode} onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } setEditId(cupon.id); setForm({ codigo: cupon.codigo, tipo: cupon.tipo, valor: String(cupon.valor || ""), minimo: cupon.minimo ? String(cupon.minimo) : "", activo: cupon.activo !== false, usoUnico: cupon.usoUnico === true }); setModal("editCupon"); }}>Editar</Btn>
-              <Toggle val={cupon.activo !== false} onChange={v => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } upd(cid, c => ({ ...c, contacto: { ...normalizeComercioContacto(c.contacto), cupones: normalizeCupones(c.contacto?.cupones).map(x => Number(x.id) === Number(cupon.id) ? { ...x, activo: v } : x) } })); }} />
-              <IconBtn danger title="Eliminar cupon" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } askConfirm({ title: "Eliminar cupon", message: `Se eliminará el cupon \"${cupon.codigo}\".`, confirmLabel: "Eliminar cupon", onConfirm: () => upd(cid, c => ({ ...c, contacto: { ...normalizeComercioContacto(c.contacto), cupones: normalizeCupones(c.contacto?.cupones).filter(x => Number(x.id) !== Number(cupon.id)) } })), danger: true }); }}>x</IconBtn>
+              <Btn small onClick={() => { setEditId(cupon.id); setForm({ codigo: cupon.codigo, tipo: cupon.tipo, valor: String(cupon.valor || ""), minimo: cupon.minimo ? String(cupon.minimo) : "", activo: cupon.activo !== false, usoUnico: cupon.usoUnico === true }); setModal("editCupon"); }}>Editar</Btn>
+              <Toggle val={cupon.activo !== false} onChange={v => { upd(cid, c => ({ ...c, contacto: { ...normalizeComercioContacto(c.contacto), cupones: normalizeCupones(c.contacto?.cupones).map(x => Number(x.id) === Number(cupon.id) ? { ...x, activo: v } : x) } })); }} />
+              <IconBtn danger title="Eliminar cupon" onClick={() => { askConfirm({ title: "Eliminar cupon", message: `Se eliminará el cupon \"${cupon.codigo}\".`, confirmLabel: "Eliminar cupon", onConfirm: () => upd(cid, c => ({ ...c, contacto: { ...normalizeComercioContacto(c.contacto), cupones: normalizeCupones(c.contacto?.cupones).filter(x => Number(x.id) !== Number(cupon.id)) } })), danger: true }); }}>x</IconBtn>
             </div>
             {idx < arr.length - 1 && <Divider />}
           </div>)}
