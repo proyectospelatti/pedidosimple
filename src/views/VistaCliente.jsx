@@ -38,6 +38,7 @@ export default function VistaCliente({
     return Math.round(parsed * 100) / 100;
   };
   const formatMoney = (value) => Number(value || 0).toLocaleString("es-AR");
+  const normalizeCuponCode = (value) => String(value || "").trim().toUpperCase().replace(/\s+/g, "");
   const formatIngredienteTexto = (ing) => {
     const nombre = String(ing?.nombre || "").trim();
     const extra = getIngredienteExtra(ing);
@@ -294,6 +295,8 @@ export default function VistaCliente({
   const [envioSel, setEnvioSel] = useState(null);
   const [pagoSel, setPagoSel] = useState(null);
   const [efectivoCon, setEfectivoCon] = useState("");
+  const [cuponInput, setCuponInput] = useState("");
+  const [cuponAplicado, setCuponAplicado] = useState(null);
   const [catActiva, setCatActiva] = useState(null);
   const [busqueda, setBusqueda] = useState("");
   const [showHistorial, setShowHistorial] = useState(false);
@@ -565,6 +568,41 @@ export default function VistaCliente({
     }
     return total;
   })();
+  const cuponesActivos = useMemo(() => {
+    const seen = new Set();
+    return (Array.isArray(comercio?.contacto?.cupones) ? comercio.contacto.cupones : [])
+      .map((cupon) => {
+        const codigo = normalizeCuponCode(cupon?.codigo || cupon?.code);
+        if (!codigo || seen.has(codigo)) return null;
+        seen.add(codigo);
+        const tipo = normalizeText(cupon?.tipo) === "monto" ? "monto" : "porcentaje";
+        const valor = Number(cupon?.valor || 0);
+        const minimo = Number(cupon?.minimo || 0);
+        if (!Number.isFinite(valor) || valor <= 0) return null;
+        return {
+          codigo,
+          tipo,
+          valor: tipo === "porcentaje" ? Math.min(100, valor) : valor,
+          minimo: Number.isFinite(minimo) && minimo > 0 ? minimo : 0,
+          activo: cupon?.activo !== false && cupon?.on !== false,
+          usoUnico: cupon?.usoUnico === true || cupon?.singleUse === true,
+        };
+      })
+      .filter((cupon) => cupon && cupon.activo);
+  }, [comercio?.contacto?.cupones, normalizeText]);
+  const getCuponDescuento = (cupon, baseSubtotal = subtotal) => {
+    if (!cupon) return 0;
+    const base = Math.max(0, Number(baseSubtotal || 0));
+    if (base <= 0) return 0;
+    const descuento = cupon.tipo === "monto" ? Number(cupon.valor || 0) : base * Math.min(100, Number(cupon.valor || 0)) / 100;
+    return Math.min(base, Math.round(Math.max(0, descuento) * 100) / 100);
+  };
+  const cuponVigente = cuponAplicado
+    ? cuponesActivos.find((cupon) => cupon.codigo === normalizeCuponCode(cuponAplicado.codigo))
+    : null;
+  const cuponInvalidoPorMinimo = cuponVigente && Number(cuponVigente.minimo || 0) > subtotal;
+  const descuentoCupon = cuponVigente && !cuponInvalidoPorMinimo ? getCuponDescuento(cuponVigente, subtotal) : 0;
+  const cuponResumen = descuentoCupon > 0 ? { ...cuponVigente, descuento: descuentoCupon } : null;
   const mitadItemRequerido = Boolean(comercio?.mitadItemRequerido);
   const totalMedias = mitadItemRequerido ? carrito.reduce((acc, c) => esVarianteMitad(c.unidad) ? acc + c.qty : acc, 0) : 0;
   const mitadSinCompletar = mitadItemRequerido && totalMedias % 2 !== 0;
@@ -625,7 +663,7 @@ export default function VistaCliente({
         : (deliveryHorariosHoyLabel ? `Ahora mismo no hay delivery disponible por horario. Hoy: ${deliveryHorariosHoyLabel}` : "Ahora mismo no hay delivery disponible por horario.");
   const envioSelActual = envioSel ? enviosActivos.find((e) => e.id === envioSel.id) || null : null;
   const envioSeleccionado = envioSelActual || envioSel || null;
-  const total = subtotal + Number(envioSeleccionado?.costo ?? 0);
+  const total = Math.max(0, subtotal - descuentoCupon) + Number(envioSeleccionado?.costo ?? 0);
   const pagoEsEfectivo = normalizeText(pagoSel?.metodo) === "efectivo";
   const pagoEsMercadoPago = normalizeText(pagoSel?.metodo) === "mercado pago";
   const comercioAceptaMercadoPago = (comercio.pagos || []).some((p) => p.on && normalizeText(p?.metodo) === "mercado pago");
@@ -1211,6 +1249,34 @@ export default function VistaCliente({
     </label>;
   }
 
+  function aplicarCupon() {
+    const codigo = normalizeCuponCode(cuponInput);
+    if (!codigo) {
+      if (typeof notify === "function") notify("Ingresa un cupon.", "warning");
+      return;
+    }
+    const cupon = cuponesActivos.find((entry) => entry.codigo === codigo);
+    if (!cupon) {
+      setCuponAplicado(null);
+      if (typeof notify === "function") notify("El cupon no esta disponible.", "error");
+      return;
+    }
+    if (Number(cupon.minimo || 0) > subtotal) {
+      setCuponAplicado(null);
+      if (typeof notify === "function") notify(`El cupon requiere una compra minima de $ ${Number(cupon.minimo).toLocaleString("es-AR")}.`, "warning");
+      return;
+    }
+    const descuento = getCuponDescuento(cupon, subtotal);
+    if (descuento <= 0) {
+      setCuponAplicado(null);
+      if (typeof notify === "function") notify("El cupon no genera descuento en este pedido.", "warning");
+      return;
+    }
+    setCuponAplicado({ codigo: cupon.codigo });
+    setCuponInput(cupon.codigo);
+    if (typeof notify === "function") notify("Cupon aplicado.", "success");
+  }
+
   function CheckoutSummary({ includeEnvio = false, compact = false }) {
     const envioCosto = Number(envioSeleccionado?.costo ?? 0);
     const sinDescuento = carrito.reduce((a, c) => a + c.precio * c.qty, 0);
@@ -1227,6 +1293,10 @@ export default function VistaCliente({
         <span>Descuento por volumen</span>
         <span style={{ fontWeight: 800 }}>- $ {formatMoney(ahorro)}</span>
       </div>}
+      {cuponResumen && <div style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: 13, color: "#16A34A", padding: "3px 0" }}>
+        <span>Cupon {cuponResumen.codigo}</span>
+        <span style={{ fontWeight: 800 }}>- $ {formatMoney(cuponResumen.descuento)}</span>
+      </div>}
       {includeEnvio && envioSeleccionado && <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, fontSize: 13, padding: "6px 0 3px" }}>
         <span style={{ color: T.textSec }}>{envioSeleccionado.tipo}</span>
         <span style={{ fontWeight: 750 }}>{envioCosto === 0 ? "Gratis" : `$ ${formatMoney(envioCosto)}`}</span>
@@ -1234,7 +1304,7 @@ export default function VistaCliente({
       <Divider m="10px 0" />
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12 }}>
         <span style={{ fontSize: 14, color: T.textSec }}>Total</span>
-        <span style={{ fontSize: 22, fontWeight: 950, fontVariantNumeric: "tabular-nums", letterSpacing: 0 }}>$ {formatMoney(includeEnvio && envioSeleccionado ? total : subtotal)}</span>
+        <span style={{ fontSize: 22, fontWeight: 950, fontVariantNumeric: "tabular-nums", letterSpacing: 0 }}>$ {formatMoney(includeEnvio && envioSeleccionado ? total : Math.max(0, subtotal - descuentoCupon))}</span>
       </div>
     </div>;
   }
@@ -1611,12 +1681,24 @@ export default function VistaCliente({
     </div>
     {carrito.length === 0 && <div style={{ ...S.card, padding: "14px 16px", marginBottom: 16, fontSize: 14, color: "var(--color-text-secondary)" }}>Tu carrito esta vacio. Agrega productos para continuar.</div>}
     {mitadSinCompletar && <div style={{ ...S.card, padding: "12px 16px", marginBottom: 12, fontSize: 13, color: "#7A4F00", background: "#FFF8E1", borderColor: "#F5C842", display: "flex", alignItems: "center", gap: 8 }}>⚠ Te falta 1 mitad para completar la pizza. Agregá otra mitad antes de continuar.</div>}
+    {carrito.length > 0 && cuponesActivos.length > 0 && <div style={{ ...checkoutCardBase, padding: "12px 14px", marginBottom: 12, display: "grid", gap: 8 }}>
+      <div style={{ fontSize: 12, color: T.textSec, fontWeight: 800 }}>Cupón de descuento</div>
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: 8 }}>
+        <input value={cuponInput} onChange={(e) => setCuponInput(normalizeCuponCode(e.target.value))} placeholder="PROMO10" style={{ ...checkoutCompactFieldStyle, textTransform: "uppercase" }} />
+        <button type="button" onClick={aplicarCupon} style={{ border: `1px solid ${T.searchBorder}`, background: checkoutSoftBg, color: T.text, borderRadius: 12, padding: "0 12px", fontSize: 12, fontWeight: 850, cursor: "pointer" }}>Aplicar</button>
+      </div>
+      {cuponResumen && <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, fontSize: 13, color: "#16A34A" }}>
+        <span>{cuponResumen.codigo} aplicado: - $ {formatMoney(cuponResumen.descuento)}</span>
+        <button type="button" onClick={() => { setCuponAplicado(null); setCuponInput(""); }} style={{ border: "none", background: "transparent", color: T.textSec, fontSize: 12, fontWeight: 800, cursor: "pointer", padding: 0 }}>Quitar</button>
+      </div>}
+      {cuponInvalidoPorMinimo && <div style={{ fontSize: 12, color: "var(--color-text-danger)" }}>El cupón aplicado requiere una compra mínima de $ {Number(cuponVigente.minimo).toLocaleString("es-AR")}.</div>}
+    </div>}
     {carrito.length > 0 && <CheckoutSummary />}
     <div className={(isDark || hasCustom) ? undefined : "glass-panel"} style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 60, borderTop: `1px solid ${T.border}`, background: T.stickyBg || T.bg }}>
       <div style={{ width: "calc(100% - 24px)", maxWidth: 600, margin: "0 auto", boxSizing: "border-box", padding: `12px ${checkoutPagePaddingX} calc(16px + env(safe-area-inset-bottom, 0px))`, display: "grid", gap: 10 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12 }}>
           <span style={{ fontSize: 13, color: T.textSec }}>Subtotal</span>
-          <span style={{ fontSize: 19, fontWeight: 900 }}>$ {subtotal.toLocaleString("es-AR")}</span>
+          <span style={{ fontSize: 19, fontWeight: 900 }}>$ {Math.max(0, subtotal - descuentoCupon).toLocaleString("es-AR")}</span>
         </div>
         <CheckoutPrimaryButton disabled={carrito.length === 0 || mitadSinCompletar} onClick={() => setStep("datos")}>Continuar con mis datos</CheckoutPrimaryButton>
       </div>
@@ -1788,13 +1870,15 @@ export default function VistaCliente({
           return;
         }
         setSendingPedido(true);
+        const cuponPedido = cuponResumen ? { codigo: cuponResumen.codigo, descuento: cuponResumen.descuento } : null;
+        const descuentoCuponPedido = cuponResumen ? cuponResumen.descuento : 0;
         const pagoPedido = pagoEsEfectivo
-          ? { ...pagoSel, estado: "pendiente_entrega", montoCon: montoEfectivo, cambio: Math.max(0, montoEfectivo - total) }
+          ? { ...pagoSel, estado: "pendiente_entrega", montoCon: montoEfectivo, cambio: Math.max(0, montoEfectivo - total), ...(cuponPedido ? { cupon: cuponPedido, descuentoCupon: descuentoCuponPedido } : {}) }
           : pagoEsMercadoPago
-            ? { ...pagoSel, estado: "pendiente_acreditacion", mpPaymentStatus: "pending" }
+            ? { ...pagoSel, estado: "pendiente_acreditacion", mpPaymentStatus: "pending", ...(cuponPedido ? { cupon: cuponPedido, descuentoCupon: descuentoCuponPedido } : {}) }
           : pagoEsTransferencia
-            ? { ...pagoSel, transferencia: transferenciaInfo, comprobanteWhatsapp: transferenciaWhatsapp, estado: "pendiente_comprobante" }
-            : pagoSel;
+            ? { ...pagoSel, transferencia: transferenciaInfo, comprobanteWhatsapp: transferenciaWhatsapp, estado: "pendiente_comprobante", ...(cuponPedido ? { cupon: cuponPedido, descuentoCupon: descuentoCuponPedido } : {}) }
+            : { ...pagoSel, ...(cuponPedido ? { cupon: cuponPedido, descuentoCupon: descuentoCuponPedido } : {}) };
         const comentario = String(comentarioPedido || "").trim();
         const result = await onNuevoPedido({ comercioId: comercio.id, estado: "pendiente", hora: new Date().toISOString(),
           cliente: { ...clienteForm, comentario },
@@ -1824,7 +1908,7 @@ export default function VistaCliente({
             grupoVolumen: c.grupoVolumen || null,
             escalaVolumen: Array.isArray(c.escalaVolumen) ? c.escalaVolumen.map((escala) => ({ ...escala })) : [],
           })),
-          envio: envioSeleccionado, pago: pagoPedido, total }, { requireMercadoPagoCheckout: pagoEsMercadoPago });
+          envio: envioSeleccionado, pago: pagoPedido, ...(cuponPedido ? { cupon: cuponPedido } : {}), total }, { requireMercadoPagoCheckout: pagoEsMercadoPago });
         if (result?.ok) {
           saveClienteFormToStorage(clienteForm);
           // Limpiar carrito del estado y localStorage al confirmar (antes de cualquier redirect)
@@ -1986,6 +2070,7 @@ export default function VistaCliente({
       </div>}
       {carrito.map((c) => <div key={c.key} style={{ display: "flex", justifyContent: "space-between", fontSize: 14, padding: "4px 0" }}><span>{c.nombre} {c.qty}</span><span style={{ color: "var(--color-text-secondary)" }}>$ {formatMoney(c.precio * c.qty)}</span></div>)}
       <Divider m="10px 0" />
+      {Number(pedidoConfirmado?.pago?.descuentoCupon || 0) > 0 && <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, padding: "3px 0", color: "#16A34A" }}><span>Cupón {pedidoConfirmado?.pago?.cupon?.codigo || ""}</span><span>- $ {Number(pedidoConfirmado.pago.descuentoCupon).toLocaleString("es-AR")}</span></div>}
       <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, padding: "3px 0" }}><span style={{ color: "var(--color-text-secondary)" }}>{(envioSeleccionado || pedidoConfirmado?.envio)?.tipo || "Envio"}</span><span>{Number((envioSeleccionado || pedidoConfirmado?.envio)?.costo ?? 0) === 0 ? "Gratis" : `$ ${Number((envioSeleccionado || pedidoConfirmado?.envio)?.costo ?? 0).toLocaleString("es-AR")}`}</span></div>
       <div style={{ display: "flex", justifyContent: "space-between", fontSize: 16, fontWeight: 500, paddingTop: 8 }}><span>Total</span><span>$ {Number(pedidoConfirmado?.total || total).toLocaleString("es-AR")}</span></div>
     </div>

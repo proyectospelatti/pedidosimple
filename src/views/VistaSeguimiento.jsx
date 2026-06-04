@@ -279,6 +279,12 @@ export default function VistaSeguimiento({ pedido, comercio, estados, ui, utils,
         <span style={{ color: "var(--color-text-secondary)" }}>Total</span>
         <span style={{ fontWeight: 500 }}>$ {total.toLocaleString("es-AR")}</span>
       </div>
+      {Number(pedido?.pago?.descuentoCupon || 0) > 0 && (
+        <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, marginTop: 8 }}>
+          <span style={{ color: "var(--color-text-secondary)" }}>Cupon {pedido?.pago?.cupon?.codigo || ""}</span>
+          <span style={{ fontWeight: 700, color: "#16A34A" }}>- $ {Number(pedido.pago.descuentoCupon).toLocaleString("es-AR")}</span>
+        </div>
+      )}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 13, marginTop: 8 }}>
         <span style={{ color: "var(--color-text-secondary)" }}>Pago ({pedido?.pago?.metodo || "-"})</span>
         {pagoInfo?.label ? <Chip c={pagoInfo.color || "gray"} small>{pagoInfo.label}</Chip> : <span>-</span>}

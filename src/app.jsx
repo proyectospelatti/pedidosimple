@@ -608,6 +608,7 @@ function normalizeComercioContacto(contacto) {
     horarios: Array.isArray(base.horarios) ? base.horarios : [],
     transferencia: sanitizeTransferenciaInfo(base.transferencia || EMPTY_TRANSFERENCIA_INFO),
     menuCategorias: Array.isArray(base.menuCategorias) ? base.menuCategorias : [],
+    cupones: normalizeCupones(base.cupones),
     mesasHabilitadas: base.mesasHabilitadas !== false,
     pedidoDemoradoHabilitado: base.pedidoDemoradoHabilitado === true,
     pedidoDemoradoUmbralMinutos: normalizePedidoDemoradoUmbralMinutos(base.pedidoDemoradoUmbralMinutos, 45),
@@ -1261,6 +1262,38 @@ function withoutMenuCategoria(comercio, categoria, replacementCategoria = null) 
     },
   };
 }
+
+function normalizeCuponCode(value) {
+  return String(value || "")
+    .trim()
+    .toUpperCase()
+    .replace(/\s+/g, "");
+}
+
+function normalizeCupones(value) {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set();
+  return value
+    .map((cupon, index) => {
+      const codigo = normalizeCuponCode(cupon?.codigo || cupon?.code);
+      if (!codigo || seen.has(codigo)) return null;
+      seen.add(codigo);
+      const tipo = String(cupon?.tipo || "").trim().toLowerCase() === "monto" ? "monto" : "porcentaje";
+      const valor = Math.max(0, Number(cupon?.valor ?? cupon?.value ?? 0));
+      const minimo = Math.max(0, Number(cupon?.minimo ?? cupon?.minimoCompra ?? 0));
+      if (!Number.isFinite(valor) || valor <= 0) return null;
+        return {
+          id: Number(cupon?.id) || index + 1,
+          codigo,
+          tipo,
+          valor: tipo === "porcentaje" ? Math.min(100, valor) : valor,
+          minimo: Number.isFinite(minimo) ? minimo : 0,
+          activo: cupon?.activo !== false && cupon?.on !== false,
+          usoUnico: cupon?.usoUnico === true || cupon?.singleUse === true,
+        };
+    })
+    .filter(Boolean);
+}
 function renameMenuCategoria(comercio, categoriaActual, categoriaNueva) {
   const oldKey = normalizeText(categoriaActual);
   const nextCategoria = normalizeCategoriaNombre(categoriaNueva);
@@ -1880,6 +1913,7 @@ const COMERCIO_CONTACTO_PATCH_FIELDS = [
   "horarios",
   "transferencia",
   "menuCategorias",
+  "cupones",
   "mesasHabilitadas",
   "tiempoCancelacion",
   "pedidoDemoradoHabilitado",
@@ -7027,6 +7061,76 @@ export default function App() {
       </Modal>;
     }
 
+    if (modal === "addCupon" || modal === "editCupon") {
+      const isEdit = modal === "editCupon";
+      const editLocked = !menuEditMode;
+      const cupones = normalizeCupones(comercio?.contacto?.cupones || []);
+      const saveCupon = () => {
+        if (editLocked) {
+          notify("Activa el modo edicion para modificar cupones.", "error");
+          return;
+        }
+        const codigo = normalizeCuponCode(form.codigo);
+        const tipo = String(form.tipo || "porcentaje") === "monto" ? "monto" : "porcentaje";
+        const valor = Number(form.valor || 0);
+        const minimo = Number(form.minimo || 0);
+        if (!codigo) {
+          notify("Ingresa un codigo para el cupon.", "error");
+          return;
+        }
+        if (!Number.isFinite(valor) || valor <= 0) {
+          notify("Ingresa un valor de descuento valido.", "error");
+          return;
+        }
+        if (tipo === "porcentaje" && valor > 100) {
+          notify("El descuento porcentual no puede superar el 100%.", "error");
+          return;
+        }
+        const duplicated = cupones.some((cupon) => normalizeCuponCode(cupon.codigo) === codigo && Number(cupon.id) !== Number(editId));
+        if (duplicated) {
+          notify("Ya existe un cupon con ese codigo.", "error");
+          return;
+        }
+        const nextCupon = {
+          id: isEdit ? editId : Math.max(0, ...cupones.map(cupon => Number(cupon.id) || 0)) + 1,
+          codigo,
+          tipo,
+          valor,
+          minimo: Number.isFinite(minimo) && minimo > 0 ? minimo : 0,
+          activo: form.activo !== false,
+          usoUnico: form.usoUnico === true,
+        };
+        upd(cid, c => {
+          const contacto = normalizeComercioContacto(c.contacto);
+          const actuales = normalizeCupones(contacto.cupones);
+          const nextCupones = isEdit
+            ? actuales.map(cupon => Number(cupon.id) === Number(editId) ? nextCupon : cupon)
+            : [...actuales, nextCupon];
+          return { ...c, contacto: { ...contacto, cupones: normalizeCupones(nextCupones) } };
+        });
+        setModal(null);
+      };
+      return <Modal title={isEdit ? "Editar cupon" : "Nuevo cupon"} onClose={() => setModal(null)}>
+        {editLocked && <div style={{ fontSize: 12, color: "var(--color-text-danger)" }}>Activa el modo edicion para guardar cambios en cupones.</div>}
+        <Field label="Codigo"><input value={form.codigo || ""} onChange={e => setForm(f => ({ ...f, codigo: normalizeCuponCode(e.target.value) }))} placeholder="PROMO10" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
+        <Field label="Tipo"><select value={form.tipo || "porcentaje"} onChange={e => setForm(f => ({ ...f, tipo: e.target.value }))} style={{ width: "100%", boxSizing: "border-box" }}><option value="porcentaje">Porcentaje</option><option value="monto">Monto fijo</option></select></Field>
+        <Field label={form.tipo === "monto" ? "Descuento ($)" : "Descuento (%)"}><input type="number" min="0" step="1" value={form.valor || ""} onChange={e => setForm(f => ({ ...f, valor: e.target.value }))} placeholder={form.tipo === "monto" ? "1000" : "10"} style={{ width: "100%", boxSizing: "border-box" }} /></Field>
+        <Field label="Compra minima ($)" hint="Opcional"><input type="number" min="0" step="1" value={form.minimo || ""} onChange={e => setForm(f => ({ ...f, minimo: e.target.value }))} placeholder="0" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
+        <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "var(--color-text-secondary)", cursor: "pointer" }}>
+          <input type="checkbox" checked={form.activo !== false} onChange={e => setForm(f => ({ ...f, activo: e.target.checked }))} />
+          Cupon activo
+        </label>
+        <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "var(--color-text-secondary)", cursor: "pointer" }}>
+          <input type="checkbox" checked={form.usoUnico === true} onChange={e => setForm(f => ({ ...f, usoUnico: e.target.checked }))} />
+          Uso unico
+        </label>
+        <div style={{ display: "flex", gap: 8 }}>
+          <Btn full onClick={() => setModal(null)}>Cancelar</Btn>
+          <Btn full primary disabled={editLocked} onClick={saveCupon}>{isEdit ? "Guardar" : "Crear cupon"}</Btn>
+        </div>
+      </Modal>;
+    }
+
     if (modal === "mercadoPagoConfig") {
       const comercioId = Number(editId || cid || 0);
       const publicKey = String(form.mpPublicKey || "").trim();
@@ -7433,7 +7537,7 @@ export default function App() {
     { id: "edicion", label: "Edicion" },
     { id: "clientes", label: "Clientes" },
   ];
-  const EDIT_TABS = [{ id: "menu", label: "Menu" }, { id: "envios", label: "Envíos" }, { id: "pagos", label: "Pagos" }, { id: "opciones", label: "Opciones" }];
+  const EDIT_TABS = [{ id: "menu", label: "Menu" }, { id: "envios", label: "Envíos" }, { id: "pagos", label: "Pagos" }, { id: "cupones", label: "Cupones" }, { id: "opciones", label: "Opciones" }];
 
   return withToasts(<div style={{ padding: isMobile ? "14px 0 24px" : "22px 0 34px", width: "100%", maxWidth: 1500, margin: "0 auto", boxSizing: "border-box" }}>
     {renderModal()}
@@ -8060,6 +8164,40 @@ export default function App() {
               <div style={{ flex: 1, minWidth: isMobile ? "100%" : "0", fontSize: 14 }}>{p.metodo}</div>
               <Toggle val={p.on} onChange={v => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } upd(cid, c => ({ ...c, pagos: c.pagos.map(x => x.id === p.id ? { ...x, on: v } : x) })); }} />
               <IconBtn danger title="Eliminar metodo" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } askConfirm({ title: "Eliminar metodo de pago", message: `Se eliminará \"${p.metodo}\" de las opciones disponibles.`, confirmLabel: "Eliminar metodo", onConfirm: () => upd(cid, c => ({ ...c, pagos: c.pagos.filter(x => x.id !== p.id) })), danger: true }); }}>x</IconBtn>
+            </div>
+            {idx < arr.length - 1 && <Divider />}
+          </div>)}
+        </AppCard>
+      </div>;
+    })()}
+
+    {tab === "edicion" && editTab === "cupones" && (() => {
+      const cupones = normalizeCupones(comercio?.contacto?.cupones || []);
+      const formatCupon = (cupon) => cupon.tipo === "monto"
+        ? `$ ${Number(cupon.valor || 0).toLocaleString("es-AR")}`
+        : `${Number(cupon.valor || 0).toLocaleString("es-AR")}%`;
+      return <div>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: isMobile ? "wrap" : "nowrap", gap: isMobile ? 8 : 0, marginBottom: 16 }}>
+          <span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>{cupones.length} cupon{cupones.length === 1 ? "" : "es"}</span>
+          <Btn small disabled={!menuEditMode} onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } setForm({ codigo: "", tipo: "porcentaje", valor: "", minimo: "", activo: true, usoUnico: false }); setEditId(null); setModal("addCupon"); }}>+ Cupón</Btn>
+        </div>
+        <AppCard sx={{ overflow: "hidden" }}>
+          {cupones.length === 0 && <div style={{ padding: "14px 16px", fontSize: 13, color: "var(--color-text-secondary)" }}>Todavía no hay cupones configurados.</div>}
+          {cupones.map((cupon, idx, arr) => <div key={cupon.id}>
+            <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px 16px", flexWrap: isMobile ? "wrap" : "nowrap" }}>
+              <div style={{ flex: 1, minWidth: isMobile ? "100%" : "0" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  <span style={{ fontSize: 14, fontWeight: 800, letterSpacing: 0 }}>{cupon.codigo}</span>
+                  <Chip c={cupon.activo ? "green" : "gray"} small>{cupon.activo ? "Activo" : "Pausado"}</Chip>
+                  {cupon.usoUnico && <Chip c="amber" small>Uso único</Chip>}
+                </div>
+                <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 2 }}>
+                  Descuento: {formatCupon(cupon)}{Number(cupon.minimo || 0) > 0 ? ` · Minimo $ ${Number(cupon.minimo).toLocaleString("es-AR")}` : ""}
+                </div>
+              </div>
+              <Btn small disabled={!menuEditMode} onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } setEditId(cupon.id); setForm({ codigo: cupon.codigo, tipo: cupon.tipo, valor: String(cupon.valor || ""), minimo: cupon.minimo ? String(cupon.minimo) : "", activo: cupon.activo !== false, usoUnico: cupon.usoUnico === true }); setModal("editCupon"); }}>Editar</Btn>
+              <Toggle val={cupon.activo !== false} onChange={v => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } upd(cid, c => ({ ...c, contacto: { ...normalizeComercioContacto(c.contacto), cupones: normalizeCupones(c.contacto?.cupones).map(x => Number(x.id) === Number(cupon.id) ? { ...x, activo: v } : x) } })); }} />
+              <IconBtn danger title="Eliminar cupon" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } askConfirm({ title: "Eliminar cupon", message: `Se eliminará el cupon \"${cupon.codigo}\".`, confirmLabel: "Eliminar cupon", onConfirm: () => upd(cid, c => ({ ...c, contacto: { ...normalizeComercioContacto(c.contacto), cupones: normalizeCupones(c.contacto?.cupones).filter(x => Number(x.id) !== Number(cupon.id)) } })), danger: true }); }}>x</IconBtn>
             </div>
             {idx < arr.length - 1 && <Divider />}
           </div>)}

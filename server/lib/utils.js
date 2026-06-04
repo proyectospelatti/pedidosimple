@@ -51,6 +51,39 @@ function normalizePedidoDemoradoUmbralMinutos(value, fallback = 45) {
   return Math.min(24 * 60, parsed);
 }
 
+function normalizeCuponCode(value) {
+  return String(value || "")
+    .trim()
+    .toUpperCase()
+    .replace(/\s+/g, "");
+}
+
+function normalizeCupones(value) {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set();
+  return value
+    .map((cupon, index) => {
+      const codigo = normalizeCuponCode(cupon?.codigo || cupon?.code);
+      if (!codigo || seen.has(codigo)) return null;
+      seen.add(codigo);
+      const tipoRaw = normalizeText(cupon?.tipo || cupon?.type);
+      const tipo = tipoRaw === "monto" || tipoRaw === "fijo" || tipoRaw === "fixed" ? "monto" : "porcentaje";
+      const valor = Math.max(0, toNumber(cupon?.valor ?? cupon?.value, 0));
+      const minimo = Math.max(0, toNumber(cupon?.minimo ?? cupon?.minimoCompra ?? cupon?.minPurchase, 0));
+      if (valor <= 0) return null;
+      return {
+        id: toNumber(cupon?.id, index + 1) || index + 1,
+        codigo,
+        tipo,
+        valor: tipo === "porcentaje" ? Math.min(100, valor) : valor,
+        minimo,
+        activo: cupon?.activo !== false && cupon?.on !== false,
+        usoUnico: cupon?.usoUnico === true || cupon?.singleUse === true,
+      };
+    })
+    .filter(Boolean);
+}
+
 function normalizePanelRoleValue(role) {
   const value = String(role || "").trim().toLowerCase();
   if (value === "delivery") return "delivery";
@@ -94,6 +127,7 @@ export function normalizeComercioContacto(contacto) {
       whatsappComprobante: String(transferencia.whatsappComprobante || EMPTY_TRANSFERENCIA_INFO.whatsappComprobante).trim(),
     },
     menuCategorias: Array.isArray(base.menuCategorias) ? base.menuCategorias : [],
+    cupones: normalizeCupones(base.cupones),
     mesasHabilitadas: base.mesasHabilitadas !== false,
     tiempoCancelacion: typeof base.tiempoCancelacion === "number" ? base.tiempoCancelacion : 0,
     pedidoDemoradoHabilitado: base.pedidoDemoradoHabilitado === true,

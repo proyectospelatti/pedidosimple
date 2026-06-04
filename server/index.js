@@ -604,7 +604,77 @@ function sanitizePedidoItemsForPersist(items = [], comercio = null, options = {}
   return { items: nextItems, subtotal };
 }
 
-function sanitizePedidoPayloadForPersist(payload = {}, comercio = null) {
+function normalizeCuponCode(value) {
+  return String(value || "")
+    .trim()
+    .toUpperCase()
+    .replace(/\s+/g, "");
+}
+
+function getRequestedCuponCode(payload = {}) {
+  return normalizeCuponCode(
+    payload?.cupon?.codigo
+    || payload?.cupon?.code
+    || payload?.codigoCupon
+    || payload?.pago?.cupon?.codigo
+    || payload?.pago?.codigoCupon,
+  );
+}
+
+function calcularDescuentoCupon(cupon = {}, subtotal = 0) {
+  const base = roundMoney(subtotal);
+  if (base <= 0) return 0;
+  const tipo = normalizeText(cupon?.tipo) === "monto" ? "monto" : "porcentaje";
+  const valor = roundMoney(cupon?.valor);
+  if (valor <= 0) return 0;
+  const descuento = tipo === "monto" ? valor : roundMoney(base * Math.min(100, valor) / 100);
+  return Math.min(base, roundMoney(descuento));
+}
+
+function pedidoRowTieneCupon(row, codigo) {
+  const pago = parseJsonSafe(row?.pago_json, {});
+  const pagoCodigo = normalizeCuponCode(pago?.cupon?.codigo || pago?.codigoCupon);
+  return pagoCodigo === codigo && roundMoney(pago?.descuentoCupon || pago?.cupon?.descuento) > 0;
+}
+
+async function cuponYaFueUsado(comercioId, codigo) {
+  const rows = await query(
+    "SELECT pago_json FROM pedidos WHERE comercio_id = ? AND rechazado = 0 AND pago_json LIKE ? ORDER BY created_at DESC LIMIT 5000",
+    [Number(comercioId), `%${codigo}%`],
+  );
+  return rows.some((row) => pedidoRowTieneCupon(row, codigo));
+}
+
+async function resolveCuponAplicado(payload = {}, comercio = null, subtotal = 0) {
+  const codigo = getRequestedCuponCode(payload);
+  if (!codigo) return null;
+  const cupones = Array.isArray(comercio?.contacto?.cupones) ? comercio.contacto.cupones : [];
+  const cupon = cupones.find((entry) => normalizeCuponCode(entry?.codigo) === codigo);
+  if (!cupon || cupon.activo === false) {
+    throw new Error("El cupon ingresado no esta disponible.");
+  }
+  const minimo = roundMoney(cupon?.minimo);
+  if (minimo > 0 && roundMoney(subtotal) < minimo) {
+    throw new Error(`El cupon requiere una compra minima de $ ${minimo.toLocaleString("es-AR")}.`);
+  }
+  const descuento = calcularDescuentoCupon(cupon, subtotal);
+  if (descuento <= 0) {
+    throw new Error("El cupon ingresado no genera descuento para este pedido.");
+  }
+  if (cupon?.usoUnico === true && await cuponYaFueUsado(comercio?.id, codigo)) {
+    throw new Error("Este cupon ya fue utilizado.");
+  }
+  return {
+    codigo,
+    tipo: normalizeText(cupon?.tipo) === "monto" ? "monto" : "porcentaje",
+    valor: roundMoney(cupon?.valor),
+    minimo,
+    descuento,
+    usoUnico: cupon?.usoUnico === true,
+  };
+}
+
+async function sanitizePedidoPayloadForPersist(payload = {}, comercio = null) {
   const isManualPanelPedido = payload?.esPedidoManual === true || String(payload?.origenPedido || "").trim() === "manual_panel";
   if (!comercio || comercio.activo === false || comercio.softDeleted === true) {
     throw new Error("El comercio no esta disponible para recibir pedidos.");
@@ -676,12 +746,20 @@ function sanitizePedidoPayloadForPersist(payload = {}, comercio = null) {
       throw new Error("El comercio no tiene datos de transferencia configurados.");
     }
   }
-  const total = roundMoney(subtotal + roundMoney(envio?.costo));
+  const cuponAplicado = isManualPanelPedido ? null : await resolveCuponAplicado(payload, comercio, subtotal);
+  const descuento = roundMoney(cuponAplicado?.descuento);
+  const total = roundMoney(Math.max(0, subtotal - descuento) + roundMoney(envio?.costo));
   return {
     ...payload,
     items,
     envio,
-    pago: { ...pagoPayload, ...(pagoSource?.id != null ? { id: pagoSource.id } : {}), metodo: pagoSource?.metodo || pagoPayload?.metodo },
+    pago: {
+      ...pagoPayload,
+      ...(pagoSource?.id != null ? { id: pagoSource.id } : {}),
+      metodo: pagoSource?.metodo || pagoPayload?.metodo,
+      ...(cuponAplicado ? { cupon: cuponAplicado, descuentoCupon: descuento } : {}),
+    },
+    ...(cuponAplicado ? { cupon: cuponAplicado, descuentoCupon: descuento } : {}),
     total,
   };
 }
@@ -1899,6 +1977,7 @@ const COMERCIO_CONTACTO_PATCH_FIELDS = new Set([
   "horarios",
   "transferencia",
   "menuCategorias",
+  "cupones",
   "mesasHabilitadas",
   "tiempoCancelacion",
   "pedidoDemoradoHabilitado",
@@ -2022,7 +2101,7 @@ app.post("/api/pedidos", async (req, res) => {
     const comercioRow = await queryOne("SELECT * FROM comercios WHERE id = ? LIMIT 1", [comercioId]);
     if (!comercioRow) return fail(res, 404, "Comercio no encontrado.");
     const comercio = mapComercioDbRowToModel(comercioRow);
-    const sanitizedPedido = sanitizePedidoPayloadForPersist({
+    const sanitizedPedido = await sanitizePedidoPayloadForPersist({
       ...pedido,
       comercioId,
       trackingToken: normalizeTrackingToken(pedido?.trackingToken) || generateTrackingToken(),
@@ -2061,7 +2140,7 @@ app.put("/api/pedidos/:id/upsert", async (req, res) => {
     if (!comercioRow) return fail(res, 404, "Comercio no encontrado.");
     const comercio = mapComercioDbRowToModel(comercioRow);
     const currentRow = await queryOne("SELECT tracking_token FROM pedidos WHERE id = ? LIMIT 1", [pedido.id]);
-    const sanitizedPedido = sanitizePedidoPayloadForPersist({
+    const sanitizedPedido = await sanitizePedidoPayloadForPersist({
       ...pedido,
       trackingToken: normalizeTrackingToken(pedido?.trackingToken) || normalizeTrackingToken(currentRow?.tracking_token) || generateTrackingToken(),
     }, comercio);

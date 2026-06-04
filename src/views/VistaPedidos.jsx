@@ -3227,6 +3227,12 @@ export default function VistaPedidos({
                   <span style={{ color: "var(--color-text-primary)", fontWeight: 500, fontVariantNumeric: "tabular-nums" }}>$ {Number(detalle.pago.cambio).toLocaleString("es-AR")}</span>
                 </div>
               )}
+              {Number(detalle.pago?.descuentoCupon || 0) > 0 && (
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}>
+                  <span style={{ color: "var(--color-text-secondary)" }}>Cupon {detalle.pago?.cupon?.codigo || ""}</span>
+                  <span style={{ color: "#16A34A", fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>- $ {Number(detalle.pago.descuentoCupon).toLocaleString("es-AR")}</span>
+                </div>
+              )}
             </div>
 
             {/* Repartidor asignado */}
