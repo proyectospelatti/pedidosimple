@@ -1685,7 +1685,7 @@ export default function VistaCliente({
     </div>
     {carrito.length === 0 && <div style={{ ...S.card, padding: "14px 16px", marginBottom: 16, fontSize: 14, color: "var(--color-text-secondary)" }}>Tu carrito esta vacio. Agrega productos para continuar.</div>}
     {mitadSinCompletar && <div style={{ ...S.card, padding: "12px 16px", marginBottom: 12, fontSize: 13, color: "#7A4F00", background: "#FFF8E1", borderColor: "#F5C842", display: "flex", alignItems: "center", gap: 8 }}>⚠ Te falta 1 mitad para completar la pizza. Agregá otra mitad antes de continuar.</div>}
-    {carrito.length > 0 && cuponesActivos.length > 0 && <div style={{ ...checkoutCardBase, padding: "12px 14px", marginBottom: 12, display: "grid", gap: 8 }}>
+    {carrito.length > 0 && cuponesActivos.length > 0 && <div style={{ padding: "2px 0 12px", marginBottom: 4, display: "grid", gap: 8 }}>
       <div style={{ fontSize: 12, color: T.textSec, fontWeight: 800 }}>Cupón de descuento</div>
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: 8 }}>
         <input value={cuponInput} onChange={(e) => handleCuponInputChange(e.target.value)} placeholder="PROMO10" style={{ ...checkoutCompactFieldStyle, textTransform: "uppercase" }} />
