@@ -597,7 +597,9 @@ export default function VistaCliente({
     const descuento = cupon.tipo === "monto" ? Number(cupon.valor || 0) : base * Math.min(100, Number(cupon.valor || 0)) / 100;
     return Math.min(base, Math.round(Math.max(0, descuento) * 100) / 100);
   };
-  const cuponVigente = cuponAplicado
+  const cuponInputCodigo = normalizeCuponCode(cuponInput);
+  const cuponAplicadoCodigo = normalizeCuponCode(cuponAplicado?.codigo);
+  const cuponVigente = cuponAplicadoCodigo && cuponAplicadoCodigo === cuponInputCodigo
     ? cuponesActivos.find((cupon) => cupon.codigo === normalizeCuponCode(cuponAplicado.codigo))
     : null;
   const cuponInvalidoPorMinimo = cuponVigente && Number(cuponVigente.minimo || 0) > subtotal;
@@ -1243,6 +1245,14 @@ export default function VistaCliente({
   const compactCheckoutFieldLabelStyle = { display: "flex", justifyContent: "space-between", gap: 8, fontSize: 12, color: T.textSec, fontWeight: 750 };
   const compactCheckoutFieldHintStyle = { fontWeight: 600, opacity: 0.8 };
 
+  function handleCuponInputChange(value) {
+    const codigo = normalizeCuponCode(value);
+    setCuponInput(codigo);
+    if (cuponAplicadoCodigo && codigo !== cuponAplicadoCodigo) {
+      setCuponAplicado(null);
+    }
+  }
+
   function aplicarCupon() {
     const codigo = normalizeCuponCode(cuponInput);
     if (!codigo) {
@@ -1678,7 +1688,7 @@ export default function VistaCliente({
     {carrito.length > 0 && cuponesActivos.length > 0 && <div style={{ ...checkoutCardBase, padding: "12px 14px", marginBottom: 12, display: "grid", gap: 8 }}>
       <div style={{ fontSize: 12, color: T.textSec, fontWeight: 800 }}>Cupón de descuento</div>
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: 8 }}>
-        <input value={cuponInput} onChange={(e) => setCuponInput(normalizeCuponCode(e.target.value))} placeholder="PROMO10" style={{ ...checkoutCompactFieldStyle, textTransform: "uppercase" }} />
+        <input value={cuponInput} onChange={(e) => handleCuponInputChange(e.target.value)} placeholder="PROMO10" style={{ ...checkoutCompactFieldStyle, textTransform: "uppercase" }} />
         <button type="button" onClick={aplicarCupon} style={{ border: `1px solid ${T.searchBorder}`, background: checkoutSoftBg, color: T.text, borderRadius: 12, padding: "0 12px", fontSize: 12, fontWeight: 850, cursor: "pointer" }}>Aplicar</button>
       </div>
       {cuponResumen && <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, fontSize: 13, color: "#16A34A" }}>
