@@ -525,6 +525,7 @@ export default function VistaCliente({
     return texto.includes(busquedaNorm);
   });
   const menuFiltrado = menuFiltradoBase;
+  const menuDelDiaItems = menuFiltrado.filter((item) => item.menuDelDia === true);
   const isPromocat = (cat) => normalizeText(cat || "").startsWith("promo");
   const storedCatOrder = comercio.contacto?.menuCategorias || [];
   const cats = [...new Set(menuActivos.map((i) => i.cat))].sort((a, b) => {
@@ -1552,6 +1553,36 @@ export default function VistaCliente({
     {menuActivos.length === 0 && !busqueda && <div style={{ ...S.card, padding: "16px 18px", marginBottom: 16, fontSize: 14, color: T.textSec, background: T.bgCard, border: T.cardBorder }}>
       No hay productos disponibles en este momento.
     </div>}
+    {!catActiva && !busquedaNorm && menuDelDiaItems.length > 0 && <div style={{ marginBottom: 24 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, margin: "0 0 12px 0", background: isDark ? "rgba(96,165,250,0.16)" : "#EFF6FF", border: `1px solid ${isDark ? "rgba(96,165,250,0.34)" : "#BFDBFE"}`, borderRadius: 10, padding: "9px 14px" }}>
+        <span style={{ fontSize: 12, fontWeight: 850, color: isDark ? "#BFDBFE" : "#1E3A8A", textTransform: "uppercase", letterSpacing: 1.4 }}>Menu del dia</span>
+      </div>
+      <div style={{ display: "grid", gap: 8 }}>
+        {menuDelDiaItems.map((item) => {
+          const enC = carrito.filter((c) => c.itemId === item.id).reduce((a, c) => a + c.qty, 0);
+          const imageUrl = getVersionedImageSrc(item?.imagen, item?.imagenVersion);
+          const showImage = imageUrl && !itemImageErrorMap[item.id];
+          return <div key={`daily-${item.id}`} className="anim-card-hover" style={{ ...S.card, padding: 0, display: "flex", alignItems: "stretch", gap: 0, opacity: cerrado ? .55 : 1, position: "relative", overflow: "hidden", background: isDark ? "rgba(30,64,175,0.16)" : "#F8FBFF", border: `1px solid ${isDark ? "rgba(96,165,250,0.32)" : "#BFDBFE"}`, borderRadius: T.cardRadius, boxShadow: isModern ? "0 10px 26px rgba(15,23,42,0.08)" : T.cardShadow, color: T.text }}>
+            <div style={{ position: "absolute", top: 0, right: 0, background: "#315D99", color: "#fff", fontSize: 11, fontWeight: 800, padding: "3px 10px", borderBottomLeftRadius: isModern ? 10 : 0, letterSpacing: 0.3 }}>Hoy</div>
+            <div style={{ width: 92, minHeight: 112, flexShrink: 0, background: productImageFallbackBg, display: "flex", alignItems: "center", justifyContent: "center", color: T.textSec, borderRight: `0.5px solid ${T.border}` }}>
+              {showImage
+                ? <img src={imageUrl} alt={item.nombre || "Producto"} onError={() => setItemImageErrorMap(prev => ({ ...prev, [item.id]: true }))} style={{ width: "100%", height: "100%", minHeight: 112, objectFit: "cover", display: "block" }} />
+                : <span style={{ width: 48, height: 48, borderRadius: 999, display: "inline-flex", alignItems: "center", justifyContent: "center", background: productImageFallbackIconBg, color: productImageFallbackIconColor }}>Dia</span>}
+            </div>
+            <div style={{ flex: 1, minWidth: 0, padding: "13px 58px 13px 14px", display: "grid", gap: 7 }}>
+              <div style={{ fontSize: 15.5, lineHeight: 1.25, fontWeight: 800, color: T.text }}>{item.nombre}</div>
+              {(item.menuDelDiaNota || item.descripcion) && <div style={{ fontSize: 12.5, color: T.textSec, lineHeight: 1.4, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{item.menuDelDiaNota || item.descripcion}</div>}
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                {item.precioOriginal > 0 && <span style={{ fontSize: 13, color: T.textSec, textDecoration: "line-through" }}>$ {formatMoney(item.precioOriginal)}</span>}
+                <span style={{ fontSize: 16, fontWeight: 850, color: item.precioOriginal > 0 ? STATUS.error.urgent : T.text }}>{getItemPrecioResumen(item)}</span>
+                {enC > 0 && <span style={{ display: "inline-flex", alignItems: "center", minHeight: 22, padding: "3px 8px", borderRadius: 999, background: menuAccentSoft, border: `1px solid ${menuAccentBorder}`, color: accentColor || T.text, fontSize: 11, fontWeight: 850 }}>{enC} en pedido</span>}
+              </div>
+            </div>
+            <button onClick={() => abrirPersonalizar(item)} style={{ position: "absolute", right: 12, bottom: 12, width: 36, height: 36, borderRadius: 99, background: cerrado ? (isDark ? "#1f2937" : "#e5e7eb") : (accentColor || "#111827"), color: cerrado ? T.textSec : "#fff", border: "none", cursor: cerrado ? "default" : "pointer", fontSize: 20, display: "flex", alignItems: "center", justifyContent: "center" }}>+</button>
+          </div>;
+        })}
+      </div>
+    </div>}
     {menuActivos.length > 0 && menuFiltrado.length === 0 && <div style={{ ...S.card, padding: "14px 16px", marginBottom: 16, fontSize: 13, color: T.textSec, background: T.bgCard, border: T.cardBorder }}>No encontramos productos para esa busqueda.</div>}
     {menuFiltrado.length > 0 && categoriasVisibles.length === 0 && catActiva && <div style={{ ...S.card, padding: "14px 16px", marginBottom: 16, fontSize: 13, color: T.textSec, background: T.bgCard, border: T.cardBorder }}>No hay productos en {catActiva} para esa busqueda.</div>}
     {categoriasVisibles.map((cat) => { const esPromo = isPromocat(cat); return <div key={cat} style={{ marginBottom: 28 }}>
@@ -1586,6 +1617,7 @@ export default function VistaCliente({
               <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                 {item.precioOriginal > 0 && <span style={{ fontSize: 13, color: T.textSec, textDecoration: "line-through" }}>$ {formatMoney(item.precioOriginal)}</span>}
                 {(() => { const us = getItemUnidadesActivas(item); if (us.length > 1) return null; return <span style={{ fontSize: 16, fontWeight: 800, color: item.precioOriginal > 0 ? STATUS.error.urgent : T.text }}>{getItemPrecioResumen(item)}</span>; })()}
+                {item.menuDelDia === true && <Chip c="blue" small>Hoy</Chip>}
                 {item.disponibleParaDelivery === false && <Chip c="amber" small>Solo retiro</Chip>}
                 {enC > 0 && <span style={{
                   display: "inline-flex",
