@@ -3755,6 +3755,7 @@ export default function App() {
   const [productAdvancedOpen, setProductAdvancedOpen] = useState(false);
   const [menuItemFilter, setMenuItemFilter] = useState("all");
   const [menuCompactMode, setMenuCompactMode] = useState(false);
+  const [mobileAdminMenuOpen, setMobileAdminMenuOpen] = useState(false);
   const [selectedMenuItems, setSelectedMenuItems] = useState(() => new Set());
   const [bulkMenuAction, setBulkMenuAction] = useState({ cat: "", sector: "cocina" });
   const [editIngr, setEditIngr] = useState(null);
@@ -4285,6 +4286,10 @@ export default function App() {
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, []);
+
+  useEffect(() => {
+    if (!isMobile) setMobileAdminMenuOpen(false);
+  }, [isMobile]);
 
   useEffect(() => {
     if (!usersReady || !sessionRestoreDone) return;
@@ -7686,16 +7691,37 @@ export default function App() {
               <span style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>{comercioStats.pagosActivos} pagos</span>
             </div>
           </div>
+          {isMobile && <button
+            type="button"
+            aria-expanded={mobileAdminMenuOpen}
+            onClick={() => setMobileAdminMenuOpen(v => !v)}
+            style={{
+              marginLeft: "auto",
+              flexShrink: 0,
+              minHeight: 36,
+              border: "1px solid rgba(63,111,181,0.28)",
+              background: mobileAdminMenuOpen ? "rgba(63,111,181,0.12)" : "var(--color-background-primary)",
+              color: "#315D99",
+              borderRadius: 10,
+              padding: "0 11px",
+              fontSize: 12,
+              fontWeight: 850,
+              cursor: "pointer",
+            }}
+          >
+            Acciones
+          </button>}
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", justifyContent: isMobile ? "stretch" : "flex-end" }}>
-          <Btn small full={isMobile} primary={tab === "pedidos"} onClick={() => setTab("pedidos")}>Pedidos</Btn>
-          <Btn small full={isMobile} primary={tab === "edicion" && editTab === "menu"} onClick={() => { setTab("edicion"); setEditTab("menu"); }}>Menu</Btn>
-          <Btn small full={isMobile} onClick={() => setAppView("cliente")}>Ver menu</Btn>
+        <div style={{ display: isMobile && !mobileAdminMenuOpen ? "none" : "flex", alignItems: "center", gap: 8, flexWrap: "wrap", justifyContent: isMobile ? "stretch" : "flex-end" }}>
+          <Btn small full={isMobile} primary={tab === "pedidos"} onClick={() => { setTab("pedidos"); setMobileAdminMenuOpen(false); }}>Pedidos</Btn>
+          <Btn small full={isMobile} primary={tab === "edicion" && editTab === "menu"} onClick={() => { setTab("edicion"); setEditTab("menu"); setMobileAdminMenuOpen(false); }}>Menu</Btn>
+          <Btn small full={isMobile} onClick={() => { setAppView("cliente"); setMobileAdminMenuOpen(false); }}>Ver menu</Btn>
           <Btn small full={isMobile} onClick={() => {
             if (!comercio?.slug) {
               notify("Este comercio no tiene slug para generar el QR.", "error");
               return;
             }
+            setMobileAdminMenuOpen(false);
             setShowMenuQrModal(true);
           }}>QR</Btn>
           <Btn small full={isMobile} onClick={() => {
@@ -7703,12 +7729,13 @@ export default function App() {
               notify("El sistema de mesas no esta habilitado para este comercio.", "warning");
               return;
             }
+            setMobileAdminMenuOpen(false);
             setAppView("mesas");
             if (typeof window !== "undefined") window.history.pushState({}, "", "/mesas");
             setIsMozoRoute(false);
             setIsMesasRoute(true);
           }}>Mesas</Btn>
-          {tab === "edicion" && <Btn small full={isMobile} primary={!menuEditMode} onClick={() => setMenuEditMode(v => !v)}>{menuEditMode ? "Bloquear edicion" : "Editar"}</Btn>}
+          {tab === "edicion" && <Btn small full={isMobile} primary={!menuEditMode} onClick={() => { setMenuEditMode(v => !v); setMobileAdminMenuOpen(false); }}>{menuEditMode ? "Bloquear edicion" : "Editar"}</Btn>}
           <Btn ghost small full={isMobile} onClick={logout}>Salir</Btn>
         </div>
       </div>

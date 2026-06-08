@@ -127,6 +127,23 @@ function AccessMenu({ className = "", primary = false, onNavigate }) {
   );
 }
 
+function MobileAccessLinks({ onNavigate }) {
+  return (
+    <div className="mobile-access-links">
+      {ACCESS_OPTIONS.map((option) => (
+        <a
+          key={option.href}
+          href={option.href}
+          onClick={onNavigate}
+        >
+          <strong>{option.label}</strong>
+          <span>{option.desc}</span>
+        </a>
+      ))}
+    </div>
+  );
+}
+
 function Nav() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -176,7 +193,7 @@ function Nav() {
         <a href="#sistema" onClick={() => setMobileOpen(false)}>Sistema</a>
         <a href="#operacion" onClick={() => setMobileOpen(false)}>Operacion</a>
         <a href="#planes" onClick={() => setMobileOpen(false)}>Planes</a>
-        <AccessMenu primary onNavigate={() => setMobileOpen(false)} />
+        <MobileAccessLinks onNavigate={() => setMobileOpen(false)} />
       </div>
     </header>
   );
@@ -637,6 +654,33 @@ export default function Landing() {
 
         .mobile-drawer.is-open { display: flex; }
         .mobile-drawer > a { color: var(--ink); text-decoration: none; padding: 12px; font-weight: 800; }
+
+        .mobile-access-links {
+          display: grid;
+          gap: 8px;
+          padding-top: 8px;
+          border-top: 1px solid var(--line);
+        }
+
+        .mobile-access-links a {
+          display: grid;
+          gap: 3px;
+          padding: 13px 14px;
+          border-radius: 14px;
+          background: rgba(255,255,255,0.07);
+          color: var(--ink);
+          text-decoration: none;
+        }
+
+        .mobile-access-links strong {
+          font-size: .95rem;
+        }
+
+        .mobile-access-links span {
+          color: var(--muted);
+          font-size: .82rem;
+          line-height: 1.35;
+        }
 
         .hero {
           position: relative;
