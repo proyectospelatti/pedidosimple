@@ -91,7 +91,7 @@ export const MENU_THEMES = {
   moderno: { id: "moderno", name: "Moderno", description: "Bordes suaves, sombras" },
   oscuro: { id: "oscuro", name: "Oscuro", description: "Fondo oscuro, elegante" },
   minimal: { id: "minimal", name: "Minimal", description: "Simple, sin decoración" },
-  sorteo: { id: "sorteo", name: "Cobalto", description: "Azul intenso, celeste y blanco", previewBg: "#1E208C", previewText: "#FFFFFF" },
+  peso: { id: "peso", name: "Peso", description: "Azul intenso, celeste y blanco", previewBg: "#1E208C", previewText: "#FFFFFF" },
 };
 
 export const MENU_FONTS = [
