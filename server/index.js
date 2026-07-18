@@ -2478,12 +2478,20 @@ app.post("/api/panel-admin", async (req, res) => {
       if (actor.role !== "superadmin") return fail(res, 403, "Solo superadmin puede crear comercios.");
       const comercio = payload.comercio || {};
       const adminUser = payload.adminUser || {};
-      const comercioId = Number(comercio.id || 0);
+      const requestedComercioId = Number(comercio.id || 0);
       const usuario = toLowerTrim(adminUser.usuario);
       const nombre = String(adminUser.nombre || comercio.nombre || "");
       const password = String(adminUser.password || "");
-      if (!Number.isFinite(comercioId) || comercioId <= 0) return fail(res, 400, "comercioId invalido.");
       if (!usuario || password.length < 6) return fail(res, 400, "Usuario/contrasena invalida para comercio.");
+      // La base es la fuente de verdad para la ID. Esto evita reutilizar una ID
+      // calculada con una lista de comercios que todavía no se sincronizó.
+      const nextIdRow = requestedComercioId > 0
+        ? null
+        : await queryOne("SELECT COALESCE(MAX(id), 0) + 1 AS id FROM comercios");
+      const comercioId = requestedComercioId > 0
+        ? requestedComercioId
+        : Number(nextIdRow?.id || 0);
+      if (!Number.isFinite(comercioId) || comercioId <= 0) return fail(res, 500, "No se pudo generar la ID del comercio.");
       const passwordSalt = randomHex(16);
       const passwordHash = sha256Hex(`${passwordSalt}:${password}`);
       const row = mapComercioModelToDbRow({ ...comercio, contacto: { ...(comercio.contacto || {}), adminAuth: { usuario, passwordHash, passwordSalt, activo: true } } });

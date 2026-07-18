@@ -6382,15 +6382,10 @@ export default function App() {
             upd(editId, c => ({ ...c, ...form }));
           } else {
             if (invalidNewUser) return;
-            const maxComercioId = Math.max(
-              0,
-              ...data.map(c => Number(c.id) || 0),
-              ...users.filter(u => u.role === "comercio").map(u => getUserComercioId(u) || 0),
-            );
-            const id = maxComercioId + 1;
-            const nuevoComercio = { id, nombre: form.nombre, siglas: form.siglas, slug, descripcion: form.descripcion || "", color: form.color || PALETA[0].color, textColor: form.textColor || PALETA[0].text, activo: true, menu: [], envios: [], pagos: [], contacto: { instagram: "", telefono: "", direccion: "", banner: "", horarios: [], transferencia: { ...EMPTY_TRANSFERENCIA_INFO } } };
+            const nuevoComercio = { nombre: form.nombre, siglas: form.siglas, slug, descripcion: form.descripcion || "", color: form.color || PALETA[0].color, textColor: form.textColor || PALETA[0].text, activo: true, menu: [], envios: [], pagos: [], contacto: { instagram: "", telefono: "", direccion: "", banner: "", horarios: [], transferencia: { ...EMPTY_TRANSFERENCIA_INFO } } };
             let creds = await createPasswordCredentials(passNuevo);
             let createdWithEdge = false;
+            let id = null;
 
             if (dbEnabled && dbReady && panelAdminAuth) {
               const { data, error } = await createComercioSecure({
@@ -6402,11 +6397,23 @@ export default function App() {
                 console.warn("No se pudo crear comercio por Edge Function. Se usa fallback.", error.message || error);
               } else {
                 createdWithEdge = true;
+                id = Number(data?.comercioId || 0) || null;
                 if (data?.passwordHash && data?.passwordSalt) {
                   creds = { passwordHash: data.passwordHash, passwordSalt: data.passwordSalt };
                 }
               }
             }
+
+            // Sin backend seguro se conserva el modo local, que necesita una ID estable.
+            if (!id) {
+              const maxComercioId = Math.max(
+                0,
+                ...data.map(c => Number(c.id) || 0),
+                ...users.filter(u => u.role === "comercio").map(u => getUserComercioId(u) || 0),
+              );
+              id = maxComercioId + 1;
+            }
+            nuevoComercio.id = id;
 
             const nuevoUser = {
               id,
