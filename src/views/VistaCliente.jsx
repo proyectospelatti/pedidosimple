@@ -728,27 +728,29 @@ export default function VistaCliente({
   const isDark = tema === "oscuro";
   const isModern = tema === "moderno";
   const isMinimal = tema === "minimal";
-  const hasCustom = Boolean(colorFondo || colorCard || colorTextoGeneral || accentColor);
+  const isSorteo = tema === "sorteo";
+  const hasCustom = Boolean(colorFondo || colorCard || colorTextoGeneral || accentColor) || isSorteo;
   const T = {
-    bg: colorFondo || (isDark ? "#0F172A" : "var(--color-background-primary)"),
-    bgCard: colorCard || (isDark ? "#1E293B" : isModern ? "var(--color-background-primary)" : "var(--color-background-primary)"),
-    text: colorTextoGeneral || (isDark ? "#F1F5F9" : "var(--color-text-primary)"),
-    textSec: colorTextoGeneral ? `${colorTextoGeneral}99` : (isDark ? "#94A3B8" : "var(--color-text-secondary)"),
-    border: isDark ? "#334155" : isMinimal ? "transparent" : hasCustom ? `${colorTextoGeneral || "#000000"}22` : "var(--color-border-tertiary)",
-    cardRadius: isModern ? 16 : isMinimal ? 12 : 14,
-    cardShadow: isModern ? "0 2px 12px rgba(0,0,0,0.08)" : "none",
-    cardBorder: isDark ? "1px solid #334155" : isMinimal ? "none" : hasCustom ? `0.5px solid ${colorTextoGeneral || "#000000"}22` : "0.5px solid var(--color-border-tertiary)",
-    btnBg: accentColor || (isDark ? "#F1F5F9" : "var(--color-text-primary)"),
-    btnText: accentColor ? accentText : (isDark ? "#0F172A" : "var(--color-background-primary)"),
-    btnBorder: colorBordeBtn ? `1.5px solid ${colorBordeBtn}` : "none",
-    pillActiveBg: accentColor || (isDark ? "#F1F5F9" : "var(--color-text-primary)"),
-    pillActiveText: accentColor ? accentText : (isDark ? "#0F172A" : "var(--color-background-primary)"),
-    pillBg: colorCard || (isDark ? "#1E293B" : "var(--color-background-primary)"),
-    pillText: colorTextoGeneral || (isDark ? "#CBD5E1" : "var(--color-text-primary)"),
-    pillBorder: colorBordeBtn || (isDark ? "#475569" : "var(--color-text-primary)"),
-    searchBg: colorCard || (isDark ? "#1E293B" : "var(--color-background-primary)"),
-    searchBorder: isDark ? "#475569" : hasCustom ? `${colorTextoGeneral || "#000000"}33` : "var(--color-border-secondary)",
-    stickyBg: colorFondo || (isDark ? "#0F172A" : undefined),
+    bg: colorFondo || (isSorteo ? "#1E208C" : isDark ? "#0F172A" : "var(--color-background-primary)"),
+    bgCard: colorCard || (isSorteo ? "#C7D7F2" : isDark ? "#1E293B" : isModern ? "var(--color-background-primary)" : "var(--color-background-primary)"),
+    text: colorTextoGeneral || (isSorteo ? "#171B80" : isDark ? "#F1F5F9" : "var(--color-text-primary)"),
+    headerText: isSorteo ? "#FFFFFF" : (colorTextoGeneral || (isDark ? "#F1F5F9" : "var(--color-text-primary)")),
+    textSec: colorTextoGeneral ? `${colorTextoGeneral}99` : (isSorteo ? "#E6EEFF" : isDark ? "#94A3B8" : "var(--color-text-secondary)"),
+    border: isSorteo ? "#AFC5EC" : isDark ? "#334155" : isMinimal ? "transparent" : hasCustom ? `${colorTextoGeneral || "#000000"}22` : "var(--color-border-tertiary)",
+    cardRadius: isSorteo || isModern ? 14 : isMinimal ? 0 : 0,
+    cardShadow: isSorteo ? "0 5px 16px rgba(9, 14, 95, 0.24)" : isModern ? "0 2px 12px rgba(0,0,0,0.08)" : "none",
+    cardBorder: isSorteo ? "1px solid #AFC5EC" : isDark ? "1px solid #334155" : isMinimal ? "none" : hasCustom ? `0.5px solid ${colorTextoGeneral || "#000000"}22` : "0.5px solid var(--color-border-tertiary)",
+    btnBg: accentColor || (isSorteo ? "#2020D4" : isDark ? "#F1F5F9" : "var(--color-text-primary)"),
+    btnText: accentColor ? accentText : (isSorteo ? "#FFFFFF" : isDark ? "#0F172A" : "var(--color-background-primary)"),
+    btnBorder: colorBordeBtn ? `1.5px solid ${colorBordeBtn}` : isSorteo ? "1.5px solid #FFFFFF" : "none",
+    pillActiveBg: accentColor || (isSorteo ? "#2020D4" : isDark ? "#F1F5F9" : "var(--color-text-primary)"),
+    pillActiveText: accentColor ? accentText : (isSorteo ? "#FFFFFF" : isDark ? "#0F172A" : "var(--color-background-primary)"),
+    pillBg: colorCard || (isSorteo ? "#E9F0FC" : isDark ? "#1E293B" : "var(--color-background-primary)"),
+    pillText: colorTextoGeneral || (isSorteo ? "#171B80" : isDark ? "#CBD5E1" : "var(--color-text-primary)"),
+    pillBorder: colorBordeBtn || (isSorteo ? "#2020D4" : isDark ? "#475569" : "var(--color-text-primary)"),
+    searchBg: colorCard || (isSorteo ? "#E9F0FC" : isDark ? "#1E293B" : "var(--color-background-primary)"),
+    searchBorder: isSorteo ? "#AFC5EC" : isDark ? "#475569" : hasCustom ? `${colorTextoGeneral || "#000000"}33` : "var(--color-border-secondary)",
+    stickyBg: colorFondo || (isSorteo ? "#1E208C" : isDark ? "#0F172A" : undefined),
     headerFont: fuente.family,
   };
   const abiertoLabel = cerrado ? "Cerrado ahora" : "Abierto ahora";

@@ -6300,8 +6300,8 @@ export default function App() {
                   style={{
                     padding: "10px 12px", borderRadius: 10, cursor: "pointer", textAlign: "center",
                     border: (form.menuTema || "clasico") === t.id ? "2px solid var(--color-text-primary)" : "1.5px solid var(--color-border-tertiary)",
-                    background: t.id === "oscuro" ? "#1E293B" : "var(--color-background-secondary)",
-                    color: t.id === "oscuro" ? "#F8FAFC" : "var(--color-text-primary)",
+                    background: t.previewBg || (t.id === "oscuro" ? "#1E293B" : "var(--color-background-secondary)"),
+                    color: t.previewText || (t.id === "oscuro" ? "#F8FAFC" : "var(--color-text-primary)"),
                   }}>
                   <div style={{ fontSize: 13, fontWeight: 600 }}>{t.name}</div>
                   <div style={{ fontSize: 11, opacity: .7, marginTop: 2 }}>{t.description}</div>
