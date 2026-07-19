@@ -603,11 +603,12 @@ export default function VistaCliente({
   const cuponInputCodigo = normalizeCuponCode(cuponInput);
   const cuponAplicadoCodigo = normalizeCuponCode(cuponAplicado?.codigo);
   const cuponVigente = cuponAplicadoCodigo && cuponAplicadoCodigo === cuponInputCodigo
-    ? cuponesActivos.find((cupon) => cupon.codigo === normalizeCuponCode(cuponAplicado.codigo))
+    ? cuponAplicado
     : null;
   const cuponInvalidoPorMinimo = cuponVigente && Number(cuponVigente.minimo || 0) > subtotal;
   const descuentoCupon = cuponVigente && !cuponInvalidoPorMinimo ? getCuponDescuento(cuponVigente, subtotal) : 0;
   const cuponResumen = descuentoCupon > 0 ? { ...cuponVigente, descuento: descuentoCupon } : null;
+  const cuponesHabilitados = Boolean(comercio?.contacto?.cuponesHabilitados) || cuponesActivos.length > 0;
   const mitadItemRequerido = Boolean(comercio?.mitadItemRequerido);
   const totalMedias = mitadItemRequerido ? carrito.reduce((acc, c) => esVarianteMitad(c.unidad) ? acc + c.qty : acc, 0) : 0;
   const mitadSinCompletar = mitadItemRequerido && totalMedias % 2 !== 0;
@@ -1264,37 +1265,36 @@ export default function VistaCliente({
       if (typeof notify === "function") notify("Ingresa un cupon.", "warning");
       return;
     }
-    const cupon = cuponesActivos.find((entry) => entry.codigo === codigo);
-    if (!cupon) {
-      setCuponAplicado(null);
-      if (typeof notify === "function") notify("El cupon no esta disponible.", "error");
-      return;
-    }
-    if (Number(cupon.minimo || 0) > subtotal) {
-      setCuponAplicado(null);
-      if (typeof notify === "function") notify(`El cupon requiere una compra minima de $ ${Number(cupon.minimo).toLocaleString("es-AR")}.`, "warning");
-      return;
-    }
-    const descuento = getCuponDescuento(cupon, subtotal);
-    if (descuento <= 0) {
-      setCuponAplicado(null);
-      if (typeof notify === "function") notify("El cupon no genera descuento en este pedido.", "warning");
-      return;
-    }
     if (orderBackendReady && comercio?.slug) {
       setValidatingCupon(true);
       try {
-        const { error } = await validatePublicCuponBySlug(comercio.slug, { codigo, subtotal });
+        const { data, error } = await validatePublicCuponBySlug(comercio.slug, { codigo, subtotal });
         if (error) {
           setCuponAplicado(null);
           if (typeof notify === "function") notify(error.message || "No se pudo aplicar el cupon.", "error");
           return;
         }
+        const validatedCupon = data?.cupon;
+        if (!validatedCupon) {
+          setCuponAplicado(null);
+          if (typeof notify === "function") notify("No se pudo validar el cupón.", "error");
+          return;
+        }
+        setCuponAplicado(validatedCupon);
+        setCuponInput(validatedCupon.codigo);
+        if (typeof notify === "function") notify("Cupón aplicado.", "success");
+        return;
       } finally {
         setValidatingCupon(false);
       }
     }
-    setCuponAplicado({ codigo: cupon.codigo });
+    const cupon = cuponesActivos.find((entry) => entry.codigo === codigo);
+    if (!cupon || Number(cupon.minimo || 0) > subtotal || getCuponDescuento(cupon, subtotal) <= 0) {
+      setCuponAplicado(null);
+      if (typeof notify === "function") notify("El cupón no está disponible para este pedido.", "error");
+      return;
+    }
+    setCuponAplicado(cupon);
     setCuponInput(cupon.codigo);
     if (typeof notify === "function") notify("Cupon aplicado.", "success");
   }
@@ -1734,7 +1734,7 @@ export default function VistaCliente({
     </div>
     {carrito.length === 0 && <div style={{ ...S.card, padding: "14px 16px", marginBottom: 16, fontSize: 14, color: "var(--color-text-secondary)" }}>Tu carrito esta vacio. Agrega productos para continuar.</div>}
     {mitadSinCompletar && <div style={{ ...S.card, padding: "12px 16px", marginBottom: 12, fontSize: 13, color: "#7A4F00", background: "#FFF8E1", borderColor: "#F5C842", display: "flex", alignItems: "center", gap: 8 }}>⚠ Te falta 1 mitad para completar la pizza. Agregá otra mitad antes de continuar.</div>}
-    {carrito.length > 0 && cuponesActivos.length > 0 && <div style={{ padding: "2px 0 12px", marginBottom: 4, display: "grid", gap: 8 }}>
+    {carrito.length > 0 && cuponesHabilitados && <div style={{ padding: "2px 0 12px", marginBottom: 4, display: "grid", gap: 8 }}>
       <div style={{ fontSize: 12, color: T.textSec, fontWeight: 800 }}>Cupón de descuento</div>
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: 8 }}>
         <input value={cuponInput} onChange={(e) => handleCuponInputChange(e.target.value)} placeholder="PROMO10" style={{ ...checkoutCompactFieldStyle, textTransform: "uppercase" }} />

@@ -86,6 +86,18 @@ function sanitizeComercioForResponse(comercio) {
   return { ...comercio, contacto, subscription: getSubscriptionSnapshot(comercio) };
 }
 
+function sanitizePublicComercioForResponse(comercio) {
+  const safeComercio = sanitizeComercioForResponse(comercio);
+  if (!safeComercio || typeof safeComercio !== "object") return safeComercio;
+  const contacto = { ...(safeComercio.contacto || {}) };
+  const cupones = Array.isArray(contacto.cupones) ? contacto.cupones : [];
+  // El menú solo necesita saber si puede mostrar el campo. Los códigos y las
+  // campañas pausadas quedan del lado del servidor.
+  contacto.cuponesHabilitados = cupones.some((cupon) => cupon?.activo !== false && isValidCuponCode(cupon?.codigo));
+  delete contacto.cupones;
+  return { ...safeComercio, contacto };
+}
+
 const SUBSCRIPTION_STATUSES = new Set(["trial", "active", "past_due", "suspended", "cancelled"]);
 
 function normalizeSubscriptionStatus(value, fallback = "active") {
@@ -779,6 +791,12 @@ function normalizeCuponCode(value) {
     .replace(/\s+/g, "");
 }
 
+const CUPON_CODE_PATTERN = /^[A-Z0-9_-]{3,32}$/;
+
+function isValidCuponCode(value) {
+  return CUPON_CODE_PATTERN.test(normalizeCuponCode(value));
+}
+
 function getRequestedCuponCode(payload = {}) {
   return normalizeCuponCode(
     payload?.cupon?.codigo
@@ -799,23 +817,20 @@ function calcularDescuentoCupon(cupon = {}, subtotal = 0) {
   return Math.min(base, roundMoney(descuento));
 }
 
-function pedidoRowTieneCupon(row, codigo) {
-  const pago = parseJsonSafe(row?.pago_json, {});
-  const pagoCodigo = normalizeCuponCode(pago?.cupon?.codigo || pago?.codigoCupon);
-  return pagoCodigo === codigo && roundMoney(pago?.descuentoCupon || pago?.cupon?.descuento) > 0;
-}
-
 async function cuponYaFueUsado(comercioId, codigo) {
-  const rows = await query(
-    "SELECT pago_json FROM pedidos WHERE comercio_id = ? AND rechazado = 0 AND pago_json LIKE ? ORDER BY created_at DESC LIMIT 5000",
-    [Number(comercioId), `%${codigo}%`],
+  const row = await queryOne(
+    "SELECT 1 FROM comercio_coupon_redemptions WHERE comercio_id = ? AND coupon_code = ? LIMIT 1",
+    [Number(comercioId), normalizeCuponCode(codigo)],
   );
-  return rows.some((row) => pedidoRowTieneCupon(row, codigo));
+  return Boolean(row);
 }
 
 async function resolveCuponAplicado(payload = {}, comercio = null, subtotal = 0) {
   const codigo = getRequestedCuponCode(payload);
   if (!codigo) return null;
+  if (!isValidCuponCode(codigo)) {
+    throw new Error("El código de cupón debe tener entre 3 y 32 caracteres: letras, números, guiones o guiones bajos.");
+  }
   const cupones = Array.isArray(comercio?.contacto?.cupones) ? comercio.contacto.cupones : [];
   const cupon = cupones.find((entry) => normalizeCuponCode(entry?.codigo) === codigo);
   if (!cupon || cupon.activo === false) {
@@ -1917,7 +1932,7 @@ app.get("/api/public/comercios/:slug", async (req, res) => {
         logoUrl: comercio.logoUrl || null,
       });
     }
-    return ok(res, sanitizeComercioForResponse(comercio));
+    return ok(res, sanitizePublicComercioForResponse(comercio));
   } catch (error) {
     return fail(res, 500, "No se pudo cargar el comercio.", error?.message || error);
   }
@@ -1932,7 +1947,7 @@ app.get("/api/public/comercios/id/:id", async (req, res) => {
     if (!row) return fail(res, 404, "Comercio no disponible.");
     const comercio = mapComercioDbRowToModel(row);
     if (!getSubscriptionSnapshot(comercio).canReceiveOrders) return fail(res, 404, "Comercio no disponible.");
-    return ok(res, sanitizeComercioForResponse(comercio));
+    return ok(res, sanitizePublicComercioForResponse(comercio));
   } catch (error) {
     return fail(res, 500, "No se pudo cargar el comercio.", error?.message || error);
   }
@@ -2520,11 +2535,26 @@ app.post("/api/pedidos", async (req, res) => {
       trackingToken: normalizeTrackingToken(pedido?.trackingToken) || generateTrackingToken(),
     }, comercio);
     const row = mapPedidoModelToDbRow(sanitizedPedido);
-    await query(
-      `INSERT INTO pedidos (id,comercio_id,estado,hora,cliente_json,items_json,envio_json,pago_json,total,rechazado,urgente,delivery_at,delivery_user_id,tracking_token,created_at,updated_at,notas_internas,nota_interna,nota_interna_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-      [row.id,row.comercio_id,row.estado,row.hora,row.cliente_json,row.items_json,row.envio_json,row.pago_json,row.total,row.rechazado,row.urgente,row.delivery_at,row.delivery_user_id,row.tracking_token,row.created_at,row.updated_at || row.created_at,row.notas_internas,row.nota_interna,row.nota_interna_at],
-    );
+    try {
+      await transaction(async (execute) => {
+        await execute(
+          `INSERT INTO pedidos (id,comercio_id,estado,hora,cliente_json,items_json,envio_json,pago_json,total,rechazado,urgente,delivery_at,delivery_user_id,tracking_token,created_at,updated_at,notas_internas,nota_interna,nota_interna_at)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+          [row.id,row.comercio_id,row.estado,row.hora,row.cliente_json,row.items_json,row.envio_json,row.pago_json,row.total,row.rechazado,row.urgente,row.delivery_at,row.delivery_user_id,row.tracking_token,row.created_at,row.updated_at || row.created_at,row.notas_internas,row.nota_interna,row.nota_interna_at],
+        );
+        if (sanitizedPedido?.cupon?.usoUnico === true) {
+          await execute(
+            "INSERT INTO comercio_coupon_redemptions (comercio_id, coupon_code, pedido_id) VALUES (?, ?, ?)",
+            [row.comercio_id, normalizeCuponCode(sanitizedPedido.cupon.codigo), row.id],
+          );
+        }
+      });
+    } catch (error) {
+      if (error?.code === "ER_DUP_ENTRY" && sanitizedPedido?.cupon?.usoUnico === true) {
+        return fail(res, 400, "Este cupón ya fue utilizado.");
+      }
+      throw error;
+    }
     let push = null;
     try {
       push = await handlePushDispatch(row.comercio_id, row.id);

@@ -676,6 +676,7 @@ function normalizeComercioContacto(contacto) {
     ticket: normalizeTicketSettings(base.ticket),
     menuCategorias: Array.isArray(base.menuCategorias) ? base.menuCategorias : [],
     cupones: normalizeCupones(base.cupones),
+    cuponesHabilitados: base.cuponesHabilitados === true,
     mesasHabilitadas: base.mesasHabilitadas !== false,
     pedidoDemoradoHabilitado: base.pedidoDemoradoHabilitado === true,
     pedidoDemoradoUmbralMinutos: normalizePedidoDemoradoUmbralMinutos(base.pedidoDemoradoUmbralMinutos, 45),
@@ -1417,6 +1418,7 @@ function normalizeCuponCode(value) {
     .toUpperCase()
     .replace(/\s+/g, "");
 }
+const CUPON_CODE_PATTERN = /^[A-Z0-9_-]{3,32}$/;
 
 function normalizeCupones(value) {
   if (!Array.isArray(value)) return [];
@@ -8119,6 +8121,10 @@ export default function App() {
           notify("Ingresa un codigo para el cupon.", "error");
           return;
         }
+        if (!CUPON_CODE_PATTERN.test(codigo)) {
+          notify("El código debe tener entre 3 y 32 caracteres: letras, números, guiones o guiones bajos.", "error");
+          return;
+        }
         if (!Number.isFinite(valor) || valor <= 0) {
           notify("Ingresa un valor de descuento valido.", "error");
           return;
@@ -8162,7 +8168,7 @@ export default function App() {
         </label>
         <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "var(--color-text-secondary)", cursor: "pointer" }}>
           <input type="checkbox" checked={form.usoUnico === true} onChange={e => setForm(f => ({ ...f, usoUnico: e.target.checked }))} />
-          Uso unico
+          Uso único total (solo un pedido podrá usarlo)
         </label>
         <div style={{ display: "flex", gap: 8 }}>
           <Btn full onClick={() => setModal(null)}>Cancelar</Btn>
@@ -8544,7 +8550,7 @@ export default function App() {
         </label>
         <label style={{ display: "grid", gap: 5, fontSize: 12, fontWeight: 750, color: "var(--color-text-secondary)" }}>
           {"Duraci\u00f3n (horas)"}
-          <input type="number" min="1" max="720" step="1" inputMode="numeric" value={globalAnnouncementDraft.durationHours} onChange={event => setGlobalAnnouncementDraft(prev => ({ ...prev, durationHours: event.target.value }))} placeholder="Sin l\u00edmite" aria-label="Duraci\u00f3n del aviso en horas" style={{ height: 42, minWidth: 0, boxSizing: "border-box", border: "1px solid var(--color-border-secondary)", borderRadius: 9, padding: "0 9px", color: "var(--color-text-primary)", background: "var(--color-background-primary)", font: "inherit", fontSize: 13.5 }} />
+          <input type="number" min="1" max="720" step="1" inputMode="numeric" value={globalAnnouncementDraft.durationHours} onChange={event => setGlobalAnnouncementDraft(prev => ({ ...prev, durationHours: event.target.value }))} placeholder={"Sin límite"} aria-label={"Duración del aviso en horas"} style={{ height: 42, minWidth: 0, boxSizing: "border-box", border: "1px solid var(--color-border-secondary)", borderRadius: 9, padding: "0 9px", color: "var(--color-text-primary)", background: "var(--color-background-primary)", font: "inherit", fontSize: 13.5 }} />
         </label>
         <PrimaryButton small disabled={globalAnnouncementsBusy || !String(globalAnnouncementDraft.message || "").trim()} onClick={createGlobalAnnouncement}>{globalAnnouncementsBusy ? "Publicando..." : "Publicar aviso"}</PrimaryButton>
       </div>
@@ -8672,16 +8678,23 @@ export default function App() {
   const subscriptionNotice = session?.role === "comercio" ? getSubscriptionNotice(comercio) : null;
   const onboardingContacto = normalizeComercioContacto(comercio?.contacto);
   const onboardingSteps = comercio && session?.role === "comercio" ? [
-    { id: "comercio", label: "Completá tu perfil", detail: "Teléfono y horarios para tus clientes", done: Boolean(String(onboardingContacto.telefono || "").trim()) && onboardingContacto.horarios.length > 0 },
-    { id: "menu", label: "Publicá tu menú", detail: "Al menos un producto visible con precio", done: (comercio.menu || []).some(item => item.on !== false && item.disponibleEnApp !== false && (Number(item.precio || 0) > 0 || getItemUnidadesActivas(item).length > 0)) },
-    { id: "delivery", label: "Definí cómo entregás", detail: "Delivery propio o retiro en el local", done: (comercio.envios || []).some(envio => envio.on !== false) },
+    { id: "logo", label: "Agregá tu logo", detail: "Tu comercio se reconoce más rápido", done: Boolean(String(comercio.logoUrl || "").trim()) },
+    { id: "contacto", label: "Cargá un contacto", detail: "Teléfono o WhatsApp para tus clientes", done: Boolean(String(onboardingContacto.telefono || "").trim()) },
+    { id: "horarios", label: "Definí tus horarios", detail: "Indicá cuándo recibís pedidos", done: onboardingContacto.horarios.length > 0 },
+    { id: "menu", label: "Creá un producto", detail: "Visible y con un precio de venta", done: (comercio.menu || []).some(item => item.on !== false && item.disponibleEnApp !== false && (Number(item.precio || 0) > 0 || getItemUnidadesActivas(item).some(unit => Number(unit.precio || 0) > 0))) },
     { id: "pagos", label: "Activá un medio de pago", detail: "Efectivo, transferencia o Mercado Pago", done: (comercio.pagos || []).some(pago => pago.on !== false) },
   ] : [];
   const onboardingCompleted = onboardingSteps.filter(step => step.done).length;
-  const onboardingVisible = onboardingSteps.length > 0 && onboardingCompleted < onboardingSteps.length && onboardingContacto.onboardingDismissed !== true;
+  const onboardingVisible = onboardingSteps.length > 0 && onboardingCompleted < onboardingSteps.length;
   function openOnboardingStep(stepId) {
+    if (stepId === "logo") {
+      setForm({ nombre: comercio.nombre, siglas: comercio.siglas, descripcion: comercio.descripcion || "", color: comercio.color, textColor: comercio.textColor, menuTema: comercio.menuTema || "clasico", menuFuente: comercio.menuFuente || "default", bannerEstilo: comercio.bannerEstilo || "completo", logoUrl: comercio.logoUrl || "", colorPrimario: comercio.colorPrimario || null, colorTexto: comercio.colorTexto || null, colorFondo: comercio.colorFondo || null, colorCard: comercio.colorCard || null, colorTextoGeneral: comercio.colorTextoGeneral || null, colorBordeBtn: comercio.colorBordeBtn || null });
+      setEditId(comercio.id);
+      setModal("editComercio");
+      return;
+    }
     setTab("edicion");
-    setEditTab(stepId);
+    setEditTab(stepId === "contacto" || stepId === "horarios" ? "comercio" : stepId);
     setMobileAdminMenuOpen(false);
     setPanelMoreOpen(false);
   }
@@ -8751,13 +8764,13 @@ export default function App() {
       <div style={{ padding: isMobile ? "13px" : "15px 16px", display: "grid", gap: 12 }}>
         <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
           <div>
-            <div style={{ fontSize: 14, fontWeight: 850, color: "#244F91" }}>Poné tu comercio en marcha</div>
-            <div style={{ marginTop: 3, fontSize: 12.5, lineHeight: 1.45, color: "var(--color-text-secondary)" }}>{onboardingCompleted} de {onboardingSteps.length} pasos listos. Te lleva pocos minutos.</div>
+            <div style={{ fontSize: 14, fontWeight: 850, color: "#244F91" }}>Prepará tu comercio para publicar</div>
+            <div style={{ marginTop: 3, fontSize: 12.5, lineHeight: 1.45, color: "var(--color-text-secondary)" }}>{onboardingCompleted} de {onboardingSteps.length} requisitos mínimos listos. Completalos para que tu menú dé una buena primera impresión.</div>
           </div>
-          <button type="button" aria-label="Ocultar guía de inicio" onClick={() => upd(cid, current => ({ ...current, contacto: { ...normalizeComercioContacto(current.contacto), onboardingDismissed: true } }))} style={{ minWidth: 34, minHeight: 34, border: "1px solid var(--color-border-tertiary)", borderRadius: 8, color: "var(--color-text-secondary)", background: "rgba(255,255,255,.8)", cursor: "pointer", fontSize: 18, lineHeight: 1 }}>×</button>
+          <span style={{ flexShrink: 0, padding: "5px 8px", borderRadius: 99, background: "#EAF0FB", color: "#315D99", fontSize: 11, fontWeight: 850 }}>Requerido</span>
         </div>
         <div aria-label="Progreso de configuración" style={{ height: 7, borderRadius: 99, overflow: "hidden", background: "#DCE7F8" }}><div style={{ height: "100%", width: `${Math.round((onboardingCompleted / onboardingSteps.length) * 100)}%`, borderRadius: 99, background: "#315D99", transition: "width .2s ease" }} /></div>
-        <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(4, minmax(0, 1fr))", gap: 8 }}>
+        <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(5, minmax(0, 1fr))", gap: 8 }}>
           {onboardingSteps.map((step, index) => <button key={step.id} type="button" onClick={() => openOnboardingStep(step.id)} style={{ minHeight: isMobile ? 52 : 70, display: "grid", gridTemplateColumns: isMobile ? "24px minmax(0, 1fr) auto" : "1fr", alignItems: "center", gap: 7, padding: "9px 10px", borderRadius: 10, border: step.done ? "1px solid #B9E2CB" : "1px solid #C9D8EF", background: step.done ? "#F0FBF5" : "rgba(255,255,255,.9)", color: "var(--color-text-primary)", cursor: "pointer", textAlign: isMobile ? "left" : "center" }}>
             <span aria-hidden="true" style={{ width: 22, height: 22, borderRadius: 99, display: "inline-flex", alignItems: "center", justifyContent: "center", background: step.done ? "#1D9E75" : "#EAF0FB", color: step.done ? "#fff" : "#315D99", fontSize: 12, fontWeight: 900 }}>{step.done ? "✓" : index + 1}</span>
             <span style={{ minWidth: 0 }}><span style={{ display: "block", fontSize: 12, fontWeight: 850 }}>{step.label}</span><span style={{ display: "block", marginTop: 2, fontSize: 11, lineHeight: 1.3, color: "var(--color-text-secondary)", fontWeight: 500 }}>{step.done ? "Listo" : step.detail}</span></span>
@@ -8808,7 +8821,7 @@ export default function App() {
           {!isMobile && <>
             <Btn small primary={tab === "pedidos"} onClick={() => { setTab("pedidos"); setPanelMoreOpen(false); }}>Pedidos</Btn>
             <Btn small primary={tab === "edicion" && editTab === "menu"} onClick={() => { setTab("edicion"); setEditTab("menu"); setPanelMoreOpen(false); }}>Menú</Btn>
-            <Btn small onClick={() => { setAppView("cliente"); setPanelMoreOpen(false); }}>Ver menú</Btn>
+            <Btn small onClick={() => { if (comercioMenuPublicUrl && typeof window !== "undefined") window.open(comercioMenuPublicUrl, "_blank", "noopener,noreferrer"); }} disabled={!comercioMenuPublicUrl}>Ver menú</Btn>
             <Btn small primary={panelMoreOpen} onClick={() => setPanelMoreOpen(v => !v)}>Más</Btn>
           </>}
           {((!isMobile && panelMoreOpen) || (isMobile && mobileAdminMenuOpen)) && <>
@@ -8821,6 +8834,7 @@ export default function App() {
             setPanelMoreOpen(false);
             setShowMenuQrModal(true);
           }}>QR</Btn>
+          {isMobile && <Btn small full onClick={() => { if (comercioMenuPublicUrl && typeof window !== "undefined") window.open(comercioMenuPublicUrl, "_blank", "noopener,noreferrer"); }} disabled={!comercioMenuPublicUrl}>Ver menú público</Btn>}
           <Btn small full={isMobile} primary={tab === "edicion" && editTab === "ajustes"} onClick={() => { setTab("edicion"); setEditTab("ajustes"); setMobileAdminMenuOpen(false); setPanelMoreOpen(false); }}>Configuración</Btn>
           {session.role === "comercio" && <Btn small full={isMobile} primary={tab === "edicion" && editTab === "cuenta"} onClick={openMerchantAccount}>Mi plan</Btn>}
           <Btn ghost small full={isMobile} onClick={logout}>Salir</Btn>
