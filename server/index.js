@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import crypto from "node:crypto";
 import express from "express";
 import cors from "cors";
 import webpush from "web-push";
@@ -118,6 +119,16 @@ function addDaysIso(days) {
   const date = new Date();
   date.setDate(date.getDate() + days);
   return date.toISOString();
+}
+
+function addOneMonth(value) {
+  const date = toValidDate(value) || new Date();
+  date.setMonth(date.getMonth() + 1);
+  return date;
+}
+
+function getSubscriptionExternalReference(comercioId) {
+  return `pedidosimple-subscription:${Number(comercioId)}`;
 }
 
 function publicComercioSlug(value) {
@@ -1396,6 +1407,7 @@ async function resolveActor(auth, options = {}) {
   const allowPanel = options.allowPanel !== false;
   const allowDelivery = options.allowDelivery !== false;
   const allowMozo = options.allowMozo !== false;
+  const enforceSubscription = options.enforceSubscription !== false;
   const usuario = toLowerTrim(auth?.usuario);
   const password = String(auth?.password || "");
   if (!usuario || !password) return { error: "Credenciales incompletas.", status: 401 };
@@ -1404,7 +1416,7 @@ async function resolveActor(auth, options = {}) {
     const panelUser = await findPanelUserByUsername(usuario);
     if (panelUser && panelUser.activo !== false) {
       const check = sha256Hex(`${panelUser.passwordSalt}:${password}`);
-      if (check === panelUser.passwordHash) return enforceSubscriptionForActor(panelUser);
+      if (check === panelUser.passwordHash) return enforceSubscription ? enforceSubscriptionForActor(panelUser) : { actor: panelUser };
     }
   }
 
@@ -1415,7 +1427,7 @@ async function resolveActor(auth, options = {}) {
       const check = sha256Hex(`${deliveryUser.passwordSalt}:${password}`);
       return check === deliveryUser.passwordHash;
     });
-    if (matches.length === 1) return enforceSubscriptionForActor(matches[0]);
+    if (matches.length === 1) return enforceSubscription ? enforceSubscriptionForActor(matches[0]) : { actor: matches[0] };
     if (matches.length > 1) {
       return { error: "Usuario delivery ambiguo. Usa un usuario unico por comercio.", status: 409 };
     }
@@ -1428,7 +1440,7 @@ async function resolveActor(auth, options = {}) {
       const check = sha256Hex(`${mozoUser.passwordSalt}:${password}`);
       return check === mozoUser.passwordHash;
     });
-    if (matches.length === 1) return enforceSubscriptionForActor(matches[0]);
+    if (matches.length === 1) return enforceSubscription ? enforceSubscriptionForActor(matches[0]) : { actor: matches[0] };
     if (matches.length > 1) {
       return { error: "Usuario de mozo ambiguo. Usa un usuario unico por comercio.", status: 409 };
     }
@@ -1581,6 +1593,172 @@ async function handleCreateCheckout(payload, req) {
       trackingToken,
     },
   };
+}
+
+function getSubscriptionMercadoPagoConfig() {
+  const accessToken = String(config.mercadoPago.subscriptionAccessToken || "").trim();
+  const planId = String(config.mercadoPago.subscriptionPlanId || "").trim();
+  return {
+    accessToken,
+    planId,
+    enabled: Boolean(accessToken && planId && config.appBaseUrl),
+    reason: !accessToken
+      ? "Falta MP_SUBSCRIPTION_ACCESS_TOKEN en el servidor."
+      : !planId
+        ? "Falta MP_SUBSCRIPTION_PLAN_ID en el servidor."
+        : !config.appBaseUrl
+          ? "Falta APP_BASE_URL en el servidor."
+          : "",
+  };
+}
+
+async function mercadoPagoSubscriptionRequest(endpoint, options = {}) {
+  const subscriptionConfig = getSubscriptionMercadoPagoConfig();
+  if (!subscriptionConfig.accessToken) {
+    return { error: subscriptionConfig.reason || "Mercado Pago no esta configurado.", status: 503 };
+  }
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), config.mercadoPago.timeoutMs);
+  const response = await fetch(`https://api.mercadopago.com${endpoint}`, {
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${subscriptionConfig.accessToken}`,
+      ...(options.headers || {}),
+    },
+    signal: controller.signal,
+  }).finally(() => clearTimeout(timeout));
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    return {
+      error: String(data?.message || "Mercado Pago no pudo procesar la suscripcion."),
+      status: response.status >= 400 && response.status < 500 ? 400 : 502,
+      details: data,
+    };
+  }
+  return { data };
+}
+
+async function handleCreateSubscriptionCheckout(comercioId) {
+  const subscriptionConfig = getSubscriptionMercadoPagoConfig();
+  if (!subscriptionConfig.enabled) return { error: subscriptionConfig.reason, status: 503 };
+
+  const comercioRow = await queryOne("SELECT * FROM comercios WHERE id = ? LIMIT 1", [comercioId]);
+  if (!comercioRow) return { error: "Comercio no encontrado.", status: 404 };
+  const comercio = mapComercioDbRowToModel(comercioRow);
+  const payerEmail = toLowerTrim(comercio?.contacto?.registroEmail);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payerEmail)) {
+    return { error: "Este comercio no tiene un correo valido para crear la suscripcion.", status: 400 };
+  }
+
+  const existing = await queryOne("SELECT * FROM comercio_mercadopago_subscriptions WHERE comercio_id = ? LIMIT 1", [comercioId]);
+  if (existing?.preapproval_id && String(existing.status || "").toLowerCase() !== "cancelled") {
+    const existingStatus = String(existing.status || "pending").toLowerCase();
+    return {
+      data: {
+        comercioId,
+        preapprovalId: String(existing.preapproval_id),
+        initPoint: existingStatus === "authorized" ? "" : String(existing.checkout_url || ""),
+        status: existingStatus,
+        alreadyCreated: true,
+      },
+    };
+  }
+
+  const notificationUrl = `${config.appBaseUrl}/api/mercadopago/subscriptions/webhook`;
+  const request = await mercadoPagoSubscriptionRequest("/preapproval", {
+    method: "POST",
+    body: JSON.stringify({
+      preapproval_plan_id: subscriptionConfig.planId,
+      payer_email: payerEmail,
+      external_reference: getSubscriptionExternalReference(comercioId),
+      back_url: `${config.appBaseUrl}/suscripcion-exitosa`,
+      notification_url: notificationUrl,
+    }),
+  });
+  if (request.error) return request;
+
+  const preapprovalId = String(request.data?.id || "").trim();
+  const initPoint = String(request.data?.init_point || "").trim();
+  if (!preapprovalId || !initPoint) {
+    return { error: "Mercado Pago no devolvio el enlace de suscripcion.", status: 502, details: request.data };
+  }
+
+  await query(
+    `INSERT INTO comercio_mercadopago_subscriptions (comercio_id,preapproval_id,payer_email,checkout_url,status)
+     VALUES (?,?,?,?,?)
+     ON DUPLICATE KEY UPDATE preapproval_id=VALUES(preapproval_id),payer_email=VALUES(payer_email),checkout_url=VALUES(checkout_url),status=VALUES(status),updated_at=CURRENT_TIMESTAMP`,
+    [comercioId, preapprovalId, payerEmail, initPoint, String(request.data?.status || "pending").slice(0, 32)],
+  );
+
+  return { data: { comercioId, preapprovalId, initPoint, status: String(request.data?.status || "pending"), alreadyCreated: false } };
+}
+
+function getWebhookDataId(req, body) {
+  return String(req.query?.["data.id"] || req.query?.data_id || body?.data?.id || body?.id || "").trim();
+}
+
+function verifySubscriptionWebhookSignature(req, dataId) {
+  const secret = String(config.mercadoPago.subscriptionWebhookSecret || "").trim();
+  if (!secret) return true;
+  const signature = String(req.headers["x-signature"] || "");
+  const requestId = String(req.headers["x-request-id"] || "");
+  const parts = Object.fromEntries(signature.split(",").map((part) => part.trim().split("=")).filter(([key, value]) => key && value));
+  const timestamp = String(parts.ts || "");
+  const receivedHash = String(parts.v1 || "");
+  if (!dataId || !requestId || !timestamp || !receivedHash) return false;
+  const manifest = `id:${String(dataId).toLowerCase()};request-id:${requestId};ts:${timestamp};`;
+  const expectedHash = crypto.createHmac("sha256", secret).update(manifest).digest("hex");
+  const receivedBuffer = Buffer.from(receivedHash, "utf8");
+  const expectedBuffer = Buffer.from(expectedHash, "utf8");
+  return receivedBuffer.length === expectedBuffer.length && crypto.timingSafeEqual(receivedBuffer, expectedBuffer);
+}
+
+async function processSubscriptionAuthorizedPayment(resourceId) {
+  const invoiceRequest = await mercadoPagoSubscriptionRequest(`/authorized_payments/${encodeURIComponent(resourceId)}`);
+  if (invoiceRequest.error) return invoiceRequest;
+  const invoice = invoiceRequest.data || {};
+  const preapprovalId = String(invoice.preapproval_id || "").trim();
+  const externalReference = String(invoice.external_reference || "").trim();
+  const paymentStatus = String(invoice?.payment?.status || invoice?.summarized || invoice?.status || "").toLowerCase();
+  const paymentId = String(invoice?.payment?.id || resourceId).trim();
+  const paymentApproved = paymentStatus === "approved" || paymentStatus === "accredited";
+  const match = preapprovalId
+    ? await queryOne("SELECT * FROM comercio_mercadopago_subscriptions WHERE preapproval_id = ? LIMIT 1", [preapprovalId])
+    : null;
+  const comercioId = Number(match?.comercio_id || String(externalReference).replace("pedidosimple-subscription:", ""));
+  if (!Number.isFinite(comercioId) || comercioId <= 0) return { data: { ignored: true, reason: "subscription_not_found" } };
+
+  await query(
+    "UPDATE comercio_mercadopago_subscriptions SET last_payment_id = ?, last_payment_status = ?, status = ?, updated_at = CURRENT_TIMESTAMP WHERE comercio_id = ?",
+    [paymentId.slice(0, 128), paymentStatus.slice(0, 64), paymentApproved ? "authorized" : "pending", comercioId],
+  );
+  if (!paymentApproved) return { data: { comercioId, ignored: true, reason: `payment_${paymentStatus || "not_approved"}` } };
+
+  const eventKey = `subscription_authorized_payment:${resourceId}`;
+  const processed = await transaction(async (execute) => {
+    const eventInsert = await execute(
+      "INSERT IGNORE INTO comercio_subscription_webhook_events (event_key,comercio_id,event_type,resource_id) VALUES (?,?,?,?)",
+      [eventKey, comercioId, "subscription_authorized_payment", String(resourceId).slice(0, 128)],
+    );
+    if (!eventInsert.affectedRows) return { duplicate: true };
+    const comercioRows = await execute("SELECT paid_until FROM comercios WHERE id = ? FOR UPDATE", [comercioId]);
+    const currentPaidUntil = toValidDate(comercioRows?.[0]?.paid_until);
+    const debitDate = toValidDate(invoice.debit_date) || new Date();
+    const periodFrom = currentPaidUntil && currentPaidUntil > debitDate ? currentPaidUntil : debitDate;
+    const periodUntil = addOneMonth(periodFrom);
+    const amount = Number(invoice.transaction_amount || 0);
+    await execute(
+      "INSERT INTO comercio_subscription_payments (comercio_id,amount,currency,payment_method,status,period_from,period_until,paid_at,reference,notes,created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+      [comercioId, Number.isFinite(amount) ? amount : 0, String(invoice.currency_id || "ARS").toUpperCase().slice(0, 3), "Mercado Pago", "confirmed", formatMysqlDate(periodFrom), formatMysqlDate(periodUntil), formatMysqlDate(invoice?.payment?.date_approved || invoice.debit_date || new Date()), paymentId.slice(0, 255), "Renovacion automatica por suscripcion de Mercado Pago.", "mercadopago-webhook"],
+    );
+    await execute(
+      "UPDATE comercios SET subscription_status = 'active', trial_ends_at = NULL, paid_until = ?, billing_amount = ?, billing_currency = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+      [formatMysqlDate(periodUntil), Number.isFinite(amount) ? amount : 0, String(invoice.currency_id || "ARS").toUpperCase().slice(0, 3), comercioId],
+    );
+    return { duplicate: false, periodUntil: periodUntil.toISOString() };
+  });
+  return { data: { comercioId, paymentId, renewed: !processed.duplicate, ...processed } };
 }
 
 async function handlePushDispatch(comercioId, pedidoId) {
@@ -2726,8 +2904,20 @@ app.post("/api/panel-admin", async (req, res) => {
     const action = String(req.body?.action || "");
     const payload = req.body?.payload || {};
     const auth = req.body?.auth || {};
-    const actor = await requireActor(req, res, auth);
+    const actor = await requireActor(req, res, auth, {
+      // Un comercio vencido necesita autenticarse para poder iniciar su renovacion.
+      enforceSubscription: action !== "create_subscription_checkout",
+    });
     if (!actor) return;
+
+    if (action === "create_subscription_checkout") {
+      const comercioId = Number(payload.comercioId || actor.comercioId || 0);
+      if (!Number.isFinite(comercioId) || comercioId <= 0) return fail(res, 400, "comercioId invalido.");
+      if (!canManageComercio(actor, comercioId)) return fail(res, 403, "No autorizado.");
+      const result = await handleCreateSubscriptionCheckout(comercioId);
+      if (result.error) return fail(res, result.status || 400, result.error, result.details || null);
+      return ok(res, result.data);
+    }
 
     if (action === "create_comercio") {
       if (actor.role !== "superadmin") return fail(res, 403, "Solo superadmin puede crear comercios.");
@@ -2958,6 +3148,41 @@ app.post("/api/mercadopago", async (req, res) => {
   }
 });
 
+app.all("/api/mercadopago/subscriptions/webhook", async (req, res) => {
+  try {
+    const body = req.method === "POST" ? (req.body || {}) : {};
+    const topic = String(body?.type || body?.topic || req.query?.type || req.query?.topic || "").trim().toLowerCase();
+    const resourceId = getWebhookDataId(req, body);
+    if (!resourceId) return ok(res, { ignored: true, reason: "missing_resource_id" });
+    if (!verifySubscriptionWebhookSignature(req, resourceId)) return fail(res, 401, "Firma de webhook de Mercado Pago invalida.");
+
+    if (topic === "subscription_authorized_payment") {
+      const result = await processSubscriptionAuthorizedPayment(resourceId);
+      if (result.error) return fail(res, result.status || 500, result.error, result.details || null);
+      return ok(res, result.data);
+    }
+
+    if (topic === "subscription_preapproval") {
+      const preapprovalRequest = await mercadoPagoSubscriptionRequest(`/preapproval/${encodeURIComponent(resourceId)}`);
+      if (preapprovalRequest.error) return fail(res, preapprovalRequest.status || 500, preapprovalRequest.error, preapprovalRequest.details || null);
+      const preapproval = preapprovalRequest.data || {};
+      const externalReference = String(preapproval.external_reference || "");
+      const comercioId = Number(externalReference.replace("pedidosimple-subscription:", ""));
+      if (Number.isFinite(comercioId) && comercioId > 0) {
+        await query(
+          "UPDATE comercio_mercadopago_subscriptions SET status = ?, checkout_url = COALESCE(?, checkout_url), updated_at = CURRENT_TIMESTAMP WHERE comercio_id = ? AND preapproval_id = ?",
+          [String(preapproval.status || "pending").slice(0, 32), String(preapproval.init_point || "").trim() || null, comercioId, resourceId],
+        );
+      }
+      return ok(res, { comercioId: comercioId || null, preapprovalId: resourceId, status: String(preapproval.status || "pending") });
+    }
+
+    return ok(res, { ignored: true, reason: "unsupported_topic" });
+  } catch (error) {
+    return fail(res, 500, "Error en webhook de suscripciones Mercado Pago.", error?.message || error);
+  }
+});
+
 app.all("/api/mercadopago/webhook", async (req, res) => {
   try {
     const comercioId = toNumber(req.query.comercio_id, 0);
@@ -3017,6 +3242,14 @@ app.post("/api/push-dispatch", async (req, res) => {
 });
 
 if (fs.existsSync(distDir)) {
+  const noIndexPaths = ["/login", "/crear-comercio", "/delivery", "/mozo", "/panel", "/mesas", "/suscripcion-exitosa", "/menu", "/seguimiento"];
+  app.use((req, res, next) => {
+    const requestPath = String(req.path || "").replace(/\/+$/, "") || "/";
+    const isStaffAccessPath = /^\/[^/]+\/(delivery|mozo)$/i.test(requestPath);
+    const shouldNoIndex = noIndexPaths.some((pathPrefix) => requestPath === pathPrefix || requestPath.startsWith(`${pathPrefix}/`));
+    if (isStaffAccessPath || shouldNoIndex) res.setHeader("X-Robots-Tag", "noindex, nofollow");
+    next();
+  });
   app.use(express.static(distDir));
   app.get(/^(?!\/api).*/, (req, res) => {
     const reqPath = String(req.path || "");

@@ -1,4 +1,14 @@
 User-agent: *
 Allow: /
+Disallow: /api/
+Disallow: /login
+Disallow: /crear-comercio
+Disallow: /delivery
+Disallow: /mozo
+Disallow: /panel
+Disallow: /mesas
+Disallow: /suscripcion-exitosa
+Disallow: /menu/
+Disallow: /seguimiento/
 
 Sitemap: https://pedidosimple.online/sitemap.xml

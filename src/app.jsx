@@ -40,6 +40,7 @@ import {
   updateComercioSubscriptionSecure,
   registerComercioPaymentSecure,
   deleteComercioPaymentSecure,
+  createSubscriptionCheckoutSecure,
 } from "./lib/panelAdminApi";
 import { createMercadoPagoCheckout, getMercadoPagoCheckoutAvailability } from "./lib/mercadoPagoApi";
 import {
@@ -392,7 +393,6 @@ const EMPTY_TRANSFERENCIA_INFO = {
   whatsappComprobante: "",
 };
 
-const SUBSCRIPTION_MERCADO_PAGO_URL = "https://mpago.la/1Wt593H";
 const SUBSCRIPTION_SUPPORT_WHATSAPP = "542352487435";
 
 function getSubscriptionTransferUrl(comercio) {
@@ -3404,7 +3404,7 @@ function SubscriptionPaymentSuccessScreen() {
     const previousRobots = robots?.getAttribute("content");
     robots?.setAttribute("content", "noindex, nofollow");
     return () => {
-      document.title = "PedidoSimple | Pedidos online para restaurantes sin comisiones";
+      document.title = "Menú digital y menú online para restaurantes | PedidoSimple";
       if (previousRobots) robots?.setAttribute("content", previousRobots);
     };
   }, []);
@@ -3979,6 +3979,7 @@ export default function App() {
   const [form, setForm] = useState({});
   const [subscriptionPayments, setSubscriptionPayments] = useState([]);
   const [subscriptionBusy, setSubscriptionBusy] = useState(false);
+  const [subscriptionCheckoutBusy, setSubscriptionCheckoutBusy] = useState(false);
   const [itemImageMsg, setItemImageMsg] = useState("");
   const [itemImageMsgTone, setItemImageMsgTone] = useState("info");
   const [itemImageBusy, setItemImageBusy] = useState(false);
@@ -6302,6 +6303,27 @@ export default function App() {
     notify("Pago eliminado y vigencia recalculada.", "success");
   }
 
+  async function startMercadoPagoSubscription(comercioId) {
+    if (!(dbEnabled && dbReady && panelAdminAuth)) {
+      notify("No se pudo conectar con el servidor para iniciar Mercado Pago.", "error");
+      return;
+    }
+    setSubscriptionCheckoutBusy(true);
+    const { data: result, error } = await createSubscriptionCheckoutSecure({ auth: panelAdminAuth, comercioId });
+    setSubscriptionCheckoutBusy(false);
+    if (error) {
+      notify(error.message || "No se pudo iniciar la suscripcion de Mercado Pago.", "error");
+      return;
+    }
+    if (!result?.initPoint) {
+      notify(result?.status === "authorized"
+        ? "Tu suscripcion ya esta activa. El servicio se renovara al acreditarse cada cobro."
+        : "Tu suscripcion esta en proceso. Revisa Mercado Pago para completarla.", "info");
+      return;
+    }
+    window.location.assign(result.initPoint);
+  }
+
   function openTrackingPedido(pedidoId) {
     const ref = String(pedidoId || "").trim();
     if (!ref) return;
@@ -8118,7 +8140,7 @@ export default function App() {
           </div>
         </div>
         <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 9 }}>
-          <a href={SUBSCRIPTION_MERCADO_PAGO_URL} target="_blank" rel="noreferrer" style={{ minHeight: 46, display: "inline-flex", alignItems: "center", justifyContent: "center", borderRadius: 11, color: "#ffffff", background: "#3157D6", textDecoration: "none", fontWeight: 800 }}>Pagar con Mercado Pago</a>
+          <button type="button" disabled={subscriptionCheckoutBusy} onClick={() => startMercadoPagoSubscription(Number(comercio.id))} style={{ minHeight: 46, border: 0, display: "inline-flex", alignItems: "center", justifyContent: "center", borderRadius: 11, color: "#ffffff", background: "#3157D6", textDecoration: "none", fontWeight: 800, cursor: subscriptionCheckoutBusy ? "wait" : "pointer", opacity: subscriptionCheckoutBusy ? .72 : 1 }}>{subscriptionCheckoutBusy ? "Abriendo Mercado Pago..." : "Pagar con Mercado Pago"}</button>
           <a href={getSubscriptionTransferUrl(comercio)} target="_blank" rel="noreferrer" style={{ minHeight: 46, display: "inline-flex", alignItems: "center", justifyContent: "center", borderRadius: 11, border: "1px solid #d8deeb", color: "#3157D6", background: "#ffffff", textDecoration: "none", fontWeight: 800 }}>Transferencia o manual</a>
         </div>
         <Btn onClick={logout}>Cerrar sesión</Btn>
@@ -8200,7 +8222,7 @@ export default function App() {
         <div style={{ fontWeight: 850, fontSize: 14 }}>{subscriptionNotice.title}</div>
         <div style={{ marginTop: 3, fontSize: 12.5, lineHeight: 1.45 }}>{subscriptionNotice.message}</div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
-          <a href={SUBSCRIPTION_MERCADO_PAGO_URL} target="_blank" rel="noreferrer" style={{ display: "inline-flex", alignItems: "center", minHeight: 32, padding: "0 10px", borderRadius: 8, color: "#ffffff", background: "#3157D6", textDecoration: "none", fontSize: 12, fontWeight: 800 }}>Renovar con Mercado Pago</a>
+          <button type="button" disabled={subscriptionCheckoutBusy} onClick={() => startMercadoPagoSubscription(Number(comercio.id))} style={{ display: "inline-flex", alignItems: "center", minHeight: 32, padding: "0 10px", border: 0, borderRadius: 8, color: "#ffffff", background: "#3157D6", textDecoration: "none", fontSize: 12, fontWeight: 800, cursor: subscriptionCheckoutBusy ? "wait" : "pointer", opacity: subscriptionCheckoutBusy ? .72 : 1 }}>{subscriptionCheckoutBusy ? "Abriendo..." : "Renovar con Mercado Pago"}</button>
           <a href={getSubscriptionTransferUrl(comercio)} target="_blank" rel="noreferrer" style={{ display: "inline-flex", alignItems: "center", minHeight: 32, padding: "0 10px", borderRadius: 8, border: "1px solid currentColor", color: "inherit", textDecoration: "none", fontSize: 12, fontWeight: 800 }}>Transferencia o manual</a>
         </div>
       </div>

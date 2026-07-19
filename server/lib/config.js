@@ -14,6 +14,9 @@ export const config = {
   },
   mercadoPago: {
     timeoutMs: Number(process.env.MP_TIMEOUT_MS || 20000),
+    subscriptionAccessToken: String(process.env.MP_SUBSCRIPTION_ACCESS_TOKEN || "").trim(),
+    subscriptionPlanId: String(process.env.MP_SUBSCRIPTION_PLAN_ID || "").trim(),
+    subscriptionWebhookSecret: String(process.env.MP_SUBSCRIPTION_WEBHOOK_SECRET || "").trim(),
   },
   webPush: {
     publicKey: String(process.env.WEB_PUSH_VAPID_PUBLIC_KEY || "").trim(),
