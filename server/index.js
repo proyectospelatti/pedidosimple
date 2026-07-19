@@ -5,7 +5,7 @@ import cors from "cors";
 import webpush from "web-push";
 import { fileURLToPath } from "node:url";
 import { config, hasMysqlConfig } from "./lib/config.js";
-import { query, queryOne } from "./lib/mysql.js";
+import { query, queryOne, transaction } from "./lib/mysql.js";
 import {
   formatMoney,
   isMercadoPagoMethod,
@@ -2587,63 +2587,88 @@ app.post("/api/public-register", async (req, res) => {
     if (password.length < 6 || password.length > 128) return fail(res, 400, "La contrasena debe tener entre 6 y 128 caracteres.");
     if (!canAttemptPublicRegistration(req.ip)) return fail(res, 429, "Alcanzaste el limite de intentos. Intenta nuevamente mas tarde.");
 
-    const [existingSlug, existingUser] = await Promise.all([
-      queryOne("SELECT id FROM comercios WHERE slug = ? LIMIT 1", [slug]),
-      queryOne("SELECT user_id FROM panel_users WHERE role = 'comercio' AND usuario = ? LIMIT 1", [usuario]),
-    ]);
-    if (existingSlug) return fail(res, 409, "Ya existe un comercio con ese nombre. Usa un nombre diferente.");
-    if (existingUser) return fail(res, 409, "Ese usuario ya esta en uso. Elige otro.");
-
-    // Algunas instalaciones creadas antes de la migracion no tienen la columna
-    // `id` configurada como AUTO_INCREMENT. Calculamos la proxima ID de forma
-    // explicita, igual que el alta desde el panel de superadmin.
-    const nextIdRow = await queryOne("SELECT COALESCE(MAX(id), 0) + 1 AS id FROM comercios");
-    const comercioId = Number(nextIdRow?.id || 0);
-    if (!Number.isFinite(comercioId) || comercioId <= 0) {
-      throw new Error("No se pudo generar la ID del comercio.");
-    }
-
     const passwordSalt = randomHex(16);
     const passwordHash = sha256Hex(`${passwordSalt}:${password}`);
-    const comercio = {
-      nombre,
-      siglas: publicComercioSiglas(nombre),
-      slug,
-      color: "#E6F1FB",
-      textColor: "#0C447C",
-      activo: true,
-      descripcion: "",
-      menu: [],
-      envios: [],
-      pagos: [],
-      contacto: {
-        instagram: "",
-        telefono: "",
-        direccion: "",
-        banner: "",
-        horarios: [],
-        transferencia: {},
-        adminAuth: { usuario, passwordHash, passwordSalt, activo: true },
-      },
-    };
-    const row = mapComercioModelToDbRow(comercio);
-    const trialEndsAt = addDaysIso(7);
-    await query(
-      "INSERT INTO comercios (id,nombre,siglas,slug,color,text_color,activo,descripcion,soft_deleted,soft_deleted_at,mitad_item_requerido,forzar_cierre,tiempo_cancelacion,contacto_json,menu_json,envios_json,pagos_json,menu_tema,menu_fuente,banner_estilo,logo_url,color_primario,color_texto,color_fondo,color_card,color_texto_general,color_borde_btn,subscription_status,trial_ends_at,paid_until,plan_id,billing_amount,billing_currency,subscription_notes) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-      [
-        comercioId, row.nombre, row.siglas, row.slug, row.color, row.text_color, row.activo, row.descripcion,
-        row.soft_deleted, row.soft_deleted_at, row.mitad_item_requerido, row.forzar_cierre, row.tiempo_cancelacion,
-        row.contacto_json, row.menu_json, row.envios_json, row.pagos_json, row.menu_tema, row.menu_fuente,
-        row.banner_estilo, row.logo_url, row.color_primario, row.color_texto, row.color_fondo, row.color_card,
-        row.color_texto_general, row.color_borde_btn, "trial", formatMysqlDate(trialEndsAt), null, "pedidos", 0, "ARS", null,
-      ],
-    );
-    await query(
-      "INSERT INTO panel_users (user_id,role,comercio_id,nombre,usuario,password_hash,password_salt,activo) VALUES (?,?,?,?,?,?,?,1)",
-      [`comercio:${comercioId}`, "comercio", comercioId, nombre, usuario, passwordHash, passwordSalt],
-    );
-    return ok(res, { comercioId, nombre, usuario, trialEndsAt, menuUrl: `/menu/${slug}` });
+    const registration = await transaction(async (execute) => {
+      const one = async (sql, params) => {
+        const rows = await execute(sql, params);
+        return Array.isArray(rows) ? rows[0] || null : null;
+      };
+      const existingSlug = await one("SELECT id,nombre,slug,trial_ends_at FROM comercios WHERE slug = ? LIMIT 1", [slug]);
+      const existingUser = await one("SELECT user_id,comercio_id FROM panel_users WHERE role = 'comercio' AND usuario = ? LIMIT 1", [usuario]);
+
+      // Si una respuesta anterior se interrumpio entre ambos INSERT, el reintento
+      // completa el acceso del comercio en lugar de dejarlo creado sin poder entrar.
+      if (existingSlug) {
+        if (existingUser && Number(existingUser.comercio_id) === Number(existingSlug.id)) {
+          return { comercioId: Number(existingSlug.id), nombre: existingSlug.nombre, usuario, trialEndsAt: existingSlug.trial_ends_at, menuUrl: `/menu/${existingSlug.slug}`, alreadyRegistered: true };
+        }
+        if (!existingUser) {
+          await execute(
+            "INSERT INTO panel_users (user_id,role,comercio_id,nombre,usuario,password_hash,password_salt,activo) VALUES (?,?,?,?,?,?,?,1) ON DUPLICATE KEY UPDATE nombre=VALUES(nombre),usuario=VALUES(usuario),password_hash=VALUES(password_hash),password_salt=VALUES(password_salt),activo=1,updated_at=CURRENT_TIMESTAMP",
+            [`comercio:${existingSlug.id}`, "comercio", existingSlug.id, existingSlug.nombre, usuario, passwordHash, passwordSalt],
+          );
+          return { comercioId: Number(existingSlug.id), nombre: existingSlug.nombre, usuario, trialEndsAt: existingSlug.trial_ends_at, menuUrl: `/menu/${existingSlug.slug}`, recovered: true };
+        }
+        const error = new Error("Ya existe un comercio con ese nombre. Usa un nombre diferente.");
+        error.code = "PUBLIC_REGISTER_DUPLICATE";
+        throw error;
+      }
+      if (existingUser) {
+        const error = new Error("Ese usuario ya esta en uso. Elige otro.");
+        error.code = "PUBLIC_REGISTER_DUPLICATE";
+        throw error;
+      }
+
+      // Algunas instalaciones creadas antes de la migracion no tienen la columna
+      // `id` configurada como AUTO_INCREMENT. Calculamos la proxima ID de forma
+      // explicita, igual que el alta desde el panel de superadmin.
+      const lastComercio = await one("SELECT id FROM comercios ORDER BY id DESC LIMIT 1 FOR UPDATE", []);
+      const comercioId = Number(lastComercio?.id || 0) + 1;
+      if (!Number.isFinite(comercioId) || comercioId <= 0) throw new Error("No se pudo generar la ID del comercio.");
+
+      const comercio = {
+        nombre,
+        siglas: publicComercioSiglas(nombre),
+        slug,
+        color: "#E6F1FB",
+        textColor: "#0C447C",
+        activo: true,
+        descripcion: "",
+        menu: [],
+        envios: [],
+        pagos: [],
+        contacto: {
+          instagram: "",
+          telefono: "",
+          direccion: "",
+          banner: "",
+          horarios: [],
+          transferencia: {},
+          adminAuth: { usuario, passwordHash, passwordSalt, activo: true },
+        },
+      };
+      const row = mapComercioModelToDbRow(comercio);
+      const trialEndsAt = addDaysIso(7);
+      await execute(
+        "INSERT INTO comercios (id,nombre,siglas,slug,color,text_color,activo,descripcion,soft_deleted,soft_deleted_at,mitad_item_requerido,forzar_cierre,tiempo_cancelacion,contacto_json,menu_json,envios_json,pagos_json,menu_tema,menu_fuente,banner_estilo,logo_url,color_primario,color_texto,color_fondo,color_card,color_texto_general,color_borde_btn,subscription_status,trial_ends_at,paid_until,plan_id,billing_amount,billing_currency,subscription_notes) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        [
+          comercioId, row.nombre, row.siglas, row.slug, row.color, row.text_color, row.activo, row.descripcion,
+          row.soft_deleted, row.soft_deleted_at, row.mitad_item_requerido, row.forzar_cierre, row.tiempo_cancelacion,
+          row.contacto_json, row.menu_json, row.envios_json, row.pagos_json, row.menu_tema, row.menu_fuente,
+          row.banner_estilo, row.logo_url, row.color_primario, row.color_texto, row.color_fondo, row.color_card,
+          row.color_texto_general, row.color_borde_btn, "trial", formatMysqlDate(trialEndsAt), null, "pedidos", 0, "ARS", null,
+        ],
+      );
+      await execute(
+        "INSERT INTO panel_users (user_id,role,comercio_id,nombre,usuario,password_hash,password_salt,activo) VALUES (?,?,?,?,?,?,?,1)",
+        [`comercio:${comercioId}`, "comercio", comercioId, nombre, usuario, passwordHash, passwordSalt],
+      );
+      return { comercioId, nombre, usuario, trialEndsAt, menuUrl: `/menu/${slug}` };
+    });
+    return ok(res, registration);
   } catch (error) {
+    if (error?.code === "PUBLIC_REGISTER_DUPLICATE") return fail(res, 409, error.message);
     if (error?.code === "ER_DUP_ENTRY") return fail(res, 409, "Ese nombre de comercio o usuario ya esta en uso.");
     return fail(res, 500, "No se pudo crear el comercio. Intenta nuevamente.", error?.message || error);
   }
