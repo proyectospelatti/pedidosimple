@@ -6624,6 +6624,30 @@ export default function App() {
       </Modal>;
     }
 
+    if (modal === "customTheme") {
+      const colors = [
+        { key: "colorFondo", label: "Fondo" },
+        { key: "colorCard", label: "Tarjetas" },
+        { key: "colorPrimario", label: "Botones" },
+        { key: "colorTexto", label: "Texto de botones" },
+        { key: "colorTextoGeneral", label: "Texto general" },
+        { key: "colorBordeBtn", label: "Bordes" },
+      ];
+      return <Modal title="Paleta personalizada" onClose={() => { setModal(null); setForm({}); }} size={460}>
+        <div style={{ fontSize: 13, color: "var(--color-text-secondary)", lineHeight: 1.45, marginBottom: 4 }}>Elegí los colores del menú. Los cambios se aplican al guardar.</div>
+        <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 10 }}>
+          {colors.map(({ key, label }) => <label key={key} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "10px 12px", border: "1px solid var(--color-border-tertiary)", borderRadius: 10, fontSize: 13 }}>
+            <span>{label}</span>
+            <input type="color" value={form[key] || "#FFFFFF"} onChange={e => setForm(prev => ({ ...prev, [key]: e.target.value }))} style={{ width: 38, height: 30, padding: 0, border: "none", background: "transparent", cursor: "pointer" }} />
+          </label>)}
+        </div>
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 16 }}>
+          <Btn onClick={() => { setModal(null); setForm({}); }}>Cancelar</Btn>
+          <Btn primary onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } upd(cid, c => ({ ...c, ...form, menuTema: "moderno", menuPaletaPreset: "personalizado" })); setModal(null); setForm({}); }}>Guardar paleta</Btn>
+        </div>
+      </Modal>;
+    }
+
     if (modal === "addItem" || modal === "editItem") {
       const isEdit = modal === "editItem";
       const categoriasDisponibles = getMenuCategorias(comercio);
@@ -8463,7 +8487,8 @@ export default function App() {
               type="button"
               onClick={() => {
                 if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
-                upd(cid, c => ({ ...c, menuPaletaPreset: "personalizado", menuTema: "moderno" }));
+                setForm({ menuTema: "moderno", colorFondo: comercio?.colorFondo || "#FFFFFF", colorCard: comercio?.colorCard || "#FFFFFF", colorPrimario: comercio?.colorPrimario || "#1D9E75", colorTexto: comercio?.colorTexto || "#FFFFFF", colorTextoGeneral: comercio?.colorTextoGeneral || "#172B4D", colorBordeBtn: comercio?.colorBordeBtn || "#1D9E75" });
+                setModal("customTheme");
               }}
               style={{
                 textAlign: "left",
@@ -8483,15 +8508,6 @@ export default function App() {
               <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 4, lineHeight: 1.35 }}>Elegí manualmente los colores del menú.</div>
             </button>
           </div>
-          {activeMenuColorPresetId === "personalizado" && <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr 1fr" : "repeat(3, minmax(0, 1fr))", gap: 10, padding: 12, borderRadius: 12, background: "var(--color-background-secondary)", border: "1px solid var(--color-border-tertiary)" }}>
-            {[{ key: "colorFondo", label: "Fondo", fallback: "#FFFFFF" }, { key: "colorCard", label: "Tarjetas", fallback: "#FFFFFF" }, { key: "colorPrimario", label: "Botones", fallback: "#1D9E75" }, { key: "colorTexto", label: "Texto botones", fallback: "#FFFFFF" }, { key: "colorTextoGeneral", label: "Texto general", fallback: "#172B4D" }, { key: "colorBordeBtn", label: "Bordes", fallback: "#1D9E75" }].map(({ key, label, fallback }) => {
-              const value = comercio?.[key] || fallback;
-              return <label key={key} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "var(--color-text-secondary)" }}>
-                <input type="color" value={value} disabled={!menuEditMode} onChange={e => upd(cid, c => ({ ...c, menuPaletaPreset: "personalizado", menuTema: "moderno", [key]: e.target.value }))} style={{ width: 32, height: 28, padding: 0, border: "none", background: "transparent", cursor: menuEditMode ? "pointer" : "not-allowed" }} />
-                <span>{label}</span>
-              </label>;
-            })}
-          </div>}
           <div style={{ display: "flex", justifyContent: "flex-end" }}>
             <Btn
               small
