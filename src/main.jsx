@@ -5,6 +5,18 @@ import './index.css'
 import App from './app.jsx'
 import { createAppTheme } from './theme/muiTheme'
 
+if (typeof window !== 'undefined') {
+  window.addEventListener('vite:preloadError', (event) => {
+    // Un deploy puede eliminar chunks con hash que una pestaña abierta todavía
+    // intenta cargar. Recargamos una sola vez para obtener el manifiesto nuevo.
+    event.preventDefault()
+    const reloadKey = 'pedidosimple_dynamic_import_reload'
+    if (window.sessionStorage.getItem(reloadKey)) return
+    window.sessionStorage.setItem(reloadKey, '1')
+    window.location.reload()
+  })
+}
+
 function AppWithTheme() {
   const theme = useMemo(() => createAppTheme('light'), [])
 

@@ -5,7 +5,7 @@ const SUPPORT_URL = "https://wa.me/542352487435?text=Hola%2C%20quiero%20conocer%
 const BENEFITS = [
   { number: "01", title: "Tu menú, tu marca", text: "Un enlace propio para compartir por WhatsApp, Instagram o código QR." },
   { number: "02", title: "Pedidos ordenados", text: "Productos, notas, pagos y estados claros para cocina y mostrador." },
-  { number: "03", title: "Equipo conectado", text: "Comercio, delivery y mozos trabajan con accesos pensados para su tarea." },
+  { number: "03", title: "Delivery en ruta", text: "Asigná pedidos a tus repartidores y seguí cada entrega hasta que llega al cliente." },
 ];
 
 const FAQS = [
@@ -60,7 +60,7 @@ function Hero() {
       <div className="hero-copy" data-reveal>
         <span className="eyebrow">Para restaurantes y comercios gastronómicos</span>
         <h1>Tu <em>menú digital</em> listo para recibir pedidos.</h1>
-        <p>Creá un menú online o menú virtual con tu marca. Recibí pedidos directos y organizá cocina, delivery y mesas desde un solo panel.</p>
+        <p>Creá un menú online o menú virtual con tu marca. Recibí pedidos directos y organizá cocina, delivery y retiro desde un solo panel.</p>
         <div className="hero-buttons"><a className="button-primary" href="/crear-comercio">Crear mi comercio <Arrow /></a><a className="button-text" href="#plan">Ver el plan <span>↓</span></a></div>
         <div className="hero-proof"><span><b>7 días</b> de prueba gratis</span><span><b>0%</b> de comisión por pedido</span></div>
       </div>
@@ -90,7 +90,7 @@ function Intro() {
 function MenuDigital() {
   return <section id="menu-digital" className="menu-section"><div className="ps-shell menu-grid">
     <div className="menu-image" data-reveal><img src="/landing-kitchen-premium.jpg" alt="Cocina recibiendo pedidos de un menú online" loading="lazy" /><div className="menu-image-label"><span>Pedidos claros</span><strong>Sin mensajes cruzados</strong></div></div>
-    <div className="menu-copy" data-reveal><span className="eyebrow">Menú digital, online o virtual</span><h2>Elegí cómo lo llama tu comercio. Tus clientes solo tienen que pedir.</h2><p>PedidoSimple transforma el link de tu menú en una experiencia de compra simple y en una operación ordenada para el local.</p><ul><li><b>Compartí</b> tu menú por QR, redes o WhatsApp.</li><li><b>Actualizá</b> productos, precios, horarios y promociones.</li><li><b>Gestioná</b> delivery, retiro y mesas desde el mismo lugar.</li></ul></div>
+    <div className="menu-copy" data-reveal><span className="eyebrow">Menú digital, online o virtual</span><h2>Elegí cómo lo llama tu comercio. Tus clientes solo tienen que pedir.</h2><p>PedidoSimple transforma el link de tu menú en una experiencia de compra simple y en una operación ordenada para el local.</p><ul><li><b>Compartí</b> tu menú por QR, redes o WhatsApp.</li><li><b>Actualizá</b> productos, precios, horarios y promociones.</li><li><b>Asigná</b> cada pedido de delivery a un repartidor y seguí su entrega.</li></ul></div>
   </div></section>;
 }
 
@@ -110,7 +110,7 @@ function Closing() {
 }
 
 function Footer() {
-  return <footer className="ps-footer"><div className="ps-shell footer-inner"><Logo /><div className="footer-links"><a href="/login">Comercio</a><a href="/delivery">Delivery</a><a href="/mozo">Mozo</a><a href={SUPPORT_URL} target="_blank" rel="noreferrer">Soporte</a></div><small>© {new Date().getFullYear()} PedidoSimple</small></div></footer>;
+  return <footer className="ps-footer"><div className="ps-shell footer-inner"><Logo /><div className="footer-links"><a href="/login">Comercio</a><a href="/delivery">Delivery</a><a href={SUPPORT_URL} target="_blank" rel="noreferrer">Soporte</a></div><small>© {new Date().getFullYear()} PedidoSimple</small></div></footer>;
 }
 
 export default function Landing() {

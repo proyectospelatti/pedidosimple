@@ -76,6 +76,10 @@ import VisibilityRoundedIcon from "@mui/icons-material/VisibilityRounded";
 import VisibilityOffRoundedIcon from "@mui/icons-material/VisibilityOffRounded";
 import ArrowForwardRoundedIcon from "@mui/icons-material/ArrowForwardRounded";
 
+// Se mantiene el codigo de mesas para una futura etapa, pero no se expone
+// ni permite acceder mientras la funcionalidad esta pausada.
+const MESAS_FEATURE_ENABLED = false;
+
 const LazyVistaPedidos = lazy(() => import("./views/VistaPedidos"));
 const LazyVistaCliente = lazy(() => import("./views/VistaCliente"));
 const LazyVistaSeguimiento = lazy(() => import("./views/VistaSeguimiento"));
@@ -761,7 +765,7 @@ function getDateInputAfterMonths(months) {
 }
 
 function isMesasFeatureEnabled(comercio) {
-  if (!comercio) return false;
+  if (!MESAS_FEATURE_ENABLED || !comercio) return false;
   return comercio?.mesasHabilitadas !== false && comercio?.contacto?.mesasHabilitadas !== false;
 }
 
@@ -3283,7 +3287,7 @@ function LoginScreen({ onLogin, users }) {
     subtitle="Ingresá para gestionar pedidos, menú y equipo desde un solo lugar."
     footer={<>
       <AuthLinkButton themeName="admin" onClick={() => { if (typeof window !== "undefined") window.location.href = "/delivery"; }}>Soy repartidor</AuthLinkButton>
-      <AuthLinkButton themeName="admin" onClick={() => { if (typeof window !== "undefined") window.location.href = "/mozo"; }}>Soy mozo</AuthLinkButton>
+      {MESAS_FEATURE_ENABLED && <AuthLinkButton themeName="admin" onClick={() => { if (typeof window !== "undefined") window.location.href = "/mozo"; }}>Soy mozo</AuthLinkButton>}
     </>}
   >
     <AuthField themeName="admin" label="Usuario" icon={<PersonRoundedIcon sx={{ fontSize: 20 }} />}>
@@ -3309,7 +3313,7 @@ function LoginScreen({ onLogin, users }) {
       <div style={{ textAlign: "center", marginTop: 16 }}>
         <button onClick={() => { if (typeof window !== "undefined") window.location.href = "/delivery"; }} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 12, color: "var(--color-text-secondary)", textDecoration: "underline" }}>¿Sos repartidor? Ingresá desde acá</button>
         <div style={{ height: 6 }} />
-        <button onClick={() => { if (typeof window !== "undefined") window.location.href = "/mozo"; }} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 12, color: "var(--color-text-secondary)", textDecoration: "underline" }}>¿Sos mozo? Ingresá desde acá</button>
+        {MESAS_FEATURE_ENABLED && <button onClick={() => { if (typeof window !== "undefined") window.location.href = "/mozo"; }} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 12, color: "var(--color-text-secondary)", textDecoration: "underline" }}>¿Sos mozo? Ingresá desde acá</button>}
       </div>
     </div>
   </div>;
@@ -6578,6 +6582,16 @@ export default function App() {
     return <SubscriptionPaymentSuccessScreen />;
   }
 
+  if (!MESAS_FEATURE_ENABLED && (isMozoRoute || isMesasRoute || session?.role === "mozo")) {
+    return withToasts(<div style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: "28px 16px", background: "var(--color-background-secondary)" }}>
+      <div style={{ ...S.card, width: "min(440px, 100%)", padding: "30px 26px", display: "grid", gap: 12, textAlign: "center" }}>
+        <div style={{ fontSize: 20, fontWeight: 800 }}>Sistema de mesas próximamente</div>
+        <div style={{ fontSize: 14, lineHeight: 1.55, color: "var(--color-text-secondary)" }}>Estamos enfocando PedidoSimple en menú online, pedidos y delivery. El sistema de salón volverá en una próxima etapa.</div>
+        <a href="/" style={{ display: "inline-flex", justifyContent: "center", alignItems: "center", minHeight: 42, borderRadius: 9, background: "#3157D6", color: "#ffffff", textDecoration: "none", fontWeight: 800 }}>Volver al inicio</a>
+      </div>
+    </div>);
+  }
+
   if (!session || (isDeliveryRoute && session.role !== "delivery") || (isMozoRoute && session.role !== "mozo")) {
     if (isDeliveryRoute) {
       const staffComercio = staffSlug ? data.find(c => c.slug === staffSlug) : null;
@@ -6638,7 +6652,7 @@ export default function App() {
           <Chip c={dbEnabled ? "green" : "gray"} small>{dbEnabled ? "Online" : "Local"}</Chip>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: isMobile ? "stretch" : "flex-end" }}>
-          {(session.role === "comercio" || session.role === "superadmin" || session.role === "mozo") && <Btn small full={isMobile} onClick={() => {
+          {MESAS_FEATURE_ENABLED && (session.role === "comercio" || session.role === "superadmin" || session.role === "mozo") && <Btn small full={isMobile} onClick={() => {
             const targetComercio = session.role === "superadmin"
               ? (
                 (Number.isFinite(Number(cid)) && Number(cid) > 0
@@ -8097,13 +8111,13 @@ export default function App() {
     <SectionHeader title="Comercios" subtitle={`${comerciosVisibles.length} comercios registrados, ${pedidosVisibles.length} pedidos totales`} sx={{ mb: 2.25 }} actions={<PrimaryButton small onClick={() => { setForm({ nombre: "", siglas: "", descripcion: "", color: PALETA[0].color, textColor: PALETA[0].text }); setModal("addComercio"); }}>+ Nuevo comercio</PrimaryButton>} />
     <div style={{ display: "grid", gap: 10, marginBottom: 24 }}>{comerciosVisibles.map(c => <AppCard key={c.id} sx={{ p: "16px 18px", display: "flex", alignItems: isMobile ? "flex-start" : "center", flexWrap: isMobile ? "wrap" : "nowrap", gap: 1.75 }}>
       <Avatar siglas={c.siglas} color={c.color} textColor={c.textColor} />
-      <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 500, fontSize: 15, marginBottom: 5 }}>{c.nombre}</div><div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}><Chip c="gray" small>{c.menu.length} productos</Chip><Chip c="gray" small>{pedidosVisibles.filter(p => p.comercioId === c.id && !isPedidoFinalizado(p)).length} pedidos activos</Chip><Chip c={c.activo ? "green" : "red"} small>{c.activo ? "Activo" : "Inactivo"}</Chip><Chip c={isMesasFeatureEnabled(c) ? "blue" : "gray"} small>{isMesasFeatureEnabled(c) ? "Mesas on" : "Mesas off"}</Chip><Chip c={(c.subscription?.status || c.subscriptionStatus) === "active" ? "green" : (c.subscription?.status || c.subscriptionStatus) === "trial" ? "blue" : "red"} small>{{ trial: "Prueba", active: "Suscripcion activa", past_due: "Suscripcion vencida", suspended: "Suspendida", cancelled: "Cancelada" }[c.subscription?.status || c.subscriptionStatus] || "Suscripcion activa"}</Chip></div></div>
+      <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 500, fontSize: 15, marginBottom: 5 }}>{c.nombre}</div><div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}><Chip c="gray" small>{c.menu.length} productos</Chip><Chip c="gray" small>{pedidosVisibles.filter(p => p.comercioId === c.id && !isPedidoFinalizado(p)).length} pedidos activos</Chip><Chip c={c.activo ? "green" : "red"} small>{c.activo ? "Activo" : "Inactivo"}</Chip>{MESAS_FEATURE_ENABLED && <Chip c={isMesasFeatureEnabled(c) ? "blue" : "gray"} small>{isMesasFeatureEnabled(c) ? "Mesas on" : "Mesas off"}</Chip>}<Chip c={(c.subscription?.status || c.subscriptionStatus) === "active" ? "green" : (c.subscription?.status || c.subscriptionStatus) === "trial" ? "blue" : "red"} small>{{ trial: "Prueba", active: "Suscripcion activa", past_due: "Suscripcion vencida", suspended: "Suspendida", cancelled: "Cancelada" }[c.subscription?.status || c.subscriptionStatus] || "Suscripcion activa"}</Chip></div></div>
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0, flexWrap: "wrap", width: isMobile ? "100%" : "auto", justifyContent: "flex-start" }}>
         <Toggle val={c.activo} onChange={v => upd(c.id, x => ({ ...x, activo: v }))} />
-        <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "6px 10px", borderRadius: 999, border: "1px solid var(--color-border-secondary)", background: "var(--color-background-secondary)" }}>
+        {MESAS_FEATURE_ENABLED && <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "6px 10px", borderRadius: 999, border: "1px solid var(--color-border-secondary)", background: "var(--color-background-secondary)" }}>
           <span style={{ fontSize: 12, color: "var(--color-text-secondary)", fontWeight: 600 }}>Mesas</span>
           <Toggle val={isMesasFeatureEnabled(c)} onChange={v => upd(c.id, x => ({ ...x, mesasHabilitadas: v, contacto: { ...normalizeComercioContacto(x.contacto), mesasHabilitadas: v } }))} />
-        </div>
+        </div>}
         <Btn small onClick={() => { setForm({ nombre: c.nombre, siglas: c.siglas, descripcion: c.descripcion || "", color: c.color, textColor: c.textColor, menuTema: c.menuTema || "clasico", menuFuente: c.menuFuente || "default", bannerEstilo: c.bannerEstilo || "completo", logoUrl: c.logoUrl || "", colorPrimario: c.colorPrimario || null, colorTexto: c.colorTexto || null, colorFondo: c.colorFondo || null, colorCard: c.colorCard || null, colorTextoGeneral: c.colorTextoGeneral || null, colorBordeBtn: c.colorBordeBtn || null }); setEditId(c.id); setModal("editComercio"); }}>Editar</Btn>
         <Btn small onClick={() => openSubscriptionModal(c.id)}>Suscripcion</Btn>
         <Btn small onClick={() => openPasswordModal(c.id)}>Contrasena</Btn>
@@ -8297,7 +8311,7 @@ export default function App() {
             setMobileAdminMenuOpen(false);
             setShowMenuQrModal(true);
           }}>QR</Btn>
-          <Btn small full={isMobile} onClick={() => {
+          {MESAS_FEATURE_ENABLED && <Btn small full={isMobile} onClick={() => {
             if (!isMesasFeatureEnabled(comercio)) {
               notify("El sistema de mesas no esta habilitado para este comercio.", "warning");
               return;
@@ -8307,7 +8321,7 @@ export default function App() {
             if (typeof window !== "undefined") window.history.pushState({}, "", "/mesas");
             setIsMozoRoute(false);
             setIsMesasRoute(true);
-          }}>Mesas</Btn>
+          }}>Mesas</Btn>}
           {tab === "edicion" && <Btn small full={isMobile} primary={!menuEditMode} onClick={() => { setMenuEditMode(v => !v); setMobileAdminMenuOpen(false); }}>{menuEditMode ? "Bloquear edicion" : "Editar"}</Btn>}
           <Btn ghost small full={isMobile} onClick={logout}>Salir</Btn>
         </div>
@@ -8953,10 +8967,10 @@ export default function App() {
       <AppCard sx={{ p: "16px 18px" }}>
         <div style={{ fontSize: 15, fontWeight: 800, color: "var(--color-text-primary)" }}>Usuarios y accesos</div>
         <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3 }}>
-          Repartidores y mozos quedan separados del resto de ajustes para que el alta de equipo sea mas rapida.
+          Gestioná los repartidores que reciben y entregan los pedidos del comercio.
         </div>
       </AppCard>
-      <MozoUserCard comercioId={cid} users={users} setUsers={setUsers} notify={notify} />
+      {MESAS_FEATURE_ENABLED && <MozoUserCard comercioId={cid} users={users} setUsers={setUsers} notify={notify} />}
       <DeliveryUserCard comercioId={cid} users={users} setUsers={setUsers} notify={notify} />
     </div>}
 

@@ -34,6 +34,9 @@ const __dirname = path.dirname(__filename);
 const distDir = path.resolve(__dirname, "..", "dist");
 const app = express();
 const publicRegistrationAttempts = new Map();
+// Se conserva el codigo y los datos de mesas para retomarlos mas adelante,
+// pero la funcionalidad queda fuera de servicio en esta etapa del producto.
+const MESAS_FEATURE_ENABLED = false;
 
 app.use(cors({
   origin: true,
@@ -1938,6 +1941,7 @@ app.post("/api/auth/login", async (req, res) => {
 
 app.post("/api/auth/mozo/login", async (req, res) => {
   try {
+    if (!MESAS_FEATURE_ENABLED) return fail(res, 503, "El sistema de mesas esta temporalmente deshabilitado.");
     const comercioId = req.body?.comercioSlug ? await resolveComercioIdBySlug(req.body.comercioSlug) : null;
     const auth = {
       usuario: req.body?.usuario,
@@ -2005,6 +2009,11 @@ app.get("/api/users", async (req, res) => {
   } catch (error) {
     return fail(res, 500, "No se pudieron cargar los usuarios.", error?.message || error);
   }
+});
+
+app.use("/api/mesas", (req, res, next) => {
+  if (!MESAS_FEATURE_ENABLED) return fail(res, 503, "El sistema de mesas esta temporalmente deshabilitado.");
+  return next();
 });
 
 app.get("/api/mesas/:comercioId", async (req, res) => {
