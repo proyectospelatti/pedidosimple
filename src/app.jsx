@@ -4020,6 +4020,7 @@ export default function App() {
   const [form, setForm] = useState({});
   const [subscriptionPayments, setSubscriptionPayments] = useState([]);
   const [subscriptionBusy, setSubscriptionBusy] = useState(false);
+  const [deletingSubscriptionPaymentId, setDeletingSubscriptionPaymentId] = useState(null);
   const [subscriptionCheckoutBusy, setSubscriptionCheckoutBusy] = useState(false);
   const [subscriptionEmail, setSubscriptionEmail] = useState("");
   const [subscriptionEmailRequired, setSubscriptionEmailRequired] = useState(false);
@@ -4087,6 +4088,7 @@ export default function App() {
   const [menuQrLoading, setMenuQrLoading] = useState(false);
   const [menuQrError, setMenuQrError] = useState("");
   const [confirmAction, setConfirmAction] = useState(null);
+  const [confirmActionBusy, setConfirmActionBusy] = useState(false);
   const [toasts, setToasts] = useState([]);
   const hasPanelAuth = Boolean(session?.usuario && session?.authPassword);
   const canUsePedidosPanel = hasPanelAuth && session?.role !== "mozo";
@@ -4130,6 +4132,7 @@ export default function App() {
     setToasts(prev => prev.filter(t => t.id !== id));
   }
   function closeConfirmAction() {
+    if (confirmActionBusy) return;
     const action = confirmAction;
     if (typeof action?.onCancel === "function") action.onCancel();
     setConfirmAction(null);
@@ -4147,6 +4150,7 @@ export default function App() {
     });
   }
   function askConfirm({ title, message, confirmLabel, cancelLabel, onConfirm, onCancel, danger = true }) {
+    setConfirmActionBusy(false);
     setConfirmAction({
       title: String(title || "Confirmar accion"),
       message: String(message || ""),
@@ -4191,10 +4195,12 @@ export default function App() {
   }
   async function runConfirmAction() {
     const action = confirmAction;
-    if (!action) return;
+    if (!action || confirmActionBusy) return;
+    setConfirmActionBusy(true);
     try {
       await action.onConfirm();
     } finally {
+      setConfirmActionBusy(false);
       setConfirmAction(null);
     }
   }
@@ -6434,26 +6440,51 @@ export default function App() {
       notify("Configura la conexion al backend para eliminar pagos.", "error");
       return;
     }
-    setSubscriptionBusy(true);
-    const { data: result, error } = await deleteComercioPaymentSecure({
-      auth: panelAdminAuth,
-      comercioId: editId,
-      paymentId: payment.id,
-    });
-    setSubscriptionBusy(false);
-    if (error) { notify(error.message || "No se pudo eliminar el pago.", "error"); return; }
-    if (result?.comercio) {
-      const updated = normalizeComercioModel(result.comercio);
-      setData(prev => prev.map(c => Number(c.id) === Number(editId) ? updated : c));
-      setForm(prev => ({
-        ...prev,
-        subscriptionStatus: updated.subscriptionStatus || "past_due",
-        paidUntil: updated.paidUntil ? String(updated.paidUntil).slice(0, 10) : "",
-        paymentUntil: updated.paidUntil ? String(updated.paidUntil).slice(0, 10) : "",
-      }));
+    const comercioId = Number(editId);
+    const paymentId = Number(payment?.id);
+    if (!Number.isFinite(comercioId) || comercioId <= 0 || !Number.isFinite(paymentId) || paymentId <= 0) {
+      notify("No se pudo identificar el pago a eliminar. Volvé a abrir la suscripcion e intentá de nuevo.", "error");
+      return;
     }
-    setSubscriptionPayments(Array.isArray(result?.payments) ? result.payments : []);
-    notify("Pago eliminado y vigencia recalculada.", "success");
+
+    const previousPayments = subscriptionPayments;
+    const remainingPayments = previousPayments.filter(entry => Number(entry?.id) !== paymentId);
+    // La respuesta del servidor puede llegar con una lista anterior por una sincronizacion demorada.
+    // Sacamos el pago enseguida y lo restauramos solo si la eliminacion falla.
+    setSubscriptionPayments(remainingPayments);
+    setDeletingSubscriptionPaymentId(paymentId);
+    setSubscriptionBusy(true);
+    try {
+      const { data: result, error } = await deleteComercioPaymentSecure({
+        auth: panelAdminAuth,
+        comercioId,
+        paymentId,
+      });
+      if (error) {
+        setSubscriptionPayments(previousPayments);
+        notify(error.message || "No se pudo eliminar el pago.", "error");
+        return;
+      }
+      if (result?.comercio) {
+        const updated = normalizeComercioModel(result.comercio);
+        setData(prev => prev.map(c => Number(c.id) === comercioId ? updated : c));
+        setForm(prev => ({
+          ...prev,
+          subscriptionStatus: updated.subscriptionStatus || "past_due",
+          paidUntil: updated.paidUntil ? String(updated.paidUntil).slice(0, 10) : "",
+          paymentUntil: updated.paidUntil ? String(updated.paidUntil).slice(0, 10) : "",
+        }));
+      }
+      const serverPayments = Array.isArray(result?.payments) ? result.payments : remainingPayments;
+      setSubscriptionPayments(serverPayments.filter(entry => Number(entry?.id) !== paymentId));
+      notify("Pago eliminado y vigencia recalculada.", "success");
+    } catch (error) {
+      setSubscriptionPayments(previousPayments);
+      notify(error?.message || "No se pudo eliminar el pago.", "error");
+    } finally {
+      setSubscriptionBusy(false);
+      setDeletingSubscriptionPaymentId(null);
+    }
   }
 
   async function startMercadoPagoSubscription(comercioId) {
@@ -6994,9 +7025,12 @@ export default function App() {
           <div style={{ borderTop: "1px solid var(--color-border-tertiary)" }} />
           <div style={{ display: "grid", gap: 8 }}>
             <div style={{ fontSize: 14, fontWeight: 800 }}>Historial de pagos</div>
-            {subscriptionPayments.length === 0 ? <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Todavia no hay pagos registrados.</div> : subscriptionPayments.map(payment => <div key={payment.id} style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "minmax(110px, 1fr) 1fr 1fr auto", gap: 8, alignItems: "center", padding: "9px 10px", borderRadius: 9, background: "var(--color-background-secondary)", fontSize: 12 }}>
-              <strong>$ {Number(payment.amount || 0).toLocaleString("es-AR")} {payment.currency}</strong><span>{payment.paymentMethod}</span><span style={{ color: "var(--color-text-secondary)" }}>Hasta {payment.periodUntil ? new Date(payment.periodUntil).toLocaleDateString("es-AR") : "-"}{payment.reference ? ` · ${payment.reference}` : ""}</span><Btn small danger ghost disabled={subscriptionBusy} onClick={() => askConfirm({ title: "Eliminar pago", message: "Se eliminara este pago registrado y la vigencia del comercio se recalculara con los pagos restantes.", confirmLabel: "Eliminar pago", onConfirm: () => deleteComercioPayment(payment), danger: true })}>Eliminar</Btn>
-            </div>)}
+            {subscriptionPayments.length === 0 ? <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Todavia no hay pagos registrados.</div> : subscriptionPayments.map(payment => {
+              const isDeleting = Number(deletingSubscriptionPaymentId) === Number(payment.id);
+              return <div key={payment.id} aria-busy={isDeleting || undefined} style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "minmax(110px, 1fr) 1fr 1fr auto", gap: 8, alignItems: "center", padding: "9px 10px", borderRadius: 9, background: "var(--color-background-secondary)", fontSize: 12 }}>
+                <strong>$ {Number(payment.amount || 0).toLocaleString("es-AR")} {payment.currency}</strong><span>{payment.paymentMethod}</span><span style={{ color: "var(--color-text-secondary)" }}>Hasta {payment.periodUntil ? new Date(payment.periodUntil).toLocaleDateString("es-AR") : "-"}{payment.reference ? ` · ${payment.reference}` : ""}</span><Btn small danger ghost disabled={subscriptionBusy || isDeleting} onClick={() => askConfirm({ title: "Eliminar pago", message: "Se eliminara este pago registrado y la vigencia del comercio se recalculara con los pagos restantes.", confirmLabel: "Eliminar pago", onConfirm: () => deleteComercioPayment(payment), danger: true })}>{isDeleting ? "Eliminando..." : "Eliminar"}</Btn>
+              </div>;
+            })}
           </div>
         </div>
       </Modal>;
@@ -7385,6 +7419,7 @@ export default function App() {
       const unidadesPreview = buildUnidadesFromForm(form);
       const variantesSinPrecio = (form.variantes || []).filter(variant => String(variant?.nombre || "").trim() && normalizeMoney(variant?.precio) <= 0);
       const variantesSinNombre = (form.variantes || []).filter(variant => !String(variant?.nombre || "").trim() && String(variant?.precio || "").trim());
+      const hasPricedVariants = (form.variantes || []).some(variant => String(variant?.nombre || "").trim() && normalizeMoney(variant?.precio) > 0);
       const precioPreview = normalizeMoney(form.precio) || (unidadesPreview[0]?.precio || 0);
       const categoriaPreview = categoriaActual || (categoriaSelectValue !== "__nueva__" ? categoriaSelectValue : "Categoria");
       const nombrePreview = String(form.nombre || "").trim() || "Nombre del producto";
@@ -7568,7 +7603,7 @@ export default function App() {
           />}
         </Field>
         <Field label="Descripcion"><input value={form.descripcion || ""} onChange={e => setForm(f => ({ ...f, descripcion: e.target.value }))} placeholder="Descripcion breve" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
-        <Field label="Precio ($)"><input type="number" value={form.precio || ""} onChange={e => setForm(f => ({ ...f, precio: e.target.value }))} placeholder="0" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
+        <Field label={hasPricedVariants ? "Precio base ($)" : "Precio ($)"} hint={hasPricedVariants ? "Respaldo: el cliente ve y paga la variedad elegida." : "Precio para vender este producto sin variantes."}><input type="number" value={form.precio || ""} onChange={e => setForm(f => ({ ...f, precio: e.target.value }))} placeholder="0" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
         <div id="product-live-preview" style={{ border: "0.5px solid var(--color-border-secondary)", borderRadius: R.md, background: "var(--color-background-secondary)", padding: 12, display: "grid", gridTemplateColumns: isMobile ? "64px minmax(0, 1fr)" : "76px minmax(0, 1fr)", gap: 12, alignItems: "center" }}>
           <div style={{ width: isMobile ? 64 : 76, height: isMobile ? 64 : 76, borderRadius: R.md, overflow: "hidden", background: "var(--color-background-primary)", border: "0.5px solid var(--color-border-tertiary)", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--color-text-tertiary)", fontSize: 11, fontWeight: 700 }}>
             {form.imagen ? <img src={form.imagen} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} /> : "IMG"}
@@ -7718,6 +7753,9 @@ export default function App() {
         </Field>
         <Field label="Variantes / Opciones" hint={form.grupoVolumen ? "Opcional. Si este producto participa en combos, podés indicar cuántas unidades aporta cada variante." : "Opcional. Ej: Unidad, Media docena, Docena. El cliente elige al agregar."}>
           <div style={{ display: "grid", gap: 6 }}>
+            {hasPricedVariants && <div style={{ padding: "8px 10px", borderRadius: 8, background: "#EEF6FF", border: "1px solid #BBD8FA", color: "#244F91", fontSize: 12, lineHeight: 1.4 }}>
+              Al tener variantes con precio, el cliente elige una y se cobra ese valor. El precio base solo queda como respaldo si no hubiera variantes disponibles.
+            </div>}
             <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
               {[
                 ["Unidad", "1"],
@@ -8178,14 +8216,14 @@ export default function App() {
 
   function renderConfirmActionModal() {
     if (!confirmAction) return null;
-    return <Modal title={confirmAction.title} onClose={closeConfirmAction} size={420}>
+    return <Modal title={confirmAction.title} onClose={confirmActionBusy ? () => {} : closeConfirmAction} size={420}>
       <div style={{ fontSize: 14, color: "var(--color-text-secondary)", lineHeight: 1.5 }}>
         {confirmAction.message}
       </div>
       <div style={{ display: "flex", gap: 10 }}>
-        {!confirmAction.alertOnly && <Btn full onClick={closeConfirmAction}>{confirmAction.cancelLabel || "Cancelar"}</Btn>}
-        <Btn danger={confirmAction.danger} primary={!confirmAction.danger} full onClick={runConfirmAction}>
-          {confirmAction.confirmLabel || "Confirmar"}
+        {!confirmAction.alertOnly && <Btn full disabled={confirmActionBusy} onClick={closeConfirmAction}>{confirmAction.cancelLabel || "Cancelar"}</Btn>}
+        <Btn danger={confirmAction.danger} primary={!confirmAction.danger} full disabled={confirmActionBusy} onClick={runConfirmAction}>
+          {confirmActionBusy ? "Procesando..." : (confirmAction.confirmLabel || "Confirmar")}
         </Btn>
       </div>
     </Modal>;
