@@ -1627,6 +1627,11 @@ function isSignupPath(pathname) {
   const clean = raw.length > 1 ? raw.replace(/\/+$/, "") : raw;
   return /^\/crear-comercio$/i.test(clean);
 }
+function isSubscriptionSuccessPath(pathname) {
+  const raw = String(pathname || "/");
+  const clean = raw.length > 1 ? raw.replace(/\/+$/, "") : raw;
+  return /^\/suscripcion-exitosa$/i.test(clean);
+}
 function isAdminLoginPath(pathname) {
   const raw = String(pathname || "/");
   const clean = raw.length > 1 ? raw.replace(/\/+$/, "") : raw;
@@ -3383,6 +3388,33 @@ function PublicSignupScreen() {
   </AuthShell>;
 }
 
+function SubscriptionPaymentSuccessScreen() {
+  useEffect(() => {
+    document.title = "Suscripción recibida | PedidoSimple";
+    const robots = document.querySelector('meta[name="robots"]');
+    const previousRobots = robots?.getAttribute("content");
+    robots?.setAttribute("content", "noindex, nofollow");
+    return () => {
+      document.title = "PedidoSimple | Pedidos online para restaurantes sin comisiones";
+      if (previousRobots) robots?.setAttribute("content", previousRobots);
+    };
+  }, []);
+
+  return <div style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: "28px 16px", background: "radial-gradient(circle at 15% 10%, #dfe9ff 0%, transparent 34%), linear-gradient(145deg, #f8fafc, #eef5ff)" }}>
+    <main style={{ width: "100%", maxWidth: 520, padding: "36px 30px", textAlign: "center", background: "rgba(255,255,255,.94)", border: "1px solid #dce5f4", borderRadius: 26, boxShadow: "0 22px 60px rgba(43, 69, 124, .14)", display: "grid", gap: 18 }}>
+      <div style={{ width: 66, height: 66, margin: "0 auto", display: "grid", placeItems: "center", borderRadius: "50%", color: "#16765a", background: "#e4f7ef", fontSize: 32, fontWeight: 800 }}>✓</div>
+      <div style={{ display: "grid", gap: 10 }}>
+        <h1 style={{ margin: 0, fontSize: 24, lineHeight: 1.15, fontWeight: 800, color: "#17224a" }}>Recibimos tu suscripción</h1>
+        <p style={{ margin: 0, color: "#5d6785", fontSize: 15, lineHeight: 1.6 }}>Estamos confirmando el pago y activaremos tu plan. Si necesitás ayuda, escribinos por WhatsApp.</p>
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+        <a href="/login" style={{ minHeight: 46, display: "inline-flex", alignItems: "center", justifyContent: "center", borderRadius: 12, color: "#ffffff", background: "#3157d6", textDecoration: "none", fontWeight: 800 }}>Iniciar sesión</a>
+        <a href="https://wa.me/542352487435" target="_blank" rel="noreferrer" style={{ minHeight: 46, display: "inline-flex", alignItems: "center", justifyContent: "center", borderRadius: 12, border: "1px solid #cfd9ed", color: "#3157d6", textDecoration: "none", fontWeight: 800 }}>Contactar soporte</a>
+      </div>
+    </main>
+  </div>;
+}
+
 //  DELIVERY LOGIN
 function DeliveryLoginScreen({ onLogin, users, comercio }) {
   const deliveryUsers = users.filter(x => x.role === "delivery");
@@ -3976,6 +4008,7 @@ export default function App() {
   const [isMozoRoute, setIsMozoRoute] = useState(() => typeof window !== "undefined" ? isMozoLoginPath(window.location.pathname) : false);
   const [isLoginRoute, setIsLoginRoute] = useState(() => typeof window !== "undefined" ? isAdminLoginPath(window.location.pathname) : false);
   const [isSignupRoute, setIsSignupRoute] = useState(() => typeof window !== "undefined" ? isSignupPath(window.location.pathname) : false);
+  const [isSubscriptionSuccessRoute, setIsSubscriptionSuccessRoute] = useState(() => typeof window !== "undefined" ? isSubscriptionSuccessPath(window.location.pathname) : false);
   const [isMesasRoute, setIsMesasRoute] = useState(() => typeof window !== "undefined" ? isMesasPath(window.location.pathname) : false);
   const [isLandingRoute, setIsLandingRoute] = useState(() => typeof window !== "undefined" ? isLandingPath(window.location.pathname) : false);
   const [lastTrackingByComercio, setLastTrackingByComercio] = useState(() => {
@@ -4599,6 +4632,7 @@ export default function App() {
       setIsMozoRoute(isMozoLoginPath(path));
       setIsLoginRoute(isAdminLoginPath(path));
       setIsSignupRoute(isSignupPath(path));
+      setIsSubscriptionSuccessRoute(isSubscriptionSuccessPath(path));
       setIsMesasRoute(isMesasPath(path));
       setIsLandingRoute(isLandingPath(path));
     };
@@ -6489,6 +6523,10 @@ export default function App() {
 
   if (isSignupRoute && !session) {
     return <PublicSignupScreen />;
+  }
+
+  if (isSubscriptionSuccessRoute) {
+    return <SubscriptionPaymentSuccessScreen />;
   }
 
   if (!session || (isDeliveryRoute && session.role !== "delivery") || (isMozoRoute && session.role !== "mozo")) {

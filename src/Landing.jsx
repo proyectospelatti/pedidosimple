@@ -18,41 +18,12 @@ const FLOW = [
   ["03", "Equipo entrega", "Delivery y salon trabajan con vistas propias."],
 ];
 
-const FEATURES = [
-  {
-    image: "/landing-kitchen-premium.jpg",
-    tag: "Cocina",
-    title: "Preparacion sin mensajes cruzados",
-    text: "Los pedidos entran con productos, notas, horarios y estados visibles para operar en hora pico.",
-  },
-  {
-    image: "/landing-delivery-premium.jpg",
-    tag: "Delivery",
-    title: "Repartos listos para salir",
-    text: "Cada repartidor ve solo lo asignado: direccion, importe, estado y siguiente accion.",
-  },
-  {
-    image: "/landing-hero-restaurant.jpg",
-    tag: "Mostrador",
-    title: "Control total del local",
-    text: "Pedidos online, mesas y seguimiento viven en el mismo sistema, con accesos separados.",
-  },
-];
-
 const PLANS = [
   {
     name: "Plan Pedidos",
-    price: "$15.000",
-    detail: "primer mes",
-    laterPrice: "$25.000 por mes",
-    items: ["Menu digital", "Panel de pedidos", "Seguimiento del cliente", "Acceso delivery"],
-  },
-  {
-    name: "Plan Pedidos + Mesas",
     price: "$25.000",
-    detail: "primer mes",
-    laterPrice: "$40.000 por mes",
-    items: ["Todo lo anterior", "Gestion de mesas", "Acceso mozo", "Salon y delivery unificados"],
+    detail: "por mes",
+    items: ["Menu digital", "Panel de pedidos", "Seguimiento del cliente", "Acceso delivery"],
   },
 ];
 
@@ -171,8 +142,7 @@ function Nav() {
           <LogoMark />
         </a>
         <nav className="desktop-nav" aria-label="Principal">
-          <a href="#sistema">Sistema</a>
-          <a href="#operacion">Operacion</a>
+          <a href="#sistema">Como funciona</a>
           <a href="#planes">Planes</a>
         </nav>
         <div className="desktop-actions">
@@ -190,8 +160,7 @@ function Nav() {
         </button>
       </div>
       <div className={`mobile-drawer${mobileOpen ? " is-open" : ""}`}>
-        <a href="#sistema" onClick={() => setMobileOpen(false)}>Sistema</a>
-        <a href="#operacion" onClick={() => setMobileOpen(false)}>Operacion</a>
+        <a href="#sistema" onClick={() => setMobileOpen(false)}>Como funciona</a>
         <a href="#planes" onClick={() => setMobileOpen(false)}>Planes</a>
         <MobileAccessLinks onNavigate={() => setMobileOpen(false)} />
       </div>
@@ -205,40 +174,30 @@ function Hero() {
       <div className="hero-backdrop" aria-hidden="true" />
       <div className="shell hero-grid">
         <div className="hero-copy" data-reveal>
-          <span className="kicker">Software gastronomico sin comisiones</span>
-          <h1>PedidoSimple</h1>
+          <span className="kicker">Pedidos online sin comision</span>
+          <h1>Tu restaurante vende directo, sin complicarse.</h1>
           <p className="hero-lede">
-            El sistema para vender por menu digital, ordenar cocina, manejar mesas y coordinar delivery
-            desde una experiencia clara para tu equipo.
+            Menu digital, pedidos, cocina, delivery y mesas en un solo sistema para comercios gastronomicos.
           </p>
           <div className="hero-actions">
             <a className="whatsapp-button" href="/crear-comercio">
               Crear mi comercio
               <small>7 dias gratis</small>
             </a>
-            <AccessMenu primary />
+            <a className="hero-login" href="/login">Ya tengo cuenta</a>
           </div>
         </div>
 
         <div className="command-panel" data-reveal>
           <div className="panel-header">
-            <span>Operacion activa</span>
-            <strong>Ahora</strong>
+            <span>Todo en un solo lugar</span>
+            <strong>PedidoSimple</strong>
           </div>
-          <div className="ticket active">
-            <span>#2384</span>
-            <strong>Pizza barbacoa + empanadas</strong>
-            <small>Preparando - Pago aprobado</small>
-          </div>
+          <div className="ticket active"><strong>Una operacion mas clara desde el primer pedido.</strong><small>Tu equipo ve solo lo que necesita para trabajar mejor.</small></div>
           <div className="mini-grid">
-            <div><strong>18</strong><span>pedidos</span></div>
-            <div><strong>6</strong><span>envios</span></div>
-            <div><strong>4</strong><span>mesas</span></div>
-          </div>
-          <div className="route-card">
-            <span>Delivery asignado</span>
-            <strong>Juan M.</strong>
-            <small>Sale en 12 min</small>
+            <div><strong>Menu</strong><span>digital propio</span></div>
+            <div><strong>Pedidos</strong><span>en tiempo real</span></div>
+            <div><strong>Equipo</strong><span>por roles</span></div>
           </div>
         </div>
       </div>
@@ -261,10 +220,9 @@ function SystemSection() {
       <div className="shell split-grid">
         <div className="section-copy" data-reveal>
           <span className="kicker">Un solo tablero</span>
-          <h2>Menos ruido para vender, preparar y entregar mejor.</h2>
+          <h2>Una herramienta clara para cada parte de tu negocio.</h2>
           <p>
-            PedidoSimple separa lo que ve cada rol y une la informacion que necesita el comercio:
-            pedidos, salon, repartos, estados y cobros.
+            Tu comercio recibe pedidos desde su propio menu y cada persona trabaja desde la vista que necesita.
           </p>
         </div>
         <div className="flow-stack">
@@ -283,23 +241,30 @@ function SystemSection() {
   );
 }
 
-function OperationSection() {
+function PricingSection() {
   return (
-    <section id="operacion" className="operation-section">
-      <div className="shell">
-        <div className="section-copy wide" data-reveal>
-          <span className="kicker">Operacion real</span>
-          <h2>Cocina, mostrador y delivery hablando el mismo idioma.</h2>
+    <section id="planes" className="pricing-section">
+      <div className="shell pricing-layout">
+        <div className="section-copy" data-reveal>
+          <span className="kicker">Planes simples</span>
+          <h2>Planes claros, sin comision por pedido.</h2>
+          <p>
+            Crea tu comercio en minutos y proba el sistema durante 7 dias. Si necesitas ayuda, tambien podes escribir por{" "}
+            <a href="https://wa.me/542352487435" target="_blank" rel="noreferrer">WhatsApp</a>.
+          </p>
         </div>
-        <div className="feature-gallery">
-          {FEATURES.map((feature, index) => (
-            <article key={feature.title} className={`feature-card feature-${index + 1}`} data-reveal>
-              <img src={feature.image} alt={feature.title} loading="lazy" />
-              <div>
-                <span>{feature.tag}</span>
-                <h3>{feature.title}</h3>
-                <p>{feature.text}</p>
+        <div className={`pricing-grid${PLANS.length === 1 ? " is-single" : ""}`}>
+          {PLANS.map((plan) => (
+            <article key={plan.name} className="pricing-card" data-reveal>
+              <span>{plan.name}</span>
+              <div className="price">
+                <strong>{plan.price}</strong>
+                <small>{plan.detail}</small>
               </div>
+              {plan.laterPrice && <div className="price-after">Luego {plan.laterPrice}</div>}
+              <ul>
+                {plan.items.map((item) => <li key={item}>{item}</li>)}
+              </ul>
             </article>
           ))}
         </div>
@@ -308,32 +273,18 @@ function OperationSection() {
   );
 }
 
-function PricingSection() {
+function FaqSection() {
   return (
-    <section id="planes" className="pricing-section">
-      <div className="shell pricing-layout">
-        <div className="section-copy" data-reveal>
-          <span className="kicker">Planes simples</span>
-          <h2>Elegis segun como trabaja tu local.</h2>
-          <p>
-            Crea tu comercio en minutos y proba el sistema durante 7 dias. Si necesitas ayuda, tambien podes escribir por{" "}
-            <a href="https://wa.me/542352487435" target="_blank" rel="noreferrer">WhatsApp</a>.
-          </p>
+    <section className="faq-section" aria-labelledby="preguntas-title">
+      <div className="shell faq-layout" data-reveal>
+        <div className="section-copy">
+          <span className="kicker">Preguntas frecuentes</span>
+          <h2 id="preguntas-title">Lo esencial, antes de empezar.</h2>
         </div>
-        <div className="pricing-grid">
-          {PLANS.map((plan) => (
-            <article key={plan.name} className="pricing-card" data-reveal>
-              <span>{plan.name}</span>
-              <div className="price">
-                <strong>{plan.price}</strong>
-                <small>{plan.detail}</small>
-              </div>
-              <div className="price-after">Luego {plan.laterPrice}</div>
-              <ul>
-                {plan.items.map((item) => <li key={item}>{item}</li>)}
-              </ul>
-            </article>
-          ))}
+        <div className="faq-list">
+          <details><summary>¿PedidoSimple cobra comision por pedido?</summary><p>No. Tu comercio recibe pedidos desde su propio menu digital sin comision por venta.</p></details>
+          <details><summary>¿Puedo usarlo con delivery y mesas?</summary><p>Si. El sistema incluye accesos separados para comercio, delivery y mozos.</p></details>
+          <details><summary>¿Como funciona la prueba gratuita?</summary><p>Al crear tu comercio tenes 7 dias para probar el sistema sin tarjeta.</p></details>
         </div>
       </div>
     </section>
@@ -346,7 +297,7 @@ function FinalCta() {
       <div className="shell cta-card" data-reveal>
         <div>
           <span className="kicker">Probalo en tu comercio</span>
-          <h2>Arranca con menu digital, suma delivery y escala a mesas cuando lo necesites.</h2>
+          <h2>Empeza a vender desde tu propio menu online.</h2>
         </div>
         <a className="whatsapp-button" href="/crear-comercio">
           Crear mi comercio
@@ -384,6 +335,10 @@ function FloatingWhatsApp() {
 
 export default function Landing() {
   useRevealOnScroll();
+
+  useEffect(() => {
+    document.title = "PedidoSimple | Pedidos online para restaurantes sin comisiones";
+  }, []);
 
   return (
     <div className="landing-page">
@@ -581,6 +536,15 @@ export default function Landing() {
           font-size: .78rem;
           opacity: .8;
         }
+
+        .hero-login {
+          color: rgba(247,243,234,.8);
+          font-weight: 800;
+          text-decoration: none;
+          padding: 14px 4px;
+        }
+
+        .hero-login:hover { color: var(--ink); text-decoration: underline; }
 
         .access-popover {
           position: absolute;
@@ -1040,6 +1004,8 @@ export default function Landing() {
           gap: 16px;
         }
 
+        .pricing-grid.is-single { grid-template-columns: minmax(0, 1fr); }
+
         .pricing-card {
           padding: 28px;
           min-height: 420px;
@@ -1084,6 +1050,42 @@ export default function Landing() {
           border-top: 1px solid var(--line);
           color: rgba(247,243,234,.84);
           font-weight: 800;
+        }
+
+        .faq-section {
+          padding: 0 0 96px;
+        }
+
+        .faq-layout {
+          display: grid;
+          grid-template-columns: minmax(0, .8fr) minmax(0, 1.1fr);
+          gap: 48px;
+          align-items: start;
+          padding-top: 32px;
+          border-top: 1px solid var(--line);
+        }
+
+        .faq-list {
+          display: grid;
+          gap: 8px;
+        }
+
+        .faq-list details {
+          padding: 18px 0;
+          border-bottom: 1px solid var(--line);
+        }
+
+        .faq-list summary {
+          cursor: pointer;
+          color: var(--ink);
+          font-weight: 800;
+          list-style-position: outside;
+        }
+
+        .faq-list p {
+          margin: 10px 0 0;
+          color: var(--muted);
+          line-height: 1.6;
         }
 
         .cta-card {
@@ -1156,6 +1158,7 @@ export default function Landing() {
           .hero-grid,
           .split-grid,
           .pricing-layout,
+          .faq-layout,
           .feature-gallery {
             grid-template-columns: 1fr;
             grid-template-areas: none;
@@ -1237,7 +1240,8 @@ export default function Landing() {
           .system-section,
           .operation-section,
           .pricing-section,
-          .final-cta {
+          .final-cta,
+          .faq-section {
             padding: 68px 0;
           }
           .section-copy h2,
@@ -1273,11 +1277,13 @@ export default function Landing() {
         }
       `}</style>
       <Nav />
-      <Hero />
-      <SystemSection />
-      <OperationSection />
-      <PricingSection />
-      <FinalCta />
+      <main>
+        <Hero />
+        <SystemSection />
+        <PricingSection />
+        <FaqSection />
+        <FinalCta />
+      </main>
       <FloatingWhatsApp />
       <Footer />
     </div>
