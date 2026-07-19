@@ -22,10 +22,13 @@ const PLANS = [
   {
     name: "Plan Pedidos",
     price: "$25.000",
-    detail: "por mes",
+    detail: "por mes · 7 días gratis",
     items: ["Menu digital", "Panel de pedidos", "Seguimiento del cliente", "Acceso delivery"],
   },
 ];
+
+const SUBSCRIPTION_MERCADO_PAGO_URL = "https://mpago.la/1Wt593H";
+const SUBSCRIPTION_TRANSFER_URL = "https://wa.me/542352487435?text=Hola%2C%20quiero%20renovar%20mi%20plan%20de%20PedidoSimple%20por%20transferencia%20o%20pago%20manual.";
 
 function useRevealOnScroll() {
   useEffect(() => {
@@ -265,6 +268,10 @@ function PricingSection() {
               <ul>
                 {plan.items.map((item) => <li key={item}>{item}</li>)}
               </ul>
+              <div className="pricing-payment-actions">
+                <a className="pricing-payment-primary" href={SUBSCRIPTION_MERCADO_PAGO_URL} target="_blank" rel="noreferrer">Suscribirme con Mercado Pago</a>
+                <a className="pricing-payment-secondary" href={SUBSCRIPTION_TRANSFER_URL} target="_blank" rel="noreferrer">Pagar por transferencia o manual</a>
+              </div>
             </article>
           ))}
         </div>
@@ -284,7 +291,7 @@ function FaqSection() {
         <div className="faq-list">
           <details><summary>¿PedidoSimple cobra comision por pedido?</summary><p>No. Tu comercio recibe pedidos desde su propio menu digital sin comision por venta.</p></details>
           <details><summary>¿Puedo usarlo con delivery y mesas?</summary><p>Si. El sistema incluye accesos separados para comercio, delivery y mozos.</p></details>
-          <details><summary>¿Como funciona la prueba gratuita?</summary><p>Al crear tu comercio tenes 7 dias para probar el sistema sin tarjeta.</p></details>
+          <details><summary>¿Como funciona la prueba gratuita y el pago?</summary><p>Tenes 7 dias gratis. Luego podes suscribirte con Mercado Pago o coordinar una transferencia para acreditarla manualmente.</p></details>
         </div>
       </div>
     </section>
@@ -1050,6 +1057,36 @@ export default function Landing() {
           border-top: 1px solid var(--line);
           color: rgba(247,243,234,.84);
           font-weight: 800;
+        }
+
+        .pricing-payment-actions {
+          display: grid;
+          gap: 10px;
+          margin-top: 24px;
+        }
+
+        .pricing-payment-primary,
+        .pricing-payment-secondary {
+          min-height: 46px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          border-radius: 12px;
+          font-size: .92rem;
+          font-weight: 900;
+          text-align: center;
+          text-decoration: none;
+        }
+
+        .pricing-payment-primary {
+          color: #ffffff;
+          background: linear-gradient(135deg, var(--orange), #f03c23);
+        }
+
+        .pricing-payment-secondary {
+          color: var(--ink);
+          border: 1px solid var(--line);
+          background: rgba(255,255,255,.04);
         }
 
         .faq-section {

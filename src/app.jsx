@@ -392,6 +392,15 @@ const EMPTY_TRANSFERENCIA_INFO = {
   whatsappComprobante: "",
 };
 
+const SUBSCRIPTION_MERCADO_PAGO_URL = "https://mpago.la/1Wt593H";
+const SUBSCRIPTION_SUPPORT_WHATSAPP = "542352487435";
+
+function getSubscriptionTransferUrl(comercio) {
+  const commerceName = String(comercio?.nombre || "mi comercio").trim();
+  const message = `Hola, quiero renovar ${commerceName} por transferencia o pago manual.`;
+  return `https://wa.me/${SUBSCRIPTION_SUPPORT_WHATSAPP}?text=${encodeURIComponent(message)}`;
+}
+
 function sanitizeTransferenciaInfo(raw) {
   const base = raw || {};
   return {
@@ -8105,8 +8114,12 @@ export default function App() {
         <div style={{ display: "grid", gap: 8 }}>
           <div style={{ fontSize: 22, fontWeight: 750, color: "var(--color-text-primary)" }}>Tu plan está vencido</div>
           <div style={{ fontSize: 14, lineHeight: 1.55, color: "var(--color-text-secondary)" }}>
-            El panel y el menú online quedaron desactivados. Contactá al administrador para registrar el pago y reactivar tu comercio.
+            El panel y el menú online quedaron desactivados. Renovalo con Mercado Pago o solicitá una transferencia para reactivar tu comercio.
           </div>
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 9 }}>
+          <a href={SUBSCRIPTION_MERCADO_PAGO_URL} target="_blank" rel="noreferrer" style={{ minHeight: 46, display: "inline-flex", alignItems: "center", justifyContent: "center", borderRadius: 11, color: "#ffffff", background: "#3157D6", textDecoration: "none", fontWeight: 800 }}>Pagar con Mercado Pago</a>
+          <a href={getSubscriptionTransferUrl(comercio)} target="_blank" rel="noreferrer" style={{ minHeight: 46, display: "inline-flex", alignItems: "center", justifyContent: "center", borderRadius: 11, border: "1px solid #d8deeb", color: "#3157D6", background: "#ffffff", textDecoration: "none", fontWeight: 800 }}>Transferencia o manual</a>
         </div>
         <Btn onClick={logout}>Cerrar sesión</Btn>
       </div>
@@ -8186,6 +8199,10 @@ export default function App() {
       <div style={{ minWidth: 0 }}>
         <div style={{ fontWeight: 850, fontSize: 14 }}>{subscriptionNotice.title}</div>
         <div style={{ marginTop: 3, fontSize: 12.5, lineHeight: 1.45 }}>{subscriptionNotice.message}</div>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
+          <a href={SUBSCRIPTION_MERCADO_PAGO_URL} target="_blank" rel="noreferrer" style={{ display: "inline-flex", alignItems: "center", minHeight: 32, padding: "0 10px", borderRadius: 8, color: "#ffffff", background: "#3157D6", textDecoration: "none", fontSize: 12, fontWeight: 800 }}>Renovar con Mercado Pago</a>
+          <a href={getSubscriptionTransferUrl(comercio)} target="_blank" rel="noreferrer" style={{ display: "inline-flex", alignItems: "center", minHeight: 32, padding: "0 10px", borderRadius: 8, border: "1px solid currentColor", color: "inherit", textDecoration: "none", fontSize: 12, fontWeight: 800 }}>Transferencia o manual</a>
+        </div>
       </div>
     </div>}
     {comercio && <AppCard sx={{ position: "sticky", top: 8, zIndex: 60, mb: 1.5, p: isMobile ? "11px 12px" : "12px 14px", borderColor: "rgba(63,111,181,0.22)", background: "rgba(255,255,255,0.94)" }}>
