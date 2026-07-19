@@ -893,6 +893,21 @@ const MENU_COLOR_PRESETS = [
     },
     swatches: ["#111111", "#1C1C1A", "#D6A83A", "#F7F1E3", "#4A3520"],
   },
+  {
+    id: "peso",
+    name: "Peso",
+    description: "Azul profundo, celeste y blanco inspirado en la nueva identidad visual.",
+    colors: {
+      menuTema: "peso",
+      colorPrimario: null,
+      colorTexto: null,
+      colorFondo: null,
+      colorCard: null,
+      colorTextoGeneral: null,
+      colorBordeBtn: null,
+    },
+    swatches: ["#1E208C", "#C7D7F2", "#2020D4", "#FFFFFF", "#171B80"],
+  },
 ];
 function getActiveMenuColorPresetId(comercio) {
   if (comercio?.menuPaletaPreset) return comercio.menuPaletaPreset;
@@ -8444,7 +8459,39 @@ export default function App() {
                 </button>
               );
             })}
+            <button
+              type="button"
+              onClick={() => {
+                if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
+                upd(cid, c => ({ ...c, menuPaletaPreset: "personalizado", menuTema: "moderno" }));
+              }}
+              style={{
+                textAlign: "left",
+                border: activeMenuColorPresetId === "personalizado" ? "2px solid var(--color-text-primary)" : "1px solid var(--color-border-tertiary)",
+                background: "var(--color-background-primary)",
+                color: "var(--color-text-primary)",
+                borderRadius: 16,
+                padding: 12,
+                cursor: "pointer",
+                boxShadow: activeMenuColorPresetId === "personalizado" ? "0 10px 24px rgba(15,23,42,0.12)" : "none",
+              }}
+            >
+              <div style={{ display: "flex", gap: 5, marginBottom: 10 }}>
+                {[comercio?.colorFondo, comercio?.colorCard, comercio?.colorPrimario, comercio?.colorTextoGeneral].map((color, index) => <span key={`${color || "auto"}-${index}`} style={{ width: 20, height: 20, borderRadius: 999, background: color || "linear-gradient(135deg, #e2e8f0 50%, #fff 50%)", border: "1px solid rgba(15,23,42,0.16)", flexShrink: 0 }} />)}
+              </div>
+              <div style={{ fontSize: 13, fontWeight: 800 }}>Personalizado</div>
+              <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 4, lineHeight: 1.35 }}>Elegí manualmente los colores del menú.</div>
+            </button>
           </div>
+          {activeMenuColorPresetId === "personalizado" && <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr 1fr" : "repeat(3, minmax(0, 1fr))", gap: 10, padding: 12, borderRadius: 12, background: "var(--color-background-secondary)", border: "1px solid var(--color-border-tertiary)" }}>
+            {[{ key: "colorFondo", label: "Fondo", fallback: "#FFFFFF" }, { key: "colorCard", label: "Tarjetas", fallback: "#FFFFFF" }, { key: "colorPrimario", label: "Botones", fallback: "#1D9E75" }, { key: "colorTexto", label: "Texto botones", fallback: "#FFFFFF" }, { key: "colorTextoGeneral", label: "Texto general", fallback: "#172B4D" }, { key: "colorBordeBtn", label: "Bordes", fallback: "#1D9E75" }].map(({ key, label, fallback }) => {
+              const value = comercio?.[key] || fallback;
+              return <label key={key} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "var(--color-text-secondary)" }}>
+                <input type="color" value={value} disabled={!menuEditMode} onChange={e => upd(cid, c => ({ ...c, menuPaletaPreset: "personalizado", menuTema: "moderno", [key]: e.target.value }))} style={{ width: 32, height: 28, padding: 0, border: "none", background: "transparent", cursor: menuEditMode ? "pointer" : "not-allowed" }} />
+                <span>{label}</span>
+              </label>;
+            })}
+          </div>}
           <div style={{ display: "flex", justifyContent: "flex-end" }}>
             <Btn
               small
