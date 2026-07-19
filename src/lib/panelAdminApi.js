@@ -51,8 +51,8 @@ export async function deleteComercioPaymentSecure({ auth, comercioId, paymentId 
   return invokePanelAdmin("delete_comercio_payment", { comercioId, paymentId }, auth);
 }
 
-export async function createSubscriptionCheckoutSecure({ auth, comercioId }) {
-  return invokePanelAdmin("create_subscription_checkout", { comercioId }, auth);
+export async function createSubscriptionCheckoutSecure({ auth, comercioId, payerEmail }) {
+  return invokePanelAdmin("create_subscription_checkout", { comercioId, payerEmail }, auth);
 }
 
 export async function getMercadoPagoConfigSecure({ auth, comercioId }) {

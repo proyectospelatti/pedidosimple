@@ -3980,6 +3980,8 @@ export default function App() {
   const [subscriptionPayments, setSubscriptionPayments] = useState([]);
   const [subscriptionBusy, setSubscriptionBusy] = useState(false);
   const [subscriptionCheckoutBusy, setSubscriptionCheckoutBusy] = useState(false);
+  const [subscriptionEmail, setSubscriptionEmail] = useState("");
+  const [subscriptionEmailRequired, setSubscriptionEmailRequired] = useState(false);
   const [itemImageMsg, setItemImageMsg] = useState("");
   const [itemImageMsgTone, setItemImageMsgTone] = useState("info");
   const [itemImageBusy, setItemImageBusy] = useState(false);
@@ -6309,12 +6311,18 @@ export default function App() {
       return;
     }
     setSubscriptionCheckoutBusy(true);
-    const { data: result, error } = await createSubscriptionCheckoutSecure({ auth: panelAdminAuth, comercioId });
+    const { data: result, error } = await createSubscriptionCheckoutSecure({ auth: panelAdminAuth, comercioId, payerEmail: subscriptionEmail });
     setSubscriptionCheckoutBusy(false);
     if (error) {
+      if (String(error.message || "").includes("correo valido")) {
+        setSubscriptionEmailRequired(true);
+        notify("Ingresá el correo que usará este comercio para la suscripción.", "warning");
+        return;
+      }
       notify(error.message || "No se pudo iniciar la suscripcion de Mercado Pago.", "error");
       return;
     }
+    setSubscriptionEmailRequired(false);
     if (!result?.initPoint) {
       notify(result?.status === "authorized"
         ? "Tu suscripcion ya esta activa. El servicio se renovara al acreditarse cada cobro."
@@ -6322,6 +6330,16 @@ export default function App() {
       return;
     }
     window.location.assign(result.initPoint);
+  }
+
+  function SubscriptionEmailCapture({ comercio }) {
+    if (!subscriptionEmailRequired) return null;
+    return <div style={{ display: "grid", gap: 8, textAlign: "left", padding: "12px", borderRadius: 10, border: "1px solid #C9DCF8", background: "#EEF4FF" }}>
+      <label htmlFor="subscription-payer-email" style={{ fontSize: 12, fontWeight: 800, color: "#244F91" }}>Correo para la suscripción</label>
+      <input id="subscription-payer-email" type="email" autoComplete="email" value={subscriptionEmail} onChange={event => setSubscriptionEmail(event.target.value)} placeholder="nombre@comercio.com" style={{ minHeight: 40, width: "100%", boxSizing: "border-box", border: "1px solid #AFC8EE", borderRadius: 8, padding: "0 11px", fontSize: 14 }} />
+      <span style={{ fontSize: 11.5, lineHeight: 1.4, color: "#45618D" }}>Se guardará en los datos del comercio y Mercado Pago lo usará para vincular los cobros recurrentes.</span>
+      <button type="button" disabled={subscriptionCheckoutBusy || !String(subscriptionEmail || "").trim()} onClick={() => startMercadoPagoSubscription(Number(comercio.id))} style={{ minHeight: 38, border: 0, borderRadius: 8, color: "#ffffff", background: "#3157D6", fontWeight: 800, cursor: subscriptionCheckoutBusy ? "wait" : "pointer", opacity: subscriptionCheckoutBusy || !String(subscriptionEmail || "").trim() ? .72 : 1 }}>{subscriptionCheckoutBusy ? "Abriendo Mercado Pago..." : "Continuar con Mercado Pago"}</button>
+    </div>;
   }
 
   function openTrackingPedido(pedidoId) {
@@ -8139,6 +8157,7 @@ export default function App() {
             El panel y el menú online quedaron desactivados. Renovalo con Mercado Pago o solicitá una transferencia para reactivar tu comercio.
           </div>
         </div>
+        <SubscriptionEmailCapture comercio={comercio} />
         <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 9 }}>
           <button type="button" disabled={subscriptionCheckoutBusy} onClick={() => startMercadoPagoSubscription(Number(comercio.id))} style={{ minHeight: 46, border: 0, display: "inline-flex", alignItems: "center", justifyContent: "center", borderRadius: 11, color: "#ffffff", background: "#3157D6", textDecoration: "none", fontWeight: 800, cursor: subscriptionCheckoutBusy ? "wait" : "pointer", opacity: subscriptionCheckoutBusy ? .72 : 1 }}>{subscriptionCheckoutBusy ? "Abriendo Mercado Pago..." : "Pagar con Mercado Pago"}</button>
           <a href={getSubscriptionTransferUrl(comercio)} target="_blank" rel="noreferrer" style={{ minHeight: 46, display: "inline-flex", alignItems: "center", justifyContent: "center", borderRadius: 11, border: "1px solid #d8deeb", color: "#3157D6", background: "#ffffff", textDecoration: "none", fontWeight: 800 }}>Transferencia o manual</a>
@@ -8221,6 +8240,7 @@ export default function App() {
       <div style={{ minWidth: 0 }}>
         <div style={{ fontWeight: 850, fontSize: 14 }}>{subscriptionNotice.title}</div>
         <div style={{ marginTop: 3, fontSize: 12.5, lineHeight: 1.45 }}>{subscriptionNotice.message}</div>
+        <SubscriptionEmailCapture comercio={comercio} />
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
           <button type="button" disabled={subscriptionCheckoutBusy} onClick={() => startMercadoPagoSubscription(Number(comercio.id))} style={{ display: "inline-flex", alignItems: "center", minHeight: 32, padding: "0 10px", border: 0, borderRadius: 8, color: "#ffffff", background: "#3157D6", textDecoration: "none", fontSize: 12, fontWeight: 800, cursor: subscriptionCheckoutBusy ? "wait" : "pointer", opacity: subscriptionCheckoutBusy ? .72 : 1 }}>{subscriptionCheckoutBusy ? "Abriendo..." : "Renovar con Mercado Pago"}</button>
           <a href={getSubscriptionTransferUrl(comercio)} target="_blank" rel="noreferrer" style={{ display: "inline-flex", alignItems: "center", minHeight: 32, padding: "0 10px", borderRadius: 8, border: "1px solid currentColor", color: "inherit", textDecoration: "none", fontSize: 12, fontWeight: 800 }}>Transferencia o manual</a>

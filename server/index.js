@@ -1639,16 +1639,20 @@ async function mercadoPagoSubscriptionRequest(endpoint, options = {}) {
   return { data };
 }
 
-async function handleCreateSubscriptionCheckout(comercioId) {
+async function handleCreateSubscriptionCheckout(comercioId, payerEmailOverride = "") {
   const subscriptionConfig = getSubscriptionMercadoPagoConfig();
   if (!subscriptionConfig.enabled) return { error: subscriptionConfig.reason, status: 503 };
 
   const comercioRow = await queryOne("SELECT * FROM comercios WHERE id = ? LIMIT 1", [comercioId]);
   if (!comercioRow) return { error: "Comercio no encontrado.", status: 404 };
   const comercio = mapComercioDbRowToModel(comercioRow);
-  const payerEmail = toLowerTrim(comercio?.contacto?.registroEmail);
+  const payerEmail = toLowerTrim(payerEmailOverride) || toLowerTrim(comercio?.contacto?.registroEmail);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payerEmail)) {
     return { error: "Este comercio no tiene un correo valido para crear la suscripcion.", status: 400 };
+  }
+  if (payerEmail !== toLowerTrim(comercio?.contacto?.registroEmail)) {
+    const contacto = { ...(comercio.contacto || {}), registroEmail: payerEmail };
+    await query("UPDATE comercios SET contacto_json = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?", [JSON.stringify(contacto), comercioId]);
   }
 
   const existing = await queryOne("SELECT * FROM comercio_mercadopago_subscriptions WHERE comercio_id = ? LIMIT 1", [comercioId]);
@@ -2914,7 +2918,7 @@ app.post("/api/panel-admin", async (req, res) => {
       const comercioId = Number(payload.comercioId || actor.comercioId || 0);
       if (!Number.isFinite(comercioId) || comercioId <= 0) return fail(res, 400, "comercioId invalido.");
       if (!canManageComercio(actor, comercioId)) return fail(res, 403, "No autorizado.");
-      const result = await handleCreateSubscriptionCheckout(comercioId);
+      const result = await handleCreateSubscriptionCheckout(comercioId, payload.payerEmail);
       if (result.error) return fail(res, result.status || 400, result.error, result.details || null);
       return ok(res, result.data);
     }
