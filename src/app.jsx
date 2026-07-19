@@ -2127,8 +2127,8 @@ function getWhatsAppComprobanteUrl(value, message) {
 }
 
 //  DESIGN TOKENS 
-const R = { sm: "4px", md: "6px", lg: "8px", xl: "10px" };
-const S = { card: { background: "rgba(255,255,255,0.9)", border: "1px solid var(--color-border-tertiary)", borderRadius: R.lg, boxShadow: "0 16px 38px rgba(75,49,22,0.08)", backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)" } };
+const R = { sm: "8px", md: "10px", lg: "14px", xl: "18px" };
+const S = { card: { background: "rgba(255,255,255,0.92)", border: "1px solid var(--color-border-tertiary)", borderRadius: R.lg, boxShadow: "0 14px 34px rgba(31,63,110,0.08)", backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)" } };
 
 //  ATOMS 
 function Toggle({ val, onChange, size = 22, disabled = false }) {
@@ -2188,7 +2188,7 @@ function Chip({ c = "gray", small, children, ...props }) {
 }
 
 function Dot({ color }) { return <span style={{ display: "inline-block", width: 7, height: 7, borderRadius: 99, background: color, flexShrink: 0 }} />; }
-function Avatar({ siglas, color, textColor, size = 40 }) { return <div style={{ width: size, height: size, borderRadius: size * .34, background: color, color: textColor, display: "flex", alignItems: "center", justifyContent: "center", fontSize: size * .28, fontWeight: 800, flexShrink: 0, letterSpacing: .5, boxShadow: "0 12px 24px rgba(0,0,0,0.14)" }}>{siglas}</div>; }
+function Avatar({ siglas, color, textColor, size = 40 }) { return <div style={{ width: size, height: size, borderRadius: size * .36, background: `linear-gradient(145deg, ${color}, ${color})`, color: textColor, display: "flex", alignItems: "center", justifyContent: "center", fontSize: size * .28, fontWeight: 800, flexShrink: 0, letterSpacing: .5, boxShadow: "0 10px 22px rgba(36,74,126,0.18)", border: "1px solid rgba(255,255,255,0.48)" }}>{siglas}</div>; }
 function Divider({ m }) { return <div style={{ height: "0.5px", background: "var(--color-border-tertiary)", margin: m || 0 }} />; }
 function Checkbox({ checked, onChange, label, muted, disabled }) {
   const toggle = () => {

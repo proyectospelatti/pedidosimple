@@ -3,17 +3,17 @@ import { alpha, createTheme } from "@mui/material/styles";
 const paletteByMode = {
   light: {
     background: {
-      default: "#f8f8f7",
+      default: "#f7f9fd",
       paper: "#ffffff",
     },
     text: {
-      primary: "#171716",
-      secondary: "#474744",
+      primary: "#17233d",
+      secondary: "#526078",
     },
     primary: {
-      main: "#3f6fb5",
-      light: "#6d93cb",
-      dark: "#2f5690",
+      main: "#315d99",
+      light: "#6288bf",
+      dark: "#244a7e",
       contrastText: "#f5f8ff",
     },
     secondary: {
@@ -32,7 +32,7 @@ const paletteByMode = {
       main: "#3d6fae",
       contrastText: "#eef4ff",
     },
-    divider: alpha("#171716", 0.18),
+    divider: alpha("#355174", 0.16),
   },
   dark: {
     background: {
@@ -73,7 +73,7 @@ export function createAppTheme(mode = "light") {
   const palette = paletteByMode[mode] || paletteByMode.light;
   const primaryGradient = mode === "dark"
     ? "linear-gradient(135deg, #6f97d4 0%, #5f86be 100%)"
-    : "linear-gradient(135deg, #4a78c0 0%, #3a63a4 100%)";
+    : "linear-gradient(135deg, #3E73B9 0%, #28558F 100%)";
 
   return createTheme({
     palette: {
@@ -81,7 +81,7 @@ export function createAppTheme(mode = "light") {
       ...palette,
     },
     shape: {
-      borderRadius: 8,
+      borderRadius: 12,
     },
     typography: {
       fontFamily: '"Manrope", "Segoe UI", sans-serif',
@@ -133,7 +133,7 @@ export function createAppTheme(mode = "light") {
         },
         styleOverrides: {
           root: {
-            borderRadius: 6,
+            borderRadius: 10,
             minHeight: 44,
             paddingInline: 16,
             fontWeight: 700,

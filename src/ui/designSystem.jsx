@@ -13,9 +13,9 @@ export function PrimaryButton({ children, small, full, disabled, onClick, sx, ..
       sx={{
         minHeight: small ? 40 : 44,
         fontWeight: 700,
-        borderRadius: 1.25,
+        borderRadius: 1.5,
         px: small ? 2 : 2.5,
-        boxShadow: "0 10px 22px rgba(63, 111, 181, 0.18)",
+        boxShadow: "0 10px 24px rgba(37, 80, 138, 0.22)",
         ...sx,
       }}
       {...rest}
@@ -39,7 +39,7 @@ export function SecondaryButton({ children, small, full, disabled, onClick, sx, 
         color: "text.primary",
         borderColor: "divider",
         fontWeight: 650,
-        borderRadius: 1.25,
+        borderRadius: 1.5,
         px: small ? 2 : 2.5,
         backgroundColor: (theme) => theme.palette.mode === "dark" ? alpha("#fff", 0.06) : "rgba(255,255,255,0.72)",
         '&:hover': {
@@ -83,7 +83,7 @@ export function DangerButton({ children, small, full, disabled, onClick, ghost, 
       onClick={onClick}
       sx={{
         minHeight: small ? 40 : 44,
-        borderRadius: 1.25,
+        borderRadius: 1.5,
         backgroundColor: (theme) => alpha(theme.palette.error.main, theme.palette.mode === "dark" ? 0.16 : 0.1),
         borderColor: (theme) => alpha(theme.palette.error.main, 0.45),
         color: "error.main",
@@ -138,15 +138,15 @@ export function AppCard({ children, sx, ...rest }) {
     <Paper
       elevation={0}
       sx={{
-        borderRadius: 1.5,
+        borderRadius: 2,
         border: "1px solid",
         borderColor: "divider",
-        backgroundColor: (theme) => theme.palette.mode === "dark" ? "rgba(26,26,24,0.9)" : "rgba(255,255,255,0.9)",
+        backgroundColor: (theme) => theme.palette.mode === "dark" ? "rgba(26,26,24,0.9)" : "rgba(255,255,255,0.92)",
         backdropFilter: "blur(14px)",
         WebkitBackdropFilter: "blur(14px)",
         boxShadow: (theme) => theme.palette.mode === "dark"
           ? "0 4px 12px rgba(0,0,0,0.24)"
-          : "0 16px 38px rgba(75,49,22,0.08)",
+          : "0 14px 34px rgba(31,63,110,0.08)",
         ...sx,
       }}
       {...rest}
