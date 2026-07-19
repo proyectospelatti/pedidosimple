@@ -181,6 +181,7 @@ export default function VistaPedidos({
   comercioId,
   comercioNombre,
   comercioTicketAnchoMm = 80,
+  comercioTicket = {},
   pedidoDemoradoHabilitado = false,
   pedidoDemoradoUmbralMinutos = 45,
   pedidos,
@@ -2009,6 +2010,13 @@ export default function VistaPedidos({
   function imprimirTicket(pedido) {
     if (typeof window === "undefined") return;
     const ticketAnchoMm = Number(comercioTicketAnchoMm) === 58 ? 58 : 80;
+    const ticketConfig = comercioTicket && typeof comercioTicket === "object" ? comercioTicket : {};
+    const ticketLogoUrl = String(ticketConfig.logoUrl || "").trim();
+    const ticketHeader = String(ticketConfig.header || comercioNombre || "Comercio").trim() || "Comercio";
+    const ticketFooter = String(ticketConfig.footer || "Gracias por tu compra").trim() || "Gracias por tu compra";
+    const ticketShowPhone = ticketConfig.showPhone !== false;
+    const ticketShowAddress = ticketConfig.showAddress !== false;
+    const ticketShowOrderNote = ticketConfig.showOrderNote !== false;
     const pageMarginMm = ticketAnchoMm === 58 ? 2.2 : 3;
     const bodyWidthMm = ticketAnchoMm === 58 ? 52 : 74;
     const fontSizePx = ticketAnchoMm === 58 ? 11 : 12;
@@ -2087,6 +2095,7 @@ export default function VistaPedidos({
         color: #111;
       }
       .t { text-align: center; }
+      .logo { display: block; width: auto; max-width: 100%; max-height: 58px; object-fit: contain; margin: 0 auto 7px; }
       .strong { font-weight: 700; }
       .muted { color: #444; }
       .sep { border-top: 1px dashed #000; margin: 8px 0; }
@@ -2099,14 +2108,15 @@ export default function VistaPedidos({
     </style>
   </head>
   <body>
-    <div class="t strong">${esc(comercioNombre || "Comercio")}</div>
+    ${ticketLogoUrl ? `<img class="logo" src="${esc(ticketLogoUrl)}" alt="" />` : ""}
+    <div class="t strong">${esc(ticketHeader)}</div>
     <div class="t">Ticket pedido #${String(pedido.id).padStart(4, "0")}</div>
     <div class="t muted">${esc(fecha)}</div>
     <div class="sep"></div>
     <div><span class="strong">Cliente:</span> ${esc(pedido.cliente?.nombre || "-")}</div>
-    <div class="muted">Tel: ${esc(pedido.cliente?.telefono || "-")}</div>
-    <div class="muted">${esc(pedido.cliente?.direccion || "-")}</div>
-    ${String(pedido.cliente?.comentario || "").trim() ? `<div class="muted"><span class="strong">Comentario:</span> ${esc(String(pedido.cliente?.comentario || "").trim())}</div>` : ""}
+    ${ticketShowPhone ? `<div class="muted">Tel: ${esc(pedido.cliente?.telefono || "-")}</div>` : ""}
+    ${ticketShowAddress ? `<div class="muted">${esc(pedido.cliente?.direccion || "-")}</div>` : ""}
+    ${ticketShowOrderNote && String(pedido.cliente?.comentario || "").trim() ? `<div class="muted"><span class="strong">Comentario:</span> ${esc(String(pedido.cliente?.comentario || "").trim())}</div>` : ""}
     <div class="sep"></div>
     <div class="row"><span>Items</span><span>${totalItems}</span></div>
     ${itemsHtml}
@@ -2119,7 +2129,7 @@ export default function VistaPedidos({
     <div class="sep"></div>
     <div class="row total"><span>Total</span><span>$ ${fmtMoney(pedido.total)}</span></div>
     ${horaEntrega ? `<div class="sep"></div><div class="row"><span class="strong">Entregado</span><span>${esc(horaEntrega)}</span></div>` : ""}
-    <div class="foot">Gracias</div>
+    <div class="foot">${esc(ticketFooter)}</div>
   </body>
 </html>`);
     win.document.close();

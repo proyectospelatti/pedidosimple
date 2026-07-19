@@ -3108,14 +3108,20 @@ app.post("/api/panel-admin", async (req, res) => {
     }
 
     if (action === "get_comercio_subscription") {
-      if (actor.role !== "superadmin") return fail(res, 403, "Solo superadmin puede ver suscripciones.");
       const comercioId = Number(payload.comercioId || 0);
       if (!Number.isFinite(comercioId) || comercioId <= 0) return fail(res, 400, "comercioId invalido.");
+      if (actor.role !== "superadmin" && !canManageComercio(actor, comercioId)) return fail(res, 403, "No autorizado.");
       const comercioRow = await queryOne("SELECT * FROM comercios WHERE id = ? LIMIT 1", [comercioId]);
       if (!comercioRow) return fail(res, 404, "Comercio no encontrado.");
       const payments = await query("SELECT * FROM comercio_subscription_payments WHERE comercio_id = ? ORDER BY paid_at DESC, id DESC", [comercioId]);
-      const comercio = mapComercioDbRowToModel(comercioRow);
-      return ok(res, { comercio: sanitizeComercioForResponse(comercio), payments: payments.map(mapSubscriptionPaymentRow) });
+      const comercio = sanitizeComercioForResponse(mapComercioDbRowToModel(comercioRow));
+      const responsePayments = payments.map(mapSubscriptionPaymentRow).map((payment) => {
+        if (actor.role === "superadmin") return payment;
+        const { notes, createdBy, ...paymentForComercio } = payment;
+        return paymentForComercio;
+      });
+      if (actor.role !== "superadmin") comercio.subscriptionNotes = "";
+      return ok(res, { comercio, payments: responsePayments });
     }
 
     if (action === "update_comercio_subscription") {

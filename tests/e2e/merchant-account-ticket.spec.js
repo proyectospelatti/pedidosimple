@@ -1,0 +1,56 @@
+import { test, expect } from '@playwright/test'
+import { loginAsSuperAdmin } from './helpers'
+
+const COMERCIO = {
+  nombre: 'Pizzeria Ticket QA',
+  siglas: 'TQ',
+  usuario: 'pizzeria_ticket_qa',
+  password: 'ticket1234',
+}
+
+async function loginAsCommerceQa(page) {
+  await loginAsSuperAdmin(page)
+  const exists = await page.getByText(COMERCIO.nombre).isVisible().catch(() => false)
+  if (!exists) {
+    await page.getByRole('button', { name: /nuevo comercio/i }).click()
+    await page.getByPlaceholder('La Parrilla del Sur').fill(COMERCIO.nombre)
+    await page.getByPlaceholder('PS').fill(COMERCIO.siglas)
+    await page.getByPlaceholder('parrilla_centro').fill(COMERCIO.usuario)
+    await page.locator('input[placeholder="Contrasena inicial"]').fill(COMERCIO.password)
+    await page.locator('input[placeholder="Repetir contrasena"]').fill(COMERCIO.password)
+    await page.getByRole('button', { name: /crear comercio/i }).click()
+    await expect(page.getByText(COMERCIO.nombre).first()).toBeVisible()
+  }
+  await page.getByRole('button', { name: /cerrar sesion/i }).click()
+  await page.goto('/login')
+  await page.getByPlaceholder('Ej: parrilla').fill(COMERCIO.usuario)
+  await page.locator('input[type="password"]').fill(COMERCIO.password)
+  await page.getByRole('button', { name: 'Ingresar' }).click()
+  await expect(page.getByText(COMERCIO.nombre).first()).toBeVisible()
+}
+
+test('el comercio puede consultar su cuenta y personalizar el ticket', async ({ page }) => {
+  await loginAsCommerceQa(page)
+
+  await page.getByRole('button', { name: /Men/ }).first().click()
+  await page.getByRole('button', { name: /Mi plan/ }).click()
+  await expect(page.getByText('Mi cuenta')).toBeVisible()
+  await expect(page.getByText('Historial de pagos')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Abrir soporte directo' })).toBeVisible()
+
+  await page.getByRole('button', { name: /Ajustes/ }).click()
+  await page.getByRole('button', { name: /activar.*edici/i }).click()
+  await expect(page.getByText('Personalizá tu ticket')).toBeVisible()
+  await expect(page.getByLabel('Vista previa del ticket')).toBeVisible()
+  await expect(page.getByText('Cargar imagen')).toBeVisible()
+})
+
+test('el onboarding conserva accesos tactiles en celular', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await loginAsCommerceQa(page)
+
+  await page.getByRole('button', { name: 'Acciones' }).click()
+  await expect(page.getByText('Soporte directo')).toBeVisible()
+  await page.getByRole('button', { name: /Men/ }).first().click()
+  await expect(page.getByRole('navigation', { name: 'Secciones de configuración' })).toBeVisible()
+})

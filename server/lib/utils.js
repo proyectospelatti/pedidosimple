@@ -109,6 +109,18 @@ const EMPTY_TRANSFERENCIA_INFO = {
   whatsappComprobante: "",
 };
 
+function normalizeTicketSettings(raw) {
+  const base = raw && typeof raw === "object" ? raw : {};
+  return {
+    logoUrl: String(base.logoUrl || "").trim(),
+    header: String(base.header || "").trim().slice(0, 90),
+    footer: String(base.footer || "Gracias por tu compra").trim().slice(0, 180) || "Gracias por tu compra",
+    showPhone: base.showPhone !== false,
+    showAddress: base.showAddress !== false,
+    showOrderNote: base.showOrderNote !== false,
+  };
+}
+
 export function normalizeComercioContacto(contacto) {
   const base = contacto || {};
   const transferencia = base.transferencia || {};
@@ -126,12 +138,14 @@ export function normalizeComercioContacto(contacto) {
       cuit: String(transferencia.cuit || EMPTY_TRANSFERENCIA_INFO.cuit).trim(),
       whatsappComprobante: String(transferencia.whatsappComprobante || EMPTY_TRANSFERENCIA_INFO.whatsappComprobante).trim(),
     },
+    ticket: normalizeTicketSettings(base.ticket),
     menuCategorias: Array.isArray(base.menuCategorias) ? base.menuCategorias : [],
     cupones: normalizeCupones(base.cupones),
     mesasHabilitadas: base.mesasHabilitadas !== false,
     tiempoCancelacion: typeof base.tiempoCancelacion === "number" ? base.tiempoCancelacion : 0,
     pedidoDemoradoHabilitado: base.pedidoDemoradoHabilitado === true,
     pedidoDemoradoUmbralMinutos: normalizePedidoDemoradoUmbralMinutos(base.pedidoDemoradoUmbralMinutos, 45),
+    onboardingDismissed: base.onboardingDismissed === true,
     ...(base._deleted ? { _deleted: true } : {}),
     ...(base._deletedAt ? { _deletedAt: base._deletedAt } : {}),
     ...(base.adminAuth ? { adminAuth: base.adminAuth } : {}),

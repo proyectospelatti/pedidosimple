@@ -423,11 +423,30 @@ const EMPTY_TRANSFERENCIA_INFO = {
   whatsappComprobante: "",
 };
 
+function normalizeTicketSettings(raw) {
+  const base = raw && typeof raw === "object" ? raw : {};
+  return {
+    logoUrl: String(base.logoUrl || "").trim(),
+    header: String(base.header || "").trim().slice(0, 90),
+    footer: String(base.footer || "Gracias por tu compra").trim().slice(0, 180) || "Gracias por tu compra",
+    showPhone: base.showPhone !== false,
+    showAddress: base.showAddress !== false,
+    showOrderNote: base.showOrderNote !== false,
+  };
+}
+
 const SUBSCRIPTION_SUPPORT_WHATSAPP = "542352487435";
 
 function getSubscriptionTransferUrl(comercio) {
   const commerceName = String(comercio?.nombre || "mi comercio").trim();
   const message = `Hola, quiero renovar ${commerceName} por transferencia o pago manual.`;
+  return `https://wa.me/${SUBSCRIPTION_SUPPORT_WHATSAPP}?text=${encodeURIComponent(message)}`;
+}
+
+function getComercioSupportUrl(comercio, topic = "") {
+  const commerceName = String(comercio?.nombre || "mi comercio").trim();
+  const suffix = String(topic || "").trim();
+  const message = `Hola, necesito ayuda con ${commerceName}.${suffix ? ` Tema: ${suffix}.` : ""}`;
   return `https://wa.me/${SUBSCRIPTION_SUPPORT_WHATSAPP}?text=${encodeURIComponent(message)}`;
 }
 
@@ -654,11 +673,13 @@ function normalizeComercioContacto(contacto) {
     banner: String(base.banner || ""),
     horarios: Array.isArray(base.horarios) ? base.horarios : [],
     transferencia: sanitizeTransferenciaInfo(base.transferencia || EMPTY_TRANSFERENCIA_INFO),
+    ticket: normalizeTicketSettings(base.ticket),
     menuCategorias: Array.isArray(base.menuCategorias) ? base.menuCategorias : [],
     cupones: normalizeCupones(base.cupones),
     mesasHabilitadas: base.mesasHabilitadas !== false,
     pedidoDemoradoHabilitado: base.pedidoDemoradoHabilitado === true,
     pedidoDemoradoUmbralMinutos: normalizePedidoDemoradoUmbralMinutos(base.pedidoDemoradoUmbralMinutos, 45),
+    onboardingDismissed: base.onboardingDismissed === true,
     ...(base._deleted ? { _deleted: true } : {}),
     ...(base._deletedAt ? { _deletedAt: base._deletedAt } : {}),
     ...(base.adminAuth ? { adminAuth: base.adminAuth } : {}),
@@ -4021,6 +4042,9 @@ export default function App() {
   const [subscriptionPayments, setSubscriptionPayments] = useState([]);
   const [subscriptionBusy, setSubscriptionBusy] = useState(false);
   const [deletingSubscriptionPaymentId, setDeletingSubscriptionPaymentId] = useState(null);
+  const [merchantSubscriptionPayments, setMerchantSubscriptionPayments] = useState([]);
+  const [merchantSubscriptionBusy, setMerchantSubscriptionBusy] = useState(false);
+  const [merchantSubscriptionLoaded, setMerchantSubscriptionLoaded] = useState(false);
   const [subscriptionCheckoutBusy, setSubscriptionCheckoutBusy] = useState(false);
   const [subscriptionEmail, setSubscriptionEmail] = useState("");
   const [subscriptionEmailRequired, setSubscriptionEmailRequired] = useState(false);
@@ -4032,6 +4056,7 @@ export default function App() {
   const [itemImageMsgTone, setItemImageMsgTone] = useState("info");
   const [itemImageBusy, setItemImageBusy] = useState(false);
   const [itemImageProgress, setItemImageProgress] = useState(0);
+  const [ticketLogoBusy, setTicketLogoBusy] = useState(false);
   const [editId, setEditId] = useState(null);
   const [expandedItem, setExpandedItem] = useState(null);
   const [newIngr, setNewIngr] = useState({});
@@ -6514,6 +6539,68 @@ export default function App() {
     window.location.assign(result.initPoint);
   }
 
+  async function loadMerchantSubscription(comercioId = cid) {
+    const targetId = Number(comercioId);
+    if (!Number.isFinite(targetId) || targetId <= 0) return;
+    if (!(dbEnabled && dbReady && panelAdminAuth)) {
+      setMerchantSubscriptionPayments([]);
+      setMerchantSubscriptionLoaded(true);
+      return;
+    }
+    setMerchantSubscriptionBusy(true);
+    try {
+      const { data: result, error } = await getComercioSubscriptionSecure({ auth: panelAdminAuth, comercioId: targetId });
+      if (error) {
+        notify(error.message || "No se pudo cargar el estado de tu cuenta.", "error");
+        return;
+      }
+      if (result?.comercio) {
+        const updated = normalizeComercioModel(result.comercio);
+        setData(prev => prev.map(entry => Number(entry.id) === targetId ? updated : entry));
+      }
+      setMerchantSubscriptionPayments(Array.isArray(result?.payments) ? result.payments : []);
+      setMerchantSubscriptionLoaded(true);
+    } finally {
+      setMerchantSubscriptionBusy(false);
+    }
+  }
+
+  function openMerchantAccount() {
+    setTab("edicion");
+    setEditTab("cuenta");
+    setMobileAdminMenuOpen(false);
+    setPanelMoreOpen(false);
+    loadMerchantSubscription(Number(cid));
+  }
+
+  async function processTicketLogoFile(file) {
+    if (!file) return;
+    if (!String(file.type || "").startsWith("image/")) {
+      notify("El archivo debe ser una imagen.", "error");
+      return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      notify("La imagen es muy pesada. Elegí una de hasta 8 MB.", "error");
+      return;
+    }
+    setTicketLogoBusy(true);
+    try {
+      const logoUrl = await optimizeMenuItemImage(file);
+      upd(cid, current => ({
+        ...current,
+        contacto: {
+          ...normalizeComercioContacto(current.contacto),
+          ticket: normalizeTicketSettings({ ...current?.contacto?.ticket, logoUrl }),
+        },
+      }));
+      notify("Imagen del ticket actualizada.", "success");
+    } catch (error) {
+      notify(error?.message || "No se pudo cargar la imagen del ticket.", "error");
+    } finally {
+      setTicketLogoBusy(false);
+    }
+  }
+
   function applyGlobalAnnouncements(result) {
     if (Array.isArray(result?.announcements)) setGlobalAnnouncements(result.announcements);
   }
@@ -8572,6 +8659,21 @@ export default function App() {
         : "Operando";
   const comercioStatusTone = comercio?.forzarCierre ? "red" : comercio?.deliverySuspendido ? "amber" : "green";
   const subscriptionNotice = session?.role === "comercio" ? getSubscriptionNotice(comercio) : null;
+  const onboardingContacto = normalizeComercioContacto(comercio?.contacto);
+  const onboardingSteps = comercio && session?.role === "comercio" ? [
+    { id: "comercio", label: "Completá tu perfil", detail: "Teléfono y horarios para tus clientes", done: Boolean(String(onboardingContacto.telefono || "").trim()) && onboardingContacto.horarios.length > 0 },
+    { id: "menu", label: "Publicá tu menú", detail: "Al menos un producto visible con precio", done: (comercio.menu || []).some(item => item.on !== false && item.disponibleEnApp !== false && (Number(item.precio || 0) > 0 || getItemUnidadesActivas(item).length > 0)) },
+    { id: "delivery", label: "Definí cómo entregás", detail: "Delivery propio o retiro en el local", done: (comercio.envios || []).some(envio => envio.on !== false) },
+    { id: "pagos", label: "Activá un medio de pago", detail: "Efectivo, transferencia o Mercado Pago", done: (comercio.pagos || []).some(pago => pago.on !== false) },
+  ] : [];
+  const onboardingCompleted = onboardingSteps.filter(step => step.done).length;
+  const onboardingVisible = onboardingSteps.length > 0 && onboardingCompleted < onboardingSteps.length && onboardingContacto.onboardingDismissed !== true;
+  function openOnboardingStep(stepId) {
+    setTab("edicion");
+    setEditTab(stepId);
+    setMobileAdminMenuOpen(false);
+    setPanelMoreOpen(false);
+  }
   const visibleGlobalAnnouncements = globalAnnouncements.filter(announcement => {
     const expiry = getGlobalAnnouncementExpiry(announcement, globalAnnouncementClock);
     return announcement?.active !== false && !expiry.expired && String(announcement?.message || "").trim();
@@ -8596,6 +8698,7 @@ export default function App() {
     { id: "pagos", label: "Pagos", detail: `${comercioStats.pagosActivos} activos`, tone: comercioStats.pagosActivos > 0 ? "green" : "amber" },
     { id: "cupones", label: "Cupones", detail: `${comercioStats.cupones} creados`, tone: "purple" },
     { id: "equipo", label: "Equipo", detail: `${comercioStats.usuariosEquipo} usuarios`, tone: "teal" },
+    ...(session?.role === "comercio" ? [{ id: "cuenta", label: "Mi plan", detail: subscriptionNotice?.title || "Estado y pagos", tone: subscriptionNotice?.tone === "red" ? "red" : "blue" }] : []),
     { id: "ajustes", label: "Ajustes", detail: comercioStatusLabel, tone: comercioStatusTone },
   ];
 
@@ -8633,6 +8736,25 @@ export default function App() {
         </div>
       </div>
     </div>}
+    {onboardingVisible && <AppCard sx={{ mb: 1.5, overflow: "hidden", borderColor: "rgba(63,111,181,.28)", background: "linear-gradient(135deg, #FFFFFF 0%, #F3F7FF 100%)" }}>
+      <div style={{ padding: isMobile ? "13px" : "15px 16px", display: "grid", gap: 12 }}>
+        <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
+          <div>
+            <div style={{ fontSize: 14, fontWeight: 850, color: "#244F91" }}>Poné tu comercio en marcha</div>
+            <div style={{ marginTop: 3, fontSize: 12.5, lineHeight: 1.45, color: "var(--color-text-secondary)" }}>{onboardingCompleted} de {onboardingSteps.length} pasos listos. Te lleva pocos minutos.</div>
+          </div>
+          <button type="button" aria-label="Ocultar guía de inicio" onClick={() => upd(cid, current => ({ ...current, contacto: { ...normalizeComercioContacto(current.contacto), onboardingDismissed: true } }))} style={{ minWidth: 34, minHeight: 34, border: "1px solid var(--color-border-tertiary)", borderRadius: 8, color: "var(--color-text-secondary)", background: "rgba(255,255,255,.8)", cursor: "pointer", fontSize: 18, lineHeight: 1 }}>×</button>
+        </div>
+        <div aria-label="Progreso de configuración" style={{ height: 7, borderRadius: 99, overflow: "hidden", background: "#DCE7F8" }}><div style={{ height: "100%", width: `${Math.round((onboardingCompleted / onboardingSteps.length) * 100)}%`, borderRadius: 99, background: "#315D99", transition: "width .2s ease" }} /></div>
+        <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(4, minmax(0, 1fr))", gap: 8 }}>
+          {onboardingSteps.map((step, index) => <button key={step.id} type="button" onClick={() => openOnboardingStep(step.id)} style={{ minHeight: isMobile ? 52 : 70, display: "grid", gridTemplateColumns: isMobile ? "24px minmax(0, 1fr) auto" : "1fr", alignItems: "center", gap: 7, padding: "9px 10px", borderRadius: 10, border: step.done ? "1px solid #B9E2CB" : "1px solid #C9D8EF", background: step.done ? "#F0FBF5" : "rgba(255,255,255,.9)", color: "var(--color-text-primary)", cursor: "pointer", textAlign: isMobile ? "left" : "center" }}>
+            <span aria-hidden="true" style={{ width: 22, height: 22, borderRadius: 99, display: "inline-flex", alignItems: "center", justifyContent: "center", background: step.done ? "#1D9E75" : "#EAF0FB", color: step.done ? "#fff" : "#315D99", fontSize: 12, fontWeight: 900 }}>{step.done ? "✓" : index + 1}</span>
+            <span style={{ minWidth: 0 }}><span style={{ display: "block", fontSize: 12, fontWeight: 850 }}>{step.label}</span><span style={{ display: "block", marginTop: 2, fontSize: 11, lineHeight: 1.3, color: "var(--color-text-secondary)", fontWeight: 500 }}>{step.done ? "Listo" : step.detail}</span></span>
+            {isMobile && <span aria-hidden="true" style={{ color: "#315D99", fontWeight: 900 }}>›</span>}
+          </button>)}
+        </div>
+      </div>
+    </AppCard>}
     {comercio && <AppCard sx={{ position: "sticky", top: 8, zIndex: 60, mb: 1.5, p: isMobile ? "11px 12px" : "12px 14px", borderColor: "rgba(63,111,181,0.22)", background: "rgba(255,255,255,0.94)" }}>
       <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "minmax(240px, 1fr) auto", gap: 10, alignItems: "center" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
@@ -8668,6 +8790,7 @@ export default function App() {
           </button>}
         </div>
         <div style={{ display: isMobile && !mobileAdminMenuOpen ? "none" : "flex", alignItems: "center", gap: 8, flexWrap: "wrap", justifyContent: isMobile ? "stretch" : "flex-end" }}>
+          {session.role === "comercio" && <a href={getComercioSupportUrl(comercio, "consulta desde el panel")} target="_blank" rel="noreferrer" style={{ minHeight: 32, padding: "0 10px", display: "inline-flex", alignItems: "center", justifyContent: "center", borderRadius: 8, border: "1px solid #9DCEB0", background: "#F0FBF5", color: "#17744C", textDecoration: "none", fontSize: 12, fontWeight: 850, flex: isMobile ? "1 1 100%" : "0 0 auto" }}>Soporte directo</a>}
           {!isMobile && <>
             <Btn small primary={tab === "pedidos"} onClick={() => { setTab("pedidos"); setPanelMoreOpen(false); }}>Pedidos</Btn>
             <Btn small primary={tab === "edicion" && editTab === "menu"} onClick={() => { setTab("edicion"); setEditTab("menu"); setPanelMoreOpen(false); }}>Menú</Btn>
@@ -8685,6 +8808,7 @@ export default function App() {
             setShowMenuQrModal(true);
           }}>QR</Btn>
           <Btn small full={isMobile} primary={tab === "edicion" && editTab === "ajustes"} onClick={() => { setTab("edicion"); setEditTab("ajustes"); setMobileAdminMenuOpen(false); setPanelMoreOpen(false); }}>Configuración</Btn>
+          {session.role === "comercio" && <Btn small full={isMobile} primary={tab === "edicion" && editTab === "cuenta"} onClick={openMerchantAccount}>Mi plan</Btn>}
           <Btn ghost small full={isMobile} onClick={logout}>Salir</Btn>
           </>}
         </div>
@@ -8738,6 +8862,7 @@ export default function App() {
         comercioId={cid}
         comercioNombre={comercio?.nombre}
         comercioTicketAnchoMm={comercio?.ticketAnchoMm || 80}
+        comercioTicket={normalizeTicketSettings(comercio?.contacto?.ticket)}
         pedidoDemoradoHabilitado={Boolean(comercio?.pedidoDemoradoHabilitado ?? comercio?.contacto?.pedidoDemoradoHabilitado)}
         pedidoDemoradoUmbralMinutos={normalizePedidoDemoradoUmbralMinutos(comercio?.pedidoDemoradoUmbralMinutos ?? comercio?.contacto?.pedidoDemoradoUmbralMinutos, 45)}
         pedidos={pedidos}
@@ -8771,7 +8896,7 @@ export default function App() {
         {editTabs.map(card => {
           const active = editTab === card.id;
           const tone = card.tone === "red" ? "#c45151" : card.tone === "amber" ? "#c97b00" : card.tone === "green" ? "#2f8c54" : "#3f6fb5";
-          return <button key={card.id} type="button" onClick={() => setEditTab(card.id)} style={{ flex: "0 0 auto", minHeight: 44, border: active ? "1px solid #315D99" : "1px solid var(--color-border-tertiary)", background: active ? "#315D99" : "var(--color-background-primary)", color: active ? "#fff" : "var(--color-text-primary)", borderRadius: 10, padding: "7px 11px", cursor: "pointer", textAlign: "left", display: "flex", alignItems: "center", gap: 7, fontSize: 12, fontWeight: 850 }}>
+          return <button key={card.id} type="button" onClick={() => { setEditTab(card.id); if (card.id === "cuenta") loadMerchantSubscription(Number(cid)); }} style={{ flex: "0 0 auto", minHeight: 44, border: active ? "1px solid #315D99" : "1px solid var(--color-border-tertiary)", background: active ? "#315D99" : "var(--color-background-primary)", color: active ? "#fff" : "var(--color-text-primary)", borderRadius: 10, padding: "7px 11px", cursor: "pointer", textAlign: "left", display: "flex", alignItems: "center", gap: 7, fontSize: 12, fontWeight: 850 }}>
             <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: 99, background: active ? "#fff" : tone, flexShrink: 0 }} />
             <span>{card.label}</span>
             {!isMobile && <span style={{ color: active ? "rgba(255,255,255,.78)" : "var(--color-text-secondary)", fontSize: 11, fontWeight: 650 }}>{card.detail}</span>}
@@ -8795,10 +8920,73 @@ export default function App() {
             <Btn small onClick={() => setEditTab("delivery")}>Delivery/retiro</Btn>
             <Btn small onClick={() => setEditTab("pagos")}>Pagos</Btn>
             <Btn small onClick={() => setEditTab("equipo")}>Equipo</Btn>
+            {session?.role === "comercio" && <Btn small onClick={openMerchantAccount}>Mi plan</Btn>}
           </div>
         </div>
       </AppCard>
     </div>}
+
+    {tab === "edicion" && editTab === "cuenta" && session?.role === "comercio" && (() => {
+      const accountComercio = data.find(entry => Number(entry.id) === Number(cid)) || comercio;
+      const accountSubscription = accountComercio?.subscription || {};
+      const accountStatus = String(accountSubscription.status || accountComercio?.subscriptionStatus || "active").toLowerCase();
+      const accountStatusLabel = { trial: "Prueba gratuita", active: "Plan activo", past_due: "Plan vencido", suspended: "Plan suspendido", cancelled: "Plan cancelado" }[accountStatus] || "Plan activo";
+      const accountStatusColor = accountStatus === "active" ? "#17744C" : accountStatus === "trial" ? "#244F91" : "#9F2D24";
+      const accountStatusBg = accountStatus === "active" ? "#F0FBF5" : accountStatus === "trial" ? "#EEF5FF" : "#FFF1F0";
+      const activeUntil = accountStatus === "trial" ? accountComercio?.trialEndsAt : accountComercio?.paidUntil;
+      const activeUntilLabel = activeUntil && !Number.isNaN(new Date(activeUntil).getTime()) ? new Date(activeUntil).toLocaleDateString("es-AR", { day: "2-digit", month: "long", year: "numeric" }) : "Sin fecha informada";
+      const planAmount = Number(accountComercio?.billingAmount || 0);
+      const planCurrency = String(accountComercio?.billingCurrency || "ARS");
+      const formatPaymentDate = value => value && !Number.isNaN(new Date(value).getTime()) ? new Date(value).toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit", year: "numeric" }) : "-";
+      return <div style={{ display: "grid", gap: 12 }}>
+        <AppCard sx={{ p: isMobile ? "15px" : "18px", borderColor: "rgba(63,111,181,.28)", background: "linear-gradient(135deg, #FFFFFF 0%, #F2F6FF 100%)" }}>
+          <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "minmax(0, 1fr) auto", gap: 14, alignItems: "start" }}>
+            <div style={{ display: "grid", gap: 7 }}>
+              <div style={{ fontSize: 12, color: "var(--color-text-secondary)", fontWeight: 800, textTransform: "uppercase", letterSpacing: .55 }}>Mi cuenta</div>
+              <div style={{ fontSize: 19, fontWeight: 900, color: "var(--color-text-primary)" }}>Plan de Pedidos</div>
+              <div style={{ fontSize: 13, color: "var(--color-text-secondary)", lineHeight: 1.45 }}>Menú online, pedidos, delivery y retiro para tu comercio.</div>
+              <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 3 }}>
+                <span style={{ padding: "5px 9px", borderRadius: 999, background: accountStatusBg, color: accountStatusColor, fontSize: 12, fontWeight: 850 }}>{accountStatusLabel}</span>
+                <span style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>{accountStatus === "trial" ? "Prueba hasta" : "Vigente hasta"} <strong style={{ color: "var(--color-text-primary)" }}>{activeUntilLabel}</strong></span>
+              </div>
+            </div>
+            <div style={{ padding: "11px 13px", borderRadius: 11, background: "rgba(255,255,255,.86)", border: "1px solid #D8E3F5", textAlign: isMobile ? "left" : "right" }}>
+              <div style={{ fontSize: 11, color: "var(--color-text-secondary)", fontWeight: 800, textTransform: "uppercase", letterSpacing: .45 }}>Abono mensual</div>
+              <div style={{ marginTop: 3, fontSize: 19, color: "#244F91", fontWeight: 900 }}>{planAmount > 0 ? `$ ${planAmount.toLocaleString("es-AR")} ${planCurrency}` : "A confirmar"}</div>
+            </div>
+          </div>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 15 }}>
+            <button type="button" disabled={subscriptionCheckoutBusy} onClick={() => startMercadoPagoSubscription(Number(accountComercio?.id))} style={{ minHeight: 42, padding: "0 13px", border: 0, borderRadius: 9, background: "#3157D6", color: "#fff", cursor: subscriptionCheckoutBusy ? "wait" : "pointer", fontSize: 13, fontWeight: 850, opacity: subscriptionCheckoutBusy ? .72 : 1 }}>{subscriptionCheckoutBusy ? "Abriendo Mercado Pago..." : accountStatus === "active" ? "Gestionar renovación" : "Pagar con Mercado Pago"}</button>
+            <a href={getSubscriptionTransferUrl(accountComercio)} target="_blank" rel="noreferrer" style={{ minHeight: 42, padding: "0 13px", display: "inline-flex", alignItems: "center", justifyContent: "center", borderRadius: 9, border: "1px solid #B8C9E4", color: "#244F91", background: "#fff", textDecoration: "none", fontSize: 13, fontWeight: 850 }}>Pago manual o transferencia</a>
+            <a href={getComercioSupportUrl(accountComercio, "cambiar medio de pago de la suscripción")} target="_blank" rel="noreferrer" style={{ minHeight: 42, padding: "0 13px", display: "inline-flex", alignItems: "center", justifyContent: "center", borderRadius: 9, border: "1px solid #9DCEB0", color: "#17744C", background: "#F0FBF5", textDecoration: "none", fontSize: 13, fontWeight: 850 }}>Actualizar medio de pago</a>
+          </div>
+          <SubscriptionEmailCapture comercio={accountComercio} />
+        </AppCard>
+
+        <AppCard sx={{ p: isMobile ? "15px" : "18px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 10 }}>
+            <div><div style={{ fontSize: 15, fontWeight: 850 }}>Historial de pagos</div><div style={{ marginTop: 2, fontSize: 12, color: "var(--color-text-secondary)" }}>Cobros, pagos manuales y referencias de tu cuenta.</div></div>
+            <Btn small disabled={merchantSubscriptionBusy} onClick={() => loadMerchantSubscription(Number(cid))}>{merchantSubscriptionBusy ? "Actualizando..." : "Actualizar"}</Btn>
+          </div>
+          {!merchantSubscriptionLoaded && merchantSubscriptionBusy ? <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Cargando historial...</div> : merchantSubscriptionPayments.length === 0 ? <div style={{ padding: "14px", borderRadius: 10, background: "var(--color-background-secondary)", color: "var(--color-text-secondary)", fontSize: 13 }}>Todavía no hay pagos registrados. Cuando se acredite un pago o el equipo registre una transferencia, aparecerá acá.</div> : <div style={{ display: "grid", gap: 8 }}>
+            {merchantSubscriptionPayments.map(payment => {
+              const reference = String(payment.reference || "").trim();
+              const referenceUrl = /^https?:\/\//i.test(reference) ? reference : "";
+              return <div key={payment.id} style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "minmax(128px, 1fr) minmax(110px, .8fr) minmax(140px, 1fr) auto", gap: 8, alignItems: "center", padding: "10px 11px", borderRadius: 10, border: "1px solid var(--color-border-tertiary)", background: "var(--color-background-primary)", fontSize: 12.5 }}>
+                <div><strong>$ {Number(payment.amount || 0).toLocaleString("es-AR")} {payment.currency || "ARS"}</strong><div style={{ marginTop: 2, color: "var(--color-text-secondary)", fontSize: 11.5 }}>{payment.paymentMethod || "Pago"}</div></div>
+                <span style={{ color: "var(--color-text-secondary)" }}>Pagado {formatPaymentDate(payment.paidAt)}</span>
+                <span style={{ color: "var(--color-text-secondary)" }}>Vigente hasta {formatPaymentDate(payment.periodUntil)}</span>
+                {referenceUrl ? <a href={referenceUrl} target="_blank" rel="noreferrer" style={{ color: "#315D99", fontWeight: 800, textDecoration: "none" }}>Ver comprobante</a> : reference ? <span title={reference} style={{ maxWidth: isMobile ? "100%" : 145, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "#315D99", fontWeight: 750 }}>Ref. {reference}</span> : <span style={{ color: "var(--color-text-tertiary)" }}>Sin comprobante</span>}
+              </div>;
+            })}
+          </div>}
+        </AppCard>
+
+        <AppCard sx={{ p: "14px 16px", borderColor: "rgba(29,158,117,.27)", background: "#F3FCF7" }}>
+          <div style={{ display: "flex", alignItems: isMobile ? "flex-start" : "center", justifyContent: "space-between", flexDirection: isMobile ? "column" : "row", gap: 10 }}><div><div style={{ fontSize: 14, fontWeight: 850, color: "#17744C" }}>¿Necesitás una mano?</div><div style={{ marginTop: 2, fontSize: 12.5, color: "#426457" }}>Consultanos por pagos, tu suscripción o la configuración del comercio.</div></div><a href={getComercioSupportUrl(accountComercio, "consulta sobre mi cuenta")} target="_blank" rel="noreferrer" style={{ minHeight: 40, padding: "0 12px", display: "inline-flex", alignItems: "center", justifyContent: "center", borderRadius: 9, background: "#17744C", color: "#fff", fontSize: 12.5, fontWeight: 850, textDecoration: "none" }}>Abrir soporte directo</a></div>
+        </AppCard>
+      </div>;
+    })()}
 
     {tab === "edicion" && editTab === "menu" && (() => {
       const cats = getMenuCategorias(comercio);
@@ -9739,6 +9927,64 @@ export default function App() {
           </div>
         </div>
       </AppCard>
+      {(() => {
+        const ticket = normalizeTicketSettings(comercio?.contacto?.ticket);
+        const updateTicket = patch => {
+          if (!menuEditMode) { notify("Activá el modo edición para personalizar el ticket", "warning"); return; }
+          upd(cid, current => ({
+            ...current,
+            contacto: {
+              ...normalizeComercioContacto(current.contacto),
+              ticket: normalizeTicketSettings({ ...current?.contacto?.ticket, ...patch }),
+            },
+          }));
+        };
+        const ticketLogo = ticket.logoUrl || comercio?.logoUrl || "";
+        return <AppCard sx={{ p: isMobile ? "15px" : "18px", borderColor: "rgba(63,111,181,.24)", background: "linear-gradient(135deg, #FFFFFF, #F7F9FE)" }}>
+          <div style={{ display: "grid", gap: 14 }}>
+            <div><div style={{ fontSize: 15, fontWeight: 850 }}>Personalizá tu ticket</div><div style={{ marginTop: 3, fontSize: 12.5, lineHeight: 1.45, color: "var(--color-text-secondary)" }}>Agregá tu imagen, encabezado y mensaje final. Se aplicará al imprimir los pedidos.</div></div>
+            <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "minmax(0, 1fr) 230px", gap: 14, alignItems: "start" }}>
+              <div style={{ display: "grid", gap: 10 }}>
+                <Field label="Encabezado del ticket" hint="Si queda vacío, se usa el nombre del comercio"><input value={ticket.header} disabled={!menuEditMode} onChange={event => updateTicket({ header: event.target.value })} placeholder={comercio?.nombre || "Nombre del comercio"} style={{ width: "100%", boxSizing: "border-box" }} /></Field>
+                <Field label="Mensaje al final"><input value={ticket.footer} disabled={!menuEditMode} onChange={event => updateTicket({ footer: event.target.value })} placeholder="Gracias por tu compra" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
+                <Field label="Imagen o logo">
+                  <div style={{ display: "grid", gap: 8 }}>
+                    <input value={ticket.logoUrl} disabled={!menuEditMode} onChange={event => updateTicket({ logoUrl: event.target.value })} placeholder="Pegá una URL o cargá una imagen" style={{ width: "100%", boxSizing: "border-box" }} />
+                    <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
+                      <label style={{ minHeight: 36, padding: "0 10px", display: "inline-flex", alignItems: "center", justifyContent: "center", borderRadius: 8, border: "1px solid #B8C9E4", background: menuEditMode ? "#fff" : "var(--color-background-secondary)", color: "#244F91", fontSize: 12, fontWeight: 800, cursor: menuEditMode ? "pointer" : "not-allowed", opacity: menuEditMode ? 1 : .65 }}>
+                        {ticketLogoBusy ? "Procesando imagen..." : "Cargar imagen"}
+                        <input type="file" accept="image/png,image/jpeg,image/webp" disabled={!menuEditMode || ticketLogoBusy} onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; processTicketLogoFile(file); }} style={{ position: "absolute", width: 1, height: 1, opacity: 0, pointerEvents: "none" }} />
+                      </label>
+                      {comercio?.logoUrl && <button type="button" disabled={!menuEditMode} onClick={() => updateTicket({ logoUrl: comercio.logoUrl })} style={{ minHeight: 36, padding: "0 10px", borderRadius: 8, border: "1px solid #B8C9E4", background: "#fff", color: "#244F91", fontSize: 12, fontWeight: 800, cursor: menuEditMode ? "pointer" : "not-allowed", opacity: menuEditMode ? 1 : .65 }}>Usar logo del menú</button>}
+                      {ticket.logoUrl && <button type="button" disabled={!menuEditMode} onClick={() => updateTicket({ logoUrl: "" })} style={{ minHeight: 36, padding: "0 10px", borderRadius: 8, border: "1px solid #E7B5B0", background: "#FFF7F6", color: "#9F2D24", fontSize: 12, fontWeight: 800, cursor: menuEditMode ? "pointer" : "not-allowed", opacity: menuEditMode ? 1 : .65 }}>Quitar imagen</button>}
+                    </div>
+                  </div>
+                </Field>
+                <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(3, minmax(0, 1fr))", gap: 7 }}>
+                  {[
+                    ["showPhone", "Mostrar teléfono"],
+                    ["showAddress", "Mostrar dirección"],
+                    ["showOrderNote", "Mostrar comentario"],
+                  ].map(([key, label]) => <label key={key} style={{ minHeight: 42, display: "flex", alignItems: "center", gap: 8, padding: "7px 9px", border: "1px solid var(--color-border-tertiary)", borderRadius: 8, color: "var(--color-text-secondary)", fontSize: 12, cursor: menuEditMode ? "pointer" : "not-allowed" }}><input type="checkbox" checked={ticket[key] !== false} disabled={!menuEditMode} onChange={event => updateTicket({ [key]: event.target.checked })} />{label}</label>)}
+                </div>
+              </div>
+              <div aria-label="Vista previa del ticket" style={{ width: "100%", maxWidth: 230, justifySelf: isMobile ? "center" : "end", padding: "12px", borderRadius: 9, background: "#fff", border: "1px dashed #95A7C6", color: "#111", fontFamily: "'Courier New', monospace", fontSize: 10.5, lineHeight: 1.35, boxShadow: "0 5px 16px rgba(36,50,77,.08)" }}>
+                {ticketLogo && <img src={ticketLogo} alt="Logo del ticket" style={{ display: "block", width: "auto", maxWidth: "100%", maxHeight: 46, objectFit: "contain", margin: "0 auto 7px" }} />}
+                <div style={{ textAlign: "center", fontWeight: 800, fontSize: 12 }}>{ticket.header || comercio?.nombre || "Comercio"}</div>
+                <div style={{ textAlign: "center", color: "#555" }}>TICKET PEDIDO #0001</div>
+                <div style={{ borderTop: "1px dashed #111", margin: "8px 0" }} />
+                <div>Cliente: Nombre cliente</div>
+                {ticket.showPhone !== false && <div style={{ color: "#555" }}>Tel: 11 5555-5555</div>}
+                {ticket.showAddress !== false && <div style={{ color: "#555" }}>Dirección del pedido</div>}
+                {ticket.showOrderNote !== false && <div style={{ color: "#555" }}>Comentario: sin cebolla</div>}
+                <div style={{ borderTop: "1px dashed #111", margin: "8px 0" }} />
+                <div style={{ display: "flex", justifyContent: "space-between" }}><b>Total</b><b>$ 12.000</b></div>
+                <div style={{ marginTop: 9, textAlign: "center", color: "#444" }}>{ticket.footer}</div>
+              </div>
+            </div>
+          </div>
+        </AppCard>;
+      })()}
     </div>}
     {isMobile && <div style={{ position: "fixed", left: 10, right: 10, bottom: 10, zIndex: 80, borderRadius: 10, border: "1px solid rgba(89,62,36,0.16)", background: "rgba(255,255,255,0.96)", boxShadow: "0 16px 38px rgba(75,49,22,0.18)", padding: 8, display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 6 }}>
       {[
