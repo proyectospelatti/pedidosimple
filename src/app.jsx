@@ -11,6 +11,7 @@ import {
   deletePedidosByComercio,
   fetchComercios,
   fetchPublicComercioById,
+  fetchPublicGlobalAnnouncements,
   fetchPublicComercioBySlug,
   fetchPanelUsers,
   fetchPedidos,
@@ -41,6 +42,10 @@ import {
   registerComercioPaymentSecure,
   deleteComercioPaymentSecure,
   createSubscriptionCheckoutSecure,
+  getGlobalAnnouncementsSecure,
+  createGlobalAnnouncementSecure,
+  updateGlobalAnnouncementSecure,
+  deleteGlobalAnnouncementSecure,
 } from "./lib/panelAdminApi";
 import { createMercadoPagoCheckout, getMercadoPagoCheckoutAvailability } from "./lib/mercadoPagoApi";
 import {
@@ -3987,6 +3992,9 @@ export default function App() {
   const [subscriptionCheckoutBusy, setSubscriptionCheckoutBusy] = useState(false);
   const [subscriptionEmail, setSubscriptionEmail] = useState("");
   const [subscriptionEmailRequired, setSubscriptionEmailRequired] = useState(false);
+  const [globalAnnouncements, setGlobalAnnouncements] = useState([]);
+  const [globalAnnouncementDraft, setGlobalAnnouncementDraft] = useState({ message: "", tone: "info" });
+  const [globalAnnouncementsBusy, setGlobalAnnouncementsBusy] = useState(false);
   const [itemImageMsg, setItemImageMsg] = useState("");
   const [itemImageMsgTone, setItemImageMsgTone] = useState("info");
   const [itemImageBusy, setItemImageBusy] = useState(false);
@@ -4299,6 +4307,36 @@ export default function App() {
   useEffect(() => {
     clearLegacyLocalOrderStorage();
   }, []);
+
+  useEffect(() => {
+    if (!dbEnabled || !dbReady) {
+      setGlobalAnnouncements([]);
+      return undefined;
+    }
+    // En la consola de Superadmin necesitamos conservar también los avisos
+    // pausados; allí se cargan con el endpoint administrativo.
+    if (appView === "admin-sa" && session?.role === "superadmin") return undefined;
+    let cancelled = false;
+    const load = async () => {
+      const { data: result, error } = await fetchPublicGlobalAnnouncements();
+      if (!cancelled && !error) setGlobalAnnouncements(Array.isArray(result) ? result : []);
+    };
+    load();
+    const timer = window.setInterval(load, 60 * 1000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [dbEnabled, dbReady, appView, session?.role]);
+
+  useEffect(() => {
+    if (appView !== "admin-sa" || session?.role !== "superadmin" || !(dbEnabled && dbReady) || !session?.usuario || !session?.authPassword) return;
+    let cancelled = false;
+    getGlobalAnnouncementsSecure({ auth: { usuario: session.usuario, password: session.authPassword } }).then(({ data: result, error }) => {
+      if (!cancelled && !error && Array.isArray(result?.announcements)) setGlobalAnnouncements(result.announcements);
+    });
+    return () => { cancelled = true; };
+  }, [appView, session?.role, session?.usuario, session?.authPassword, dbEnabled, dbReady]);
 
   useEffect(() => {
     let cancelled = false;
@@ -6338,6 +6376,83 @@ export default function App() {
     window.location.assign(result.initPoint);
   }
 
+  function applyGlobalAnnouncements(result) {
+    if (Array.isArray(result?.announcements)) setGlobalAnnouncements(result.announcements);
+  }
+
+  async function refreshGlobalAnnouncementsAdmin() {
+    if (!(dbEnabled && dbReady && panelAdminAuth)) return;
+    setGlobalAnnouncementsBusy(true);
+    const { data: result, error } = await getGlobalAnnouncementsSecure({ auth: panelAdminAuth });
+    setGlobalAnnouncementsBusy(false);
+    if (error) {
+      notify(error.message || "No se pudieron cargar los avisos globales.", "error");
+      return;
+    }
+    applyGlobalAnnouncements(result);
+  }
+
+  async function createGlobalAnnouncement() {
+    const message = String(globalAnnouncementDraft.message || "").trim();
+    if (!message) {
+      notify("Escribe el aviso que querés publicar.", "warning");
+      return;
+    }
+    if (!(dbEnabled && dbReady && panelAdminAuth)) {
+      notify("Configura la conexión al backend para publicar avisos.", "error");
+      return;
+    }
+    setGlobalAnnouncementsBusy(true);
+    const { data: result, error } = await createGlobalAnnouncementSecure({
+      auth: panelAdminAuth,
+      announcement: { message, tone: globalAnnouncementDraft.tone || "info" },
+    });
+    setGlobalAnnouncementsBusy(false);
+    if (error) {
+      notify(error.message || "No se pudo publicar el aviso.", "error");
+      return;
+    }
+    applyGlobalAnnouncements(result);
+    setGlobalAnnouncementDraft({ message: "", tone: "info" });
+    notify("Aviso global publicado.", "success");
+  }
+
+  async function updateGlobalAnnouncement(announcement, changes) {
+    if (!(dbEnabled && dbReady && panelAdminAuth)) return;
+    setGlobalAnnouncementsBusy(true);
+    const { data: result, error } = await updateGlobalAnnouncementSecure({
+      auth: panelAdminAuth,
+      announcementId: announcement.id,
+      announcement: { message: announcement.message, tone: announcement.tone, active: announcement.active, ...changes },
+    });
+    setGlobalAnnouncementsBusy(false);
+    if (error) {
+      notify(error.message || "No se pudo actualizar el aviso.", "error");
+      return;
+    }
+    applyGlobalAnnouncements(result);
+    notify(changes.active === false ? "Aviso pausado." : "Aviso actualizado.", "success");
+  }
+
+  async function deleteGlobalAnnouncement(announcement) {
+    const confirmed = await confirmAsync({
+      title: "Eliminar aviso global",
+      message: "Este aviso dejará de verse inmediatamente en los comercios y sus menús.",
+      confirmLabel: "Eliminar aviso",
+      danger: true,
+    });
+    if (!confirmed || !(dbEnabled && dbReady && panelAdminAuth)) return;
+    setGlobalAnnouncementsBusy(true);
+    const { data: result, error } = await deleteGlobalAnnouncementSecure({ auth: panelAdminAuth, announcementId: announcement.id });
+    setGlobalAnnouncementsBusy(false);
+    if (error) {
+      notify(error.message || "No se pudo eliminar el aviso.", "error");
+      return;
+    }
+    applyGlobalAnnouncements(result);
+    notify("Aviso eliminado.", "success");
+  }
+
   function SubscriptionEmailCapture({ comercio }) {
     if (!subscriptionEmailRequired) return null;
     return <div style={{ display: "grid", gap: 8, textAlign: "left", padding: "12px", borderRadius: 10, border: "1px solid #C9DCF8", background: "#EEF4FF" }}>
@@ -8111,6 +8226,43 @@ export default function App() {
     return withToasts(<div style={{ padding: isMobile ? "16px 0" : "24px", width: "100%", maxWidth: "100%", boxSizing: "border-box" }}>
     {renderModal()}{renderMenuQrModal()}{renderConfirmActionModal()}<Topbar />
     <SectionHeader title="Comercios" subtitle={`${comerciosVisibles.length} comercios registrados, ${pedidosVisibles.length} pedidos totales`} sx={{ mb: 2.25 }} actions={<PrimaryButton small onClick={() => { setForm({ nombre: "", siglas: "", descripcion: "", color: PALETA[0].color, textColor: PALETA[0].text }); setModal("addComercio"); }}>+ Nuevo comercio</PrimaryButton>} />
+    <AppCard sx={{ p: isMobile ? "15px" : "18px", mb: 2.25, borderColor: "rgba(49, 93, 153, .22)", background: "linear-gradient(135deg, #f8fbff 0%, #ffffff 72%)" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "flex-start", flexWrap: "wrap", marginBottom: 13 }}>
+        <div>
+          <div style={{ fontSize: 16, fontWeight: 850, color: "var(--color-text-primary)" }}>Avisos globales</div>
+          <div style={{ marginTop: 3, fontSize: 12.5, lineHeight: 1.45, color: "var(--color-text-secondary)" }}>Se muestran anclados únicamente en los paneles de todos los comercios.</div>
+        </div>
+        <Btn small disabled={globalAnnouncementsBusy} onClick={refreshGlobalAnnouncementsAdmin}>Actualizar</Btn>
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "minmax(0, 1fr) 150px auto", gap: 9, alignItems: "end" }}>
+        <label style={{ display: "grid", gap: 5, fontSize: 12, fontWeight: 750, color: "var(--color-text-secondary)" }}>
+          Mensaje
+          <textarea value={globalAnnouncementDraft.message} maxLength={500} rows={2} onChange={event => setGlobalAnnouncementDraft(prev => ({ ...prev, message: event.target.value }))} placeholder="Ej.: Estaremos en mantenimiento hoy de 2 a 3 h." style={{ resize: "vertical", minHeight: 48, boxSizing: "border-box", width: "100%", border: "1px solid var(--color-border-secondary)", borderRadius: 9, padding: "10px 11px", color: "var(--color-text-primary)", background: "var(--color-background-primary)", font: "inherit", fontSize: 13.5, lineHeight: 1.35 }} />
+        </label>
+        <label style={{ display: "grid", gap: 5, fontSize: 12, fontWeight: 750, color: "var(--color-text-secondary)" }}>
+          Tipo
+          <select value={globalAnnouncementDraft.tone} onChange={event => setGlobalAnnouncementDraft(prev => ({ ...prev, tone: event.target.value }))} style={{ height: 42, border: "1px solid var(--color-border-secondary)", borderRadius: 9, padding: "0 9px", color: "var(--color-text-primary)", background: "var(--color-background-primary)", font: "inherit", fontSize: 13.5 }}>
+            <option value="info">Informativo</option>
+            <option value="warning">Importante</option>
+            <option value="error">Urgente</option>
+          </select>
+        </label>
+        <PrimaryButton small disabled={globalAnnouncementsBusy || !String(globalAnnouncementDraft.message || "").trim()} onClick={createGlobalAnnouncement}>{globalAnnouncementsBusy ? "Publicando..." : "Publicar aviso"}</PrimaryButton>
+      </div>
+      <div style={{ display: "grid", gap: 8, marginTop: 14 }}>
+        {globalAnnouncements.length === 0 && <div style={{ padding: "12px", borderRadius: 9, background: "var(--color-background-secondary)", color: "var(--color-text-secondary)", fontSize: 13 }}>No hay avisos globales creados.</div>}
+        {globalAnnouncements.map(announcement => <div key={announcement.id} style={{ display: "flex", alignItems: isMobile ? "flex-start" : "center", justifyContent: "space-between", gap: 12, padding: "11px 12px", borderRadius: 10, border: "1px solid var(--color-border-secondary)", background: announcement.active ? "var(--color-background-primary)" : "var(--color-background-secondary)", opacity: announcement.active ? 1 : .7 }}>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap" }}><Chip c={announcement.tone === "error" ? "red" : announcement.tone === "warning" ? "amber" : "blue"} small>{{ info: "Informativo", warning: "Importante", error: "Urgente" }[announcement.tone] || "Informativo"}</Chip><Chip c={announcement.active ? "green" : "gray"} small>{announcement.active ? "Visible" : "Pausado"}</Chip></div>
+            <div style={{ marginTop: 6, fontSize: 13.5, lineHeight: 1.4, color: "var(--color-text-primary)", overflowWrap: "anywhere" }}>{announcement.message}</div>
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+            <Toggle val={Boolean(announcement.active)} onChange={active => updateGlobalAnnouncement(announcement, { active })} />
+            <Btn small danger disabled={globalAnnouncementsBusy} onClick={() => deleteGlobalAnnouncement(announcement)}>Eliminar</Btn>
+          </div>
+        </div>)}
+      </div>
+    </AppCard>
     <div style={{ display: "grid", gap: 10, marginBottom: 24 }}>{comerciosVisibles.map(c => <AppCard key={c.id} sx={{ p: "16px 18px", display: "flex", alignItems: isMobile ? "flex-start" : "center", flexWrap: isMobile ? "wrap" : "nowrap", gap: 1.75 }}>
       <Avatar siglas={c.siglas} color={c.color} textColor={c.textColor} />
       <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 500, fontSize: 15, marginBottom: 5 }}>{c.nombre}</div><div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}><Chip c="gray" small>{c.menu.length} productos</Chip><Chip c="gray" small>{pedidosVisibles.filter(p => p.comercioId === c.id && !isPedidoFinalizado(p)).length} pedidos activos</Chip><Chip c={c.activo ? "green" : "red"} small>{c.activo ? "Activo" : "Inactivo"}</Chip>{MESAS_FEATURE_ENABLED && <Chip c={isMesasFeatureEnabled(c) ? "blue" : "gray"} small>{isMesasFeatureEnabled(c) ? "Mesas on" : "Mesas off"}</Chip>}<Chip c={(c.subscription?.status || c.subscriptionStatus) === "active" ? "green" : (c.subscription?.status || c.subscriptionStatus) === "trial" ? "blue" : "red"} small>{{ trial: "Prueba", active: "Suscripcion activa", past_due: "Suscripcion vencida", suspended: "Suspendida", cancelled: "Cancelada" }[c.subscription?.status || c.subscriptionStatus] || "Suscripcion activa"}</Chip></div></div>
@@ -8213,6 +8365,7 @@ export default function App() {
         : "Operando";
   const comercioStatusTone = comercio?.forzarCierre ? "red" : comercio?.deliverySuspendido ? "amber" : "green";
   const subscriptionNotice = session?.role === "comercio" ? getSubscriptionNotice(comercio) : null;
+  const visibleGlobalAnnouncements = globalAnnouncements.filter(announcement => announcement?.active !== false && String(announcement?.message || "").trim());
   const pedidosComercio = pedidos.filter(p => Number(p.comercioId) === Number(cid));
   const pedidosActivos = pedidosComercio.filter(p => !isPedidoFinalizado(p));
   const pedidosPendientes = pedidosActivos.filter(p => normalizePedidoEstado(p?.estado) === "pendiente");
@@ -8246,6 +8399,13 @@ export default function App() {
     {renderMenuQrModal()}
     {renderConfirmActionModal()}
     {showAI && <AIAgent comercio={comercio} onUpdateComercio={u => { const normalized = normalizeComercioModel(u); setData(p => p.map(c => c.id === cid ? normalized : c)); persistComercio(normalized); }} onClose={() => setShowAI(false)} />}
+    {visibleGlobalAnnouncements.map(announcement => {
+      const tone = announcement.tone === "error" ? { background: "#FFF1F0", border: "#F3B7B0", color: "#9F2D24", icon: "!" } : announcement.tone === "warning" ? { background: "#FFF8E7", border: "#F0D18A", color: "#815A08", icon: "!" } : { background: "#EEF5FF", border: "#B8D3FA", color: "#244F91", icon: "i" };
+      return <div key={announcement.id || announcement.message} role="status" style={{ display: "flex", alignItems: "flex-start", gap: 10, marginBottom: 12, padding: isMobile ? "12px" : "13px 15px", borderRadius: 10, background: tone.background, border: `1px solid ${tone.border}`, color: tone.color }}>
+        <span aria-hidden="true" style={{ flex: "0 0 auto", width: 19, height: 19, borderRadius: 999, display: "inline-flex", alignItems: "center", justifyContent: "center", background: tone.color, color: "#fff", fontSize: 12, fontWeight: 900 }}>{tone.icon}</span>
+        <div style={{ minWidth: 0 }}><div style={{ fontWeight: 850, fontSize: 13 }}>Aviso de PedidoSimple</div><div style={{ marginTop: 3, fontSize: 12.5, lineHeight: 1.45 }}>{announcement.message}</div></div>
+      </div>;
+    })}
     {subscriptionNotice && <div role="status" style={{
       display: "flex",
       alignItems: "flex-start",

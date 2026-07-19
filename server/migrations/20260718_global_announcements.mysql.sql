@@ -1,0 +1,11 @@
+CREATE TABLE IF NOT EXISTS global_announcements (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  message VARCHAR(500) NOT NULL,
+  tone VARCHAR(16) NOT NULL DEFAULT 'info',
+  active TINYINT(1) NOT NULL DEFAULT 1,
+  created_by VARCHAR(255) NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
+CREATE INDEX idx_global_announcements_active ON global_announcements(active, created_at);

@@ -38,6 +38,17 @@ const publicRegistrationAttempts = new Map();
 // pero la funcionalidad queda fuera de servicio en esta etapa del producto.
 const MESAS_FEATURE_ENABLED = false;
 
+app.set("trust proxy", 1);
+app.use((req, res, next) => {
+  const canonicalHost = "pedidosimple.online";
+  const host = String(req.headers.host || "").split(":")[0].toLowerCase();
+  const forwardedProtocol = String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim().toLowerCase();
+  const isDomainRequest = host === canonicalHost || host === `www.${canonicalHost}`;
+  const shouldCanonicalize = host === `www.${canonicalHost}` || (isDomainRequest && forwardedProtocol === "http");
+  if (shouldCanonicalize) return res.redirect(301, `https://${canonicalHost}${req.originalUrl || "/"}`);
+  return next();
+});
+
 app.use(cors({
   origin: true,
   credentials: true,
@@ -185,6 +196,34 @@ function mapSubscriptionPaymentRow(row) {
     notes: row?.notes || "",
     createdBy: row?.created_by || "",
     createdAt: toValidDate(row?.created_at)?.toISOString() || null,
+  };
+}
+
+const GLOBAL_ANNOUNCEMENT_TONES = new Set(["info", "warning", "error"]);
+
+function mapGlobalAnnouncementRow(row) {
+  return {
+    id: Number(row?.id || 0),
+    message: String(row?.message || ""),
+    tone: GLOBAL_ANNOUNCEMENT_TONES.has(String(row?.tone || "").toLowerCase())
+      ? String(row.tone).toLowerCase()
+      : "info",
+    active: Boolean(Number(row?.active)),
+    createdBy: String(row?.created_by || ""),
+    createdAt: toValidDate(row?.created_at)?.toISOString() || null,
+    updatedAt: toValidDate(row?.updated_at)?.toISOString() || null,
+  };
+}
+
+function normalizeGlobalAnnouncement(input = {}) {
+  const message = String(input?.message || "").trim().replace(/\s+/g, " ");
+  if (!message) return { error: "Escribe el mensaje que verán los comercios y sus clientes." };
+  if (message.length > 500) return { error: "El mensaje puede tener hasta 500 caracteres." };
+  const requestedTone = String(input?.tone || "info").toLowerCase();
+  return {
+    message,
+    tone: GLOBAL_ANNOUNCEMENT_TONES.has(requestedTone) ? requestedTone : "info",
+    active: input?.active !== false,
   };
 }
 
@@ -1908,6 +1947,19 @@ app.post("/api/public/comercios/:slug/cupones/validar", async (req, res) => {
   }
 });
 
+app.get("/api/public/announcements", async (req, res) => {
+  if (!dbReady()) return ok(res, []);
+  try {
+    const rows = await query("SELECT * FROM global_announcements WHERE active = 1 ORDER BY created_at DESC, id DESC");
+    return ok(res, rows.map(mapGlobalAnnouncementRow));
+  } catch (error) {
+    // La tabla se incorpora mediante migración. Si todavía no fue aplicada, no
+    // impedimos que los menús públicos sigan funcionando.
+    if (error?.code === "ER_NO_SUCH_TABLE") return ok(res, []);
+    return fail(res, 500, "No se pudieron cargar los avisos globales.", error?.message || error);
+  }
+});
+
 app.get("/api/comercios", async (req, res) => {
   if (!dbReady()) return fail(res, 500, "Falta configurar MySQL.");
   try {
@@ -2922,6 +2974,54 @@ app.post("/api/panel-admin", async (req, res) => {
       enforceSubscription: action !== "create_subscription_checkout",
     });
     if (!actor) return;
+
+    if (action === "get_global_announcements") {
+      if (actor.role !== "superadmin") return fail(res, 403, "Solo superadmin puede administrar avisos globales.");
+      const rows = await query("SELECT * FROM global_announcements ORDER BY active DESC, created_at DESC, id DESC");
+      return ok(res, { announcements: rows.map(mapGlobalAnnouncementRow) });
+    }
+
+    if (action === "create_global_announcement") {
+      if (actor.role !== "superadmin") return fail(res, 403, "Solo superadmin puede administrar avisos globales.");
+      const announcement = normalizeGlobalAnnouncement(payload.announcement);
+      if (announcement.error) return fail(res, 400, announcement.error);
+      await query(
+        "INSERT INTO global_announcements (message, tone, active, created_by) VALUES (?, ?, ?, ?)",
+        [announcement.message, announcement.tone, announcement.active ? 1 : 0, String(actor.usuario || actor.nombre || "superadmin").slice(0, 255)],
+      );
+      const rows = await query("SELECT * FROM global_announcements ORDER BY active DESC, created_at DESC, id DESC");
+      return ok(res, { announcements: rows.map(mapGlobalAnnouncementRow) });
+    }
+
+    if (action === "update_global_announcement") {
+      if (actor.role !== "superadmin") return fail(res, 403, "Solo superadmin puede administrar avisos globales.");
+      const announcementId = Number(payload.announcementId || 0);
+      if (!Number.isFinite(announcementId) || announcementId <= 0) return fail(res, 400, "announcementId invalido.");
+      const current = await queryOne("SELECT * FROM global_announcements WHERE id = ? LIMIT 1", [announcementId]);
+      if (!current) return fail(res, 404, "Aviso no encontrado.");
+      const announcement = normalizeGlobalAnnouncement({
+        message: payload.announcement?.message ?? current.message,
+        tone: payload.announcement?.tone ?? current.tone,
+        active: payload.announcement?.active ?? Boolean(Number(current.active)),
+      });
+      if (announcement.error) return fail(res, 400, announcement.error);
+      await query(
+        "UPDATE global_announcements SET message = ?, tone = ?, active = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+        [announcement.message, announcement.tone, announcement.active ? 1 : 0, announcementId],
+      );
+      const rows = await query("SELECT * FROM global_announcements ORDER BY active DESC, created_at DESC, id DESC");
+      return ok(res, { announcements: rows.map(mapGlobalAnnouncementRow) });
+    }
+
+    if (action === "delete_global_announcement") {
+      if (actor.role !== "superadmin") return fail(res, 403, "Solo superadmin puede administrar avisos globales.");
+      const announcementId = Number(payload.announcementId || 0);
+      if (!Number.isFinite(announcementId) || announcementId <= 0) return fail(res, 400, "announcementId invalido.");
+      const result = await query("DELETE FROM global_announcements WHERE id = ?", [announcementId]);
+      if (!result?.affectedRows) return fail(res, 404, "Aviso no encontrado.");
+      const rows = await query("SELECT * FROM global_announcements ORDER BY active DESC, created_at DESC, id DESC");
+      return ok(res, { announcements: rows.map(mapGlobalAnnouncementRow) });
+    }
 
     if (action === "create_subscription_checkout") {
       const comercioId = Number(payload.comercioId || actor.comercioId || 0);

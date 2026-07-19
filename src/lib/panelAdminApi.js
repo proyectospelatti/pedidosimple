@@ -55,6 +55,22 @@ export async function createSubscriptionCheckoutSecure({ auth, comercioId, payer
   return invokePanelAdmin("create_subscription_checkout", { comercioId, payerEmail }, auth);
 }
 
+export async function getGlobalAnnouncementsSecure({ auth }) {
+  return invokePanelAdmin("get_global_announcements", {}, auth);
+}
+
+export async function createGlobalAnnouncementSecure({ auth, announcement }) {
+  return invokePanelAdmin("create_global_announcement", { announcement }, auth);
+}
+
+export async function updateGlobalAnnouncementSecure({ auth, announcementId, announcement }) {
+  return invokePanelAdmin("update_global_announcement", { announcementId, announcement }, auth);
+}
+
+export async function deleteGlobalAnnouncementSecure({ auth, announcementId }) {
+  return invokePanelAdmin("delete_global_announcement", { announcementId }, auth);
+}
+
 export async function getMercadoPagoConfigSecure({ auth, comercioId }) {
   return invokePanelAdmin("get_mercadopago_config", { comercioId }, auth);
 }

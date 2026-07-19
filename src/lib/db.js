@@ -96,6 +96,10 @@ export async function fetchPublicComercioById(comercioId) {
   return requestDbHttp(`/api/public/comercios/id/${id}`);
 }
 
+export async function fetchPublicGlobalAnnouncements() {
+  return requestDbHttp("/api/public/announcements");
+}
+
 export async function validatePublicCuponBySlug(slug, payload) {
   const normalizedSlug = String(slug || "").trim();
   if (!normalizedSlug) {
