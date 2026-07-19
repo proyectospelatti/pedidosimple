@@ -2463,18 +2463,18 @@ function TransferenciaPagosPanel({ comercio, onSave, editEnabled = true }) {
     if (!editEnabled && editing) setEditing(false);
   }, [editEnabled, editing]);
 
-  return <AppCard sx={{ overflow: "hidden", mb: 1.5 }}>
+  return <AppCard sx={{ overflow: "hidden", mb: 1.5, borderColor: hasTransferInfo ? "rgba(29,158,117,.24)" : "rgba(49,93,153,.22)", background: hasTransferInfo ? "linear-gradient(135deg, #FFFFFF, #F4FCF8)" : "linear-gradient(135deg, #FFFFFF, #F5F8FE)" }}>
     <div style={{ padding: "12px 14px", display: "grid", gap: 8 }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
-        <div style={{ fontSize: 13, fontWeight: 500 }}>Transferencia bancaria</div>
-        {!editing && <Btn small disabled={!editEnabled} onClick={() => { if (!editEnabled) return; setDraft(transferencia); setEditing(true); }}>Editar cuenta</Btn>}
+        <div style={{ display: "flex", alignItems: "center", gap: 9 }}><span aria-hidden="true" style={{ width: 34, height: 34, borderRadius: 10, display: "inline-flex", alignItems: "center", justifyContent: "center", background: hasTransferInfo ? "#E6F8F1" : "#EAF0FB", color: hasTransferInfo ? "#17744C" : "#315D99", fontWeight: 900 }}>$</span><div><div style={{ fontSize: 13, fontWeight: 800 }}>Transferencia bancaria</div><div style={{ fontSize: 11.5, color: "var(--color-text-secondary)", marginTop: 2 }}>{hasTransferInfo ? "Cuenta configurada" : "Falta cargar una cuenta"}</div></div></div>
+        {!editing && <Btn small primary={!hasTransferInfo} disabled={!editEnabled} onClick={() => { if (!editEnabled) return; setDraft(transferencia); setEditing(true); }}>{hasTransferInfo ? "Editar cuenta" : "Cargar cuenta"}</Btn>}
       </div>
       <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>
         Estos datos se muestran al cliente cuando elige pagar con Transferencia.
       </div>
     </div>
     {!editing && <div style={{ borderTop: "0.5px solid var(--color-border-tertiary)", padding: "12px 14px", background: "var(--color-background-secondary)" }}>
-      {!hasTransferInfo && <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Sin datos de cuenta cargados.</div>}
+      {!hasTransferInfo && <div style={{ fontSize: 13, color: "#315D99", fontWeight: 650 }}>Todavía no hay datos de cuenta. Cargalos para que tus clientes puedan enviarte comprobantes.</div>}
       {hasTransferInfo && <div style={{ display: "grid", gap: 7 }}>
         {transferencia.titular && <div style={{ fontSize: 13 }}><span style={{ color: "var(--color-text-secondary)" }}>Titular: </span><span>{transferencia.titular}</span></div>}
         {transferencia.alias && <div style={{ fontSize: 13 }}><span style={{ color: "var(--color-text-secondary)" }}>Alias: </span><span>{transferencia.alias}</span></div>}
@@ -2631,10 +2631,12 @@ function ContactoPanel({ comercio, onSave, isMobile }) {
   const whatsappUrl = getWhatsAppUrl(c.telefono, `Hola! Te escribo desde el menu de ${comercio?.nombre || "tu comercio"}.`);
   const mapsUrl = c.direccion ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.direccion)}` : "";
   const hasInfo = c.instagram || c.telefono || c.direccion || c.banner || c.horarios?.length > 0;
+  const completionItems = [c.instagram, c.telefono, c.direccion, c.banner, c.horarios?.length > 0];
+  const profileCompletion = Math.round((completionItems.filter(Boolean).length / completionItems.length) * 100);
   return <div style={{ ...S.card, overflow: "hidden" }}>
     <div onClick={() => setOpen(o => !o)} style={{ display: "flex", alignItems: "center", gap: 12, padding: "13px 16px", cursor: "pointer", userSelect: "none" }}>
-      <div style={{ width: 32, height: 32, borderRadius: 9, background: "var(--color-background-secondary)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" stroke="var(--color-text-secondary)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><circle cx="12" cy="10" r="3" stroke="var(--color-text-secondary)" strokeWidth="1.8" /></svg></div>
-      <div style={{ flex: 1 }}><div style={{ fontSize: 14 }}>Informacion de contacto</div>{!open && hasInfo && <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 2 }}>{[c.instagram && `@${c.instagram}`, c.telefono, c.direccion && "direccion cargada", c.banner && "banner cargado"].filter(Boolean).join("  ")}</div>}</div>
+      <div style={{ width: 38, height: 38, borderRadius: 11, background: profileCompletion === 100 ? "#E6F8F1" : "#EAF0FB", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" stroke={profileCompletion === 100 ? "#17744C" : "#315D99"} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><circle cx="12" cy="10" r="3" stroke={profileCompletion === 100 ? "#17744C" : "#315D99"} strokeWidth="1.8" /></svg></div>
+      <div style={{ flex: 1, minWidth: 0 }}><div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap" }}><div style={{ fontSize: 14, fontWeight: 800 }}>Perfil del comercio</div><Chip c={profileCompletion === 100 ? "green" : "blue"} small>{profileCompletion}% completo</Chip></div><div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 2 }}>{!open && hasInfo ? [c.instagram && `@${c.instagram}`, c.telefono, c.direccion && "dirección cargada", c.banner && "banner cargado"].filter(Boolean).join(" · ") : "Logo, datos de contacto, horarios y presentación pública."}</div></div>
       <svg width="14" height="14" viewBox="0 0 12 12" fill="none" style={{ transition: "transform .2s", transform: open ? "rotate(180deg)" : "rotate(0)", flexShrink: 0 }}><path d="M2 4l4 4 4-4" stroke="var(--color-text-secondary)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
     </div>
     {open && !editing && <div style={{ borderTop: "0.5px solid var(--color-border-tertiary)", padding: "14px 16px", background: "var(--color-background-secondary)" }}>
@@ -2914,7 +2916,7 @@ function DeliveryUserCard({ comercioId, users, setUsers, notify }) {
 
     {mode === null && (
       <div style={{ display: "grid", gap: 8 }}>
-        {deliveryUsers.length === 0 && <div style={{ fontSize: 12, color: "var(--color-text-tertiary)", textAlign: "center", padding: "10px 0" }}>No hay repartidores creados.</div>}
+        {deliveryUsers.length === 0 && <div style={{ display: "grid", justifyItems: "center", gap: 6, padding: "18px 10px", borderRadius: 10, border: "1px dashed #9BCDBB", background: "#F1FBF6", textAlign: "center" }}><span aria-hidden="true" style={{ width: 34, height: 34, borderRadius: 10, display: "inline-flex", alignItems: "center", justifyContent: "center", background: "#DDF4E8", color: "#17744C" }}>+</span><div style={{ fontSize: 13, fontWeight: 800, color: "#17744C" }}>Todavía no hay repartidores</div><div style={{ fontSize: 12, color: "var(--color-text-secondary)", maxWidth: 320 }}>Creá un acceso para que cada repartidor vea y gestione sus entregas.</div></div>}
         {deliveryUsers.map(u => (
           <div key={u.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 10px", background: "var(--color-background-secondary)", borderRadius: 8, flexWrap: "wrap" }}>
             <Avatar siglas={u.nombre.split(" ").map(n => n[0]).join("").toUpperCase() || "R"} size={28} color="#e0f2f1" textColor="#00796b" />
@@ -5690,27 +5692,6 @@ export default function App() {
     updItem(item.id, i => ({ ...i, ingredientes: [...i.ingredientes, { id: nid, nombre, on: newIngr[item.id]?.on !== false, removable: newIngr[item.id]?.removable !== false, extra }] }));
     setNewIngr(p => ({ ...p, [item.id]: { nombre: "", removable: true, on: true, extra: "" } }));
   }
-  function addIngredientPreset(item, preset) {
-    if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
-    const presets = {
-      aderezos: ["Mayonesa", "Ketchup", "Mostaza"],
-      extras: ["Huevo", "Cheddar", "Bacon"],
-      vegetales: ["Lechuga", "Tomate", "Cebolla"],
-    };
-    const names = presets[preset] || [];
-    if (names.length === 0) return;
-    let added = 0;
-    updItem(item.id, current => {
-      const existing = new Set((current.ingredientes || []).map(ingredient => normalizeText(ingredient?.nombre)));
-      let nextId = Math.max(0, ...(current.ingredientes || []).map(ingredient => Number(ingredient?.id) || 0)) + 1;
-      const additions = names.filter(name => !existing.has(normalizeText(name))).map(name => {
-        added += 1;
-        return { id: nextId++, nombre: name, on: true, removable: true, extra: 0 };
-      });
-      return additions.length > 0 ? { ...current, ingredientes: [...(current.ingredientes || []), ...additions] } : current;
-    });
-    notify(added > 0 ? `Grupo “${preset}” agregado.` : "Ese grupo ya está cargado en el producto.", added > 0 ? "success" : "info");
-  }
   function addMenuCategoria(rawName) {
     if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
     const categoria = normalizeCategoriaNombre(rawName);
@@ -5724,14 +5705,14 @@ export default function App() {
     setNewCatName("");
   }
   function openEditMenuCategoria(categoria) {
-    if (!menuEditMode) { notify("ActivÃ¡ el modo ediciÃ³n para realizar cambios", "warning"); return; }
+    if (!menuEditMode) { notify("Activ\u00e1 el modo edici\u00f3n para realizar cambios", "warning"); return; }
     const normalized = normalizeCategoriaNombre(categoria);
     if (!normalized) return;
     setEditingCategory({ original: normalized, nombre: normalized });
     setModal("editCategoria");
   }
   function saveEditMenuCategoria() {
-    if (!menuEditMode) { notify("ActivÃ¡ el modo ediciÃ³n para realizar cambios", "warning"); return; }
+    if (!menuEditMode) { notify("Activ\u00e1 el modo edici\u00f3n para realizar cambios", "warning"); return; }
     const original = normalizeCategoriaNombre(editingCategory?.original);
     const nombre = normalizeCategoriaNombre(editingCategory?.nombre);
     if (!original || !nombre) {
@@ -8426,12 +8407,12 @@ export default function App() {
           </select>
         </label>
         <label style={{ display: "grid", gap: 5, fontSize: 12, fontWeight: 750, color: "var(--color-text-secondary)" }}>
-          DuraciÃ³n (horas)
-          <input type="number" min="1" max="720" step="1" inputMode="numeric" value={globalAnnouncementDraft.durationHours} onChange={event => setGlobalAnnouncementDraft(prev => ({ ...prev, durationHours: event.target.value }))} placeholder="Sin lÃ­mite" aria-label="DuraciÃ³n del aviso en horas" style={{ height: 42, minWidth: 0, boxSizing: "border-box", border: "1px solid var(--color-border-secondary)", borderRadius: 9, padding: "0 9px", color: "var(--color-text-primary)", background: "var(--color-background-primary)", font: "inherit", fontSize: 13.5 }} />
+          {"Duraci\u00f3n (horas)"}
+          <input type="number" min="1" max="720" step="1" inputMode="numeric" value={globalAnnouncementDraft.durationHours} onChange={event => setGlobalAnnouncementDraft(prev => ({ ...prev, durationHours: event.target.value }))} placeholder="Sin l\u00edmite" aria-label="Duraci\u00f3n del aviso en horas" style={{ height: 42, minWidth: 0, boxSizing: "border-box", border: "1px solid var(--color-border-secondary)", borderRadius: 9, padding: "0 9px", color: "var(--color-text-primary)", background: "var(--color-background-primary)", font: "inherit", fontSize: 13.5 }} />
         </label>
         <PrimaryButton small disabled={globalAnnouncementsBusy || !String(globalAnnouncementDraft.message || "").trim()} onClick={createGlobalAnnouncement}>{globalAnnouncementsBusy ? "Publicando..." : "Publicar aviso"}</PrimaryButton>
       </div>
-      <div style={{ marginTop: 7, fontSize: 12, lineHeight: 1.4, color: "var(--color-text-secondary)" }}>{String(globalAnnouncementDraft.durationHours || "").trim() ? "El aviso se ocultarÃ¡ automÃ¡ticamente al cumplirse esa duraciÃ³n." : "DejÃ¡ la duraciÃ³n vacÃ­a para publicar un aviso permanente."}</div>
+      <div style={{ marginTop: 7, fontSize: 12, lineHeight: 1.4, color: "var(--color-text-secondary)" }}>{String(globalAnnouncementDraft.durationHours || "").trim() ? "El aviso se ocultar\u00e1 autom\u00e1ticamente al cumplirse esa duraci\u00f3n." : "Dej\u00e1 la duraci\u00f3n vac\u00eda para publicar un aviso permanente."}</div>
       <div style={{ display: "grid", gap: 8, marginTop: 14 }}>
         {globalAnnouncements.length === 0 && <div style={{ padding: "12px", borderRadius: 9, background: "var(--color-background-secondary)", color: "var(--color-text-secondary)", fontSize: 13 }}>No hay avisos globales creados.</div>}
         {globalAnnouncements.map(announcement => {
@@ -8440,7 +8421,7 @@ export default function App() {
           const statusColor = expiry.expired ? "amber" : announcement.active ? "green" : "gray";
           return <div key={announcement.id} style={{ display: "flex", alignItems: isMobile ? "flex-start" : "center", justifyContent: "space-between", gap: 12, padding: "11px 12px", borderRadius: 10, border: "1px solid var(--color-border-secondary)", background: announcement.active && !expiry.expired ? "var(--color-background-primary)" : "var(--color-background-secondary)", opacity: announcement.active && !expiry.expired ? 1 : .7 }}>
             <div style={{ minWidth: 0 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap" }}><Chip c={announcement.tone === "error" ? "red" : announcement.tone === "warning" ? "amber" : "blue"} small>{{ info: "Informativo", warning: "Importante", error: "Urgente" }[announcement.tone] || "Informativo"}</Chip><Chip c={statusColor} small>{status}</Chip>{expiry.hasExpiry && <Chip c="gray" small>{expiry.expired ? `VenciÃ³ ${formatGlobalAnnouncementExpiry(announcement.expiresAt)}` : `Vence ${formatGlobalAnnouncementExpiry(announcement.expiresAt)}`}</Chip>}</div>
+              <div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap" }}><Chip c={announcement.tone === "error" ? "red" : announcement.tone === "warning" ? "amber" : "blue"} small>{{ info: "Informativo", warning: "Importante", error: "Urgente" }[announcement.tone] || "Informativo"}</Chip><Chip c={statusColor} small>{status}</Chip>{expiry.hasExpiry && <Chip c="gray" small>{expiry.expired ? `Venci\u00f3 ${formatGlobalAnnouncementExpiry(announcement.expiresAt)}` : `Vence ${formatGlobalAnnouncementExpiry(announcement.expiresAt)}`}</Chip>}</div>
               <div style={{ marginTop: 6, fontSize: 13.5, lineHeight: 1.4, color: "var(--color-text-primary)", overflowWrap: "anywhere" }}>{announcement.message}</div>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
@@ -8579,11 +8560,6 @@ export default function App() {
     { id: "equipo", label: "Equipo", detail: `${comercioStats.usuariosEquipo} usuarios`, tone: "teal" },
     { id: "ajustes", label: "Ajustes", detail: comercioStatusLabel, tone: comercioStatusTone },
   ];
-  const editGroups = [
-    { title: "Comercio", detail: "Información pública y apariencia", tabs: ["comercio", "ajustes"] },
-    { title: "Venta", detail: "Lo que ve y paga tu cliente", tabs: ["menu", "pagos", "cupones"] },
-    { title: "Operación", detail: "Entrega y personas del equipo", tabs: ["delivery", "equipo"] },
-  ].map(group => ({ ...group, tabs: group.tabs.map(id => editTabs.find(tabItem => tabItem.id === id)).filter(Boolean) }));
 
   return withToasts(<div style={{ padding: isMobile ? "14px 0 96px" : "22px 0 34px", width: "100%", maxWidth: 1500, margin: "0 auto", boxSizing: "border-box" }}>
     {renderModal()}
@@ -8630,11 +8606,7 @@ export default function App() {
               <Chip c={comercioStatusTone} small>{comercioStatusLabel}</Chip>
               {menuEditMode && tab === "edicion" && <Chip c="green" small>Editando</Chip>}
             </div>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 4 }}>
-              <span style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>{comercioStats.pedidosActivos} pedidos</span>
-              <span style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>{comercioStats.productosVisibles} visibles</span>
-              <span style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>{comercioStats.pagosActivos} pagos</span>
-            </div>
+            <div style={{ marginTop: 4, fontSize: 12, color: "var(--color-text-secondary)" }}>{comercioStats.pedidosActivos > 0 ? `${comercioStats.pedidosActivos} pedido${comercioStats.pedidosActivos === 1 ? "" : "s"} activo${comercioStats.pedidosActivos === 1 ? "" : "s"}` : "Sin pedidos activos"}</div>
           </div>
           {isMobile && <button
             type="button"
@@ -8643,7 +8615,7 @@ export default function App() {
             style={{
               marginLeft: "auto",
               flexShrink: 0,
-              minHeight: 36,
+              minHeight: 44,
               border: "1px solid rgba(63,111,181,0.28)",
               background: mobileAdminMenuOpen ? "rgba(63,111,181,0.12)" : "var(--color-background-primary)",
               color: "#315D99",
@@ -8688,13 +8660,13 @@ export default function App() {
     </div>}
 
 
-    {tab === "pedidos" && <section aria-label="Resumen operativo" style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr 1fr" : "repeat(4, minmax(0, 1fr))", gap: 9, marginBottom: 16 }}>
+    {tab === "pedidos" && <section aria-label="Resumen operativo" style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr 1fr" : "1.25fr 1.25fr repeat(2, minmax(0, 1fr))", gap: 9, marginBottom: 16 }}>
       {[
-        { label: "Pendientes", value: pedidosPendientes.length, detail: pedidosPendientes.length === 1 ? "requiere atención" : "requieren atención", tone: pedidosPendientes.length > 0 ? "#B26A00" : "#315D99" },
+        { label: "Pendientes", value: pedidosPendientes.length, detail: pedidosPendientes.length === 1 ? "requiere atención" : "requieren atención", tone: pedidosPendientes.length > 0 ? "#B26A00" : "#315D99", primary: true },
         { label: "En delivery", value: pedidosEnDelivery.length, detail: pedidosEnDelivery.length === 1 ? "pedido en ruta" : "pedidos en ruta", tone: "#087E8B" },
-        { label: "Más antiguo", value: pedidoMasAntiguo ? `${minutosPedidoMasAntiguo} min` : "—", detail: pedidoMasAntiguo ? "pedido activo" : "sin pedidos activos", tone: minutosPedidoMasAntiguo >= 45 ? "#B5453D" : "#315D99" },
+        { label: "Más antiguo", value: pedidoMasAntiguo ? `${minutosPedidoMasAntiguo} min` : "—", detail: pedidoMasAntiguo ? "pedido activo" : "sin pedidos activos", tone: minutosPedidoMasAntiguo >= 45 ? "#B5453D" : "#315D99", primary: true },
         { label: "Ventas hoy", value: `$ ${totalHoy.toLocaleString("es-AR")}`, detail: `${pedidosHoy.length} pedido${pedidosHoy.length === 1 ? "" : "s"}`, tone: "#17744C" },
-      ].map(metric => <AppCard key={metric.label} sx={{ p: isMobile ? "12px" : "13px 14px", borderColor: "rgba(63,111,181,0.16)" }}>
+      ].map(metric => <AppCard key={metric.label} sx={{ p: isMobile ? "12px" : "13px 14px", borderColor: metric.primary ? "rgba(63,111,181,0.28)" : "rgba(63,111,181,0.16)", background: metric.primary ? "linear-gradient(135deg, #FFFFFF 0%, #F4F8FE 100%)" : "var(--color-background-primary)" }}>
         <div style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: .55, fontWeight: 800, color: "var(--color-text-secondary)" }}>{metric.label}</div>
         <div style={{ marginTop: 5, fontSize: isMobile ? 20 : 22, lineHeight: 1, fontWeight: 850, color: metric.tone }}>{metric.value}</div>
         <div style={{ marginTop: 6, fontSize: 12, color: "var(--color-text-secondary)" }}>{metric.detail}</div>
@@ -8757,24 +8729,17 @@ export default function App() {
           <Btn small full={isMobile} primary={!menuEditMode} onClick={() => setMenuEditMode(v => !v)}>{menuEditMode ? "Finalizar edición" : "Activar edición"}</Btn>
         </div>
       </AppCard>
-      <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(3, minmax(0, 1fr))", gap: 10, marginBottom: 16 }}>
-        {editGroups.map(group => <AppCard key={group.title} sx={{ p: "13px", display: "grid", gap: 10, alignContent: "start" }}>
-          <div>
-            <div style={{ fontSize: 13, fontWeight: 850, color: "var(--color-text-primary)" }}>{group.title}</div>
-            <div style={{ marginTop: 2, fontSize: 11.5, color: "var(--color-text-secondary)", lineHeight: 1.35 }}>{group.detail}</div>
-          </div>
-          <div style={{ display: "grid", gap: 6 }}>
-            {group.tabs.map(card => {
-              const active = editTab === card.id;
-              const tone = card.tone === "red" ? "#c45151" : card.tone === "amber" ? "#c97b00" : card.tone === "green" ? "#2f8c54" : "#3f6fb5";
-              return <button key={card.id} type="button" onClick={() => setEditTab(card.id)} style={{ border: active ? "1px solid #315D99" : "1px solid var(--color-border-tertiary)", background: active ? "rgba(63,111,181,0.10)" : "#fff", color: "var(--color-text-primary)", borderRadius: 8, padding: "9px 10px", cursor: "pointer", textAlign: "left", display: "grid", gap: 3 }}>
-                <span style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, fontSize: 12, fontWeight: 850 }}>{card.label}<span style={{ width: 7, height: 7, borderRadius: 99, background: tone, flexShrink: 0 }} /></span>
-                <span style={{ fontSize: 11, color: "var(--color-text-secondary)", lineHeight: 1.25 }}>{card.detail}</span>
-              </button>;
-            })}
-          </div>
-        </AppCard>)}
-      </div>
+      <nav aria-label="Secciones de configuración" style={{ display: "flex", gap: 7, overflowX: "auto", padding: isMobile ? "2px 0 8px" : "2px 0 12px", marginBottom: 4, scrollbarWidth: "thin" }}>
+        {editTabs.map(card => {
+          const active = editTab === card.id;
+          const tone = card.tone === "red" ? "#c45151" : card.tone === "amber" ? "#c97b00" : card.tone === "green" ? "#2f8c54" : "#3f6fb5";
+          return <button key={card.id} type="button" onClick={() => setEditTab(card.id)} style={{ flex: "0 0 auto", minHeight: 44, border: active ? "1px solid #315D99" : "1px solid var(--color-border-tertiary)", background: active ? "#315D99" : "var(--color-background-primary)", color: active ? "#fff" : "var(--color-text-primary)", borderRadius: 10, padding: "7px 11px", cursor: "pointer", textAlign: "left", display: "flex", alignItems: "center", gap: 7, fontSize: 12, fontWeight: 850 }}>
+            <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: 99, background: active ? "#fff" : tone, flexShrink: 0 }} />
+            <span>{card.label}</span>
+            {!isMobile && <span style={{ color: active ? "rgba(255,255,255,.78)" : "var(--color-text-secondary)", fontSize: 11, fontWeight: 650 }}>{card.detail}</span>}
+          </button>;
+        })}
+      </nav>
     </>}
 
     {/* MENU */}
@@ -8847,34 +8812,22 @@ export default function App() {
         <AppCard sx={{ p: isMobile ? 1.5 : 2, mb: 2 }}>
           <div style={{ display: "flex", alignItems: isMobile ? "stretch" : "center", justifyContent: "space-between", gap: 12, flexDirection: isMobile ? "column" : "row" }}>
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: 14, fontWeight: 800, color: "var(--color-text-primary)" }}>Control rapido del menu</div>
+              <div style={{ fontSize: 14, fontWeight: 800, color: "var(--color-text-primary)" }}>Menú</div>
               <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 3 }}>
                 Edita precios, visibilidad y disponibilidad sin abrir cada producto. <span aria-live="polite" style={{ color: "#17744C", fontWeight: 800 }}>{menuSaveLabel}</span>
               </div>
             </div>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: isMobile ? "stretch" : "flex-end" }}>
-              <Btn small onClick={() => setMenuItemFilter("noimage")}>Ver sin imagen</Btn>
-            </div>
+            <span style={{ fontSize: 12, color: "var(--color-text-secondary)", fontWeight: 750 }}>{(comercio.menu || []).length} productos</span>
           </div>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
-            <Chip c="blue" small>{(comercio.menu || []).length} productos</Chip>
-            <Chip c="green" small>{(comercio.menu || []).filter(i => i.on).length} activos</Chip>
-            <Chip c="teal" small>{(comercio.menu || []).filter(i => i.on && isMenuItemAvailableInApp(i)).length} visibles</Chip>
-            <button type="button" onClick={() => setMenuItemFilter("daily")} style={{ border: "1px solid rgba(49,93,153,0.35)", background: "rgba(49,93,153,0.08)", color: "#315D99", borderRadius: 8, padding: "3px 8px", fontSize: 11, fontWeight: 800, cursor: "pointer" }}>
-              {(comercio.menu || []).filter(i => i.menuDelDia === true).length} del dia
-            </button>
-            {problemasMenu.length === 0 && <Chip c="green" small>Sin alertas</Chip>}
-            {problemasMenu.map(issue => (
-              <button
-                key={issue.label}
-                type="button"
-                onClick={() => setMenuItemFilter(issue.filter)}
-                style={{ border: "1px solid rgba(196,81,81,0.35)", background: "rgba(196,81,81,0.08)", color: "#8e2323", borderRadius: 8, padding: "3px 8px", fontSize: 11, fontWeight: 800, cursor: "pointer" }}
-              >
-                {issue.value} {issue.label}
-              </button>
-            ))}
+          <div style={{ display: "flex", gap: 7, flexWrap: "wrap", marginTop: 10 }}>
+            <Chip c="green" small>{(comercio.menu || []).filter(i => i.on && isMenuItemAvailableInApp(i)).length} visibles</Chip>
+            <Chip c="gray" small>{(comercio.menu || []).filter(i => i.on === false).length} pausados</Chip>
+            <Chip c="blue" small>{(comercio.menu || []).filter(i => i.menuDelDia === true).length} del día</Chip>
           </div>
+          {problemasMenu.length > 0 ? <div role="status" style={{ display: "flex", alignItems: isMobile ? "flex-start" : "center", justifyContent: "space-between", flexDirection: isMobile ? "column" : "row", gap: 10, marginTop: 12, padding: "10px 11px", borderRadius: 10, border: "1px solid #F1C8C3", background: "#FFF5F3", color: "#8E332A" }}>
+            <div><strong style={{ fontSize: 13 }}>Tenés {problemasMenu.reduce((total, issue) => total + issue.value, 0)} productos incompletos</strong><div style={{ fontSize: 12, marginTop: 2 }}>{problemasMenu.map(issue => `${issue.value} ${issue.label.toLowerCase()}`).join(" · ")}</div></div>
+            <Btn small onClick={() => setMenuItemFilter(problemasMenu[0].filter)}>Resolver</Btn>
+          </div> : <div style={{ marginTop: 12, padding: "9px 10px", borderRadius: 10, background: "#F0FBF5", color: "#17744C", fontSize: 12.5, fontWeight: 800 }}>Tu menú está listo para recibir pedidos.</div>}
         </AppCard>
         {lastDeletedMenuItem && <div role="status" style={{ display: "flex", alignItems: isMobile ? "flex-start" : "center", justifyContent: "space-between", flexDirection: isMobile ? "column" : "row", gap: 10, marginBottom: 14, padding: "11px 12px", borderRadius: R.md, border: "1px solid #B8D3FA", background: "#EEF5FF", color: "#244F91" }}>
           <span style={{ fontSize: 13, fontWeight: 700 }}>Producto eliminado. Podés recuperarlo durante unos segundos.</span>
@@ -9188,10 +9141,6 @@ export default function App() {
                     </div>
                     {expanded && <div style={{ borderTop: "0.5px solid var(--color-border-tertiary)", background: "var(--color-background-secondary)", padding: "14px 16px" }}>
                       <div style={{ fontSize: 11, fontWeight: 500, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: .9, marginBottom: 8 }}>Ingredientes</div>
-                      {menuEditMode && <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10 }}>
-                        <span style={{ alignSelf: "center", fontSize: 11, fontWeight: 700, color: "var(--color-text-tertiary)" }}>Agregar grupo:</span>
-                        {[['aderezos', 'Aderezos'], ['extras', 'Extras'], ['vegetales', 'Vegetales']].map(([preset, label]) => <button key={preset} type="button" onClick={() => addIngredientPreset(item, preset)} style={{ minHeight: 30, border: "1px solid var(--color-border-secondary)", borderRadius: 999, padding: "0 9px", background: "var(--color-background-primary)", color: "var(--color-text-secondary)", fontSize: 11, fontWeight: 800, cursor: "pointer" }}>+ {label}</button>)}
-                      </div>}
                       {item.ingredientes.length === 0 && <p style={{ fontSize: 13, color: "var(--color-text-tertiary)", margin: "0 0 10px" }}>Sin ingredientes.</p>}
                       <div style={{ display: "grid", gap: 0 }}>{item.ingredientes.map((g, gi, ga) => <div key={g.id}>{editIngr?.itemId === item.id && editIngr?.ingrId === g.id ? (<div style={{ display: "grid", gap: 8, padding: "8px 0" }}><input value={editIngr.nombre} onChange={e => setEditIngr(p => ({ ...p, nombre: e.target.value }))} onKeyDown={e => { if (e.key === "Enter") saveEditIngr(); if (e.key === "Escape") setEditIngr(null); }} style={{ fontSize: 13 }} autoFocus /><input type="number" min="0" step="1" value={editIngr.extra ?? 0} onChange={e => setEditIngr(p => ({ ...p, extra: e.target.value }))} placeholder="Precio extra ($)" style={{ fontSize: 13 }} /><div style={{ display: "grid", gap: 6 }}><label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", userSelect: "none" }}><div onClick={() => setEditIngr(p => { const nextRemovable = p?.removable === false ? true : false; return { ...p, removable: nextRemovable, on: nextRemovable ? (p?.on !== false) : true }; })} style={{ width: 18, height: 18, borderRadius: 5, border: `1.5px solid ${editIngr.removable === false ? "#1D9E75" : "var(--color-border-secondary)"}`, background: editIngr.removable === false ? "#1D9E75" : "transparent", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, transition: "all .15s" }}>{editIngr.removable === false && <svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>}</div><span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Ingrediente obligatorio</span></label><label style={{ display: "flex", alignItems: "center", gap: 8, cursor: editIngr.removable === false ? "default" : "pointer", userSelect: "none", opacity: editIngr.removable === false ? 0.6 : 1 }}><div onClick={editIngr.removable === false ? undefined : () => setEditIngr(p => ({ ...p, on: p?.on === false ? true : false }))} style={{ width: 18, height: 18, borderRadius: 5, border: `1.5px solid ${editIngr.on !== false ? "#1D9E75" : "var(--color-border-secondary)"}`, background: editIngr.on !== false ? "#1D9E75" : "transparent", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, transition: "all .15s" }}>{editIngr.on !== false && <svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>}</div><span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Seleccionado por defecto</span></label></div><div style={{ display: "flex", gap: 8, alignItems: "center" }}><Btn small primary onClick={saveEditIngr}>Guardar</Btn><Btn ghost small onClick={() => setEditIngr(null)}>Cancelar</Btn></div></div>) : (<div style={{ display: "flex", alignItems: isMobile ? "flex-start" : "center", flexDirection: isMobile ? "column" : "row", justifyContent: "space-between", padding: "6px 0", gap: 8 }}><div style={{ display: "flex", alignItems: "center", gap: 6, flex: 1, width: "100%", minWidth: 0, flexWrap: "wrap" }}><Checkbox checked={g.on !== false} onChange={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } updItem(item.id, i => ({ ...i, ingredientes: i.ingredientes.map(x => x.id === g.id ? { ...x, on: x.on === false } : x) })); }} label={g.nombre} muted={g.on === false} />{g.removable === false && <Chip c="amber" small>oblig.</Chip>}<Chip c={g.on === false ? "gray" : "green"} small>{g.on === false ? "por defecto: no" : "por defecto: si"}</Chip>{Number(g.extra || 0) > 0 && <Chip c="blue" small>+ $ {Number(g.extra || 0).toLocaleString("es-AR")}</Chip>}</div><div style={{ display: "flex", alignItems: "center", flexShrink: 0, alignSelf: isMobile ? "flex-end" : "center", flexWrap: "wrap", justifyContent: "flex-end" }}><IconBtn title="Editar ingrediente" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } setEditIngr({ itemId: item.id, ingrId: g.id, nombre: g.nombre, on: g.on !== false, removable: g.removable !== false, extra: g.extra ?? 0 }); }}><svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></IconBtn>{gi > 0 && <IconBtn title="Subir ingrediente" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } moveIngrediente(item.id, gi, -1); }}>{"\u2191"}</IconBtn>}{gi < ga.length - 1 && <IconBtn title="Bajar ingrediente" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } moveIngrediente(item.id, gi, 1); }}>{"\u2193"}</IconBtn>}<IconBtn title={g.removable === false ? "Marcar como opcional" : "Marcar como obligatorio"} onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } updItem(item.id, i => ({ ...i, ingredientes: i.ingredientes.map(x => x.id === g.id ? { ...x, removable: x.removable === false ? true : false } : x) })); }}>{g.removable === false ? "Opc." : "Oblig."}</IconBtn><IconBtn danger title="Eliminar ingrediente" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } askConfirm({ title: "Eliminar ingrediente", message: `Se eliminará el ingrediente \"${g.nombre}\" de ${item.nombre}.`, confirmLabel: "Eliminar ingrediente", onConfirm: () => updItem(item.id, i => ({ ...i, ingredientes: i.ingredientes.filter(x => x.id !== g.id) })), danger: true }); }}>x</IconBtn></div></div>)}{gi < ga.length - 1 && <Divider />}</div>)}</div>
                       <div style={{ marginTop: 12, borderTop: "0.5px solid var(--color-border-tertiary)", paddingTop: 12, display: "grid", gap: 8 }}>
@@ -9243,18 +9192,21 @@ export default function App() {
         <span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>{comercio.envios.length} tipos</span>
         <Btn small disabled={!menuEditMode} onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } setForm({ tipo: ENVIOS_OPT[0], costo: "", horarios: [] }); setModal("addEnvio"); }}>+ Envío</Btn>
       </div>
-      <AppCard sx={{ overflow: "hidden" }}>
+      <AppCard sx={{ overflow: "hidden", background: "linear-gradient(180deg, #FFFFFF 0%, #F9FBFD 100%)" }}>
         {comercio.envios.length === 0 && <div style={{ padding: "18px 16px", display: "grid", gap: 10 }}>
           <div style={{ fontSize: 14, fontWeight: 800 }}>Todavia no hay opciones de entrega</div>
           <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Agrega delivery, retiro en local o ambas opciones para que el cliente pueda finalizar pedidos.</div>
           <div><Btn small primary disabled={!menuEditMode} onClick={() => { if (!menuEditMode) { notify("Activa el modo edicion para realizar cambios", "warning"); return; } setForm({ tipo: ENVIOS_OPT[0], costo: "", horarios: [] }); setModal("addEnvio"); }}>Agregar envio/retiro</Btn></div>
         </div>}
         {comercio.envios.map((e, idx, arr) => {
-          const horariosEnvio = sanitizeHorarios(e.horarios); return <div key={e.id}>
+          const horariosEnvio = sanitizeHorarios(e.horarios);
+          const esRetiro = normalizeText(e.tipo).includes("retiro");
+          return <div key={e.id}>
             <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px 16px", flexWrap: isMobile ? "wrap" : "nowrap" }}>
-              <div style={{ flex: 1, minWidth: isMobile ? "100%" : "0" }}>
-                <div style={{ fontSize: 14 }}>{e.tipo}</div>
-                <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 2 }}>{e.costo === 0 ? "Gratis" : `$ ${e.costo.toLocaleString("es-AR")}`}</div>
+              <div aria-hidden="true" style={{ width: 42, height: 42, borderRadius: 12, display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0, background: esRetiro ? "#EEF4FF" : "#EAF9F3", color: esRetiro ? "#315D99" : "#17744C" }}>{esRetiro ? <StorefrontRoundedIcon sx={{ fontSize: 21 }} /> : <LocalShippingRoundedIcon sx={{ fontSize: 22 }} />}</div>
+              <div style={{ flex: 1, minWidth: isMobile ? "calc(100% - 54px)" : "0" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap", fontSize: 14, fontWeight: 800 }}>{e.tipo}<Chip c={e.on ? "green" : "gray"} small>{e.on ? "Disponible" : "Pausado"}</Chip></div>
+                <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3 }}>{e.costo === 0 ? "Gratis para el cliente" : `$ ${e.costo.toLocaleString("es-AR")}`}</div>
                 {horariosEnvio.length > 0 && <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 3 }}>Horario propio: {horariosEnvio.length} franja{horariosEnvio.length === 1 ? "" : "s"}</div>}
               </div>
               <Btn small disabled={!menuEditMode} onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } setEditId(e.id); setForm({ costo: e.costo, horarios: normalizeHorarioRowsForEditor(horariosEnvio) }); setModal("editEnvio"); }}>Editar</Btn>
@@ -9283,11 +9235,9 @@ export default function App() {
           editEnabled={menuEditMode}
           onSave={transferencia => upd(cid, c => ({ ...c, contacto: { ...normalizeComercioContacto(c.contacto), transferencia: sanitizeTransferenciaInfo(transferencia) } }))}
         />
-        {tieneMercadoPago && <AppCard sx={{ p: "12px 14px", mb: 1.5, display: "grid", gap: 0.8 }}>
-          <div style={{ fontSize: 13, fontWeight: 500 }}>Mercado Pago</div>
-          <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>
-            Configura credenciales por comercio para generar links de pago y acreditar automaticamente por webhook.
-          </div>
+        {tieneMercadoPago && <AppCard sx={{ p: "13px 14px", mb: 1.5, display: "flex", alignItems: isMobile ? "flex-start" : "center", justifyContent: "space-between", flexDirection: isMobile ? "column" : "row", gap: 12, borderColor: "rgba(0,149,210,.34)", background: "linear-gradient(135deg, #F2FBFF, #FFFFFF)" }}>
+          <div style={{ display: "flex", gap: 10, alignItems: "flex-start" }}><span aria-hidden="true" style={{ width: 38, height: 38, flexShrink: 0, borderRadius: 11, background: "#DDF5FF", color: "#0477A6", display: "inline-flex", alignItems: "center", justifyContent: "center", fontWeight: 900 }}>MP</span><div><div style={{ fontSize: 13, fontWeight: 850 }}>Mercado Pago</div><div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 3 }}>Generá links de pago y acreditá pagos automáticamente.</div></div></div>
+          <Btn small primary disabled={!menuEditMode} onClick={() => { if (!menuEditMode) { notify("Activá la edición para configurar Mercado Pago.", "warning"); return; } openMercadoPagoConfigModal(cid); }}>Configurar</Btn>
         </AppCard>}
         <AppCard sx={{ overflow: "hidden" }}>
           {comercio.pagos.length === 0 && <div style={{ padding: "18px 16px", display: "grid", gap: 10 }}>
@@ -9297,7 +9247,8 @@ export default function App() {
           </div>}
           {comercio.pagos.map((p, idx, arr) => <div key={p.id}>
             <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px 16px", flexWrap: isMobile ? "wrap" : "nowrap" }}>
-              <div style={{ flex: 1, minWidth: isMobile ? "100%" : "0", fontSize: 14 }}>{p.metodo}</div>
+              <span aria-hidden="true" style={{ width: 36, height: 36, borderRadius: 10, background: normalizeText(p.metodo).includes("mercado") ? "#DDF5FF" : normalizeText(p.metodo).includes("transfer") ? "#EAF0FB" : "#EAF9F3", color: normalizeText(p.metodo).includes("mercado") ? "#0477A6" : normalizeText(p.metodo).includes("transfer") ? "#315D99" : "#17744C", display: "inline-flex", alignItems: "center", justifyContent: "center", fontWeight: 900 }}>{normalizeText(p.metodo).includes("mercado") ? "MP" : normalizeText(p.metodo).includes("transfer") ? "$" : "$"}</span>
+              <div style={{ flex: 1, minWidth: isMobile ? "calc(100% - 48px)" : "0" }}><div style={{ fontSize: 14, fontWeight: 800 }}>{p.metodo}</div><div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 2 }}>{p.on ? "Disponible para tus clientes" : "Pausado"}</div></div>
               <Toggle val={p.on} onChange={v => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } upd(cid, c => ({ ...c, pagos: c.pagos.map(x => x.id === p.id ? { ...x, on: v } : x) })); }} />
               <IconBtn danger title="Eliminar metodo" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } askConfirm({ title: "Eliminar metodo de pago", message: `Se eliminará \"${p.metodo}\" de las opciones disponibles.`, confirmLabel: "Eliminar metodo", onConfirm: () => upd(cid, c => ({ ...c, pagos: c.pagos.filter(x => x.id !== p.id) })), danger: true }); }}>x</IconBtn>
             </div>
@@ -9318,14 +9269,15 @@ export default function App() {
           <Btn small onClick={() => { setForm({ codigo: "", tipo: "porcentaje", valor: "", minimo: "", activo: true, usoUnico: false }); setEditId(null); setModal("addCupon"); }}>+ Cupón</Btn>
         </div>
         <AppCard sx={{ overflow: "hidden" }}>
-          {cupones.length === 0 && <div style={{ padding: "18px 16px", display: "grid", gap: 10 }}>
-            <div style={{ fontSize: 14, fontWeight: 800 }}>Todavia no hay cupones configurados</div>
-            <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Crea un cupon para promociones, descuentos por minimo de compra o acciones puntuales.</div>
-            <div><Btn small primary onClick={() => { setForm({ codigo: "", tipo: "porcentaje", valor: "", minimo: "", activo: true, usoUnico: false }); setEditId(null); setModal("addCupon"); }}>Crear cupon</Btn></div>
+          {cupones.length === 0 && <div style={{ padding: isMobile ? "20px 16px" : "24px", display: "grid", gridTemplateColumns: isMobile ? "1fr" : "auto minmax(0, 1fr) auto", alignItems: "center", gap: 14, background: "linear-gradient(135deg, #FFF9ED, #FFFFFF)" }}>
+            <div aria-hidden="true" style={{ width: 52, height: 52, borderRadius: 16, background: "#FFF0CC", color: "#A56800", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 22, fontWeight: 900 }}>%</div>
+            <div><div style={{ fontSize: 15, fontWeight: 850 }}>Creá tu primera promoción</div><div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 4, lineHeight: 1.45 }}>Usá un código como <strong>BIENVENIDA10</strong> para impulsar el primer pedido o una campaña puntual.</div></div>
+            <Btn small primary onClick={() => { setForm({ codigo: "", tipo: "porcentaje", valor: "", minimo: "", activo: true, usoUnico: false }); setEditId(null); setModal("addCupon"); }}>Crear cupón</Btn>
           </div>}
           {cupones.map((cupon, idx, arr) => <div key={cupon.id}>
             <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px 16px", flexWrap: isMobile ? "wrap" : "nowrap" }}>
-              <div style={{ flex: 1, minWidth: isMobile ? "100%" : "0" }}>
+              <div aria-hidden="true" style={{ width: 38, height: 38, borderRadius: 11, flexShrink: 0, background: "#FFF0CC", color: "#A56800", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 16, fontWeight: 900 }}>%</div>
+              <div style={{ flex: 1, minWidth: isMobile ? "calc(100% - 50px)" : "0" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                   <span style={{ fontSize: 14, fontWeight: 800, letterSpacing: 0 }}>{cupon.codigo}</span>
                   <Chip c={cupon.activo ? "green" : "gray"} small>{cupon.activo ? "Activo" : "Pausado"}</Chip>
@@ -9346,10 +9298,12 @@ export default function App() {
     })()}
 
     {tab === "edicion" && editTab === "equipo" && <div style={{ display: "grid", gap: 12 }}>
-      <AppCard sx={{ p: "16px 18px" }}>
-        <div style={{ fontSize: 15, fontWeight: 800, color: "var(--color-text-primary)" }}>Usuarios y accesos</div>
-        <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3 }}>
-          Gestioná los repartidores que reciben y entregan los pedidos del comercio.
+      <AppCard sx={{ p: "16px 18px", background: "linear-gradient(135deg, #F7FBFF, #FFFFFF)" }}>
+        <div style={{ fontSize: 15, fontWeight: 850, color: "var(--color-text-primary)" }}>Equipo</div>
+        <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3 }}>Dale a cada persona el acceso justo para su tarea.</div>
+        <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(2, minmax(0, 1fr))", gap: 8, marginTop: 13 }}>
+          <div style={{ padding: "10px 11px", borderRadius: 10, border: "1px solid #C9DCF8", background: "#F3F8FF" }}><div style={{ fontSize: 12.5, fontWeight: 850, color: "#315D99" }}>Administrador</div><div style={{ fontSize: 11.5, color: "var(--color-text-secondary)", marginTop: 3 }}>Gestiona menú, pedidos, horarios y cobros.</div></div>
+          <div style={{ padding: "10px 11px", borderRadius: 10, border: "1px solid #BCE8D6", background: "#F1FBF6" }}><div style={{ fontSize: 12.5, fontWeight: 850, color: "#17744C" }}>Repartidor</div><div style={{ fontSize: 11.5, color: "var(--color-text-secondary)", marginTop: 3 }}>Ve sus entregas asignadas y actualiza su estado.</div></div>
         </div>
       </AppCard>
       {MESAS_FEATURE_ENABLED && <MozoUserCard comercioId={cid} users={users} setUsers={setUsers} notify={notify} />}
@@ -9453,7 +9407,8 @@ export default function App() {
           </div>
         </div>}
       </AppCard>
-      <AppCard sx={{ p: "16px 18px", border: comercio?.forzarCierre ? "2px solid #E8390E" : undefined }}>
+      <div style={{ marginTop: 4, padding: "11px 13px", borderRadius: 10, border: "1px solid #F3C7C2", background: "#FFF7F6" }}><div style={{ fontSize: 13, fontWeight: 850, color: "#9F2D24" }}>Zona de riesgo</div><div style={{ fontSize: 12, color: "#9F2D24", marginTop: 2 }}>Estas acciones afectan inmediatamente la posibilidad de pedir online.</div></div>
+      <AppCard sx={{ p: "16px 18px", border: comercio?.forzarCierre ? "2px solid #E8390E" : "1px solid #F3C7C2", background: "#FFFDFD" }}>
         <div style={{ display: "grid", gap: 12 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
             <div style={{ flex: 1 }}>
@@ -9484,6 +9439,7 @@ export default function App() {
           </div>
         </div>
       </AppCard>
+      <div style={{ marginTop: 4, padding: "11px 13px", borderRadius: 10, border: "1px solid #C9DCF8", background: "#F7FAFF" }}><div style={{ fontSize: 13, fontWeight: 850, color: "#315D99" }}>Operación diaria</div><div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 2 }}>Ajustá cómo recibe y prepara pedidos tu comercio.</div></div>
       <AppCard sx={{ p: "16px 18px", border: comercio?.forzarApertura && !comercio?.forzarCierre ? "2px solid #2D8A43" : undefined }}>
         <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: isMobile ? "wrap" : "nowrap" }}>
           <div style={{ flex: 1 }}>
@@ -9757,7 +9713,7 @@ export default function App() {
           key={item.id}
           type="button"
           onClick={item.onClick}
-          style={{ border: item.active ? "1px solid #315D99" : "1px solid transparent", background: item.active ? "rgba(63,111,181,0.12)" : "transparent", color: item.active ? "#315D99" : "var(--color-text-secondary)", borderRadius: 8, minHeight: 42, fontSize: 12, fontWeight: 850, cursor: "pointer" }}
+          style={{ border: item.active ? "1px solid #315D99" : "1px solid transparent", background: item.active ? "rgba(63,111,181,0.12)" : "transparent", color: item.active ? "#315D99" : "var(--color-text-secondary)", borderRadius: 8, minHeight: 44, fontSize: 12, fontWeight: 850, cursor: "pointer" }}
         >
           {item.label}
         </button>

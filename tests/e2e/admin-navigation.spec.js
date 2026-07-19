@@ -5,14 +5,15 @@ test('superadmin puede navegar admin y cerrar sesion', async ({ page }) => {
   await loginAsSuperAdmin(page)
 
   await page.getByRole('button', { name: 'Gestionar' }).first().click()
-  await expect(page.getByRole('tab', { name: 'Pedidos' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Pedidos', exact: true })).toBeVisible()
 
-  await page.getByRole('tab', { name: 'Edicion' }).click()
-  await expect(page.getByRole('tab', { name: 'Menu' })).toBeVisible()
+  await page.getByRole('button', { name: 'Menú', exact: true }).click()
+  await expect(page.getByRole('navigation', { name: 'Secciones de configuración' })).toBeVisible()
 
-  await page.getByRole('tab', { name: 'Clientes' }).click()
-  await expect(page.getByText('Ventana de clientes')).toBeVisible()
+  await page.getByRole('button', { name: 'Comercio Datos, horarios y contacto' }).click()
+  await expect(page.getByText('Perfil del comercio')).toBeVisible()
 
-  await page.getByRole('button', { name: 'Cerrar sesion' }).click()
+  await page.getByRole('button', { name: 'Más', exact: true }).click()
+  await page.getByRole('button', { name: 'Salir', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Ingresar' })).toBeVisible()
 })

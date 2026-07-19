@@ -12,9 +12,10 @@ test('panel del comerciante prioriza operación y agrupa su configuración', asy
 
   await page.getByRole('button', { name: 'Menú', exact: true }).click()
   await expect(page.getByText('Estás viendo la configuración')).toBeVisible()
-  await expect(page.getByText('Información pública y apariencia')).toBeVisible()
-  await expect(page.getByText('Lo que ve y paga tu cliente')).toBeVisible()
-  await expect(page.getByText('Entrega y personas del equipo')).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Secciones de configuración' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Comercio Datos, horarios y contacto' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Delivery/retiro 2 activos' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Pagos 2 activos' })).toBeVisible()
 
   await page.getByRole('button', { name: 'Activar edición' }).click()
   await expect(page.getByText('Edición activada')).toBeVisible()
