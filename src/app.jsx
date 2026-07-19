@@ -8708,6 +8708,42 @@ export default function App() {
   const pedidosEnDelivery = pedidosActivos.filter(p => normalizePedidoEstado(p?.estado) === "en_camino");
   const pedidosHoy = pedidosComercio.filter(p => toLocalDateKey(p?.createdAt || p?.hora) === toLocalDateKey(new Date()));
   const totalHoy = pedidosHoy.filter(p => !isPedidoRechazado(p)).reduce((total, p) => total + (Number(p?.total) || 0), 0);
+  const reporteProductos = (() => {
+    const desde = Date.now() - (30 * 24 * 60 * 60 * 1000);
+    const registros = new Map();
+    const getProductKey = (item) => {
+      const itemId = Number(item?.itemId || item?.id || 0);
+      return itemId > 0 ? `id:${itemId}` : `nombre:${normalizeText(item?.nombre || "")}`;
+    };
+    const menu = Array.isArray(comercio?.menu) ? comercio.menu : [];
+    menu.forEach((item) => {
+      const key = getProductKey(item);
+      if (!key || key === "nombre:") return;
+      registros.set(key, { key, nombre: String(item?.nombre || "Producto sin nombre"), unidades: 0, ventas: 0, pedidos: 0, enMenu: true });
+    });
+    pedidosComercio.filter((pedido) => !isPedidoRechazado(pedido) && new Date(pedido?.createdAt || pedido?.hora || 0).getTime() >= desde).forEach((pedido) => {
+      const vistosEnPedido = new Set();
+      (Array.isArray(pedido?.items) ? pedido.items : []).forEach((item) => {
+        const key = getProductKey(item);
+        if (!key || key === "nombre:") return;
+        const actual = registros.get(key) || { key, nombre: String(item?.nombre || "Producto sin nombre"), unidades: 0, ventas: 0, pedidos: 0, enMenu: false };
+        const cantidad = Math.max(0, Number(item?.qty || item?.cantidad || 0));
+        actual.unidades += cantidad;
+        actual.ventas += Math.max(0, Number(item?.precio || 0)) * cantidad;
+        if (!vistosEnPedido.has(key)) actual.pedidos += 1;
+        vistosEnPedido.add(key);
+        registros.set(key, actual);
+      });
+    });
+    const todos = [...registros.values()];
+    const vendidos = todos.filter((producto) => producto.unidades > 0);
+    return {
+      totalPedidos: pedidosComercio.filter((pedido) => !isPedidoRechazado(pedido) && new Date(pedido?.createdAt || pedido?.hora || 0).getTime() >= desde).length,
+      top: [...vendidos].sort((a, b) => b.unidades - a.unidades || b.ventas - a.ventas).slice(0, 5),
+      bajoMovimiento: [...vendidos].sort((a, b) => a.unidades - b.unidades || a.ventas - b.ventas).slice(0, 5),
+      sinMovimiento: todos.filter((producto) => producto.enMenu && producto.unidades === 0).slice(0, 8),
+    };
+  })();
   const pedidoMasAntiguo = pedidosActivos.reduce((oldest, p) => {
     const time = new Date(p?.createdAt || p?.hora || 0).getTime();
     if (!Number.isFinite(time)) return oldest;
@@ -8720,6 +8756,7 @@ export default function App() {
     { id: "comercio", label: "Comercio", detail: "Datos, horarios y contacto", tone: "blue" },
     { id: "delivery", label: "Delivery/retiro", detail: `${comercioStats.enviosActivos} activos`, tone: comercioStats.enviosActivos > 0 ? "green" : "amber" },
     { id: "pagos", label: "Pagos", detail: `${comercioStats.pagosActivos} activos`, tone: comercioStats.pagosActivos > 0 ? "green" : "amber" },
+    { id: "reportes", label: "Reportes", detail: "Productos y ventas", tone: "purple" },
     { id: "cupones", label: "Cupones", detail: `${comercioStats.cupones} creados`, tone: "purple" },
     { id: "equipo", label: "Equipo", detail: `${comercioStats.usuariosEquipo} usuarios`, tone: "teal" },
     ...(session?.role === "comercio" ? [{ id: "cuenta", label: "Mi plan", detail: subscriptionNotice?.title || "Estado y pagos", tone: subscriptionNotice?.tone === "red" ? "red" : "blue" }] : []),
@@ -9511,6 +9548,24 @@ export default function App() {
         </AppCard>
       </div>;
     })()}
+
+    {tab === "edicion" && editTab === "reportes" && <div style={{ display: "grid", gap: 12 }}>
+      <AppCard sx={{ p: isMobile ? "15px" : "18px", borderColor: "rgba(126,87,194,.25)", background: "linear-gradient(135deg, #FAF8FF, #FFFFFF)" }}>
+        <div style={{ display: "flex", alignItems: isMobile ? "flex-start" : "center", justifyContent: "space-between", gap: 10, flexDirection: isMobile ? "column" : "row" }}>
+          <div><div style={{ fontSize: 16, fontWeight: 850, color: "#563C91" }}>Rendimiento de productos</div><div style={{ marginTop: 4, fontSize: 13, color: "var(--color-text-secondary)", lineHeight: 1.45 }}>Analiza los pedidos no cancelados de los últimos 30 días para decidir qué destacar, ajustar o pausar.</div></div>
+          <Chip c="purple" small>{reporteProductos.totalPedidos} pedidos analizados</Chip>
+        </div>
+      </AppCard>
+      <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(2, minmax(0, 1fr))", gap: 12 }}>
+        {[{ title: "Más vendidos", subtitle: "Los que más unidades movieron", products: reporteProductos.top, tone: "#17744C", bg: "#F0FBF5", empty: "Todavía no hay ventas en los últimos 30 días." }, { title: "Menor movimiento", subtitle: "Vendieron, pero muy poco", products: reporteProductos.bajoMovimiento, tone: "#A56800", bg: "#FFF9ED", empty: "Todavía no hay suficientes ventas para comparar." }].map((section) => <AppCard key={section.title} sx={{ overflow: "hidden" }}>
+          <div style={{ padding: "13px 15px", background: section.bg, borderBottom: "1px solid var(--color-border-tertiary)" }}><div style={{ fontSize: 14, fontWeight: 850, color: section.tone }}>{section.title}</div><div style={{ marginTop: 2, fontSize: 12, color: "var(--color-text-secondary)" }}>{section.subtitle}</div></div>
+          {section.products.length === 0 ? <div style={{ padding: "18px 15px", fontSize: 13, color: "var(--color-text-secondary)" }}>{section.empty}</div> : section.products.map((producto, index) => <div key={producto.key} style={{ display: "flex", alignItems: "center", gap: 10, padding: "11px 15px", borderBottom: index < section.products.length - 1 ? "1px solid var(--color-border-tertiary)" : "none" }}><span aria-hidden="true" style={{ width: 25, height: 25, flexShrink: 0, display: "inline-flex", alignItems: "center", justifyContent: "center", borderRadius: 8, background: section.bg, color: section.tone, fontSize: 12, fontWeight: 900 }}>{index + 1}</span><div style={{ minWidth: 0, flex: 1 }}><div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 13, fontWeight: 800 }}>{producto.nombre}</div><div style={{ marginTop: 2, fontSize: 11.5, color: "var(--color-text-secondary)" }}>{producto.pedidos} pedido{producto.pedidos === 1 ? "" : "s"} · $ {producto.ventas.toLocaleString("es-AR")}</div></div><span style={{ flexShrink: 0, fontSize: 13, fontWeight: 850, color: section.tone }}>{producto.unidades} u.</span></div>)}</AppCard>)}
+      </div>
+      <AppCard sx={{ overflow: "hidden" }}>
+        <div style={{ padding: "13px 15px", background: "#F4F6FA", borderBottom: "1px solid var(--color-border-tertiary)" }}><div style={{ fontSize: 14, fontWeight: 850 }}>Productos sin movimiento</div><div style={{ marginTop: 2, fontSize: 12, color: "var(--color-text-secondary)" }}>No registraron ventas durante los últimos 30 días.</div></div>
+        {reporteProductos.sinMovimiento.length === 0 ? <div style={{ padding: "18px 15px", fontSize: 13, color: "#17744C" }}>¡Bien! Todos los productos de tu menú registraron movimiento en este período.</div> : <div style={{ padding: "13px 15px", display: "flex", gap: 8, flexWrap: "wrap" }}>{reporteProductos.sinMovimiento.map((producto) => <button key={producto.key} type="button" onClick={() => { setTab("edicion"); setEditTab("menu"); }} style={{ minHeight: 36, maxWidth: "100%", border: "1px solid #D7DDE8", borderRadius: 9, padding: "0 10px", background: "#fff", color: "var(--color-text-primary)", fontSize: 12, fontWeight: 750, cursor: "pointer", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{producto.nombre}</button>)}</div>}
+      </AppCard>
+    </div>}
 
     {tab === "edicion" && editTab === "cupones" && (() => {
       const cupones = normalizeCupones(comercio?.contacto?.cupones || []);
