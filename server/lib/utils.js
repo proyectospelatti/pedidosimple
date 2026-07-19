@@ -189,6 +189,13 @@ export function mapComercioDbRowToModel(row) {
     colorCard: row.color_card || null,
     colorTextoGeneral: row.color_texto_general || null,
     colorBordeBtn: row.color_borde_btn || null,
+    subscriptionStatus: row.subscription_status || "active",
+    trialEndsAt: row.trial_ends_at ? new Date(row.trial_ends_at).toISOString() : null,
+    paidUntil: row.paid_until ? new Date(row.paid_until).toISOString() : null,
+    planId: row.plan_id || "pedidos",
+    billingAmount: Number(row.billing_amount || 0),
+    billingCurrency: row.billing_currency || "ARS",
+    subscriptionNotes: row.subscription_notes || "",
     ticketAnchoMm,
   };
 }

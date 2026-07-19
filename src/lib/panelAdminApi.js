@@ -27,6 +27,18 @@ export async function updateComercioPasswordSecure({ auth, comercioId, newPasswo
   return invokePanelAdmin("update_comercio_password", { comercioId, newPassword, usuario }, auth);
 }
 
+export async function getComercioSubscriptionSecure({ auth, comercioId }) {
+  return invokePanelAdmin("get_comercio_subscription", { comercioId }, auth);
+}
+
+export async function updateComercioSubscriptionSecure({ auth, comercioId, subscription }) {
+  return invokePanelAdmin("update_comercio_subscription", { comercioId, subscription }, auth);
+}
+
+export async function registerComercioPaymentSecure({ auth, comercioId, payment }) {
+  return invokePanelAdmin("register_comercio_payment", { comercioId, payment }, auth);
+}
+
 export async function getMercadoPagoConfigSecure({ auth, comercioId }) {
   return invokePanelAdmin("get_mercadopago_config", { comercioId }, auth);
 }

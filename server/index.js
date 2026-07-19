@@ -67,7 +67,67 @@ function sanitizeComercioForResponse(comercio) {
   if (!comercio || typeof comercio !== "object") return comercio;
   const contacto = { ...(comercio.contacto || {}) };
   if (contacto.adminAuth) delete contacto.adminAuth;
-  return { ...comercio, contacto };
+  return { ...comercio, contacto, subscription: getSubscriptionSnapshot(comercio) };
+}
+
+const SUBSCRIPTION_STATUSES = new Set(["trial", "active", "past_due", "suspended", "cancelled"]);
+
+function normalizeSubscriptionStatus(value, fallback = "active") {
+  const status = String(value || "").trim().toLowerCase();
+  return SUBSCRIPTION_STATUSES.has(status) ? status : fallback;
+}
+
+function toValidDate(value) {
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function getSubscriptionSnapshot(comercio) {
+  const rawStatus = normalizeSubscriptionStatus(comercio?.subscriptionStatus, "active");
+  const trialEndsAt = toValidDate(comercio?.trialEndsAt);
+  const paidUntil = toValidDate(comercio?.paidUntil);
+  const now = new Date();
+  let status = rawStatus;
+  if (status === "trial" && (!trialEndsAt || trialEndsAt <= now)) status = "suspended";
+  if (status === "active" && paidUntil && paidUntil <= now) status = "past_due";
+  return {
+    status,
+    rawStatus,
+    trialEndsAt: trialEndsAt?.toISOString() || null,
+    paidUntil: paidUntil?.toISOString() || null,
+    canReceiveOrders: status === "trial" || status === "active",
+  };
+}
+
+function formatMysqlDate(value) {
+  const date = toValidDate(value);
+  if (!date) return null;
+  return date.toISOString().slice(0, 19).replace("T", " ");
+}
+
+function addDaysIso(days) {
+  const date = new Date();
+  date.setDate(date.getDate() + days);
+  return date.toISOString();
+}
+
+function mapSubscriptionPaymentRow(row) {
+  return {
+    id: Number(row?.id || 0),
+    comercioId: Number(row?.comercio_id || 0),
+    amount: Number(row?.amount || 0),
+    currency: row?.currency || "ARS",
+    paymentMethod: row?.payment_method || "",
+    status: row?.status || "confirmed",
+    periodFrom: toValidDate(row?.period_from)?.toISOString() || null,
+    periodUntil: toValidDate(row?.period_until)?.toISOString() || null,
+    paidAt: toValidDate(row?.paid_at)?.toISOString() || null,
+    reference: row?.reference || "",
+    notes: row?.notes || "",
+    createdBy: row?.created_by || "",
+    createdAt: toValidDate(row?.created_at)?.toISOString() || null,
+  };
 }
 
 const DIAS_SEMANA = ["domingo", "lunes", "martes", "miercoles", "jueves", "viernes", "sabado"];
@@ -2120,6 +2180,10 @@ app.post("/api/pedidos", async (req, res) => {
     const comercioRow = await queryOne("SELECT * FROM comercios WHERE id = ? LIMIT 1", [comercioId]);
     if (!comercioRow) return fail(res, 404, "Comercio no encontrado.");
     const comercio = mapComercioDbRowToModel(comercioRow);
+    const subscription = getSubscriptionSnapshot(comercio);
+    if (!subscription.canReceiveOrders) {
+      return fail(res, 402, "Este comercio no puede recibir pedidos porque su suscripcion esta vencida.", subscription);
+    }
     const sanitizedPedido = await sanitizePedidoPayloadForPersist({
       ...pedido,
       comercioId,
@@ -2496,8 +2560,13 @@ app.post("/api/panel-admin", async (req, res) => {
       const passwordHash = sha256Hex(`${passwordSalt}:${password}`);
       const row = mapComercioModelToDbRow({ ...comercio, contacto: { ...(comercio.contacto || {}), adminAuth: { usuario, passwordHash, passwordSalt, activo: true } } });
       await query(`INSERT INTO comercios (id,nombre,siglas,slug,color,text_color,activo,descripcion,soft_deleted,soft_deleted_at,mitad_item_requerido,forzar_cierre,tiempo_cancelacion,contacto_json,menu_json,envios_json,pagos_json,menu_tema,menu_fuente,banner_estilo,logo_url,color_primario,color_texto,color_fondo,color_card,color_texto_general,color_borde_btn) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE nombre=VALUES(nombre),siglas=VALUES(siglas),slug=VALUES(slug),color=VALUES(color),text_color=VALUES(text_color),activo=VALUES(activo),descripcion=VALUES(descripcion),soft_deleted=VALUES(soft_deleted),soft_deleted_at=VALUES(soft_deleted_at),mitad_item_requerido=VALUES(mitad_item_requerido),forzar_cierre=VALUES(forzar_cierre),tiempo_cancelacion=VALUES(tiempo_cancelacion),contacto_json=VALUES(contacto_json),menu_json=VALUES(menu_json),envios_json=VALUES(envios_json),pagos_json=VALUES(pagos_json),menu_tema=VALUES(menu_tema),menu_fuente=VALUES(menu_fuente),banner_estilo=VALUES(banner_estilo),logo_url=VALUES(logo_url),color_primario=VALUES(color_primario),color_texto=VALUES(color_texto),color_fondo=VALUES(color_fondo),color_card=VALUES(color_card),color_texto_general=VALUES(color_texto_general),color_borde_btn=VALUES(color_borde_btn),updated_at=CURRENT_TIMESTAMP`, Object.values({ ...row, id: comercioId }));
+      const trialEndsAt = addDaysIso(7);
+      await query(
+        "UPDATE comercios SET subscription_status = 'trial', trial_ends_at = ?, paid_until = NULL, plan_id = ?, billing_amount = 0, billing_currency = 'ARS', subscription_notes = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+        [formatMysqlDate(trialEndsAt), String(comercio?.planId || "pedidos"), comercioId],
+      );
       await query(`INSERT INTO panel_users (user_id,role,comercio_id,nombre,usuario,password_hash,password_salt,activo) VALUES (?,?,?,?,?,?,?,1) ON DUPLICATE KEY UPDATE nombre=VALUES(nombre),usuario=VALUES(usuario),password_hash=VALUES(password_hash),password_salt=VALUES(password_salt),activo=1,updated_at=CURRENT_TIMESTAMP`, [`comercio:${comercioId}`, "comercio", comercioId, nombre, usuario, passwordHash, passwordSalt]);
-      return ok(res, { comercioId, usuario });
+      return ok(res, { comercioId, usuario, trialEndsAt });
     }
 
     if (action === "delete_comercio") {
@@ -2528,6 +2597,65 @@ app.post("/api/panel-admin", async (req, res) => {
       await query("UPDATE comercios SET contacto_json = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?", [JSON.stringify(contactoActualizado), comercioId]);
       await query(`INSERT INTO panel_users (user_id,role,comercio_id,nombre,usuario,password_hash,password_salt,activo) VALUES (?,?,?,?,?,?,?,1) ON DUPLICATE KEY UPDATE nombre=VALUES(nombre),usuario=VALUES(usuario),password_hash=VALUES(password_hash),password_salt=VALUES(password_salt),activo=1,updated_at=CURRENT_TIMESTAMP`, [`comercio:${comercioId}`, "comercio", comercioId, comercio.nombre, nextUsuario, passwordHash, passwordSalt]);
       return ok(res, { comercioId, usuario: nextUsuario });
+    }
+
+    if (action === "get_comercio_subscription") {
+      if (actor.role !== "superadmin") return fail(res, 403, "Solo superadmin puede ver suscripciones.");
+      const comercioId = Number(payload.comercioId || 0);
+      if (!Number.isFinite(comercioId) || comercioId <= 0) return fail(res, 400, "comercioId invalido.");
+      const comercioRow = await queryOne("SELECT * FROM comercios WHERE id = ? LIMIT 1", [comercioId]);
+      if (!comercioRow) return fail(res, 404, "Comercio no encontrado.");
+      const payments = await query("SELECT * FROM comercio_subscription_payments WHERE comercio_id = ? ORDER BY paid_at DESC, id DESC", [comercioId]);
+      const comercio = mapComercioDbRowToModel(comercioRow);
+      return ok(res, { comercio: sanitizeComercioForResponse(comercio), payments: payments.map(mapSubscriptionPaymentRow) });
+    }
+
+    if (action === "update_comercio_subscription") {
+      if (actor.role !== "superadmin") return fail(res, 403, "Solo superadmin puede administrar suscripciones.");
+      const comercioId = Number(payload.comercioId || 0);
+      const subscription = payload.subscription || {};
+      if (!Number.isFinite(comercioId) || comercioId <= 0) return fail(res, 400, "comercioId invalido.");
+      const status = normalizeSubscriptionStatus(subscription.status, "active");
+      const trialEndsAt = subscription.trialEndsAt ? formatMysqlDate(subscription.trialEndsAt) : null;
+      const paidUntil = subscription.paidUntil ? formatMysqlDate(subscription.paidUntil) : null;
+      if (subscription.trialEndsAt && !trialEndsAt) return fail(res, 400, "Fecha de finalizacion de prueba invalida.");
+      if (subscription.paidUntil && !paidUntil) return fail(res, 400, "Fecha de vigencia invalida.");
+      const amount = Number(subscription.billingAmount || 0);
+      if (!Number.isFinite(amount) || amount < 0) return fail(res, 400, "Monto de abono invalido.");
+      await query(
+        "UPDATE comercios SET subscription_status = ?, trial_ends_at = ?, paid_until = ?, plan_id = ?, billing_amount = ?, billing_currency = ?, subscription_notes = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+        [status, trialEndsAt, paidUntil, String(subscription.planId || "pedidos").slice(0, 64), amount, String(subscription.billingCurrency || "ARS").toUpperCase().slice(0, 3), String(subscription.notes || ""), comercioId],
+      );
+      const comercioRow = await queryOne("SELECT * FROM comercios WHERE id = ? LIMIT 1", [comercioId]);
+      if (!comercioRow) return fail(res, 404, "Comercio no encontrado.");
+      return ok(res, { comercio: sanitizeComercioForResponse(mapComercioDbRowToModel(comercioRow)) });
+    }
+
+    if (action === "register_comercio_payment") {
+      if (actor.role !== "superadmin") return fail(res, 403, "Solo superadmin puede registrar pagos.");
+      const comercioId = Number(payload.comercioId || 0);
+      const payment = payload.payment || {};
+      const amount = Number(payment.amount || 0);
+      const paymentMethod = String(payment.paymentMethod || "").trim();
+      const periodUntil = formatMysqlDate(payment.periodUntil);
+      const paidAt = formatMysqlDate(payment.paidAt || new Date().toISOString());
+      if (!Number.isFinite(comercioId) || comercioId <= 0) return fail(res, 400, "comercioId invalido.");
+      if (!Number.isFinite(amount) || amount <= 0) return fail(res, 400, "El monto debe ser mayor a cero.");
+      if (!paymentMethod) return fail(res, 400, "Indica el medio de pago.");
+      if (!periodUntil) return fail(res, 400, "Indica hasta cuando queda activo el servicio.");
+      const comercioRow = await queryOne("SELECT id FROM comercios WHERE id = ? LIMIT 1", [comercioId]);
+      if (!comercioRow) return fail(res, 404, "Comercio no encontrado.");
+      await query(
+        "INSERT INTO comercio_subscription_payments (comercio_id,amount,currency,payment_method,status,period_from,period_until,paid_at,reference,notes,created_by) VALUES (?,?,?,?, 'confirmed',?,?,?,?,?,?)",
+        [comercioId, amount, String(payment.currency || "ARS").toUpperCase().slice(0, 3), paymentMethod.slice(0, 64), formatMysqlDate(payment.periodFrom), periodUntil, paidAt, String(payment.reference || "").slice(0, 255), String(payment.notes || ""), String(actor.usuario || actor.nombre || "superadmin")],
+      );
+      await query(
+        "UPDATE comercios SET subscription_status = 'active', paid_until = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+        [periodUntil, comercioId],
+      );
+      const nextComercioRow = await queryOne("SELECT * FROM comercios WHERE id = ? LIMIT 1", [comercioId]);
+      const payments = await query("SELECT * FROM comercio_subscription_payments WHERE comercio_id = ? ORDER BY paid_at DESC, id DESC", [comercioId]);
+      return ok(res, { comercio: sanitizeComercioForResponse(mapComercioDbRowToModel(nextComercioRow)), payments: payments.map(mapSubscriptionPaymentRow) });
     }
 
     if (action === "get_mercadopago_config") {

@@ -35,6 +35,9 @@ import {
   rejectPedidoSecure,
   upsertMercadoPagoConfigSecure,
   updateComercioPasswordSecure,
+  getComercioSubscriptionSecure,
+  updateComercioSubscriptionSecure,
+  registerComercioPaymentSecure,
 } from "./lib/panelAdminApi";
 import { createMercadoPagoCheckout, getMercadoPagoCheckoutAvailability } from "./lib/mercadoPagoApi";
 import {
@@ -644,6 +647,8 @@ function normalizeComercioModel(comercio) {
   const pedidoDemoradoHabilitado = Boolean(
     comercio?.pedidoDemoradoHabilitado ?? contacto?.pedidoDemoradoHabilitado,
   );
+  const subscription = comercio?.subscription || {};
+  const subscriptionStatus = String(subscription?.status || comercio?.subscriptionStatus || "active").toLowerCase();
   return {
     ...comercio,
     mesasHabilitadas: comercio?.mesasHabilitadas !== false && comercio?.contacto?.mesasHabilitadas !== false,
@@ -676,6 +681,18 @@ function normalizeComercioModel(comercio) {
     colorTextoGeneral: comercio?.colorTextoGeneral || null,
     colorBordeBtn: comercio?.colorBordeBtn || null,
     menuPaletaPreset: comercio?.menuPaletaPreset || null,
+    subscriptionStatus,
+    trialEndsAt: subscription?.trialEndsAt || comercio?.trialEndsAt || null,
+    paidUntil: subscription?.paidUntil || comercio?.paidUntil || null,
+    planId: comercio?.planId || "pedidos",
+    billingAmount: Number(comercio?.billingAmount || 0),
+    billingCurrency: comercio?.billingCurrency || "ARS",
+    subscriptionNotes: comercio?.subscriptionNotes || "",
+    subscription: {
+      ...subscription,
+      status: subscriptionStatus,
+      canReceiveOrders: subscription?.canReceiveOrders !== false,
+    },
     ticketAnchoMm,
   };
 }
@@ -3436,7 +3453,8 @@ function VistaCliente({ comercio, onBack, onNuevoPedido, hideBack = false, backL
   const pagoEsEfectivo = normalizeText(pagoSel?.metodo) === "efectivo";
   const montoEfectivo = Number(efectivoCon || 0);
   const montoEfectivoValido = !pagoEsEfectivo || (Number.isFinite(montoEfectivo) && montoEfectivo >= total);
-  const cerrado = forzarCierre ? true : (forzarApertura ? false : (comercio.contacto?.horarios?.length > 0 && !isAbierto(comercio.contacto.horarios)));
+  const subscriptionBlocked = comercio?.subscription?.canReceiveOrders === false;
+  const cerrado = subscriptionBlocked || (forzarCierre ? true : (forzarApertura ? false : (comercio.contacto?.horarios?.length > 0 && !isAbierto(comercio.contacto.horarios))));
   const cierreTemporalNota = String(comercio?.cierreTemporalNota || comercio?.notaCierreTemporal || comercio?.contacto?.cierreTemporalNota || "").trim();
   const hoy = getHorarioHoy(comercio.contacto?.horarios || []);
   const bannerUrl = String(comercio.contacto?.banner || "").trim();
@@ -3460,6 +3478,7 @@ function VistaCliente({ comercio, onBack, onNuevoPedido, hideBack = false, backL
   }, [bannerUrl]);
 
   function abrirPersonalizar(item) {
+    if (cerrado) return;
     const limite = parsePositiveInt(item.maxIngredientes);
     const minimo = parsePositiveInt(item.minIngredientes);
     let seleccionados = 0;
@@ -3611,7 +3630,7 @@ function VistaCliente({ comercio, onBack, onNuevoPedido, hideBack = false, backL
         })}
       </div>
     </div>)}
-    {cerrado ? <div style={{ position: "fixed", bottom: 20, left: "50%", transform: "translateX(-50%)", width: "calc(100% - 32px)", maxWidth: 440, zIndex: 50 }}><div style={{ background: "#FCEBEB", border: "0.5px solid #F09595", borderRadius: 14, padding: "14px 18px", display: "flex", alignItems: "center", gap: 12 }}><Dot color="#E24B4A" /><div><div style={{ fontSize: 14, fontWeight: 500, color: "#791F1F" }}>Cerrado en este momento</div><div style={{ fontSize: 12, color: "#A32D2D", marginTop: 1 }}>{forzarCierre ? (cierreTemporalNota || "Volvemos pronto. Gracias por tu paciencia!") : getHorarioHoyDisplay(hoy) ? `Hoy: ${getHorarioHoyDisplay(hoy)}` : "Sin horario para hoy"}</div></div></div></div>
+    {cerrado ? <div style={{ position: "fixed", bottom: 20, left: "50%", transform: "translateX(-50%)", width: "calc(100% - 32px)", maxWidth: 440, zIndex: 50 }}><div style={{ background: "#FCEBEB", border: "0.5px solid #F09595", borderRadius: 14, padding: "14px 18px", display: "flex", alignItems: "center", gap: 12 }}><Dot color="#E24B4A" /><div><div style={{ fontSize: 14, fontWeight: 500, color: "#791F1F" }}>{subscriptionBlocked ? "Pedidos no disponibles" : "Cerrado en este momento"}</div><div style={{ fontSize: 12, color: "#A32D2D", marginTop: 1 }}>{subscriptionBlocked ? "Este comercio no esta recibiendo pedidos por el momento." : forzarCierre ? (cierreTemporalNota || "Volvemos pronto. Gracias por tu paciencia!") : getHorarioHoyDisplay(hoy) ? `Hoy: ${getHorarioHoyDisplay(hoy)}` : "Sin horario para hoy"}</div></div></div></div>
       : totalItems > 0 && <div style={{ position: "fixed", bottom: 20, left: "50%", transform: "translateX(-50%)", width: "calc(100% - 32px)", maxWidth: 440, zIndex: 50 }}><button onClick={() => setStep("carrito")} style={{ width: "100%", background: "var(--color-text-primary)", color: "var(--color-background-primary)", border: "none", borderRadius: 16, padding: "15px 20px", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 15, fontWeight: 500, boxShadow: "0 8px 32px rgba(0,0,0,0.22), 0 2px 8px rgba(0,0,0,0.12)" }}><span style={{ background: "rgba(255,255,255,.2)", borderRadius: 99, padding: "3px 11px", fontSize: 13, fontWeight: 400 }}>{totalItems} {totalItems === 1 ? "item" : "items"}</span><span>Ver pedido</span><span>$ {subtotal.toLocaleString("es-AR")}</span></button></div>}
   </div>;
 
@@ -3756,6 +3775,8 @@ export default function App() {
   const [menuDropTarget, setMenuDropTarget] = useState(null);
   const [modal, setModal] = useState(null);
   const [form, setForm] = useState({});
+  const [subscriptionPayments, setSubscriptionPayments] = useState([]);
+  const [subscriptionBusy, setSubscriptionBusy] = useState(false);
   const [itemImageMsg, setItemImageMsg] = useState("");
   const [itemImageMsgTone, setItemImageMsgTone] = useState("info");
   const [itemImageBusy, setItemImageBusy] = useState(false);
@@ -5931,6 +5952,102 @@ export default function App() {
     setModal("deleteComercio");
   }
 
+  async function openSubscriptionModal(comercioId) {
+    const comercioTarget = data.find(c => Number(c.id) === Number(comercioId));
+    if (!comercioTarget) return;
+    setEditId(comercioId);
+    setSubscriptionPayments([]);
+    setForm({
+      subscriptionStatus: comercioTarget.subscriptionStatus || "active",
+      trialEndsAt: comercioTarget.trialEndsAt ? String(comercioTarget.trialEndsAt).slice(0, 10) : "",
+      paidUntil: comercioTarget.paidUntil ? String(comercioTarget.paidUntil).slice(0, 10) : "",
+      planId: comercioTarget.planId || "pedidos",
+      billingAmount: String(comercioTarget.billingAmount || ""),
+      billingCurrency: comercioTarget.billingCurrency || "ARS",
+      subscriptionNotes: comercioTarget.subscriptionNotes || "",
+      paymentAmount: "",
+      paymentMethod: "Transferencia",
+      paymentUntil: comercioTarget.paidUntil ? String(comercioTarget.paidUntil).slice(0, 10) : "",
+      paymentReference: "",
+      paymentNotes: "",
+    });
+    setModal("subscription");
+    if (!(dbEnabled && dbReady && panelAdminAuth)) return;
+    setSubscriptionBusy(true);
+    const { data: result, error } = await getComercioSubscriptionSecure({ auth: panelAdminAuth, comercioId });
+    setSubscriptionBusy(false);
+    if (error) {
+      notify(`No se pudo cargar la suscripcion: ${error.message || error}`, "error");
+      return;
+    }
+    if (result?.comercio) {
+      const updated = normalizeComercioModel(result.comercio);
+      setData(prev => prev.map(c => Number(c.id) === Number(comercioId) ? updated : c));
+      setForm(prev => ({
+        ...prev,
+        subscriptionStatus: updated.subscriptionStatus || "active",
+        trialEndsAt: updated.trialEndsAt ? String(updated.trialEndsAt).slice(0, 10) : "",
+        paidUntil: updated.paidUntil ? String(updated.paidUntil).slice(0, 10) : "",
+        planId: updated.planId || "pedidos",
+        billingAmount: String(updated.billingAmount || ""),
+        billingCurrency: updated.billingCurrency || "ARS",
+        subscriptionNotes: updated.subscriptionNotes || "",
+      }));
+    }
+    setSubscriptionPayments(Array.isArray(result?.payments) ? result.payments : []);
+  }
+
+  async function saveComercioSubscription() {
+    if (!(dbEnabled && dbReady && panelAdminAuth)) {
+      notify("Configura la conexion al backend para administrar suscripciones.", "error");
+      return;
+    }
+    setSubscriptionBusy(true);
+    const { data: result, error } = await updateComercioSubscriptionSecure({
+      auth: panelAdminAuth,
+      comercioId: editId,
+      subscription: {
+        status: form.subscriptionStatus,
+        trialEndsAt: form.trialEndsAt || null,
+        paidUntil: form.paidUntil || null,
+        planId: form.planId,
+        billingAmount: Number(form.billingAmount || 0),
+        billingCurrency: form.billingCurrency || "ARS",
+        notes: form.subscriptionNotes || "",
+      },
+    });
+    setSubscriptionBusy(false);
+    if (error) { notify(error.message || "No se pudo guardar la suscripcion.", "error"); return; }
+    if (result?.comercio) setData(prev => prev.map(c => Number(c.id) === Number(editId) ? normalizeComercioModel(result.comercio) : c));
+    notify("Suscripcion actualizada.", "success");
+  }
+
+  async function registerComercioPayment() {
+    if (!(dbEnabled && dbReady && panelAdminAuth)) {
+      notify("Configura la conexion al backend para registrar pagos.", "error");
+      return;
+    }
+    setSubscriptionBusy(true);
+    const { data: result, error } = await registerComercioPaymentSecure({
+      auth: panelAdminAuth,
+      comercioId: editId,
+      payment: {
+        amount: Number(form.paymentAmount || 0),
+        currency: form.billingCurrency || "ARS",
+        paymentMethod: form.paymentMethod,
+        periodUntil: form.paymentUntil,
+        reference: form.paymentReference,
+        notes: form.paymentNotes,
+      },
+    });
+    setSubscriptionBusy(false);
+    if (error) { notify(error.message || "No se pudo registrar el pago.", "error"); return; }
+    if (result?.comercio) setData(prev => prev.map(c => Number(c.id) === Number(editId) ? normalizeComercioModel(result.comercio) : c));
+    setSubscriptionPayments(Array.isArray(result?.payments) ? result.payments : []);
+    setForm(prev => ({ ...prev, paymentAmount: "", paymentReference: "", paymentNotes: "", paidUntil: prev.paymentUntil, subscriptionStatus: "active" }));
+    notify("Pago registrado y servicio activado.", "success");
+  }
+
   function openTrackingPedido(pedidoId) {
     const ref = String(pedidoId || "").trim();
     if (!ref) return;
@@ -6280,6 +6397,53 @@ export default function App() {
   function renderModal() {
     if (!modal) return null;
 
+    if (modal === "subscription") {
+      const comercioSubscription = data.find(c => Number(c.id) === Number(editId));
+      const currentStatus = String(comercioSubscription?.subscription?.status || comercioSubscription?.subscriptionStatus || "active");
+      const statusLabel = { trial: "En prueba", active: "Activa", past_due: "Vencida", suspended: "Suspendida", cancelled: "Cancelada" }[currentStatus] || currentStatus;
+      const statusColor = currentStatus === "active" ? "#1D9E75" : currentStatus === "trial" ? "#315D99" : "#C45151";
+      return <Modal title={`Suscripcion · ${comercioSubscription?.nombre || "Comercio"}`} onClose={() => { setModal(null); setForm({}); setSubscriptionPayments([]); }} size={720}>
+        <div style={{ display: "grid", gap: 16 }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "10px 12px", borderRadius: 10, background: "var(--color-background-secondary)", border: "1px solid var(--color-border-tertiary)" }}>
+            <div><div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Estado operativo actual</div><div style={{ fontWeight: 800, color: statusColor, marginTop: 2 }}>{statusLabel}</div></div>
+            {subscriptionBusy && <span style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Actualizando...</span>}
+          </div>
+          <div style={{ display: "grid", gap: 10 }}>
+            <div style={{ fontSize: 14, fontWeight: 800 }}>Plan y vigencia</div>
+            <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 10 }}>
+              <Field label="Estado"><select value={form.subscriptionStatus || "active"} onChange={e => setForm(prev => ({ ...prev, subscriptionStatus: e.target.value }))} style={{ width: "100%" }}><option value="trial">Prueba</option><option value="active">Activa</option><option value="past_due">Vencida</option><option value="suspended">Suspendida</option><option value="cancelled">Cancelada</option></select></Field>
+              <Field label="Plan"><select value={form.planId || "pedidos"} onChange={e => setForm(prev => ({ ...prev, planId: e.target.value }))} style={{ width: "100%" }}><option value="pedidos">Pedidos</option><option value="pedidos_mesas">Pedidos + mesas</option></select></Field>
+              <Field label="Fin de prueba"><input type="date" value={form.trialEndsAt || ""} onChange={e => setForm(prev => ({ ...prev, trialEndsAt: e.target.value }))} style={{ width: "100%", boxSizing: "border-box" }} /></Field>
+              <Field label="Servicio pago hasta"><input type="date" value={form.paidUntil || ""} onChange={e => setForm(prev => ({ ...prev, paidUntil: e.target.value }))} style={{ width: "100%", boxSizing: "border-box" }} /></Field>
+              <Field label="Abono mensual"><input type="number" min="0" value={form.billingAmount || ""} onChange={e => setForm(prev => ({ ...prev, billingAmount: e.target.value }))} placeholder="0" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
+              <Field label="Moneda"><select value={form.billingCurrency || "ARS"} onChange={e => setForm(prev => ({ ...prev, billingCurrency: e.target.value }))} style={{ width: "100%" }}><option value="ARS">ARS</option><option value="USD">USD</option></select></Field>
+            </div>
+            <Field label="Notas internas"><textarea value={form.subscriptionNotes || ""} onChange={e => setForm(prev => ({ ...prev, subscriptionNotes: e.target.value }))} rows={2} style={{ width: "100%", boxSizing: "border-box", resize: "vertical" }} placeholder="Acuerdos, observaciones o seguimiento" /></Field>
+            <div style={{ display: "flex", justifyContent: "flex-end" }}><Btn primary disabled={subscriptionBusy} onClick={saveComercioSubscription}>Guardar suscripcion</Btn></div>
+          </div>
+          <div style={{ borderTop: "1px solid var(--color-border-tertiary)" }} />
+          <div style={{ display: "grid", gap: 10 }}>
+            <div><div style={{ fontSize: 14, fontWeight: 800 }}>Registrar pago</div><div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 2 }}>Al registrarlo, el comercio queda activo hasta la fecha indicada.</div></div>
+            <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 10 }}>
+              <Field label="Monto"><input type="number" min="0" value={form.paymentAmount || ""} onChange={e => setForm(prev => ({ ...prev, paymentAmount: e.target.value }))} placeholder="0" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
+              <Field label="Medio de pago"><select value={form.paymentMethod || "Transferencia"} onChange={e => setForm(prev => ({ ...prev, paymentMethod: e.target.value }))} style={{ width: "100%" }}><option>Transferencia</option><option>Mercado Pago</option><option>Efectivo</option><option>Otro</option></select></Field>
+              <Field label="Activo hasta"><input type="date" value={form.paymentUntil || ""} onChange={e => setForm(prev => ({ ...prev, paymentUntil: e.target.value }))} style={{ width: "100%", boxSizing: "border-box" }} /></Field>
+              <Field label="Comprobante / referencia"><input value={form.paymentReference || ""} onChange={e => setForm(prev => ({ ...prev, paymentReference: e.target.value }))} placeholder="Opcional" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
+            </div>
+            <Field label="Nota del pago"><input value={form.paymentNotes || ""} onChange={e => setForm(prev => ({ ...prev, paymentNotes: e.target.value }))} placeholder="Opcional" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
+            <div style={{ display: "flex", justifyContent: "flex-end" }}><Btn primary disabled={subscriptionBusy || !form.paymentAmount || !form.paymentUntil} onClick={registerComercioPayment}>Registrar pago</Btn></div>
+          </div>
+          <div style={{ borderTop: "1px solid var(--color-border-tertiary)" }} />
+          <div style={{ display: "grid", gap: 8 }}>
+            <div style={{ fontSize: 14, fontWeight: 800 }}>Historial de pagos</div>
+            {subscriptionPayments.length === 0 ? <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Todavia no hay pagos registrados.</div> : subscriptionPayments.map(payment => <div key={payment.id} style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "minmax(110px, 1fr) 1fr 1fr", gap: 8, padding: "9px 10px", borderRadius: 9, background: "var(--color-background-secondary)", fontSize: 12 }}>
+              <strong>$ {Number(payment.amount || 0).toLocaleString("es-AR")} {payment.currency}</strong><span>{payment.paymentMethod}</span><span style={{ color: "var(--color-text-secondary)" }}>Hasta {payment.periodUntil ? new Date(payment.periodUntil).toLocaleDateString("es-AR") : "-"}{payment.reference ? ` · ${payment.reference}` : ""}</span>
+            </div>)}
+          </div>
+        </div>
+      </Modal>;
+    }
+
     if (modal === "addComercio" || modal === "editComercio") {
       const isEdit = modal === "editComercio";
       const usuarioNuevo = String(form.usuario || "").trim().toLowerCase();
@@ -6300,6 +6464,7 @@ export default function App() {
           {duplicateUsuario && <div style={{ fontSize: 12, color: "var(--color-text-danger)" }}>Ese usuario ya existe. Elige otro.</div>}
           {passShort && <div style={{ fontSize: 12, color: "var(--color-text-danger)" }}>La contrasena debe tener al menos 6 caracteres.</div>}
           {passMismatch && <div style={{ fontSize: 12, color: "var(--color-text-danger)" }}>Las contrasenas no coinciden.</div>}
+          <div style={{ fontSize: 12, color: "#315D99", background: "#EEF4FF", border: "1px solid #C9DCF8", borderRadius: 8, padding: "9px 10px" }}>El comercio se crea con una prueba gratuita de 7 dias. Despues podras gestionar su suscripcion desde el panel.</div>
         </>}
         <Field label="Color"><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>{PALETA.map(p => <div key={p.color} onClick={() => setForm(f => ({ ...f, color: p.color, textColor: p.text }))} style={{ width: 32, height: 32, borderRadius: 9, background: p.color, cursor: "pointer", border: form.color === p.color ? "2px solid var(--color-text-primary)" : "2px solid transparent" }} />)}</div></Field>
 
@@ -6397,7 +6562,8 @@ export default function App() {
             upd(editId, c => ({ ...c, ...form }));
           } else {
             if (invalidNewUser) return;
-            const nuevoComercio = { nombre: form.nombre, siglas: form.siglas, slug, descripcion: form.descripcion || "", color: form.color || PALETA[0].color, textColor: form.textColor || PALETA[0].text, activo: true, menu: [], envios: [], pagos: [], contacto: { instagram: "", telefono: "", direccion: "", banner: "", horarios: [], transferencia: { ...EMPTY_TRANSFERENCIA_INFO } } };
+            const trialEndsAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+            const nuevoComercio = { nombre: form.nombre, siglas: form.siglas, slug, descripcion: form.descripcion || "", color: form.color || PALETA[0].color, textColor: form.textColor || PALETA[0].text, activo: true, menu: [], envios: [], pagos: [], subscriptionStatus: "trial", trialEndsAt, planId: "pedidos", billingAmount: 0, billingCurrency: "ARS", contacto: { instagram: "", telefono: "", direccion: "", banner: "", horarios: [], transferencia: { ...EMPTY_TRANSFERENCIA_INFO } } };
             let creds = await createPasswordCredentials(passNuevo);
             let createdWithEdge = false;
             let id = null;
@@ -6413,6 +6579,7 @@ export default function App() {
               } else {
                 createdWithEdge = true;
                 id = Number(data?.comercioId || 0) || null;
+                if (data?.trialEndsAt) nuevoComercio.trialEndsAt = data.trialEndsAt;
                 if (data?.passwordHash && data?.passwordSalt) {
                   creds = { passwordHash: data.passwordHash, passwordSalt: data.passwordSalt };
                 }
@@ -7614,7 +7781,7 @@ export default function App() {
     <SectionHeader title="Comercios" subtitle={`${comerciosVisibles.length} comercios registrados, ${pedidosVisibles.length} pedidos totales`} sx={{ mb: 2.25 }} actions={<PrimaryButton small onClick={() => { setForm({ nombre: "", siglas: "", descripcion: "", color: PALETA[0].color, textColor: PALETA[0].text }); setModal("addComercio"); }}>+ Nuevo comercio</PrimaryButton>} />
     <div style={{ display: "grid", gap: 10, marginBottom: 24 }}>{comerciosVisibles.map(c => <AppCard key={c.id} sx={{ p: "16px 18px", display: "flex", alignItems: isMobile ? "flex-start" : "center", flexWrap: isMobile ? "wrap" : "nowrap", gap: 1.75 }}>
       <Avatar siglas={c.siglas} color={c.color} textColor={c.textColor} />
-      <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 500, fontSize: 15, marginBottom: 5 }}>{c.nombre}</div><div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}><Chip c="gray" small>{c.menu.length} productos</Chip><Chip c="gray" small>{pedidosVisibles.filter(p => p.comercioId === c.id && !isPedidoFinalizado(p)).length} pedidos activos</Chip><Chip c={c.activo ? "green" : "red"} small>{c.activo ? "Activo" : "Inactivo"}</Chip><Chip c={isMesasFeatureEnabled(c) ? "blue" : "gray"} small>{isMesasFeatureEnabled(c) ? "Mesas on" : "Mesas off"}</Chip></div></div>
+      <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 500, fontSize: 15, marginBottom: 5 }}>{c.nombre}</div><div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}><Chip c="gray" small>{c.menu.length} productos</Chip><Chip c="gray" small>{pedidosVisibles.filter(p => p.comercioId === c.id && !isPedidoFinalizado(p)).length} pedidos activos</Chip><Chip c={c.activo ? "green" : "red"} small>{c.activo ? "Activo" : "Inactivo"}</Chip><Chip c={isMesasFeatureEnabled(c) ? "blue" : "gray"} small>{isMesasFeatureEnabled(c) ? "Mesas on" : "Mesas off"}</Chip><Chip c={(c.subscription?.status || c.subscriptionStatus) === "active" ? "green" : (c.subscription?.status || c.subscriptionStatus) === "trial" ? "blue" : "red"} small>{{ trial: "Prueba", active: "Suscripcion activa", past_due: "Suscripcion vencida", suspended: "Suspendida", cancelled: "Cancelada" }[c.subscription?.status || c.subscriptionStatus] || "Suscripcion activa"}</Chip></div></div>
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0, flexWrap: "wrap", width: isMobile ? "100%" : "auto", justifyContent: "flex-start" }}>
         <Toggle val={c.activo} onChange={v => upd(c.id, x => ({ ...x, activo: v }))} />
         <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "6px 10px", borderRadius: 999, border: "1px solid var(--color-border-secondary)", background: "var(--color-background-secondary)" }}>
@@ -7622,6 +7789,7 @@ export default function App() {
           <Toggle val={isMesasFeatureEnabled(c)} onChange={v => upd(c.id, x => ({ ...x, mesasHabilitadas: v, contacto: { ...normalizeComercioContacto(x.contacto), mesasHabilitadas: v } }))} />
         </div>
         <Btn small onClick={() => { setForm({ nombre: c.nombre, siglas: c.siglas, descripcion: c.descripcion || "", color: c.color, textColor: c.textColor, menuTema: c.menuTema || "clasico", menuFuente: c.menuFuente || "default", bannerEstilo: c.bannerEstilo || "completo", logoUrl: c.logoUrl || "", colorPrimario: c.colorPrimario || null, colorTexto: c.colorTexto || null, colorFondo: c.colorFondo || null, colorCard: c.colorCard || null, colorTextoGeneral: c.colorTextoGeneral || null, colorBordeBtn: c.colorBordeBtn || null }); setEditId(c.id); setModal("editComercio"); }}>Editar</Btn>
+        <Btn small onClick={() => openSubscriptionModal(c.id)}>Suscripcion</Btn>
         <Btn small onClick={() => openPasswordModal(c.id)}>Contrasena</Btn>
         <Btn small danger onClick={() => openDeleteComercioModal(c.id)}>Eliminar</Btn>
         <Btn small onClick={() => { setCid(c.id); setTab("pedidos"); setEditTab("menu"); setMenuEditMode(false); setAppView("admin-c"); }}>Gestionar </Btn>

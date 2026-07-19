@@ -26,6 +26,13 @@
   color_card VARCHAR(64) NULL,
   color_texto_general VARCHAR(64) NULL,
   color_borde_btn VARCHAR(64) NULL,
+  subscription_status VARCHAR(32) NOT NULL DEFAULT 'active',
+  trial_ends_at DATETIME NULL,
+  paid_until DATETIME NULL,
+  plan_id VARCHAR(64) NOT NULL DEFAULT 'pedidos',
+  billing_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
+  billing_currency CHAR(3) NOT NULL DEFAULT 'ARS',
+  subscription_notes TEXT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 );
@@ -107,6 +114,24 @@ CREATE TABLE IF NOT EXISTS comercio_payment_settings (
   CONSTRAINT fk_comercio_payment_settings_comercio FOREIGN KEY (comercio_id) REFERENCES comercios(id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS comercio_subscription_payments (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  comercio_id BIGINT NOT NULL,
+  amount DECIMAL(12,2) NOT NULL,
+  currency CHAR(3) NOT NULL DEFAULT 'ARS',
+  payment_method VARCHAR(64) NOT NULL,
+  status VARCHAR(32) NOT NULL DEFAULT 'confirmed',
+  period_from DATETIME NULL,
+  period_until DATETIME NULL,
+  paid_at DATETIME NULL,
+  reference VARCHAR(255) NULL,
+  notes TEXT NULL,
+  created_by VARCHAR(255) NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_subscription_payments_comercio FOREIGN KEY (comercio_id) REFERENCES comercios(id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS push_subscriptions (
   id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
   comercio_id BIGINT NULL,
@@ -153,3 +178,6 @@ CREATE INDEX idx_push_subscriptions_comercio_id ON push_subscriptions(comercio_i
 CREATE INDEX idx_push_subscriptions_enabled ON push_subscriptions(enabled);
 CREATE INDEX idx_push_subscriptions_usuario ON push_subscriptions(usuario);
 CREATE INDEX idx_comercio_mesas_state_updated_at ON comercio_mesas_state(updated_at);
+CREATE INDEX idx_comercios_subscription_status ON comercios(subscription_status);
+CREATE INDEX idx_subscription_payments_comercio_id ON comercio_subscription_payments(comercio_id);
+CREATE INDEX idx_subscription_payments_paid_at ON comercio_subscription_payments(paid_at);
