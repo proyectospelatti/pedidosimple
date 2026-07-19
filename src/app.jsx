@@ -1048,7 +1048,7 @@ function getActiveMenuColorPresetId(comercio) {
     });
   })?.id || null;
 }
-const ENVIOS_OPT = ["Delivery propio", "Retiro en local", "PedidosYa", "Rappi", "iFood"];
+const ENVIOS_OPT = ["Delivery", "Retiro en local"];
 const PAGOS_OPT = ["Efectivo", "Mercado Pago", "Transferencia"];
 const ENABLE_DB_SEED = String(import.meta.env.VITE_ENABLE_DB_SEED || "").toLowerCase() === "true";
 
@@ -4029,6 +4029,9 @@ export default function App() {
   const [usersReady, setUsersReady] = useState(false);
   const [session, setSession] = useState(null);
   const [sessionRestoreDone, setSessionRestoreDone] = useState(() => typeof window === "undefined");
+  // Evita montar una pantalla equivocada mientras se resuelve la URL inicial.
+  // Es especialmente importante en enlaces públicos /menu/<slug>.
+  const [routeReady, setRouteReady] = useState(() => typeof window === "undefined");
   const [appView, setAppView] = useState("home");
   const [cid, setCid] = useState(null);
   const [tab, setTab] = useState("pedidos");
@@ -4795,6 +4798,7 @@ export default function App() {
       setIsSubscriptionSuccessRoute(isSubscriptionSuccessPath(path));
       setIsMesasRoute(isMesasPath(path));
       setIsLandingRoute(isLandingPath(path));
+      setRouteReady(true);
     };
     syncPath();
     window.addEventListener("popstate", syncPath);
@@ -6862,6 +6866,21 @@ export default function App() {
     </Suspense>);
   }
 
+  const appIsBooting = !routeReady || !usersReady || !sessionRestoreDone;
+
+  if (appIsBooting) {
+    const loadingMessage = !routeReady
+      ? "Preparando tu experiencia..."
+      : !usersReady
+        ? "Cargando acceso seguro..."
+        : "Restaurando tu sesión...";
+    return withToasts(<div className="app-initial-loader" role="status" aria-live="polite" aria-label={loadingMessage}>
+      <div className="app-initial-loader__brand" aria-hidden="true">P</div>
+      <div className="app-initial-loader__spinner" aria-hidden="true" />
+      <div className="app-initial-loader__message">{loadingMessage}</div>
+    </div>);
+  }
+
   const comercioPublico = publicMenuSlug ? data.find(c => c.slug === publicMenuSlug && c.activo) : null;
 
   if (publicMenuSlug) {
@@ -6906,14 +6925,6 @@ export default function App() {
         utils={lazySharedUtils}
       />
     </Suspense>);
-  }
-
-  if (!usersReady || !sessionRestoreDone) {
-    const debugInfo = `usersReady: ${usersReady} | sessionRestoreDone: ${sessionRestoreDone} | session: ${!!session}`;
-    return withToasts(<div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "32px 16px", background: "var(--color-background-secondary)", color: "var(--color-text-secondary)", flexDirection: "column", gap: 20 }}>
-      <div style={{ fontSize: 18, fontWeight: 500 }}>{!usersReady ? "Cargando acceso seguro..." : "Restaurando sesion..."}</div>
-      <div style={{ fontSize: 11, color: "var(--color-text-tertiary)", fontFamily: "monospace", textAlign: "center", maxWidth: 300, whiteSpace: "pre-wrap", lineHeight: 1.6 }}>{debugInfo}</div>
-    </div>);
   }
 
   if (isLandingRoute && !session) {
