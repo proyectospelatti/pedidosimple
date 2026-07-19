@@ -92,11 +92,18 @@ function getSubscriptionSnapshot(comercio) {
   let status = rawStatus;
   if (status === "trial" && (!trialEndsAt || trialEndsAt <= now)) status = "suspended";
   if (status === "active" && paidUntil && paidUntil <= now) status = "past_due";
+  const expiresAt = rawStatus === "trial" ? trialEndsAt : (rawStatus === "active" ? paidUntil : null);
+  const millisecondsRemaining = expiresAt ? expiresAt.getTime() - now.getTime() : null;
+  const daysRemaining = millisecondsRemaining === null ? null : Math.ceil(millisecondsRemaining / (24 * 60 * 60 * 1000));
   return {
     status,
     rawStatus,
     trialEndsAt: trialEndsAt?.toISOString() || null,
     paidUntil: paidUntil?.toISOString() || null,
+    expiresAt: expiresAt?.toISOString() || null,
+    expiresWith: rawStatus === "trial" ? "trial" : (rawStatus === "active" && paidUntil ? "plan" : null),
+    daysRemaining,
+    isExpiringSoon: status === rawStatus && daysRemaining !== null && daysRemaining >= 0 && daysRemaining <= 3,
     canReceiveOrders: status === "trial" || status === "active",
   };
 }
@@ -2587,6 +2594,15 @@ app.post("/api/public-register", async (req, res) => {
     if (existingSlug) return fail(res, 409, "Ya existe un comercio con ese nombre. Usa un nombre diferente.");
     if (existingUser) return fail(res, 409, "Ese usuario ya esta en uso. Elige otro.");
 
+    // Algunas instalaciones creadas antes de la migracion no tienen la columna
+    // `id` configurada como AUTO_INCREMENT. Calculamos la proxima ID de forma
+    // explicita, igual que el alta desde el panel de superadmin.
+    const nextIdRow = await queryOne("SELECT COALESCE(MAX(id), 0) + 1 AS id FROM comercios");
+    const comercioId = Number(nextIdRow?.id || 0);
+    if (!Number.isFinite(comercioId) || comercioId <= 0) {
+      throw new Error("No se pudo generar la ID del comercio.");
+    }
+
     const passwordSalt = randomHex(16);
     const passwordHash = sha256Hex(`${passwordSalt}:${password}`);
     const comercio = {
@@ -2612,18 +2628,16 @@ app.post("/api/public-register", async (req, res) => {
     };
     const row = mapComercioModelToDbRow(comercio);
     const trialEndsAt = addDaysIso(7);
-    const insert = await query(
-      "INSERT INTO comercios (nombre,siglas,slug,color,text_color,activo,descripcion,soft_deleted,soft_deleted_at,mitad_item_requerido,forzar_cierre,tiempo_cancelacion,contacto_json,menu_json,envios_json,pagos_json,menu_tema,menu_fuente,banner_estilo,logo_url,color_primario,color_texto,color_fondo,color_card,color_texto_general,color_borde_btn,subscription_status,trial_ends_at,paid_until,plan_id,billing_amount,billing_currency,subscription_notes) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+    await query(
+      "INSERT INTO comercios (id,nombre,siglas,slug,color,text_color,activo,descripcion,soft_deleted,soft_deleted_at,mitad_item_requerido,forzar_cierre,tiempo_cancelacion,contacto_json,menu_json,envios_json,pagos_json,menu_tema,menu_fuente,banner_estilo,logo_url,color_primario,color_texto,color_fondo,color_card,color_texto_general,color_borde_btn,subscription_status,trial_ends_at,paid_until,plan_id,billing_amount,billing_currency,subscription_notes) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
       [
-        row.nombre, row.siglas, row.slug, row.color, row.text_color, row.activo, row.descripcion,
+        comercioId, row.nombre, row.siglas, row.slug, row.color, row.text_color, row.activo, row.descripcion,
         row.soft_deleted, row.soft_deleted_at, row.mitad_item_requerido, row.forzar_cierre, row.tiempo_cancelacion,
         row.contacto_json, row.menu_json, row.envios_json, row.pagos_json, row.menu_tema, row.menu_fuente,
         row.banner_estilo, row.logo_url, row.color_primario, row.color_texto, row.color_fondo, row.color_card,
         row.color_texto_general, row.color_borde_btn, "trial", formatMysqlDate(trialEndsAt), null, "pedidos", 0, "ARS", null,
       ],
     );
-    const comercioId = Number(insert?.insertId || 0);
-    if (!Number.isFinite(comercioId) || comercioId <= 0) throw new Error("No se pudo obtener la ID del comercio creado.");
     await query(
       "INSERT INTO panel_users (user_id,role,comercio_id,nombre,usuario,password_hash,password_salt,activo) VALUES (?,?,?,?,?,?,?,1)",
       [`comercio:${comercioId}`, "comercio", comercioId, nombre, usuario, passwordHash, passwordSalt],

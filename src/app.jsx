@@ -698,6 +698,45 @@ function normalizeComercioModel(comercio) {
   };
 }
 
+function getSubscriptionNotice(comercio) {
+  const subscription = comercio?.subscription || {};
+  const status = String(subscription?.status || comercio?.subscriptionStatus || "active").toLowerCase();
+  const canReceiveOrders = subscription?.canReceiveOrders !== false && (status === "trial" || status === "active");
+  const expiresAt = subscription?.expiresAt
+    || (status === "trial" ? (subscription?.trialEndsAt || comercio?.trialEndsAt) : (subscription?.paidUntil || comercio?.paidUntil));
+  const expiresWith = subscription?.expiresWith || (status === "trial" ? "trial" : (expiresAt ? "plan" : null));
+  const expiryDate = expiresAt ? new Date(expiresAt) : null;
+  const isValidExpiry = expiryDate && !Number.isNaN(expiryDate.getTime());
+
+  if (!canReceiveOrders) {
+    return {
+      tone: "red",
+      title: "Tu suscripcion esta vencida",
+      message: "No se pueden recibir pedidos hasta registrar la renovacion.",
+      expiresAt: null,
+      daysRemaining: null,
+    };
+  }
+  if (!isValidExpiry) return null;
+
+  const today = new Date();
+  const startToday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const startExpiry = new Date(expiryDate.getFullYear(), expiryDate.getMonth(), expiryDate.getDate());
+  const daysRemaining = Math.round((startExpiry.getTime() - startToday.getTime()) / (24 * 60 * 60 * 1000));
+  if (daysRemaining < 0 || daysRemaining > 3) return null;
+
+  const expiresLabel = expiryDate.toLocaleDateString("es-AR", { day: "numeric", month: "long" });
+  const remainingLabel = daysRemaining === 0 ? "vence hoy" : daysRemaining === 1 ? "vence manana" : `vence en ${daysRemaining} dias`;
+  const periodLabel = expiresWith === "trial" ? "prueba gratuita" : "plan";
+  return {
+    tone: daysRemaining <= 1 ? "red" : "amber",
+    title: `Tu ${periodLabel} ${remainingLabel}`,
+    message: `Vence el ${expiresLabel}. Renova antes de esa fecha para no interrumpir la recepcion de pedidos.`,
+    expiresAt: expiryDate.toISOString(),
+    daysRemaining,
+  };
+}
+
 function isMesasFeatureEnabled(comercio) {
   if (!comercio) return false;
   return comercio?.mesasHabilitadas !== false && comercio?.contacto?.mesasHabilitadas !== false;
@@ -7961,6 +8000,7 @@ export default function App() {
         ? "Abierto forzado"
         : "Operando";
   const comercioStatusTone = comercio?.forzarCierre ? "red" : comercio?.deliverySuspendido ? "amber" : "green";
+  const subscriptionNotice = session?.role === "comercio" ? getSubscriptionNotice(comercio) : null;
   const editTabCards = [
     { id: "menu", label: "Menu", detail: `${comercioStats.productosVisibles}/${comercioStats.productos} visibles`, tone: comercioStats.productosSinImagen > 0 ? "amber" : "green" },
     { id: "comercio", label: "Comercio", detail: "Datos, horarios y contacto", tone: "blue" },
@@ -7976,6 +8016,23 @@ export default function App() {
     {renderMenuQrModal()}
     {renderConfirmActionModal()}
     {showAI && <AIAgent comercio={comercio} onUpdateComercio={u => { const normalized = normalizeComercioModel(u); setData(p => p.map(c => c.id === cid ? normalized : c)); persistComercio(normalized); }} onClose={() => setShowAI(false)} />}
+    {subscriptionNotice && <div role="status" style={{
+      display: "flex",
+      alignItems: "flex-start",
+      gap: 11,
+      marginBottom: 12,
+      padding: isMobile ? "12px" : "13px 15px",
+      borderRadius: 10,
+      background: subscriptionNotice.tone === "red" ? "#FFF1F0" : "#FFF8E7",
+      border: `1px solid ${subscriptionNotice.tone === "red" ? "#F3B7B0" : "#F0D18A"}`,
+      color: subscriptionNotice.tone === "red" ? "#9F2D24" : "#815A08",
+    }}>
+      <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>⚠</span>
+      <div style={{ minWidth: 0 }}>
+        <div style={{ fontWeight: 850, fontSize: 14 }}>{subscriptionNotice.title}</div>
+        <div style={{ marginTop: 3, fontSize: 12.5, lineHeight: 1.45 }}>{subscriptionNotice.message}</div>
+      </div>
+    </div>}
     {comercio && <AppCard sx={{ position: "sticky", top: 8, zIndex: 60, mb: 1.5, p: isMobile ? "11px 12px" : "12px 14px", borderColor: "rgba(63,111,181,0.22)", background: "rgba(255,255,255,0.94)" }}>
       <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "minmax(240px, 1fr) auto", gap: 10, alignItems: "center" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
