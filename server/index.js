@@ -1676,7 +1676,12 @@ app.get("/api/public/comercios/:slug", async (req, res) => {
     const row = await queryOne("SELECT * FROM comercios WHERE slug = ? AND activo = 1 AND (soft_deleted = 0 OR soft_deleted IS NULL) LIMIT 1", [slug]);
     if (!row) return fail(res, 404, "Comercio no disponible.");
     const comercio = mapComercioDbRowToModel(row);
-    if (!getSubscriptionSnapshot(comercio).canReceiveOrders) return fail(res, 404, "Comercio no disponible.");
+    if (!getSubscriptionSnapshot(comercio).canReceiveOrders) {
+      return fail(res, 404, "Comercio no disponible.", {
+        reason: "subscription_expired",
+        logoUrl: comercio.logoUrl || null,
+      });
+    }
     return ok(res, sanitizeComercioForResponse(comercio));
   } catch (error) {
     return fail(res, 500, "No se pudo cargar el comercio.", error?.message || error);
@@ -2842,6 +2847,41 @@ app.post("/api/panel-admin", async (req, res) => {
       const nextComercioRow = await queryOne("SELECT * FROM comercios WHERE id = ? LIMIT 1", [comercioId]);
       const payments = await query("SELECT * FROM comercio_subscription_payments WHERE comercio_id = ? ORDER BY paid_at DESC, id DESC", [comercioId]);
       return ok(res, { comercio: sanitizeComercioForResponse(mapComercioDbRowToModel(nextComercioRow)), payments: payments.map(mapSubscriptionPaymentRow) });
+    }
+
+    if (action === "delete_comercio_payment") {
+      if (actor.role !== "superadmin") return fail(res, 403, "Solo superadmin puede eliminar pagos.");
+      const comercioId = Number(payload.comercioId || 0);
+      const paymentId = Number(payload.paymentId || 0);
+      if (!Number.isFinite(comercioId) || comercioId <= 0) return fail(res, 400, "comercioId invalido.");
+      if (!Number.isFinite(paymentId) || paymentId <= 0) return fail(res, 400, "paymentId invalido.");
+
+      const comercioRow = await queryOne("SELECT * FROM comercios WHERE id = ? LIMIT 1", [comercioId]);
+      if (!comercioRow) return fail(res, 404, "Comercio no encontrado.");
+      const paymentRow = await queryOne("SELECT id FROM comercio_subscription_payments WHERE id = ? AND comercio_id = ? LIMIT 1", [paymentId, comercioId]);
+      if (!paymentRow) return fail(res, 404, "Pago no encontrado.");
+
+      await query("DELETE FROM comercio_subscription_payments WHERE id = ? AND comercio_id = ?", [paymentId, comercioId]);
+      const payments = await query("SELECT * FROM comercio_subscription_payments WHERE comercio_id = ? ORDER BY paid_at DESC, id DESC", [comercioId]);
+      const latestPayment = [...payments].sort((a, b) => {
+        const untilA = toValidDate(a?.period_until)?.getTime() || 0;
+        const untilB = toValidDate(b?.period_until)?.getTime() || 0;
+        return untilB - untilA || Number(b?.id || 0) - Number(a?.id || 0);
+      })[0] || null;
+      const trialEndsAt = toValidDate(comercioRow.trial_ends_at);
+      const hasTrialRemaining = trialEndsAt && trialEndsAt > new Date();
+      const nextStatus = latestPayment ? "active" : (hasTrialRemaining ? "trial" : "past_due");
+      const paidUntil = latestPayment?.period_until || null;
+
+      await query(
+        "UPDATE comercios SET subscription_status = ?, paid_until = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+        [nextStatus, paidUntil, comercioId],
+      );
+      const nextComercioRow = await queryOne("SELECT * FROM comercios WHERE id = ? LIMIT 1", [comercioId]);
+      return ok(res, {
+        comercio: sanitizeComercioForResponse(mapComercioDbRowToModel(nextComercioRow)),
+        payments: payments.map(mapSubscriptionPaymentRow),
+      });
     }
 
     if (action === "get_mercadopago_config") {

@@ -39,6 +39,7 @@ import {
   getComercioSubscriptionSecure,
   updateComercioSubscriptionSecure,
   registerComercioPaymentSecure,
+  deleteComercioPaymentSecure,
 } from "./lib/panelAdminApi";
 import { createMercadoPagoCheckout, getMercadoPagoCheckoutAvailability } from "./lib/mercadoPagoApi";
 import {
@@ -3967,6 +3968,7 @@ export default function App() {
   const [dbReady, setDbReady] = useState(false);
   const [isMobile, setIsMobile] = useState(() => typeof window !== "undefined" ? window.innerWidth <= 760 : false);
   const [publicMenuSlug, setPublicMenuSlug] = useState(() => typeof window !== "undefined" ? getMenuSlugFromPath(window.location.pathname) : null);
+  const [publicMenuUnavailable, setPublicMenuUnavailable] = useState(null);
   const [trackingPedidoId, setTrackingPedidoId] = useState(() => typeof window !== "undefined" ? getTrackingPedidoIdFromPath(window.location.pathname) : null);
   const [menuTrackingPedidoId, setMenuTrackingPedidoId] = useState(() => typeof window !== "undefined" ? getTrackingFromSearch(window.location.search) : null);
   const [staffSlug, setStaffSlug] = useState(() => typeof window !== "undefined" ? getStaffSlugFromPath(window.location.pathname) : null);
@@ -4521,6 +4523,16 @@ export default function App() {
         const [comerciosRes, pedidosRes, usersRes] = await Promise.all([comerciosPromise, pedidosPromise, usersPromise]);
         if (cancelled) return;
 
+        const unavailableMenu = isPublicComercioRoute && comerciosRes.error?.details?.reason === "subscription_expired"
+          ? comerciosRes.error.details
+          : null;
+        if (unavailableMenu) {
+          setPublicMenuUnavailable(unavailableMenu);
+          comerciosRes.error = null;
+        } else if (isPublicComercioRoute) {
+          setPublicMenuUnavailable(null);
+        }
+
         if (comerciosRes.error) { console.error("Error cargando comercios:", comerciosRes.error.message); notify("Error al cargar los comercios. Verifica la conexión.", "error"); }
         if (pedidosRes.error) { console.error("Error cargando pedidos:", pedidosRes.error.message); notify("Error al cargar los pedidos. Verifica la conexión.", "error"); }
         if (usersRes.error) { console.error("Error cargando usuarios:", usersRes.error.message); notify("Error al cargar los usuarios.", "error"); }
@@ -4579,6 +4591,7 @@ export default function App() {
     const syncPath = () => {
       const path = window.location.pathname;
       setPublicMenuSlug(getMenuSlugFromPath(path));
+      setPublicMenuUnavailable(null);
       setTrackingPedidoId(getTrackingPedidoIdFromPath(path));
       setMenuTrackingPedidoId(getTrackingFromSearch(window.location.search));
       setStaffSlug(getStaffSlugFromPath(path));
@@ -4731,11 +4744,19 @@ export default function App() {
       if (comercioUpdateInFlightRef.current > 0) return;
       if (!force && Date.now() - lastLocalComercioMutationAtRef.current < 1200) return;
       if (comerciosRes.error) {
+        const unavailableMenu = isPublicComercioRoute && comerciosRes.error?.details?.reason === "subscription_expired"
+          ? comerciosRes.error.details
+          : null;
+        if (unavailableMenu) {
+          setPublicMenuUnavailable(unavailableMenu);
+          return;
+        }
         comerciosErrorStreak += 1;
         console.error("Error sincronizando comercios:", comerciosRes.error.message);
         queueComerciosSync({ force: true, delayMs: getRetryDelayMs(comerciosErrorStreak) });
       } else if (isPublicComercioRoute || Array.isArray(comerciosRes.data)) {
         comerciosErrorStreak = 0;
+        if (isPublicComercioRoute) setPublicMenuUnavailable(null);
         const remoteComercios = (isPublicComercioRoute
           ? (comerciosRes.data ? [comerciosRes.data] : [])
           : comerciosRes.data
@@ -6211,6 +6232,33 @@ export default function App() {
     notify("Pago registrado y servicio activado.", "success");
   }
 
+  async function deleteComercioPayment(payment) {
+    if (!(dbEnabled && dbReady && panelAdminAuth)) {
+      notify("Configura la conexion al backend para eliminar pagos.", "error");
+      return;
+    }
+    setSubscriptionBusy(true);
+    const { data: result, error } = await deleteComercioPaymentSecure({
+      auth: panelAdminAuth,
+      comercioId: editId,
+      paymentId: payment.id,
+    });
+    setSubscriptionBusy(false);
+    if (error) { notify(error.message || "No se pudo eliminar el pago.", "error"); return; }
+    if (result?.comercio) {
+      const updated = normalizeComercioModel(result.comercio);
+      setData(prev => prev.map(c => Number(c.id) === Number(editId) ? updated : c));
+      setForm(prev => ({
+        ...prev,
+        subscriptionStatus: updated.subscriptionStatus || "past_due",
+        paidUntil: updated.paidUntil ? String(updated.paidUntil).slice(0, 10) : "",
+        paymentUntil: updated.paidUntil ? String(updated.paidUntil).slice(0, 10) : "",
+      }));
+    }
+    setSubscriptionPayments(Array.isArray(result?.payments) ? result.payments : []);
+    notify("Pago eliminado y vigencia recalculada.", "success");
+  }
+
   function openTrackingPedido(pedidoId) {
     const ref = String(pedidoId || "").trim();
     if (!ref) return;
@@ -6392,12 +6440,19 @@ export default function App() {
         </div>
       </div>);
     }
+    if (publicMenuUnavailable) {
+      return withToasts(<div style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: "28px 20px", background: "var(--color-background-secondary)" }}>
+        <div style={{ display: "grid", justifyItems: "center", gap: 20, textAlign: "center" }}>
+          {publicMenuUnavailable.logoUrl && <img src={publicMenuUnavailable.logoUrl} alt="Logo del comercio" style={{ width: 112, height: 112, objectFit: "contain", borderRadius: 24 }} />}
+          <div style={{ fontSize: 18, fontWeight: 650, color: "var(--color-text-primary)" }}>El menú de este comercio no está disponible</div>
+        </div>
+      </div>);
+    }
     if (!comercioPublico) {
       return withToasts(<div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "28px 16px" }}>
         <div style={{ ...S.card, padding: "20px 22px", maxWidth: 420, width: "100%", display: "grid", gap: 10, textAlign: "center" }}>
           <div style={{ fontSize: 18, fontWeight: 600 }}>Menu no disponible</div>
           <div style={{ fontSize: 14, color: "var(--color-text-secondary)" }}>El enlace solicitado no existe o el comercio esta inactivo.</div>
-          <Btn onClick={() => { if (typeof window !== "undefined") window.location.href = "/login"; }}>Ir a login</Btn>
         </div>
       </div>);
     }
@@ -6610,8 +6665,8 @@ export default function App() {
           <div style={{ borderTop: "1px solid var(--color-border-tertiary)" }} />
           <div style={{ display: "grid", gap: 8 }}>
             <div style={{ fontSize: 14, fontWeight: 800 }}>Historial de pagos</div>
-            {subscriptionPayments.length === 0 ? <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Todavia no hay pagos registrados.</div> : subscriptionPayments.map(payment => <div key={payment.id} style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "minmax(110px, 1fr) 1fr 1fr", gap: 8, padding: "9px 10px", borderRadius: 9, background: "var(--color-background-secondary)", fontSize: 12 }}>
-              <strong>$ {Number(payment.amount || 0).toLocaleString("es-AR")} {payment.currency}</strong><span>{payment.paymentMethod}</span><span style={{ color: "var(--color-text-secondary)" }}>Hasta {payment.periodUntil ? new Date(payment.periodUntil).toLocaleDateString("es-AR") : "-"}{payment.reference ? ` · ${payment.reference}` : ""}</span>
+            {subscriptionPayments.length === 0 ? <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Todavia no hay pagos registrados.</div> : subscriptionPayments.map(payment => <div key={payment.id} style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "minmax(110px, 1fr) 1fr 1fr auto", gap: 8, alignItems: "center", padding: "9px 10px", borderRadius: 9, background: "var(--color-background-secondary)", fontSize: 12 }}>
+              <strong>$ {Number(payment.amount || 0).toLocaleString("es-AR")} {payment.currency}</strong><span>{payment.paymentMethod}</span><span style={{ color: "var(--color-text-secondary)" }}>Hasta {payment.periodUntil ? new Date(payment.periodUntil).toLocaleDateString("es-AR") : "-"}{payment.reference ? ` · ${payment.reference}` : ""}</span><Btn small danger ghost disabled={subscriptionBusy} onClick={() => askConfirm({ title: "Eliminar pago", message: "Se eliminara este pago registrado y la vigencia del comercio se recalculara con los pagos restantes.", confirmLabel: "Eliminar pago", onConfirm: () => deleteComercioPayment(payment), danger: true })}>Eliminar</Btn>
             </div>)}
           </div>
         </div>
