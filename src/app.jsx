@@ -68,6 +68,7 @@ import StorefrontRoundedIcon from "@mui/icons-material/StorefrontRounded";
 import LocalShippingRoundedIcon from "@mui/icons-material/LocalShippingRounded";
 import RestaurantRoundedIcon from "@mui/icons-material/RestaurantRounded";
 import PersonRoundedIcon from "@mui/icons-material/PersonRounded";
+import EmailRoundedIcon from "@mui/icons-material/EmailRounded";
 import LockRoundedIcon from "@mui/icons-material/LockRounded";
 import VisibilityRoundedIcon from "@mui/icons-material/VisibilityRounded";
 import VisibilityOffRoundedIcon from "@mui/icons-material/VisibilityOffRounded";
@@ -726,7 +727,7 @@ function getSubscriptionNotice(comercio) {
   if (daysRemaining < 0 || daysRemaining > 3) return null;
 
   const expiresLabel = expiryDate.toLocaleDateString("es-AR", { day: "numeric", month: "long" });
-  const remainingLabel = daysRemaining === 0 ? "vence hoy" : daysRemaining === 1 ? "vence manana" : `vence en ${daysRemaining} dias`;
+  const remainingLabel = daysRemaining === 0 ? "vence hoy" : daysRemaining === 1 ? "vence mañana" : `vence en ${daysRemaining} días`;
   const periodLabel = expiresWith === "trial" ? "prueba gratuita" : "plan";
   return {
     tone: daysRemaining <= 1 ? "red" : "amber",
@@ -735,6 +736,18 @@ function getSubscriptionNotice(comercio) {
     expiresAt: expiryDate.toISOString(),
     daysRemaining,
   };
+}
+
+function getDateInputAfterMonths(months) {
+  const today = new Date();
+  const targetMonthLastDay = new Date(today.getFullYear(), today.getMonth() + Number(months || 0) + 1, 0);
+  const target = new Date(
+    targetMonthLastDay.getFullYear(),
+    targetMonthLastDay.getMonth(),
+    Math.min(today.getDate(), targetMonthLastDay.getDate()),
+  );
+  const pad = (value) => String(value).padStart(2, "0");
+  return `${target.getFullYear()}-${pad(target.getMonth() + 1)}-${pad(target.getDate())}`;
 }
 
 function isMesasFeatureEnabled(comercio) {
@@ -2194,21 +2207,21 @@ function Field({ label, hint, children }) { return <div><div style={{ display: "
 
 const AUTH_THEMES = {
   admin: {
-    page: "linear-gradient(145deg, #f8f8f7 0%, #eef4ff 52%, #f6efe7 100%)",
-    card: "rgba(255,255,255,0.86)",
-    border: "rgba(63,111,181,0.18)",
-    title: "#171716",
-    muted: "#5f646f",
-    accent: "#3f6fb5",
-    accent2: "#c07f4f",
-    button: "linear-gradient(135deg, #3f6fb5, #2f8c73)",
+    page: "radial-gradient(circle at 14% 12%, #4668e9 0%, transparent 32%), radial-gradient(circle at 86% 88%, #39b99a 0%, transparent 30%), linear-gradient(135deg, #111b4d 0%, #18285f 50%, #0f1c49 100%)",
+    card: "rgba(255,255,255,0.96)",
+    border: "rgba(255,255,255,0.46)",
+    title: "#10205a",
+    muted: "#66708d",
+    accent: "#3157d6",
+    accent2: "#20a886",
+    button: "linear-gradient(135deg, #3157d6, #237ebc)",
     buttonText: "#ffffff",
-    inputBg: "rgba(255,255,255,0.92)",
-    inputBorder: "rgba(63,111,181,0.22)",
-    inputText: "#171716",
-    iconBg: "linear-gradient(135deg, #eef4ff, #fff6e9)",
-    iconColor: "#315d99",
-    glow: "rgba(63,111,181,0.16)",
+    inputBg: "#f7f9ff",
+    inputBorder: "#dce3f5",
+    inputText: "#17224a",
+    iconBg: "linear-gradient(135deg, #e7edff, #d9f5ed)",
+    iconColor: "#3157d6",
+    glow: "rgba(18,42,121,0.32)",
   },
   delivery: {
     page: "linear-gradient(145deg, #08111f 0%, #123044 48%, #0b3b3e 100%)",
@@ -2248,21 +2261,28 @@ const AUTH_THEMES = {
 
 function AuthShell({ themeName = "admin", icon, title, subtitle, commerceName, children, footer }) {
   const theme = AUTH_THEMES[themeName] || AUTH_THEMES.admin;
-  return <div style={{ width: "100vw", minHeight: "100vh", margin: "-10px 0 -24px calc(50% - 50vw)", display: "grid", placeItems: "center", padding: "36px 16px", background: theme.page, position: "relative", overflow: "hidden" }}>
-    <div style={{ position: "absolute", inset: 0, background: `radial-gradient(circle at 18% 18%, ${theme.glow} 0, transparent 28%), radial-gradient(circle at 82% 72%, ${theme.glow} 0, transparent 30%)`, pointerEvents: "none" }} />
-    <div style={{ width: "100%", maxWidth: 430, position: "relative", zIndex: 1 }}>
-      <div style={{ display: "grid", justifyItems: "center", textAlign: "center", gap: 9, marginBottom: 24 }}>
-        <div style={{ width: 64, height: 64, borderRadius: 18, background: theme.iconBg, color: theme.iconColor, display: "grid", placeItems: "center", boxShadow: `0 18px 42px ${theme.glow}` }}>{icon}</div>
+  const isAdminAuth = themeName === "admin";
+  return <div style={{ width: "100vw", minHeight: "100vh", margin: "-10px 0 -24px calc(50% - 50vw)", display: "grid", placeItems: "center", padding: "32px 16px", background: theme.page, position: "relative", overflow: "hidden" }}>
+    <div style={{ position: "absolute", inset: 0, opacity: 0.16, backgroundImage: "linear-gradient(rgba(255,255,255,.55) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.55) 1px, transparent 1px)", backgroundSize: "42px 42px", maskImage: "linear-gradient(to bottom, black, transparent 78%)", pointerEvents: "none" }} />
+    <div style={{ position: "absolute", width: 280, height: 280, borderRadius: "50%", border: "1px solid rgba(255,255,255,.16)", top: -120, right: -72, pointerEvents: "none" }} />
+    <div style={{ width: "100%", maxWidth: 448, position: "relative", zIndex: 1 }}>
+      {isAdminAuth && <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 9, color: "#ffffff", marginBottom: 26, fontWeight: 800, letterSpacing: -0.4 }}>
+        <div style={{ width: 30, height: 30, borderRadius: 10, background: "rgba(255,255,255,.16)", border: "1px solid rgba(255,255,255,.22)", display: "grid", placeItems: "center" }}><StorefrontRoundedIcon sx={{ fontSize: 18 }} /></div>
+        <span>PedidoSimple</span><span style={{ fontSize: 11, opacity: 0.72, fontWeight: 700, letterSpacing: 0.3 }}>GESTIÓN GASTRONÓMICA</span>
+      </div>}
+      <div style={{ display: "grid", justifyItems: "center", textAlign: "center", gap: 10, marginBottom: 22 }}>
+        <div style={{ width: 66, height: 66, borderRadius: 21, background: theme.iconBg, color: theme.iconColor, display: "grid", placeItems: "center", boxShadow: `0 20px 46px ${theme.glow}`, border: "1px solid rgba(255,255,255,.7)" }}>{icon}</div>
         <div>
-          <div style={{ fontSize: 26, lineHeight: 1.12, fontWeight: 800, color: theme.title }}>{title}</div>
-          {commerceName && <div style={{ fontSize: 14, color: theme.muted, marginTop: 6, fontWeight: 700 }}>{commerceName}</div>}
-          <div style={{ fontSize: 14, color: theme.muted, marginTop: 6 }}>{subtitle}</div>
+          <div style={{ fontSize: 28, lineHeight: 1.1, fontWeight: 850, letterSpacing: -0.7, color: isAdminAuth ? "#ffffff" : theme.title }}>{title}</div>
+          {commerceName && <div style={{ fontSize: 14, color: isAdminAuth ? "rgba(255,255,255,.86)" : theme.muted, marginTop: 7, fontWeight: 800 }}>{commerceName}</div>}
+          <div style={{ fontSize: 14, color: isAdminAuth ? "rgba(255,255,255,.76)" : theme.muted, marginTop: 7, lineHeight: 1.45 }}>{subtitle}</div>
         </div>
       </div>
-      <div style={{ background: theme.card, border: `1px solid ${theme.border}`, borderRadius: 22, padding: "26px 24px 24px", boxShadow: "0 22px 70px rgba(0,0,0,0.18), 0 2px 10px rgba(0,0,0,0.08)", backdropFilter: "blur(20px)", WebkitBackdropFilter: "blur(20px)", display: "grid", gap: 16 }}>
+      <div style={{ background: theme.card, border: `1px solid ${theme.border}`, borderRadius: 25, padding: "28px 26px 26px", boxShadow: "0 26px 76px rgba(0,0,0,0.25), 0 2px 10px rgba(0,0,0,0.12)", backdropFilter: "blur(20px)", WebkitBackdropFilter: "blur(20px)", display: "grid", gap: 17 }}>
+        {isAdminAuth && <div style={{ display: "flex", alignItems: "center", gap: 7, color: "#41705f", fontSize: 12, fontWeight: 800, letterSpacing: 0.15 }}><span style={{ width: 7, height: 7, borderRadius: "50%", background: "#27a77f", boxShadow: "0 0 0 4px rgba(39,167,127,.12)" }} /> Acceso seguro a tu operación</div>}
         {children}
       </div>
-      {footer && <div style={{ display: "grid", gap: 8, justifyItems: "center", marginTop: 18 }}>{footer}</div>}
+      {footer && <div style={{ display: "grid", gap: 8, justifyItems: "center", marginTop: 17 }}>{footer}</div>}
     </div>
   </div>;
 }
@@ -2283,14 +2303,15 @@ function authInputStyle(themeName, extra = {}) {
   const theme = AUTH_THEMES[themeName] || AUTH_THEMES.admin;
   return {
     width: "100%",
-    minHeight: 50,
-    borderRadius: 12,
+    minHeight: 52,
+    borderRadius: 14,
     paddingLeft: extra.prefix ? 62 : 44,
     paddingRight: extra.password ? 52 : 14,
     background: theme.inputBg,
     border: `1px solid ${theme.inputBorder}`,
     color: theme.inputText,
-    boxShadow: "0 1px 0 rgba(255,255,255,0.08) inset",
+    boxShadow: "0 1px 0 rgba(255,255,255,0.75) inset",
+    fontSize: 15,
     boxSizing: "border-box",
   };
 }
@@ -2305,7 +2326,7 @@ function AuthPasswordField({ themeName, value, onChange, onKeyDown, show, onTogg
 
 function AuthButton({ themeName = "admin", loading, children, onClick }) {
   const theme = AUTH_THEMES[themeName] || AUTH_THEMES.admin;
-  return <button onClick={onClick} disabled={loading} style={{ width: "100%", minHeight: 50, border: "none", borderRadius: 12, background: theme.button, color: theme.buttonText, fontSize: 15, fontWeight: 800, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, boxShadow: `0 14px 30px ${theme.glow}`, opacity: loading ? 0.68 : 1 }}>
+  return <button onClick={onClick} disabled={loading} style={{ width: "100%", minHeight: 52, border: "none", borderRadius: 14, background: theme.button, color: theme.buttonText, fontSize: 15, fontWeight: 800, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, boxShadow: `0 14px 30px ${theme.glow}`, opacity: loading ? 0.68 : 1, cursor: loading ? "wait" : "pointer" }}>
     {children}
     {!loading && <ArrowForwardRoundedIcon sx={{ fontSize: 20 }} />}
   </button>;
@@ -2318,7 +2339,7 @@ function AuthError({ themeName = "admin", children }) {
 
 function AuthLinkButton({ themeName = "admin", children, onClick }) {
   const theme = AUTH_THEMES[themeName] || AUTH_THEMES.admin;
-  return <button type="button" onClick={onClick} style={{ border: "none", background: "rgba(255,255,255,0.1)", color: theme.muted, minHeight: 36, borderRadius: 999, padding: "0 14px", fontSize: 13, fontWeight: 700 }}>{children}</button>;
+  return <button type="button" onClick={onClick} style={{ border: `1px solid ${themeName === "admin" ? "rgba(255,255,255,.22)" : theme.border}`, background: themeName === "admin" ? "rgba(255,255,255,.12)" : "rgba(255,255,255,0.1)", color: themeName === "admin" ? "#ffffff" : theme.muted, minHeight: 38, borderRadius: 999, padding: "0 15px", fontSize: 13, fontWeight: 750, cursor: "pointer" }}>{children}</button>;
 }
 
 //  MODAL 
@@ -3219,6 +3240,10 @@ function LoginScreen({ onLogin, users }) {
       }
       if (error) {
         console.error("Error iniciando sesion admin:", error.message || error);
+        if (error.status === 402) {
+          setErr(error.message || "El plan de este comercio está vencido.");
+          return;
+        }
       }
       const user = adminUsers.find(x => x.usuario === inputUser && x.activo !== false);
       if (!user) {
@@ -3239,8 +3264,8 @@ function LoginScreen({ onLogin, users }) {
   return <AuthShell
     themeName="admin"
     icon={<StorefrontRoundedIcon sx={{ fontSize: 32 }} />}
-    title="Bienvenido"
-    subtitle="Ingresa al panel para gestionar pedidos, mesas y equipo."
+    title="Tu comercio, en orden"
+    subtitle="Ingresá para gestionar pedidos, menú y equipo desde un solo lugar."
     footer={<>
       <AuthLinkButton themeName="admin" onClick={() => { if (typeof window !== "undefined") window.location.href = "/delivery"; }}>Soy repartidor</AuthLinkButton>
       <AuthLinkButton themeName="admin" onClick={() => { if (typeof window !== "undefined") window.location.href = "/mozo"; }}>Soy mozo</AuthLinkButton>
@@ -3277,6 +3302,7 @@ function LoginScreen({ onLogin, users }) {
 
 function PublicSignupScreen() {
   const [nombre, setNombre] = useState("");
+  const [email, setEmail] = useState("");
   const [usuario, setUsuario] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -3288,8 +3314,10 @@ function PublicSignupScreen() {
   async function submit() {
     if (loading) return;
     const normalizedName = nombre.trim();
+    const normalizedEmail = email.trim().toLowerCase();
     const normalizedUser = usuario.trim().toLowerCase();
     if (normalizedName.length < 2) return setError("Ingresa el nombre de tu comercio.");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) return setError("Ingresa un correo electronico valido.");
     if (!/^[a-z0-9._-]{3,40}$/.test(normalizedUser)) return setError("El usuario debe tener entre 3 y 40 caracteres: letras, numeros, punto, guion o guion bajo.");
     if (password.length < 6) return setError("La contrasena debe tener al menos 6 caracteres.");
     if (password !== confirm) return setError("Las contrasenas no coinciden.");
@@ -3298,6 +3326,7 @@ function PublicSignupScreen() {
     try {
       const { data, error: requestError } = await registerPublicComercio({
         nombre: normalizedName,
+        email: normalizedEmail,
         usuario: normalizedUser,
         password,
       });
@@ -3330,12 +3359,15 @@ function PublicSignupScreen() {
   return <AuthShell
     themeName="admin"
     icon={<StorefrontRoundedIcon sx={{ fontSize: 32 }} />}
-    title="Crea tu comercio"
-    subtitle="Empeza ahora con 7 dias gratis. No pedimos tarjeta."
+    title="Empezá a vender hoy"
+    subtitle="Creá tu comercio en minutos. Tenés 7 días gratis y no pedimos tarjeta."
     footer={<AuthLinkButton themeName="admin" onClick={() => { if (typeof window !== "undefined") window.location.href = "/login"; }}>Ya tengo cuenta</AuthLinkButton>}
   >
     <AuthField themeName="admin" label="Nombre del comercio" icon={<StorefrontRoundedIcon sx={{ fontSize: 20 }} />}>
       <input value={nombre} onChange={e => setNombre(e.target.value)} placeholder="Ej: La Parrilla del Sur" style={authInputStyle("admin")} autoFocus />
+    </AuthField>
+    <AuthField themeName="admin" label="Correo electronico" icon={<EmailRoundedIcon sx={{ fontSize: 20 }} />}>
+      <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="nombre@comercio.com" style={authInputStyle("admin")} autoComplete="email" />
     </AuthField>
     <AuthField themeName="admin" label="Usuario administrador" icon={<PersonRoundedIcon sx={{ fontSize: 20 }} />}>
       <input value={usuario} onChange={e => setUsuario(e.target.value.toLowerCase().replace(/\s+/g, ""))} placeholder="Ej: parrilla_sur" style={authInputStyle("admin")} />
@@ -3346,7 +3378,7 @@ function PublicSignupScreen() {
     </AuthField>
     {error && <AuthError themeName="admin">{error}</AuthError>}
     <AuthButton themeName="admin" onClick={submit} loading={loading}>{loading ? "Creando comercio..." : "Crear mi comercio"}</AuthButton>
-    <div style={{ textAlign: "center", color: AUTH_THEMES.admin.muted, fontSize: 12, lineHeight: 1.45 }}>Al continuar, tu comercio queda activo durante los primeros 7 dias de prueba.</div>
+    <div style={{ textAlign: "center", color: AUTH_THEMES.admin.muted, fontSize: 12, lineHeight: 1.45 }}>Al continuar, tu comercio queda activo durante los primeros 7 dias de prueba. El correo se registra una sola vez por comercio.</div>
   </AuthShell>;
 }
 
@@ -3371,6 +3403,10 @@ function DeliveryLoginScreen({ onLogin, users, comercio }) {
       }
       if (error) {
         console.error("Error iniciando sesion delivery:", error.message || error);
+        if (error.status === 402) {
+          setErr(error.message || "El plan de este comercio está vencido.");
+          return;
+        }
       }
       const user = deliveryUsers.find(x => x.usuario === inputUser && x.activo !== false);
       if (!user) {
@@ -3449,6 +3485,10 @@ function MozoLoginScreen({ onLogin, users, comercio }) {
       }
       if (error) {
         console.error("Error iniciando sesion de mozo:", error.message || error);
+        if (error.status === 402) {
+          setErr(error.message || "El plan de este comercio está vencido.");
+          return;
+        }
       }
       const user = mozoUsers.find(x => String(x?.usuario || "").trim().toLowerCase() === inputUser && x.activo !== false);
       if (!user) {
@@ -6554,7 +6594,14 @@ export default function App() {
             <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 10 }}>
               <Field label="Monto"><input type="number" min="0" value={form.paymentAmount || ""} onChange={e => setForm(prev => ({ ...prev, paymentAmount: e.target.value }))} placeholder="0" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
               <Field label="Medio de pago"><select value={form.paymentMethod || "Transferencia"} onChange={e => setForm(prev => ({ ...prev, paymentMethod: e.target.value }))} style={{ width: "100%" }}><option>Transferencia</option><option>Mercado Pago</option><option>Efectivo</option><option>Otro</option></select></Field>
-              <Field label="Activo hasta"><input type="date" value={form.paymentUntil || ""} onChange={e => setForm(prev => ({ ...prev, paymentUntil: e.target.value }))} style={{ width: "100%", boxSizing: "border-box" }} /></Field>
+              <Field label="Activo hasta">
+                <div style={{ display: "grid", gap: 7 }}>
+                  <input type="date" value={form.paymentUntil || ""} onChange={e => setForm(prev => ({ ...prev, paymentUntil: e.target.value }))} style={{ width: "100%", boxSizing: "border-box" }} />
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }} aria-label="Fechas rápidas">
+                    {[1, 2, 3].map(months => <button key={months} type="button" onClick={() => setForm(prev => ({ ...prev, paymentUntil: getDateInputAfterMonths(months) }))} style={{ border: "1px solid var(--color-border-tertiary)", background: "var(--color-background-secondary)", color: "var(--color-text-primary)", borderRadius: 7, padding: "5px 8px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>{months} {months === 1 ? "mes" : "meses"}</button>)}
+                  </div>
+                </div>
+              </Field>
               <Field label="Comprobante / referencia"><input value={form.paymentReference || ""} onChange={e => setForm(prev => ({ ...prev, paymentReference: e.target.value }))} placeholder="Opcional" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
             </div>
             <Field label="Nota del pago"><input value={form.paymentNotes || ""} onChange={e => setForm(prev => ({ ...prev, paymentNotes: e.target.value }))} placeholder="Opcional" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
@@ -7954,6 +8001,21 @@ export default function App() {
         }}>
           Volver
         </Btn>
+      </div>
+    </div>);
+  }
+
+  if (appView === "admin-c" && session?.role === "comercio" && comercio?.subscription?.canReceiveOrders === false) {
+    return withToasts(<div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "28px 16px", background: "linear-gradient(145deg, #fffaf7 0%, #f5f7ff 100%)" }}>
+      <div style={{ ...S.card, padding: isMobile ? "26px 20px" : "34px 38px", maxWidth: 520, width: "100%", display: "grid", gap: 16, textAlign: "center", boxShadow: "0 16px 44px rgba(40, 48, 92, .12)" }}>
+        <div style={{ width: 62, height: 62, margin: "0 auto", borderRadius: 20, display: "flex", alignItems: "center", justifyContent: "center", color: "#B5453D", background: "#FFF0EE" }}><LockRoundedIcon sx={{ fontSize: 31 }} /></div>
+        <div style={{ display: "grid", gap: 8 }}>
+          <div style={{ fontSize: 22, fontWeight: 750, color: "var(--color-text-primary)" }}>Tu plan está vencido</div>
+          <div style={{ fontSize: 14, lineHeight: 1.55, color: "var(--color-text-secondary)" }}>
+            El panel y el menú online quedaron desactivados. Contactá al administrador para registrar el pago y reactivar tu comercio.
+          </div>
+        </div>
+        <Btn onClick={logout}>Cerrar sesión</Btn>
       </div>
     </div>);
   }

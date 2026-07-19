@@ -19,10 +19,10 @@ export async function createComercioSecure({ auth, comercio, adminUser }) {
   return invokePanelAdmin("create_comercio", { comercio, adminUser }, auth);
 }
 
-export async function registerPublicComercio({ nombre, usuario, password }) {
+export async function registerPublicComercio({ nombre, email, usuario, password }) {
   const { data, error } = await apiRequest("/api/public-register", {
     method: "POST",
-    body: { nombre, usuario, password },
+    body: { nombre, email, usuario, password },
   });
   return { data, error };
 }

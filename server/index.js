@@ -1374,6 +1374,24 @@ async function resolveComercioIdBySlug(slug) {
   return row?.id || null;
 }
 
+async function enforceSubscriptionForActor(actor) {
+  if (!actor || actor.role === "superadmin" || !actor.comercioId) return { actor };
+
+  const comercioRow = await queryOne("SELECT * FROM comercios WHERE id = ? LIMIT 1", [actor.comercioId]);
+  if (!comercioRow) return { error: "Comercio no disponible.", status: 403 };
+
+  const subscription = getSubscriptionSnapshot(mapComercioDbRowToModel(comercioRow));
+  if (!subscription.canReceiveOrders) {
+    return {
+      error: "El plan de este comercio está vencido. Contactá al administrador para reactivarlo.",
+      status: 402,
+      subscription,
+    };
+  }
+
+  return { actor };
+}
+
 async function resolveActor(auth, options = {}) {
   const allowPanel = options.allowPanel !== false;
   const allowDelivery = options.allowDelivery !== false;
@@ -1386,7 +1404,7 @@ async function resolveActor(auth, options = {}) {
     const panelUser = await findPanelUserByUsername(usuario);
     if (panelUser && panelUser.activo !== false) {
       const check = sha256Hex(`${panelUser.passwordSalt}:${password}`);
-      if (check === panelUser.passwordHash) return { actor: panelUser };
+      if (check === panelUser.passwordHash) return enforceSubscriptionForActor(panelUser);
     }
   }
 
@@ -1397,7 +1415,7 @@ async function resolveActor(auth, options = {}) {
       const check = sha256Hex(`${deliveryUser.passwordSalt}:${password}`);
       return check === deliveryUser.passwordHash;
     });
-    if (matches.length === 1) return { actor: matches[0] };
+    if (matches.length === 1) return enforceSubscriptionForActor(matches[0]);
     if (matches.length > 1) {
       return { error: "Usuario delivery ambiguo. Usa un usuario unico por comercio.", status: 409 };
     }
@@ -1410,7 +1428,7 @@ async function resolveActor(auth, options = {}) {
       const check = sha256Hex(`${mozoUser.passwordSalt}:${password}`);
       return check === mozoUser.passwordHash;
     });
-    if (matches.length === 1) return { actor: matches[0] };
+    if (matches.length === 1) return enforceSubscriptionForActor(matches[0]);
     if (matches.length > 1) {
       return { error: "Usuario de mozo ambiguo. Usa un usuario unico por comercio.", status: 409 };
     }
@@ -1477,6 +1495,10 @@ async function handleCreateCheckout(payload, req) {
   const comercioRow = await queryOne("SELECT * FROM comercios WHERE id = ? LIMIT 1", [comercioId]);
   if (!comercioRow) return { error: "Comercio no encontrado.", status: 404 };
   const comercio = mapComercioDbRowToModel(comercioRow);
+  const subscription = getSubscriptionSnapshot(comercio);
+  if (!subscription.canReceiveOrders) {
+    return { error: "Este comercio no puede recibir pedidos porque su plan está vencido.", status: 402 };
+  }
 
   const cfg = await fetchMercadoPagoConfig(comercioId);
   if (!cfg.accessToken) return { error: cfg.reason, status: 400 };
@@ -1653,7 +1675,9 @@ app.get("/api/public/comercios/:slug", async (req, res) => {
     if (!slug) return fail(res, 400, "Slug de comercio invalido.");
     const row = await queryOne("SELECT * FROM comercios WHERE slug = ? AND activo = 1 AND (soft_deleted = 0 OR soft_deleted IS NULL) LIMIT 1", [slug]);
     if (!row) return fail(res, 404, "Comercio no disponible.");
-    return ok(res, sanitizeComercioForResponse(mapComercioDbRowToModel(row)));
+    const comercio = mapComercioDbRowToModel(row);
+    if (!getSubscriptionSnapshot(comercio).canReceiveOrders) return fail(res, 404, "Comercio no disponible.");
+    return ok(res, sanitizeComercioForResponse(comercio));
   } catch (error) {
     return fail(res, 500, "No se pudo cargar el comercio.", error?.message || error);
   }
@@ -1666,7 +1690,9 @@ app.get("/api/public/comercios/id/:id", async (req, res) => {
     if (!Number.isFinite(comercioId) || comercioId <= 0) return fail(res, 400, "comercioId invalido.");
     const row = await queryOne("SELECT * FROM comercios WHERE id = ? AND activo = 1 AND (soft_deleted = 0 OR soft_deleted IS NULL) LIMIT 1", [comercioId]);
     if (!row) return fail(res, 404, "Comercio no disponible.");
-    return ok(res, sanitizeComercioForResponse(mapComercioDbRowToModel(row)));
+    const comercio = mapComercioDbRowToModel(row);
+    if (!getSubscriptionSnapshot(comercio).canReceiveOrders) return fail(res, 404, "Comercio no disponible.");
+    return ok(res, sanitizeComercioForResponse(comercio));
   } catch (error) {
     return fail(res, 500, "No se pudo cargar el comercio.", error?.message || error);
   }
@@ -1684,6 +1710,7 @@ app.post("/api/public/comercios/:slug/cupones/validar", async (req, res) => {
     const row = await queryOne("SELECT * FROM comercios WHERE slug = ? AND activo = 1 AND (soft_deleted = 0 OR soft_deleted IS NULL) LIMIT 1", [slug]);
     if (!row) return fail(res, 404, "Comercio no disponible.");
     const comercio = mapComercioDbRowToModel(row);
+    if (!getSubscriptionSnapshot(comercio).canReceiveOrders) return fail(res, 404, "Comercio no disponible.");
     const cupon = await resolveCuponAplicado({ cupon: { codigo } }, comercio, subtotal);
     return ok(res, { cupon });
   } catch (error) {
@@ -2266,6 +2293,10 @@ app.put("/api/pedidos/:id/upsert", async (req, res) => {
     const comercioRow = await queryOne("SELECT * FROM comercios WHERE id = ? LIMIT 1", [comercioId]);
     if (!comercioRow) return fail(res, 404, "Comercio no encontrado.");
     const comercio = mapComercioDbRowToModel(comercioRow);
+    const subscription = getSubscriptionSnapshot(comercio);
+    if (!subscription.canReceiveOrders) {
+      return fail(res, 402, "Este comercio no puede operar porque su plan está vencido.", subscription);
+    }
     const currentRow = await queryOne("SELECT tracking_token FROM pedidos WHERE id = ? LIMIT 1", [pedido.id]);
     const sanitizedPedido = await sanitizePedidoPayloadForPersist({
       ...pedido,
@@ -2578,11 +2609,13 @@ app.post("/api/public-register", async (req, res) => {
   try {
     if (!dbReady()) return fail(res, 503, "El registro online no esta disponible en este momento.");
     const nombre = String(req.body?.nombre || "").trim().replace(/\s+/g, " ");
+    const email = toLowerTrim(req.body?.email);
     const usuario = toLowerTrim(req.body?.usuario);
     const password = String(req.body?.password || "");
     const slug = publicComercioSlug(nombre);
     if (nombre.length < 2 || nombre.length > 100) return fail(res, 400, "Ingresa un nombre de comercio valido.");
     if (!slug) return fail(res, 400, "No se pudo generar una direccion para el comercio.");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return fail(res, 400, "Ingresa un correo electronico valido.");
     if (!/^[a-z0-9._-]{3,40}$/.test(usuario)) return fail(res, 400, "El usuario no tiene un formato valido.");
     if (password.length < 6 || password.length > 128) return fail(res, 400, "La contrasena debe tener entre 6 y 128 caracteres.");
     if (!canAttemptPublicRegistration(req.ip)) return fail(res, 429, "Alcanzaste el limite de intentos. Intenta nuevamente mas tarde.");
@@ -2596,6 +2629,13 @@ app.post("/api/public-register", async (req, res) => {
       };
       const existingSlug = await one("SELECT id,nombre,slug,trial_ends_at FROM comercios WHERE slug = ? LIMIT 1", [slug]);
       const existingUser = await one("SELECT user_id,comercio_id FROM panel_users WHERE role = 'comercio' AND usuario = ? LIMIT 1", [usuario]);
+      const existingEmail = await one("SELECT id FROM comercios WHERE JSON_VALID(contacto_json) AND LOWER(JSON_UNQUOTE(JSON_EXTRACT(contacto_json, '$.registroEmail'))) = ? LIMIT 1", [email]);
+
+      if (existingEmail && (!existingSlug || Number(existingEmail.id) !== Number(existingSlug.id))) {
+        const error = new Error("Ese correo electronico ya esta asociado a otro comercio.");
+        error.code = "PUBLIC_REGISTER_DUPLICATE";
+        throw error;
+      }
 
       // Si una respuesta anterior se interrumpio entre ambos INSERT, el reintento
       // completa el acceso del comercio en lugar de dejarlo creado sin poder entrar.
@@ -2604,6 +2644,7 @@ app.post("/api/public-register", async (req, res) => {
           return { comercioId: Number(existingSlug.id), nombre: existingSlug.nombre, usuario, trialEndsAt: existingSlug.trial_ends_at, menuUrl: `/menu/${existingSlug.slug}`, alreadyRegistered: true };
         }
         if (!existingUser) {
+          await execute("UPDATE comercios SET contacto_json = JSON_SET(contacto_json, '$.registroEmail', ?) WHERE id = ?", [email, existingSlug.id]);
           await execute(
             "INSERT INTO panel_users (user_id,role,comercio_id,nombre,usuario,password_hash,password_salt,activo) VALUES (?,?,?,?,?,?,?,1) ON DUPLICATE KEY UPDATE nombre=VALUES(nombre),usuario=VALUES(usuario),password_hash=VALUES(password_hash),password_salt=VALUES(password_salt),activo=1,updated_at=CURRENT_TIMESTAMP",
             [`comercio:${existingSlug.id}`, "comercio", existingSlug.id, existingSlug.nombre, usuario, passwordHash, passwordSalt],
@@ -2649,6 +2690,7 @@ app.post("/api/public-register", async (req, res) => {
         },
       };
       const row = mapComercioModelToDbRow(comercio);
+      row.contacto_json = JSON.stringify({ ...JSON.parse(row.contacto_json), registroEmail: email });
       const trialEndsAt = addDaysIso(7);
       await execute(
         "INSERT INTO comercios (id,nombre,siglas,slug,color,text_color,activo,descripcion,soft_deleted,soft_deleted_at,mitad_item_requerido,forzar_cierre,tiempo_cancelacion,contacto_json,menu_json,envios_json,pagos_json,menu_tema,menu_fuente,banner_estilo,logo_url,color_primario,color_texto,color_fondo,color_card,color_texto_general,color_borde_btn,subscription_status,trial_ends_at,paid_until,plan_id,billing_amount,billing_currency,subscription_notes) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
