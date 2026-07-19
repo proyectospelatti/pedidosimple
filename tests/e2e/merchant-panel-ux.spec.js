@@ -6,11 +6,11 @@ test('panel del comerciante prioriza operación y agrupa su configuración', asy
   await page.getByRole('button', { name: 'Gestionar' }).first().click()
 
   await expect(page.getByRole('region', { name: 'Resumen operativo' })).toBeVisible()
-  await expect(page.getByText('Pendientes')).toBeVisible()
+  await expect(page.getByText('Pendientes', { exact: true })).toBeVisible()
   await expect(page.getByText('Ventas hoy')).toBeVisible()
   await expect(page.getByText('Pedidos + mesas')).toHaveCount(0)
 
-  await page.getByRole('button', { name: 'Menú' }).click()
+  await page.getByRole('button', { name: 'Menú', exact: true }).click()
   await expect(page.getByText('Estás viendo la configuración')).toBeVisible()
   await expect(page.getByText('Información pública y apariencia')).toBeVisible()
   await expect(page.getByText('Lo que ve y paga tu cliente')).toBeVisible()

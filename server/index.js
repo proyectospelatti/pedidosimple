@@ -202,6 +202,7 @@ function mapSubscriptionPaymentRow(row) {
 const GLOBAL_ANNOUNCEMENT_TONES = new Set(["info", "warning", "error"]);
 
 function mapGlobalAnnouncementRow(row) {
+  const expiresAt = toValidDate(row?.expires_at);
   return {
     id: Number(row?.id || 0),
     message: String(row?.message || ""),
@@ -209,6 +210,8 @@ function mapGlobalAnnouncementRow(row) {
       ? String(row.tone).toLowerCase()
       : "info",
     active: Boolean(Number(row?.active)),
+    expiresAt: expiresAt?.toISOString() || null,
+    expired: Boolean(expiresAt && expiresAt <= new Date()),
     createdBy: String(row?.created_by || ""),
     createdAt: toValidDate(row?.created_at)?.toISOString() || null,
     updatedAt: toValidDate(row?.updated_at)?.toISOString() || null,
@@ -219,11 +222,19 @@ function normalizeGlobalAnnouncement(input = {}) {
   const message = String(input?.message || "").trim().replace(/\s+/g, " ");
   if (!message) return { error: "Escribe el mensaje que verán los comercios y sus clientes." };
   if (message.length > 500) return { error: "El mensaje puede tener hasta 500 caracteres." };
+  const rawDurationHours = input?.durationHours;
+  const durationHours = rawDurationHours === undefined || rawDurationHours === null || rawDurationHours === ""
+    ? null
+    : Number(rawDurationHours);
+  if (durationHours !== null && (!Number.isFinite(durationHours) || durationHours <= 0 || durationHours > 720 || !Number.isInteger(durationHours))) {
+    return { error: "La duracion debe ser una cantidad entera entre 1 y 720 horas." };
+  }
   const requestedTone = String(input?.tone || "info").toLowerCase();
   return {
     message,
     tone: GLOBAL_ANNOUNCEMENT_TONES.has(requestedTone) ? requestedTone : "info",
     active: input?.active !== false,
+    durationHours,
   };
 }
 
@@ -1950,7 +1961,7 @@ app.post("/api/public/comercios/:slug/cupones/validar", async (req, res) => {
 app.get("/api/public/announcements", async (req, res) => {
   if (!dbReady()) return ok(res, []);
   try {
-    const rows = await query("SELECT * FROM global_announcements WHERE active = 1 ORDER BY created_at DESC, id DESC");
+    const rows = await query("SELECT * FROM global_announcements WHERE active = 1 AND (expires_at IS NULL OR expires_at > UTC_TIMESTAMP()) ORDER BY created_at DESC, id DESC");
     return ok(res, rows.map(mapGlobalAnnouncementRow));
   } catch (error) {
     // La tabla se incorpora mediante migración. Si todavía no fue aplicada, no
@@ -2985,9 +2996,12 @@ app.post("/api/panel-admin", async (req, res) => {
       if (actor.role !== "superadmin") return fail(res, 403, "Solo superadmin puede administrar avisos globales.");
       const announcement = normalizeGlobalAnnouncement(payload.announcement);
       if (announcement.error) return fail(res, 400, announcement.error);
+      const expiresAt = announcement.durationHours === null
+        ? null
+        : formatMysqlDate(new Date(Date.now() + announcement.durationHours * 60 * 60 * 1000));
       await query(
-        "INSERT INTO global_announcements (message, tone, active, created_by) VALUES (?, ?, ?, ?)",
-        [announcement.message, announcement.tone, announcement.active ? 1 : 0, String(actor.usuario || actor.nombre || "superadmin").slice(0, 255)],
+        "INSERT INTO global_announcements (message, tone, active, expires_at, created_by) VALUES (?, ?, ?, ?, ?)",
+        [announcement.message, announcement.tone, announcement.active ? 1 : 0, expiresAt, String(actor.usuario || actor.nombre || "superadmin").slice(0, 255)],
       );
       const rows = await query("SELECT * FROM global_announcements ORDER BY active DESC, created_at DESC, id DESC");
       return ok(res, { announcements: rows.map(mapGlobalAnnouncementRow) });

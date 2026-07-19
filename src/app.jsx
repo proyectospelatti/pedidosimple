@@ -85,6 +85,27 @@ import ArrowForwardRoundedIcon from "@mui/icons-material/ArrowForwardRounded";
 // ni permite acceder mientras la funcionalidad esta pausada.
 const MESAS_FEATURE_ENABLED = false;
 
+function getGlobalAnnouncementExpiry(announcement, now = Date.now()) {
+  const expiresAt = announcement?.expiresAt ? new Date(announcement.expiresAt).getTime() : NaN;
+  return {
+    hasExpiry: Number.isFinite(expiresAt),
+    expired: Number.isFinite(expiresAt) && expiresAt <= now,
+    expiresAt,
+  };
+}
+
+function formatGlobalAnnouncementExpiry(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return new Intl.DateTimeFormat("es-AR", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(date);
+}
+
 const LazyVistaPedidos = lazy(() => import("./views/VistaPedidos"));
 const LazyVistaCliente = lazy(() => import("./views/VistaCliente"));
 const LazyVistaSeguimiento = lazy(() => import("./views/VistaSeguimiento"));
@@ -2368,7 +2389,15 @@ function AuthLinkButton({ themeName = "admin", children, onClick }) {
 }
 
 //  MODAL 
-function Modal({ title, onClose, children, size }) { return <div style={{ position: "fixed", inset: 0, zIndex: 200, display: "flex", alignItems: "center", justifyContent: "center", padding: 16, background: "rgba(0,0,0,.4)", backdropFilter: "blur(4px)" }}><div style={{ background: "var(--color-background-primary)", borderRadius: 20, border: "0.5px solid var(--color-border-secondary)", width: "100%", maxWidth: size || 460, maxHeight: "88vh", display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: "0 20px 60px rgba(0,0,0,0.16), 0 4px 16px rgba(0,0,0,0.08)" }}><div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "17px 22px 16px", borderBottom: "0.5px solid var(--color-border-tertiary)" }}><span style={{ fontWeight: 500, fontSize: 16 }}>{title}</span><button aria-label="Cerrar" onClick={onClose} style={{ background: "var(--color-background-secondary)", border: "1px solid var(--color-border-tertiary)", width: 28, height: 28, borderRadius: 4, cursor: "pointer", color: "var(--color-text-secondary)", fontSize: 16, display: "flex", alignItems: "center", justifyContent: "center" }}>x</button></div><div style={{ overflowY: "auto", overflowX: "hidden", flex: 1, display: "flex", flexDirection: "column" }}><div style={{ padding: "20px 22px", display: "flex", flexDirection: "column", gap: 16, flex: 1 }}>{children}</div></div></div></div>; }
+function Modal({ title, onClose, children, size, fullScreenMobile = false }) {
+  const fullScreen = Boolean(fullScreenMobile);
+  return <div style={{ position: "fixed", inset: 0, zIndex: 200, display: "flex", alignItems: fullScreen ? "stretch" : "center", justifyContent: "center", padding: fullScreen ? 0 : 16, background: "rgba(0,0,0,.4)", backdropFilter: "blur(4px)" }}>
+    <div style={{ background: "var(--color-background-primary)", borderRadius: fullScreen ? 0 : 20, border: fullScreen ? "none" : "0.5px solid var(--color-border-secondary)", width: "100%", maxWidth: fullScreen ? "none" : (size || 460), height: fullScreen ? "100dvh" : "auto", maxHeight: fullScreen ? "100dvh" : "88vh", display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: fullScreen ? "none" : "0 20px 60px rgba(0,0,0,0.16), 0 4px 16px rgba(0,0,0,0.08)" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: fullScreen ? "14px 16px" : "17px 22px 16px", borderBottom: "0.5px solid var(--color-border-tertiary)" }}><span style={{ fontWeight: 700, fontSize: 16 }}>{title}</span><button aria-label="Cerrar" onClick={onClose} style={{ background: "var(--color-background-secondary)", border: "1px solid var(--color-border-tertiary)", width: 36, height: 36, borderRadius: 8, cursor: "pointer", color: "var(--color-text-secondary)", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center" }}>×</button></div>
+      <div style={{ overflowY: "auto", overflowX: "hidden", flex: 1, display: "flex", flexDirection: "column" }}><div style={{ padding: fullScreen ? "16px 16px calc(24px + env(safe-area-inset-bottom))" : "20px 22px", display: "flex", flexDirection: "column", gap: 16, flex: 1 }}>{children}</div></div>
+    </div>
+  </div>;
+}
 
 function ToastStack({ toasts, onClose }) {
   if (!Array.isArray(toasts) || toasts.length === 0) return null;
@@ -3993,8 +4022,9 @@ export default function App() {
   const [subscriptionEmail, setSubscriptionEmail] = useState("");
   const [subscriptionEmailRequired, setSubscriptionEmailRequired] = useState(false);
   const [globalAnnouncements, setGlobalAnnouncements] = useState([]);
-  const [globalAnnouncementDraft, setGlobalAnnouncementDraft] = useState({ message: "", tone: "info" });
+  const [globalAnnouncementDraft, setGlobalAnnouncementDraft] = useState({ message: "", tone: "info", durationHours: "" });
   const [globalAnnouncementsBusy, setGlobalAnnouncementsBusy] = useState(false);
+  const [globalAnnouncementClock, setGlobalAnnouncementClock] = useState(() => Date.now());
   const [itemImageMsg, setItemImageMsg] = useState("");
   const [itemImageMsgTone, setItemImageMsgTone] = useState("info");
   const [itemImageBusy, setItemImageBusy] = useState(false);
@@ -4007,6 +4037,12 @@ export default function App() {
   const [menuSearch, setMenuSearch] = useState("");
   const [bulkPriceForm, setBulkPriceForm] = useState({ percent: "10", scope: "all", round: "100" });
   const [productAdvancedOpen, setProductAdvancedOpen] = useState(false);
+  const [productEditorStep, setProductEditorStep] = useState("basico");
+  const [productFormInitialSignature, setProductFormInitialSignature] = useState("");
+  const [lastMenuSavedAt, setLastMenuSavedAt] = useState(null);
+  const [menuSaveClock, setMenuSaveClock] = useState(Date.now());
+  const [lastDeletedMenuItem, setLastDeletedMenuItem] = useState(null);
+  const [lastEditedMenuCategory, setLastEditedMenuCategory] = useState("");
   const [menuItemFilter, setMenuItemFilter] = useState("all");
   const [menuCompactMode, setMenuCompactMode] = useState(false);
   const [mobileAdminMenuOpen, setMobileAdminMenuOpen] = useState(false);
@@ -4229,9 +4265,7 @@ export default function App() {
     if (typeof onProgress === "function") onProgress(95);
     return output || base;
   }
-  async function onMenuItemImageFileChange(e) {
-    const file = e.target.files?.[0];
-    e.target.value = "";
+  async function processMenuItemImageFile(file) {
     if (!file) return;
     if (!String(file.type || "").startsWith("image/")) {
       setItemImageMsg("El archivo debe ser una imagen.");
@@ -4262,6 +4296,11 @@ export default function App() {
     } finally {
       setItemImageBusy(false);
     }
+  }
+  async function onMenuItemImageFileChange(e) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    return processMenuItemImageFile(file);
   }
   function clearMenuItemImage() {
     setForm((f) => ({ ...f, imagen: "" }));
@@ -4306,6 +4345,11 @@ export default function App() {
 
   useEffect(() => {
     clearLegacyLocalOrderStorage();
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setGlobalAnnouncementClock(Date.now()), 30 * 1000);
+    return () => window.clearInterval(timer);
   }, []);
 
   useEffect(() => {
@@ -4367,6 +4411,33 @@ export default function App() {
     if (modal === "addItem") setProductAdvancedOpen(false);
     if (modal === "editItem") setProductAdvancedOpen(true);
   }, [modal]);
+
+  useEffect(() => {
+    if (modal !== "addItem" && modal !== "editItem") {
+      setProductFormInitialSignature("");
+      return;
+    }
+    setProductEditorStep("basico");
+    setProductFormInitialSignature(JSON.stringify(form));
+  }, [modal]);
+
+  useEffect(() => {
+    if (tab !== "edicion" || editTab !== "menu") return undefined;
+    const timer = window.setInterval(() => setMenuSaveClock(Date.now()), 5000);
+    return () => window.clearInterval(timer);
+  }, [tab, editTab]);
+
+  useEffect(() => {
+    const expiresAt = Number(lastDeletedMenuItem?.expiresAt || 0);
+    if (!expiresAt) return undefined;
+    const remaining = expiresAt - Date.now();
+    if (remaining <= 0) {
+      setLastDeletedMenuItem(null);
+      return undefined;
+    }
+    const timer = window.setTimeout(() => setLastDeletedMenuItem(null), remaining);
+    return () => window.clearTimeout(timer);
+  }, [lastDeletedMenuItem]);
 
   useEffect(() => {
     if (menuEditMode && tab === "edicion" && editTab === "menu") return;
@@ -5135,6 +5206,7 @@ export default function App() {
             warned: false,
             lastSaveOk: true,
           });
+          setLastMenuSavedAt(Date.now());
         }
       })
       .finally(() => {
@@ -5226,18 +5298,21 @@ export default function App() {
     else runPersist();
   }
 
-  const upd = (id, fn) => setData(prev => {
-    let previous = null;
-    let updated = null;
-    const next = prev.map(c => {
-      if (c.id !== id) return c;
-      previous = c;
-      updated = markComercioLocalDirty(fn(c), { computeSignature: false });
-      return updated;
+  const upd = (id, fn) => {
+    setData(prev => {
+      let previous = null;
+      let updated = null;
+      const next = prev.map(c => {
+        if (c.id !== id) return c;
+        previous = c;
+        updated = markComercioLocalDirty(fn(c), { computeSignature: false });
+        return updated;
+      });
+      if (updated && previous) schedulePersistComercio(previous, updated);
+      return next;
     });
-    if (updated && previous) schedulePersistComercio(previous, updated);
-    return next;
-  });
+    setLastMenuSavedAt(Date.now());
+  };
   const comercio = data.find(c => c.id === cid);
   const activeMenuColorPresetId = getActiveMenuColorPresetId(comercio);
   const comercioMenuPublicUrl = getPublicMenuUrlFromSlug(comercio?.slug || "");
@@ -5415,6 +5490,36 @@ export default function App() {
     });
     notify("Producto duplicado.", "success");
   }
+  function deleteMenuItemWithUndo(item) {
+    if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
+    const snapshot = { ...item, ingredientes: [...(item.ingredientes || [])], unidades: [...(item.unidades || [])] };
+    upd(cid, c => ({ ...c, menu: (c.menu || []).filter(i => Number(i.id) !== Number(item.id)) }));
+    setLastDeletedMenuItem({ item: snapshot, expiresAt: Date.now() + 10000 });
+    notify(`“${item.nombre}” fue eliminado. Podés deshacerlo durante 10 segundos.`, "info");
+  }
+  function restoreDeletedMenuItem() {
+    const deleted = lastDeletedMenuItem?.item;
+    if (!deleted || Date.now() > Number(lastDeletedMenuItem?.expiresAt || 0)) {
+      setLastDeletedMenuItem(null);
+      return;
+    }
+    upd(cid, c => ({ ...c, menu: [...(c.menu || []), deleted] }));
+    setLastDeletedMenuItem(null);
+    notify("Producto restaurado.", "success");
+  }
+  function sortMenuAutomatically() {
+    if (!menuEditMode) { notify("Activá el modo edición para ordenar el menú", "warning"); return; }
+    upd(cid, c => {
+      const categorias = getMenuCategorias(c).slice().sort((a, b) => a.localeCompare(b, "es", { sensitivity: "base" }));
+      const categoryOrder = new Map(categorias.map((cat, index) => [normalizeText(cat), index]));
+      const menu = [...(c.menu || [])].sort((a, b) => {
+        const categoryDiff = (categoryOrder.get(normalizeText(a?.cat)) ?? 999) - (categoryOrder.get(normalizeText(b?.cat)) ?? 999);
+        return categoryDiff || String(a?.nombre || "").localeCompare(String(b?.nombre || ""), "es", { sensitivity: "base" });
+      });
+      return { ...c, menu, contacto: { ...(c.contacto || {}), menuCategorias: categorias } };
+    });
+    notify("Menú ordenado alfabéticamente por categoría y producto.", "success");
+  }
   function updateMenuItemQuickPrice(itemId, rawValue) {
     if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
     const value = Number(String(rawValue || "").replace(",", "."));
@@ -5584,6 +5689,27 @@ export default function App() {
     const extra = normalizeIngredientExtra(newIngr[item.id]?.extra);
     updItem(item.id, i => ({ ...i, ingredientes: [...i.ingredientes, { id: nid, nombre, on: newIngr[item.id]?.on !== false, removable: newIngr[item.id]?.removable !== false, extra }] }));
     setNewIngr(p => ({ ...p, [item.id]: { nombre: "", removable: true, on: true, extra: "" } }));
+  }
+  function addIngredientPreset(item, preset) {
+    if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
+    const presets = {
+      aderezos: ["Mayonesa", "Ketchup", "Mostaza"],
+      extras: ["Huevo", "Cheddar", "Bacon"],
+      vegetales: ["Lechuga", "Tomate", "Cebolla"],
+    };
+    const names = presets[preset] || [];
+    if (names.length === 0) return;
+    let added = 0;
+    updItem(item.id, current => {
+      const existing = new Set((current.ingredientes || []).map(ingredient => normalizeText(ingredient?.nombre)));
+      let nextId = Math.max(0, ...(current.ingredientes || []).map(ingredient => Number(ingredient?.id) || 0)) + 1;
+      const additions = names.filter(name => !existing.has(normalizeText(name))).map(name => {
+        added += 1;
+        return { id: nextId++, nombre: name, on: true, removable: true, extra: 0 };
+      });
+      return additions.length > 0 ? { ...current, ingredientes: [...(current.ingredientes || []), ...additions] } : current;
+    });
+    notify(added > 0 ? `Grupo “${preset}” agregado.` : "Ese grupo ya está cargado en el producto.", added > 0 ? "success" : "info");
   }
   function addMenuCategoria(rawName) {
     if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
@@ -6405,7 +6531,11 @@ export default function App() {
     setGlobalAnnouncementsBusy(true);
     const { data: result, error } = await createGlobalAnnouncementSecure({
       auth: panelAdminAuth,
-      announcement: { message, tone: globalAnnouncementDraft.tone || "info" },
+      announcement: {
+        message,
+        tone: globalAnnouncementDraft.tone || "info",
+        durationHours: globalAnnouncementDraft.durationHours,
+      },
     });
     setGlobalAnnouncementsBusy(false);
     if (error) {
@@ -6413,7 +6543,7 @@ export default function App() {
       return;
     }
     applyGlobalAnnouncements(result);
-    setGlobalAnnouncementDraft({ message: "", tone: "info" });
+    setGlobalAnnouncementDraft({ message: "", tone: "info", durationHours: "" });
     notify("Aviso global publicado.", "success");
   }
 
@@ -7272,11 +7402,37 @@ export default function App() {
       const horariosDraft = form.horarios || [];
       const horariosCheck = validateHorarioRows(horariosDraft);
       const unidadesPreview = buildUnidadesFromForm(form);
+      const variantesSinPrecio = (form.variantes || []).filter(variant => String(variant?.nombre || "").trim() && normalizeMoney(variant?.precio) <= 0);
+      const variantesSinNombre = (form.variantes || []).filter(variant => !String(variant?.nombre || "").trim() && String(variant?.precio || "").trim());
       const precioPreview = normalizeMoney(form.precio) || (unidadesPreview[0]?.precio || 0);
       const categoriaPreview = categoriaActual || (categoriaSelectValue !== "__nueva__" ? categoriaSelectValue : "Categoria");
       const nombrePreview = String(form.nombre || "").trim() || "Nombre del producto";
       const descripcionPreview = String(form.descripcion || "").trim();
       const etiquetaPreview = String(form.etiqueta || "").trim();
+      const productHasUnsavedChanges = Boolean(productFormInitialSignature) && productFormInitialSignature !== JSON.stringify(form);
+      const closeProductEditor = () => {
+        if (!productHasUnsavedChanges) {
+          setModal(null);
+          return;
+        }
+        askConfirm({
+          title: "Descartar cambios del producto",
+          message: "Todavía no guardaste los cambios de este producto.",
+          confirmLabel: "Descartar cambios",
+          cancelLabel: "Seguir editando",
+          onConfirm: () => setModal(null),
+          danger: true,
+        });
+      };
+      const goToProductEditorStep = (step) => {
+        setProductEditorStep(step);
+        if (step === "basico") {
+          setProductAdvancedOpen(false);
+          return;
+        }
+        setProductAdvancedOpen(true);
+        window.setTimeout(() => document.getElementById(step === "venta" ? "product-editor-venta" : "product-editor-avanzado")?.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
+      };
       const resetProductForm = () => {
         setItemImageMsg("");
         setItemImageMsgTone("info");
@@ -7285,7 +7441,7 @@ export default function App() {
         setProductAdvancedOpen(false);
         setForm({
           nombre: "",
-          cat: categoriasDisponibles[0] || "",
+          cat: categoriasDisponibles.includes(lastEditedMenuCategory) ? lastEditedMenuCategory : (categoriasDisponibles[0] || ""),
           catCustom: categoriasDisponibles.length === 0,
           descripcion: "",
           imagen: "",
@@ -7327,6 +7483,12 @@ export default function App() {
         const imagenVersionNueva = Date.now();
         const nombreFinal = String(form.nombre || "").trim();
         if (!nombreFinal) { notify("Escribi un nombre para el producto.", "warning"); return; }
+        if (variantesSinPrecio.length > 0 || variantesSinNombre.length > 0) {
+          setProductEditorStep("venta");
+          setProductAdvancedOpen(true);
+          notify("Revisá las variantes: todas necesitan nombre y precio.", "warning");
+          return;
+        }
         if (precioFinal <= 0) { notify("Indica un precio o una variante con precio.", "warning"); return; }
         const precioOriginalFinal = normalizeMoney(form.precioOriginal);
         if (precioOriginalFinal > 0 && precioOriginalFinal <= precioFinal) { notify("El precio original debe ser mayor al precio actual.", "error"); return; }
@@ -7337,6 +7499,7 @@ export default function App() {
           notify("Debes indicar una categoria para el producto.", "error");
           return;
         }
+        setLastEditedMenuCategory(categoriaSeleccionada);
         if (horariosCheck.errors.length > 0) {
           notify(horariosCheck.errors[0], "error");
           return;
@@ -7391,7 +7554,10 @@ export default function App() {
           setModal(null);
         }
       };
-      return <Modal title={isEdit ? "Editar producto" : "Nuevo producto"} onClose={() => setModal(null)} size={680}>
+      return <Modal title={isEdit ? "Editar producto" : "Nuevo producto"} onClose={closeProductEditor} size={680} fullScreenMobile={isMobile}>
+        <div aria-label="Secciones del editor" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6, padding: 5, borderRadius: 11, background: "var(--color-background-secondary)", border: "1px solid var(--color-border-tertiary)" }}>
+          {[['basico', '1. Básico'], ['venta', '2. Venta'], ['avanzado', '3. Avanzado']].map(([id, label]) => <button key={id} type="button" onClick={() => goToProductEditorStep(id)} style={{ minHeight: 36, border: productEditorStep === id ? "1px solid #315D99" : "1px solid transparent", borderRadius: 8, background: productEditorStep === id ? "#ffffff" : "transparent", color: productEditorStep === id ? "#244F91" : "var(--color-text-secondary)", fontSize: 12, fontWeight: 800, cursor: "pointer", boxShadow: productEditorStep === id ? "0 1px 3px rgba(24,50,86,.09)" : "none" }}>{label}</button>)}
+        </div>
         <div style={{ padding: "10px 12px", border: "0.5px solid var(--color-border-secondary)", borderRadius: R.md, background: "var(--color-background-secondary)", color: "var(--color-text-secondary)", fontSize: 13, lineHeight: 1.45 }}>
           Completa nombre, categoria y precio para publicarlo rapido. Imagen, variantes, horarios y promos son opcionales.
         </div>
@@ -7422,7 +7588,7 @@ export default function App() {
         </Field>
         <Field label="Descripcion"><input value={form.descripcion || ""} onChange={e => setForm(f => ({ ...f, descripcion: e.target.value }))} placeholder="Descripcion breve" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
         <Field label="Precio ($)"><input type="number" value={form.precio || ""} onChange={e => setForm(f => ({ ...f, precio: e.target.value }))} placeholder="0" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
-        <div style={{ border: "0.5px solid var(--color-border-secondary)", borderRadius: R.md, background: "var(--color-background-secondary)", padding: 12, display: "grid", gridTemplateColumns: isMobile ? "64px minmax(0, 1fr)" : "76px minmax(0, 1fr)", gap: 12, alignItems: "center" }}>
+        <div id="product-live-preview" style={{ border: "0.5px solid var(--color-border-secondary)", borderRadius: R.md, background: "var(--color-background-secondary)", padding: 12, display: "grid", gridTemplateColumns: isMobile ? "64px minmax(0, 1fr)" : "76px minmax(0, 1fr)", gap: 12, alignItems: "center" }}>
           <div style={{ width: isMobile ? 64 : 76, height: isMobile ? 64 : 76, borderRadius: R.md, overflow: "hidden", background: "var(--color-background-primary)", border: "0.5px solid var(--color-border-tertiary)", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--color-text-tertiary)", fontSize: 11, fontWeight: 700 }}>
             {form.imagen ? <img src={form.imagen} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} /> : "IMG"}
           </div>
@@ -7439,7 +7605,11 @@ export default function App() {
         <div style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: 0, color: "var(--color-text-tertiary)", paddingTop: 4 }}>Imagen y disponibilidad</div>
         <Field label="Imagen del producto (opcional)" hint="JPG / PNG / WebP">
           <div style={{ display: "grid", gap: 8 }}>
-            <input type="file" accept="image/png,image/jpeg,image/webp" onChange={onMenuItemImageFileChange} style={{ width: "100%", boxSizing: "border-box" }} />
+            <label onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); processMenuItemImageFile(event.dataTransfer?.files?.[0]); }} style={{ minHeight: 86, display: "grid", placeItems: "center", gap: 4, padding: "12px", boxSizing: "border-box", textAlign: "center", border: "1.5px dashed #9FB7D8", borderRadius: 12, background: "#F7FAFF", color: "#315D99", cursor: "pointer" }}>
+              <span style={{ fontSize: 13, fontWeight: 800 }}>Arrastrá una foto o tocá para seleccionarla</span>
+              <span style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>La optimizamos automáticamente para que cargue rápido.</span>
+              <input type="file" accept="image/png,image/jpeg,image/webp" onChange={onMenuItemImageFileChange} style={{ position: "absolute", width: 1, height: 1, opacity: 0, pointerEvents: "none" }} />
+            </label>
             {(itemImageBusy || itemImageProgress > 0) && <div style={{ display: "grid", gap: 5 }}>
               <div style={{ height: 8, borderRadius: 999, overflow: "hidden", border: "0.5px solid var(--color-border-secondary)", background: "var(--color-background-secondary)" }}>
                 <div style={{ width: `${Math.max(0, Math.min(100, Number(itemImageProgress) || 0))}%`, height: "100%", background: "#1D9E75", transition: "width .18s ease" }} />
@@ -7510,6 +7680,7 @@ export default function App() {
           </div>
         </Field>
         <button
+          id="product-editor-venta"
           type="button"
           onClick={() => setProductAdvancedOpen(open => !open)}
           aria-expanded={productAdvancedOpen}
@@ -7536,7 +7707,7 @@ export default function App() {
           <span style={{ fontSize: 18, color: "var(--color-text-secondary)", lineHeight: 1 }}>{productAdvancedOpen ? "−" : "+"}</span>
         </button>
         {productAdvancedOpen && <>
-        <Field label="Horario para este producto (opcional)" hint={<button onClick={() => setForm(f => ({ ...f, horarios: [...(f.horarios || []), { dia: "", closed: false, allDay: false, openTime: "08:00", closeTime: "21:00" }] }))} style={{ fontSize: 12, padding: "2px 9px", borderRadius: R.sm, border: "0.5px solid var(--color-border-secondary)", background: "transparent", cursor: "pointer", color: "var(--color-text-secondary)" }}>+ Agregar</button>}>
+        <div id="product-editor-avanzado"><Field label="Horario para este producto (opcional)" hint={<button onClick={() => setForm(f => ({ ...f, horarios: [...(f.horarios || []), { dia: "", closed: false, allDay: false, openTime: "08:00", closeTime: "21:00" }] }))} style={{ fontSize: 12, padding: "2px 9px", borderRadius: R.sm, border: "0.5px solid var(--color-border-secondary)", background: "transparent", cursor: "pointer", color: "var(--color-text-secondary)" }}>+ Agregar</button>}>
           <div style={{ display: "grid", gap: 7 }}>
             {(form.horarios || []).map((h, i) => <div key={i} style={{ display: "flex", gap: 7, alignItems: "center", flexWrap: "wrap" }}>
               <select value={h.dia || ""} onChange={e => setForm(f => ({ ...f, horarios: (f.horarios || []).map((x, j) => j === i ? { ...x, dia: e.target.value } : x) }))} style={{ flex: isMobile ? "1 1 100%" : "1 1 180px", minWidth: isMobile ? "100%" : "160px", fontSize: 13, boxSizing: "border-box" }}>
@@ -7557,7 +7728,7 @@ export default function App() {
             </div>)}
             {(form.horarios || []).length === 0 && <p style={{ fontSize: 13, color: "var(--color-text-tertiary)", margin: 0 }}>Sin horario propio. Se vende en todo el horario del comercio.</p>}
           </div>
-        </Field>
+        </Field></div>
         {horariosCheck.errors.length > 0 && <div style={{ fontSize: 12, color: "var(--color-text-danger)" }}>{horariosCheck.errors[0]}</div>}
         <Field label="Sector de comanda" hint="Define a qué sector operativo se envía este producto.">
           <select value={normalizeMenuSector(form.sector)} onChange={e => setForm(f => ({ ...f, sector: e.target.value }))} style={{ width: "100%", boxSizing: "border-box" }}>
@@ -7628,6 +7799,11 @@ export default function App() {
                 </label>}
               </div>
             ))}
+            {(variantesSinPrecio.length > 0 || variantesSinNombre.length > 0) && <div role="alert" style={{ padding: "8px 10px", borderRadius: 8, background: "#FFF8E7", border: "1px solid #F0D18A", color: "#815A08", fontSize: 12, lineHeight: 1.4 }}>
+              {variantesSinPrecio.length > 0 && `${variantesSinPrecio.length} variante${variantesSinPrecio.length === 1 ? "" : "s"} sin precio. `}
+              {variantesSinNombre.length > 0 && `${variantesSinNombre.length} variante${variantesSinNombre.length === 1 ? "" : "s"} sin nombre. `}
+              Completalas o eliminá las filas vacías antes de guardar.
+            </div>}
             {form.grupoVolumen && <div style={{ fontSize: 12, color: "var(--color-text-tertiary)" }}>En "Aporta" indicás cuánto suma cada variante al combo. Ej: Unidad = 1, Media docena = 6, Docena = 12.</div>}
             {comercio?.mitadItemRequerido && <div style={{ fontSize: 12, color: "var(--color-text-tertiary)" }}>Marcá "Es mitad" en las variantes que deben completarse con otra mitad para cerrar la pizza.</div>}
             <Btn small onClick={() => setForm(f => ({ ...f, variantes: [...(f.variantes || []), { nombre: "", precio: "", grupoCantidad: "" }] }))}>+ Variante</Btn>
@@ -7676,8 +7852,10 @@ export default function App() {
         <Field label="Minimo ingredientes" hint="Vacio o 0 = sin minimo"><input type="number" min="0" step="1" value={form.minIngredientes || ""} onChange={e => setForm(f => ({ ...f, minIngredientes: e.target.value }))} placeholder="Sin minimo" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
         <Field label="Limite ingredientes" hint="Vacio o 0 = sin limite"><input type="number" min="0" step="1" value={form.maxIngredientes || ""} onChange={e => setForm(f => ({ ...f, maxIngredientes: e.target.value }))} placeholder="Sin limite" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
         </>}
-        <div style={{ display: "grid", gridTemplateColumns: isMobile || isEdit ? "1fr" : "1fr 1fr", gap: 10 }}>
-          {!isEdit && <Btn full onClick={() => saveProduct({ keepOpen: true })}>Guardar y crear otro</Btn>}
+        <div style={{ position: "sticky", bottom: isMobile ? -16 : -20, zIndex: 3, display: "grid", gridTemplateColumns: isMobile ? "repeat(3, 1fr)" : (isEdit ? "1fr" : "1fr 1fr"), gap: 10, margin: isMobile ? "8px -16px -16px" : "8px -22px -20px", padding: isMobile ? "12px 16px calc(12px + env(safe-area-inset-bottom))" : "12px 22px 20px", borderTop: "1px solid var(--color-border-tertiary)", background: "rgba(255,255,255,.96)", boxShadow: "0 -8px 20px rgba(18,34,68,.06)" }}>
+          {isMobile && <Btn full ghost onClick={closeProductEditor}>Cancelar</Btn>}
+          {isMobile && <Btn full onClick={() => document.getElementById("product-live-preview")?.scrollIntoView({ behavior: "smooth", block: "center" })}>Vista previa</Btn>}
+          {!isEdit && !isMobile && <Btn full onClick={() => saveProduct({ keepOpen: true })}>Guardar y crear otro</Btn>}
           <Btn primary full onClick={() => saveProduct()}>{isEdit ? "Guardar cambios" : "Agregar producto"}</Btn>
         </div>
       </Modal>;
@@ -8234,7 +8412,7 @@ export default function App() {
         </div>
         <Btn small disabled={globalAnnouncementsBusy} onClick={refreshGlobalAnnouncementsAdmin}>Actualizar</Btn>
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "minmax(0, 1fr) 150px auto", gap: 9, alignItems: "end" }}>
+      <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "minmax(0, 1fr) 150px 132px auto", gap: 9, alignItems: "end" }}>
         <label style={{ display: "grid", gap: 5, fontSize: 12, fontWeight: 750, color: "var(--color-text-secondary)" }}>
           Mensaje
           <textarea value={globalAnnouncementDraft.message} maxLength={500} rows={2} onChange={event => setGlobalAnnouncementDraft(prev => ({ ...prev, message: event.target.value }))} placeholder="Ej.: Estaremos en mantenimiento hoy de 2 a 3 h." style={{ resize: "vertical", minHeight: 48, boxSizing: "border-box", width: "100%", border: "1px solid var(--color-border-secondary)", borderRadius: 9, padding: "10px 11px", color: "var(--color-text-primary)", background: "var(--color-background-primary)", font: "inherit", fontSize: 13.5, lineHeight: 1.35 }} />
@@ -8247,20 +8425,30 @@ export default function App() {
             <option value="error">Urgente</option>
           </select>
         </label>
+        <label style={{ display: "grid", gap: 5, fontSize: 12, fontWeight: 750, color: "var(--color-text-secondary)" }}>
+          DuraciÃ³n (horas)
+          <input type="number" min="1" max="720" step="1" inputMode="numeric" value={globalAnnouncementDraft.durationHours} onChange={event => setGlobalAnnouncementDraft(prev => ({ ...prev, durationHours: event.target.value }))} placeholder="Sin lÃ­mite" aria-label="DuraciÃ³n del aviso en horas" style={{ height: 42, minWidth: 0, boxSizing: "border-box", border: "1px solid var(--color-border-secondary)", borderRadius: 9, padding: "0 9px", color: "var(--color-text-primary)", background: "var(--color-background-primary)", font: "inherit", fontSize: 13.5 }} />
+        </label>
         <PrimaryButton small disabled={globalAnnouncementsBusy || !String(globalAnnouncementDraft.message || "").trim()} onClick={createGlobalAnnouncement}>{globalAnnouncementsBusy ? "Publicando..." : "Publicar aviso"}</PrimaryButton>
       </div>
+      <div style={{ marginTop: 7, fontSize: 12, lineHeight: 1.4, color: "var(--color-text-secondary)" }}>{String(globalAnnouncementDraft.durationHours || "").trim() ? "El aviso se ocultarÃ¡ automÃ¡ticamente al cumplirse esa duraciÃ³n." : "DejÃ¡ la duraciÃ³n vacÃ­a para publicar un aviso permanente."}</div>
       <div style={{ display: "grid", gap: 8, marginTop: 14 }}>
         {globalAnnouncements.length === 0 && <div style={{ padding: "12px", borderRadius: 9, background: "var(--color-background-secondary)", color: "var(--color-text-secondary)", fontSize: 13 }}>No hay avisos globales creados.</div>}
-        {globalAnnouncements.map(announcement => <div key={announcement.id} style={{ display: "flex", alignItems: isMobile ? "flex-start" : "center", justifyContent: "space-between", gap: 12, padding: "11px 12px", borderRadius: 10, border: "1px solid var(--color-border-secondary)", background: announcement.active ? "var(--color-background-primary)" : "var(--color-background-secondary)", opacity: announcement.active ? 1 : .7 }}>
-          <div style={{ minWidth: 0 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap" }}><Chip c={announcement.tone === "error" ? "red" : announcement.tone === "warning" ? "amber" : "blue"} small>{{ info: "Informativo", warning: "Importante", error: "Urgente" }[announcement.tone] || "Informativo"}</Chip><Chip c={announcement.active ? "green" : "gray"} small>{announcement.active ? "Visible" : "Pausado"}</Chip></div>
-            <div style={{ marginTop: 6, fontSize: 13.5, lineHeight: 1.4, color: "var(--color-text-primary)", overflowWrap: "anywhere" }}>{announcement.message}</div>
-          </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
-            <Toggle val={Boolean(announcement.active)} onChange={active => updateGlobalAnnouncement(announcement, { active })} />
-            <Btn small danger disabled={globalAnnouncementsBusy} onClick={() => deleteGlobalAnnouncement(announcement)}>Eliminar</Btn>
-          </div>
-        </div>)}
+        {globalAnnouncements.map(announcement => {
+          const expiry = getGlobalAnnouncementExpiry(announcement, globalAnnouncementClock);
+          const status = expiry.expired ? "Vencido" : announcement.active ? "Visible" : "Pausado";
+          const statusColor = expiry.expired ? "amber" : announcement.active ? "green" : "gray";
+          return <div key={announcement.id} style={{ display: "flex", alignItems: isMobile ? "flex-start" : "center", justifyContent: "space-between", gap: 12, padding: "11px 12px", borderRadius: 10, border: "1px solid var(--color-border-secondary)", background: announcement.active && !expiry.expired ? "var(--color-background-primary)" : "var(--color-background-secondary)", opacity: announcement.active && !expiry.expired ? 1 : .7 }}>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap" }}><Chip c={announcement.tone === "error" ? "red" : announcement.tone === "warning" ? "amber" : "blue"} small>{{ info: "Informativo", warning: "Importante", error: "Urgente" }[announcement.tone] || "Informativo"}</Chip><Chip c={statusColor} small>{status}</Chip>{expiry.hasExpiry && <Chip c="gray" small>{expiry.expired ? `VenciÃ³ ${formatGlobalAnnouncementExpiry(announcement.expiresAt)}` : `Vence ${formatGlobalAnnouncementExpiry(announcement.expiresAt)}`}</Chip>}</div>
+              <div style={{ marginTop: 6, fontSize: 13.5, lineHeight: 1.4, color: "var(--color-text-primary)", overflowWrap: "anywhere" }}>{announcement.message}</div>
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+              <Toggle val={Boolean(announcement.active)} onChange={active => updateGlobalAnnouncement(announcement, { active })} />
+              <Btn small danger disabled={globalAnnouncementsBusy} onClick={() => deleteGlobalAnnouncement(announcement)}>Eliminar</Btn>
+            </div>
+          </div>;
+        })}
       </div>
     </AppCard>
     <div style={{ display: "grid", gap: 10, marginBottom: 24 }}>{comerciosVisibles.map(c => <AppCard key={c.id} sx={{ p: "16px 18px", display: "flex", alignItems: isMobile ? "flex-start" : "center", flexWrap: isMobile ? "wrap" : "nowrap", gap: 1.75 }}>
@@ -8365,7 +8553,10 @@ export default function App() {
         : "Operando";
   const comercioStatusTone = comercio?.forzarCierre ? "red" : comercio?.deliverySuspendido ? "amber" : "green";
   const subscriptionNotice = session?.role === "comercio" ? getSubscriptionNotice(comercio) : null;
-  const visibleGlobalAnnouncements = globalAnnouncements.filter(announcement => announcement?.active !== false && String(announcement?.message || "").trim());
+  const visibleGlobalAnnouncements = globalAnnouncements.filter(announcement => {
+    const expiry = getGlobalAnnouncementExpiry(announcement, globalAnnouncementClock);
+    return announcement?.active !== false && !expiry.expired && String(announcement?.message || "").trim();
+  });
   const pedidosComercio = pedidos.filter(p => Number(p.comercioId) === Number(cid));
   const pedidosActivos = pedidosComercio.filter(p => !isPedidoFinalizado(p));
   const pedidosPendientes = pedidosActivos.filter(p => normalizePedidoEstado(p?.estado) === "pendiente");
@@ -8618,6 +8809,7 @@ export default function App() {
         ["daily", "Del dia"],
         ["promo", "Con promo"],
         ["noimage", "Sin imagen"],
+        ["noprice", "Sin precio"],
       ];
       const menuItemsFiltrados = (comercio.menu || []).filter(item => {
         const filterMatch = (
@@ -8629,6 +8821,7 @@ export default function App() {
           || (menuItemFilter === "daily" && item.menuDelDia === true)
           || (menuItemFilter === "promo" && Boolean(String(item.etiqueta || "").trim()))
           || (menuItemFilter === "noimage" && !String(item.imagen || "").trim())
+          || (menuItemFilter === "noprice" && Number(item.precio || 0) <= 0 && getItemUnidadesActivas(item).length === 0)
         );
         if (!filterMatch) return false;
         if (!menuSearchNorm) return true;
@@ -8645,16 +8838,18 @@ export default function App() {
       const ocultos = (comercio.menu || []).filter(item => item.on === false || item.disponibleEnApp === false).length;
       const problemasMenu = [
         sinImagen > 0 && { label: "Sin imagen", value: sinImagen, filter: "noimage" },
-        sinPrecio > 0 && { label: "Sin precio", value: sinPrecio, filter: "all" },
+        sinPrecio > 0 && { label: "Sin precio", value: sinPrecio, filter: "noprice" },
         ocultos > 0 && { label: "Ocultos", value: ocultos, filter: "hidden" },
       ].filter(Boolean);
+      const secondsSinceMenuSave = lastMenuSavedAt ? Math.max(0, Math.floor((menuSaveClock - lastMenuSavedAt) / 1000)) : null;
+      const menuSaveLabel = secondsSinceMenuSave == null ? "Guardado automático activo" : secondsSinceMenuSave < 5 ? "Guardado recién" : `Guardado hace ${secondsSinceMenuSave} s`;
       return <div style={menuEditMode ? { background: "rgba(29,158,117,0.06)", border: "1px solid rgba(29,158,117,0.2)", borderRadius: R.lg, padding: 12 } : {}}>
         <AppCard sx={{ p: isMobile ? 1.5 : 2, mb: 2 }}>
           <div style={{ display: "flex", alignItems: isMobile ? "stretch" : "center", justifyContent: "space-between", gap: 12, flexDirection: isMobile ? "column" : "row" }}>
             <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: 14, fontWeight: 800, color: "var(--color-text-primary)" }}>Control rapido del menu</div>
               <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 3 }}>
-                Edita precios, visibilidad y disponibilidad sin abrir cada producto.
+                Edita precios, visibilidad y disponibilidad sin abrir cada producto. <span aria-live="polite" style={{ color: "#17744C", fontWeight: 800 }}>{menuSaveLabel}</span>
               </div>
             </div>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: isMobile ? "stretch" : "flex-end" }}>
@@ -8681,6 +8876,10 @@ export default function App() {
             ))}
           </div>
         </AppCard>
+        {lastDeletedMenuItem && <div role="status" style={{ display: "flex", alignItems: isMobile ? "flex-start" : "center", justifyContent: "space-between", flexDirection: isMobile ? "column" : "row", gap: 10, marginBottom: 14, padding: "11px 12px", borderRadius: R.md, border: "1px solid #B8D3FA", background: "#EEF5FF", color: "#244F91" }}>
+          <span style={{ fontSize: 13, fontWeight: 700 }}>Producto eliminado. Podés recuperarlo durante unos segundos.</span>
+          <Btn small onClick={restoreDeletedMenuItem}>Deshacer</Btn>
+        </div>}
         <AppCard sx={{ p: isMobile ? 1.5 : 2, mb: 2 }}>
           <div style={{ display: "flex", alignItems: isMobile ? "stretch" : "center", justifyContent: "space-between", gap: 12, flexDirection: isMobile ? "column" : "row" }}>
             <div style={{ minWidth: 0 }}>
@@ -8691,6 +8890,7 @@ export default function App() {
             </div>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: isMobile ? "stretch" : "flex-end" }}>
               <Btn small disabled={!menuEditMode} onClick={() => setModal("adminCategorias")}>Administrar categorias</Btn>
+              <Btn small disabled={!menuEditMode} onClick={sortMenuAutomatically}>Ordenar automáticamente</Btn>
             </div>
           </div>
           {cats.length > 0 && <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 12 }}>
@@ -8786,7 +8986,7 @@ export default function App() {
               {menuSearch && <button aria-label="Limpiar busqueda de productos" onClick={() => setMenuSearch("")} style={{ border: "none", background: "none", color: "var(--color-text-secondary)", cursor: "pointer", fontSize: 16, lineHeight: 1, padding: 2 }}>x</button>}
             </div>
             <Btn small disabled={!menuEditMode} onClick={() => { if (!menuEditMode) { notify("Activa el modo edicion para realizar cambios", "warning"); return; } setModal("bulkPriceAdjust"); }}>Ajuste masivo</Btn>
-            <Btn small disabled={!menuEditMode} onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } setItemImageMsg(""); setItemImageMsgTone("info"); setItemImageBusy(false); setItemImageProgress(0); setForm({ nombre: "", cat: cats[0] || "", catCustom: cats.length === 0, descripcion: "", imagen: "", precio: "", variantes: [], minIngredientes: "", maxIngredientes: "", grupoVolumen: "", escalaVolumen: [], menuDelDia: false, menuDelDiaNota: "", disponibleEnApp: true, disponibleParaDelivery: true, sector: "cocina", horarios: [] }); setModal("addItem"); }}>+ Producto</Btn>
+            <Btn small disabled={!menuEditMode} onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } setItemImageMsg(""); setItemImageMsgTone("info"); setItemImageBusy(false); setItemImageProgress(0); setForm({ nombre: "", cat: cats.includes(lastEditedMenuCategory) ? lastEditedMenuCategory : (cats[0] || ""), catCustom: cats.length === 0, descripcion: "", imagen: "", precio: "", variantes: [], minIngredientes: "", maxIngredientes: "", grupoVolumen: "", escalaVolumen: [], menuDelDia: false, menuDelDiaNota: "", disponibleEnApp: true, disponibleParaDelivery: true, sector: "cocina", horarios: [] }); setModal("addItem"); }}>+ Producto</Btn>
           </div>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 12 }}>
@@ -8899,6 +9099,7 @@ export default function App() {
                   const isDraggedItem = menuDragData?.type === "item" && Number(menuDragData?.itemId) === Number(item.id);
                   const selected = selectedMenuItems.has(Number(item.id));
                   const missingImage = !String(item.imagen || "").trim();
+                  const missingPrice = Number(item.precio || 0) <= 0 && getItemUnidadesActivas(item).length === 0;
                   return <AppCard
                     key={item.id}
                     draggable={menuEditMode}
@@ -8933,6 +9134,9 @@ export default function App() {
                   >
                     <div style={{ display: "flex", alignItems: isMobile ? "flex-start" : "center", flexDirection: isMobile ? "column" : "row", gap: menuCompactMode ? 8 : 12, padding: menuCompactMode ? "9px 12px" : "14px 16px" }}>
                       {menuEditMode && <input type="checkbox" checked={selected} onChange={e => setSelectedMenuItem(item.id, e.target.checked)} style={{ width: 18, height: 18, flexShrink: 0, marginTop: isMobile ? 2 : 0 }} />}
+                      <div aria-label={missingImage ? "Producto sin imagen" : `Imagen de ${item.nombre}`} style={{ width: menuCompactMode ? 42 : 58, height: menuCompactMode ? 42 : 58, flexShrink: 0, overflow: "hidden", borderRadius: 10, display: "flex", alignItems: "center", justifyContent: "center", background: missingImage ? "linear-gradient(135deg, #F1F4F8, #E6ECF3)" : "#F1F4F8", color: "#718096", border: "1px solid var(--color-border-tertiary)", fontSize: 10, fontWeight: 800 }}>
+                        {missingImage ? "SIN FOTO" : <img src={item.imagen} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />}
+                      </div>
                       <div style={{ flex: 1, width: "100%", minWidth: 0 }}>
                         <div style={{ fontSize: menuCompactMode ? 13 : 14, color: item.on ? "var(--color-text-primary)" : "var(--color-text-secondary)", fontWeight: 700 }}>{item.nombre}</div>
                         <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 3, flexWrap: "wrap" }}>
@@ -8946,8 +9150,11 @@ export default function App() {
                       <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0, alignSelf: isMobile ? "flex-end" : "center", flexWrap: "wrap", justifyContent: "flex-end" }}>
                         {!item.on && <Chip c="red" small>Off</Chip>}
                         {item.disponibleEnApp === false && <Chip c="gray" small>Sin app</Chip>}
+                        {item.disponibleParaDelivery === false && <Chip c="amber" small>Sin delivery</Chip>}
                         {item.menuDelDia === true && <Chip c="blue" small>Del dia</Chip>}
+                        {String(item.etiqueta || "").trim() && <Chip c="purple" small>Promo</Chip>}
                         {missingImage && <Chip c="gray" small>Sin imagen</Chip>}
+                        {missingPrice && <Chip c="red" small>Sin precio</Chip>}
                         {menuEditMode && <button
                           type="button"
                           title="Marcar como menu del dia"
@@ -8976,11 +9183,15 @@ export default function App() {
                         <Toggle val={item.on} onChange={v => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } updItem(item.id, i => ({ ...i, on: v })); }} size={20} />
                         <IconBtn title="Duplicar producto" onClick={() => duplicateMenuItem(item)}>Cop.</IconBtn>
                         <IconBtn title="Editar producto" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } const variantesDraft = getItemUnidadesActivas(item).map(u => ({ nombre: u.nombre, precio: String(u.precio), grupoCantidad: u.grupoCantidad ? String(u.grupoCantidad) : "", ...(Object.prototype.hasOwnProperty.call(u, "esMitad") ? { esMitad: u.esMitad === true } : {}) })); const variantesConSugerencias = item.grupoVolumen ? completarGrupoCantidadVariantes(variantesDraft) : variantesDraft; setItemImageMsg(""); setItemImageMsgTone("info"); setItemImageBusy(false); setItemImageProgress(0); setForm({ nombre: item.nombre, cat: item.cat, descripcion: item.descripcion || "", imagen: item.imagen || "", precio: item.precio, variantes: comercio?.mitadItemRequerido ? completarEsMitadVariantes(variantesConSugerencias) : variantesConSugerencias, minIngredientes: item.minIngredientes || "", maxIngredientes: item.maxIngredientes || "", etiqueta: item.etiqueta || "", precioOriginal: item.precioOriginal || "", menuDelDia: item.menuDelDia === true, menuDelDiaNota: item.menuDelDiaNota || "", grupoVolumen: item.grupoVolumen || "", escalaVolumen: (item.escalaVolumen || []).map(e => ({ desde: String(e.desde), precioPorUnidad: e.precioPorUnidad ? String(e.precioPorUnidad) : "", precioTotal: e.precioTotal ? String(e.precioTotal) : "" })), disponibleEnApp: item.disponibleEnApp !== false, disponibleParaDelivery: item.disponibleParaDelivery !== false, sector: normalizeMenuSector(item.sector), horarios: normalizeHorarioRowsForEditor(item.horarios || []) }); setEditId(item.id); setModal("editItem"); }}><svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></IconBtn>
-                        <IconBtn danger title="Eliminar producto" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } askConfirm({ title: "Eliminar producto", message: `Se eliminará \"${item.nombre}\" del menu. Esta accion no se puede deshacer.`, confirmLabel: "Eliminar producto", onConfirm: () => upd(cid, c => ({ ...c, menu: c.menu.filter(i => i.id !== item.id) })), danger: true }); }}>x</IconBtn>
+                        <IconBtn danger title="Eliminar producto" onClick={() => deleteMenuItemWithUndo(item)}>x</IconBtn>
                       </div>
                     </div>
                     {expanded && <div style={{ borderTop: "0.5px solid var(--color-border-tertiary)", background: "var(--color-background-secondary)", padding: "14px 16px" }}>
                       <div style={{ fontSize: 11, fontWeight: 500, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: .9, marginBottom: 8 }}>Ingredientes</div>
+                      {menuEditMode && <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10 }}>
+                        <span style={{ alignSelf: "center", fontSize: 11, fontWeight: 700, color: "var(--color-text-tertiary)" }}>Agregar grupo:</span>
+                        {[['aderezos', 'Aderezos'], ['extras', 'Extras'], ['vegetales', 'Vegetales']].map(([preset, label]) => <button key={preset} type="button" onClick={() => addIngredientPreset(item, preset)} style={{ minHeight: 30, border: "1px solid var(--color-border-secondary)", borderRadius: 999, padding: "0 9px", background: "var(--color-background-primary)", color: "var(--color-text-secondary)", fontSize: 11, fontWeight: 800, cursor: "pointer" }}>+ {label}</button>)}
+                      </div>}
                       {item.ingredientes.length === 0 && <p style={{ fontSize: 13, color: "var(--color-text-tertiary)", margin: "0 0 10px" }}>Sin ingredientes.</p>}
                       <div style={{ display: "grid", gap: 0 }}>{item.ingredientes.map((g, gi, ga) => <div key={g.id}>{editIngr?.itemId === item.id && editIngr?.ingrId === g.id ? (<div style={{ display: "grid", gap: 8, padding: "8px 0" }}><input value={editIngr.nombre} onChange={e => setEditIngr(p => ({ ...p, nombre: e.target.value }))} onKeyDown={e => { if (e.key === "Enter") saveEditIngr(); if (e.key === "Escape") setEditIngr(null); }} style={{ fontSize: 13 }} autoFocus /><input type="number" min="0" step="1" value={editIngr.extra ?? 0} onChange={e => setEditIngr(p => ({ ...p, extra: e.target.value }))} placeholder="Precio extra ($)" style={{ fontSize: 13 }} /><div style={{ display: "grid", gap: 6 }}><label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", userSelect: "none" }}><div onClick={() => setEditIngr(p => { const nextRemovable = p?.removable === false ? true : false; return { ...p, removable: nextRemovable, on: nextRemovable ? (p?.on !== false) : true }; })} style={{ width: 18, height: 18, borderRadius: 5, border: `1.5px solid ${editIngr.removable === false ? "#1D9E75" : "var(--color-border-secondary)"}`, background: editIngr.removable === false ? "#1D9E75" : "transparent", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, transition: "all .15s" }}>{editIngr.removable === false && <svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>}</div><span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Ingrediente obligatorio</span></label><label style={{ display: "flex", alignItems: "center", gap: 8, cursor: editIngr.removable === false ? "default" : "pointer", userSelect: "none", opacity: editIngr.removable === false ? 0.6 : 1 }}><div onClick={editIngr.removable === false ? undefined : () => setEditIngr(p => ({ ...p, on: p?.on === false ? true : false }))} style={{ width: 18, height: 18, borderRadius: 5, border: `1.5px solid ${editIngr.on !== false ? "#1D9E75" : "var(--color-border-secondary)"}`, background: editIngr.on !== false ? "#1D9E75" : "transparent", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, transition: "all .15s" }}>{editIngr.on !== false && <svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>}</div><span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Seleccionado por defecto</span></label></div><div style={{ display: "flex", gap: 8, alignItems: "center" }}><Btn small primary onClick={saveEditIngr}>Guardar</Btn><Btn ghost small onClick={() => setEditIngr(null)}>Cancelar</Btn></div></div>) : (<div style={{ display: "flex", alignItems: isMobile ? "flex-start" : "center", flexDirection: isMobile ? "column" : "row", justifyContent: "space-between", padding: "6px 0", gap: 8 }}><div style={{ display: "flex", alignItems: "center", gap: 6, flex: 1, width: "100%", minWidth: 0, flexWrap: "wrap" }}><Checkbox checked={g.on !== false} onChange={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } updItem(item.id, i => ({ ...i, ingredientes: i.ingredientes.map(x => x.id === g.id ? { ...x, on: x.on === false } : x) })); }} label={g.nombre} muted={g.on === false} />{g.removable === false && <Chip c="amber" small>oblig.</Chip>}<Chip c={g.on === false ? "gray" : "green"} small>{g.on === false ? "por defecto: no" : "por defecto: si"}</Chip>{Number(g.extra || 0) > 0 && <Chip c="blue" small>+ $ {Number(g.extra || 0).toLocaleString("es-AR")}</Chip>}</div><div style={{ display: "flex", alignItems: "center", flexShrink: 0, alignSelf: isMobile ? "flex-end" : "center", flexWrap: "wrap", justifyContent: "flex-end" }}><IconBtn title="Editar ingrediente" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } setEditIngr({ itemId: item.id, ingrId: g.id, nombre: g.nombre, on: g.on !== false, removable: g.removable !== false, extra: g.extra ?? 0 }); }}><svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></IconBtn>{gi > 0 && <IconBtn title="Subir ingrediente" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } moveIngrediente(item.id, gi, -1); }}>{"\u2191"}</IconBtn>}{gi < ga.length - 1 && <IconBtn title="Bajar ingrediente" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } moveIngrediente(item.id, gi, 1); }}>{"\u2193"}</IconBtn>}<IconBtn title={g.removable === false ? "Marcar como opcional" : "Marcar como obligatorio"} onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } updItem(item.id, i => ({ ...i, ingredientes: i.ingredientes.map(x => x.id === g.id ? { ...x, removable: x.removable === false ? true : false } : x) })); }}>{g.removable === false ? "Opc." : "Oblig."}</IconBtn><IconBtn danger title="Eliminar ingrediente" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } askConfirm({ title: "Eliminar ingrediente", message: `Se eliminará el ingrediente \"${g.nombre}\" de ${item.nombre}.`, confirmLabel: "Eliminar ingrediente", onConfirm: () => updItem(item.id, i => ({ ...i, ingredientes: i.ingredientes.filter(x => x.id !== g.id) })), danger: true }); }}>x</IconBtn></div></div>)}{gi < ga.length - 1 && <Divider />}</div>)}</div>
                       <div style={{ marginTop: 12, borderTop: "0.5px solid var(--color-border-tertiary)", paddingTop: 12, display: "grid", gap: 8 }}>

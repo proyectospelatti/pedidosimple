@@ -27,9 +27,9 @@ async function loginAsComercio(page) {
   await page.locator('input[type="password"]').fill(COMERCIO_PASS)
   await page.getByRole('button', { name: 'Ingresar' }).click()
   await expect(page.getByText(COMERCIO).first()).toBeVisible({ timeout: 8000 })
-  await page.getByRole('tab', { name: /edicion/i }).click()
-  await page.getByRole('button', { name: /activar modo edicion/i }).click()
-  await expect(page.getByText(/modo edicion activado/i)).toBeVisible()
+  await page.getByRole('button', { name: 'Menú', exact: true }).click()
+  await page.getByRole('button', { name: /activar edición/i }).click()
+  await expect(page.getByText(/edición activada/i)).toBeVisible()
 }
 
 async function selectOrCreateCategoria(page, cat) {
@@ -51,7 +51,7 @@ async function selectOrCreateCategoria(page, cat) {
 
 async function ensureProducto(page, { nombre, categoria, descripcion, precio }) {
   if (await page.getByText(nombre).isVisible().catch(() => false)) return
-  await page.getByRole('button', { name: '+ Producto' }).click()
+  await page.getByRole('button', { name: '+ Producto', exact: true }).click()
   await page.getByPlaceholder('Milanesa napolitana').fill(nombre)
   await selectOrCreateCategoria(page, categoria)
   await page.getByPlaceholder('Descripcion breve').fill(descripcion)

@@ -160,6 +160,7 @@ CREATE TABLE IF NOT EXISTS global_announcements (
   message VARCHAR(500) NOT NULL,
   tone VARCHAR(16) NOT NULL DEFAULT 'info',
   active TINYINT(1) NOT NULL DEFAULT 1,
+  expires_at DATETIME NULL,
   created_by VARCHAR(255) NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
@@ -216,3 +217,4 @@ CREATE INDEX idx_subscription_payments_comercio_id ON comercio_subscription_paym
 CREATE INDEX idx_subscription_payments_paid_at ON comercio_subscription_payments(paid_at);
 CREATE INDEX idx_mp_subscription_status ON comercio_mercadopago_subscriptions(status);
 CREATE INDEX idx_global_announcements_active ON global_announcements(active, created_at);
+CREATE INDEX idx_global_announcements_expiry ON global_announcements(active, expires_at);
