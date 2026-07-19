@@ -212,9 +212,9 @@ function Hero() {
             desde una experiencia clara para tu equipo.
           </p>
           <div className="hero-actions">
-            <a className="whatsapp-button" href="https://wa.me/542352487435" target="_blank" rel="noreferrer">
-              Hablar por WhatsApp
-              <small>Pedir prueba gratis</small>
+            <a className="whatsapp-button" href="/crear-comercio">
+              Crear mi comercio
+              <small>7 dias gratis</small>
             </a>
             <AccessMenu primary />
           </div>
@@ -316,7 +316,7 @@ function PricingSection() {
           <span className="kicker">Planes simples</span>
           <h2>Elegis segun como trabaja tu local.</h2>
           <p>
-            Para pedir una prueba gratis de 1 semana o contratar, escribime directo por{" "}
+            Crea tu comercio en minutos y proba el sistema durante 7 dias. Si necesitas ayuda, tambien podes escribir por{" "}
             <a href="https://wa.me/542352487435" target="_blank" rel="noreferrer">WhatsApp</a>.
           </p>
         </div>
@@ -348,9 +348,9 @@ function FinalCta() {
           <span className="kicker">Probalo en tu comercio</span>
           <h2>Arranca con menu digital, suma delivery y escala a mesas cuando lo necesites.</h2>
         </div>
-        <a className="whatsapp-button" href="https://wa.me/542352487435" target="_blank" rel="noreferrer">
-          Pedir prueba gratis
-          <small>Contacto directo</small>
+        <a className="whatsapp-button" href="/crear-comercio">
+          Crear mi comercio
+          <small>7 dias gratis</small>
         </a>
       </div>
     </section>
@@ -364,6 +364,7 @@ function Footer() {
         <LogoMark small />
         <div>
           <a href="/login">Comercio</a>
+          <a href="/crear-comercio">Crear comercio</a>
           <a href="/delivery">Delivery</a>
           <a href="/mozo">Mozo</a>
         </div>

@@ -32,6 +32,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const distDir = path.resolve(__dirname, "..", "dist");
 const app = express();
+const publicRegistrationAttempts = new Map();
 
 app.use(cors({
   origin: true,
@@ -110,6 +111,42 @@ function addDaysIso(days) {
   const date = new Date();
   date.setDate(date.getDate() + days);
   return date.toISOString();
+}
+
+function publicComercioSlug(value) {
+  return String(value || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 70);
+}
+
+function publicComercioSiglas(nombre) {
+  const initials = String(nombre || "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => word[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+  return initials || "PC";
+}
+
+function canAttemptPublicRegistration(ip) {
+  const key = String(ip || "unknown");
+  const now = Date.now();
+  const windowMs = 60 * 60 * 1000;
+  const attempts = (publicRegistrationAttempts.get(key) || []).filter((at) => now - at < windowMs);
+  if (attempts.length >= 5) {
+    publicRegistrationAttempts.set(key, attempts);
+    return false;
+  }
+  attempts.push(now);
+  publicRegistrationAttempts.set(key, attempts);
+  return true;
 }
 
 function mapSubscriptionPaymentRow(row) {
@@ -2527,6 +2564,74 @@ app.patch("/api/push-subscriptions/by-endpoint", async (req, res) => {
     return ok(res, { updated: true });
   } catch (error) {
     return fail(res, 500, "No se pudo actualizar la suscripcion push.", error?.message || error);
+  }
+});
+
+app.post("/api/public-register", async (req, res) => {
+  try {
+    if (!dbReady()) return fail(res, 503, "El registro online no esta disponible en este momento.");
+    const nombre = String(req.body?.nombre || "").trim().replace(/\s+/g, " ");
+    const usuario = toLowerTrim(req.body?.usuario);
+    const password = String(req.body?.password || "");
+    const slug = publicComercioSlug(nombre);
+    if (nombre.length < 2 || nombre.length > 100) return fail(res, 400, "Ingresa un nombre de comercio valido.");
+    if (!slug) return fail(res, 400, "No se pudo generar una direccion para el comercio.");
+    if (!/^[a-z0-9._-]{3,40}$/.test(usuario)) return fail(res, 400, "El usuario no tiene un formato valido.");
+    if (password.length < 6 || password.length > 128) return fail(res, 400, "La contrasena debe tener entre 6 y 128 caracteres.");
+    if (!canAttemptPublicRegistration(req.ip)) return fail(res, 429, "Alcanzaste el limite de intentos. Intenta nuevamente mas tarde.");
+
+    const [existingSlug, existingUser] = await Promise.all([
+      queryOne("SELECT id FROM comercios WHERE slug = ? LIMIT 1", [slug]),
+      queryOne("SELECT user_id FROM panel_users WHERE role = 'comercio' AND usuario = ? LIMIT 1", [usuario]),
+    ]);
+    if (existingSlug) return fail(res, 409, "Ya existe un comercio con ese nombre. Usa un nombre diferente.");
+    if (existingUser) return fail(res, 409, "Ese usuario ya esta en uso. Elige otro.");
+
+    const passwordSalt = randomHex(16);
+    const passwordHash = sha256Hex(`${passwordSalt}:${password}`);
+    const comercio = {
+      nombre,
+      siglas: publicComercioSiglas(nombre),
+      slug,
+      color: "#E6F1FB",
+      textColor: "#0C447C",
+      activo: true,
+      descripcion: "",
+      menu: [],
+      envios: [],
+      pagos: [],
+      contacto: {
+        instagram: "",
+        telefono: "",
+        direccion: "",
+        banner: "",
+        horarios: [],
+        transferencia: {},
+        adminAuth: { usuario, passwordHash, passwordSalt, activo: true },
+      },
+    };
+    const row = mapComercioModelToDbRow(comercio);
+    const trialEndsAt = addDaysIso(7);
+    const insert = await query(
+      "INSERT INTO comercios (nombre,siglas,slug,color,text_color,activo,descripcion,soft_deleted,soft_deleted_at,mitad_item_requerido,forzar_cierre,tiempo_cancelacion,contacto_json,menu_json,envios_json,pagos_json,menu_tema,menu_fuente,banner_estilo,logo_url,color_primario,color_texto,color_fondo,color_card,color_texto_general,color_borde_btn,subscription_status,trial_ends_at,paid_until,plan_id,billing_amount,billing_currency,subscription_notes) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+      [
+        row.nombre, row.siglas, row.slug, row.color, row.text_color, row.activo, row.descripcion,
+        row.soft_deleted, row.soft_deleted_at, row.mitad_item_requerido, row.forzar_cierre, row.tiempo_cancelacion,
+        row.contacto_json, row.menu_json, row.envios_json, row.pagos_json, row.menu_tema, row.menu_fuente,
+        row.banner_estilo, row.logo_url, row.color_primario, row.color_texto, row.color_fondo, row.color_card,
+        row.color_texto_general, row.color_borde_btn, "trial", formatMysqlDate(trialEndsAt), null, "pedidos", 0, "ARS", null,
+      ],
+    );
+    const comercioId = Number(insert?.insertId || 0);
+    if (!Number.isFinite(comercioId) || comercioId <= 0) throw new Error("No se pudo obtener la ID del comercio creado.");
+    await query(
+      "INSERT INTO panel_users (user_id,role,comercio_id,nombre,usuario,password_hash,password_salt,activo) VALUES (?,?,?,?,?,?,?,1)",
+      [`comercio:${comercioId}`, "comercio", comercioId, nombre, usuario, passwordHash, passwordSalt],
+    );
+    return ok(res, { comercioId, nombre, usuario, trialEndsAt, menuUrl: `/menu/${slug}` });
+  } catch (error) {
+    if (error?.code === "ER_DUP_ENTRY") return fail(res, 409, "Ese nombre de comercio o usuario ya esta en uso.");
+    return fail(res, 500, "No se pudo crear el comercio. Intenta nuevamente.", error?.message || error);
   }
 });
 

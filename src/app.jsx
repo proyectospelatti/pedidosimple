@@ -30,6 +30,7 @@ import {
 } from "./lib/db";
 import {
   createComercioSecure,
+  registerPublicComercio,
   deleteComercioSecure,
   getMercadoPagoConfigSecure,
   rejectPedidoSecure,
@@ -1567,6 +1568,11 @@ function isLandingPath(pathname) {
   const raw = String(pathname || "/");
   const clean = raw.length > 1 ? raw.replace(/\/+$/, "") : raw;
   return clean === "/";
+}
+function isSignupPath(pathname) {
+  const raw = String(pathname || "/");
+  const clean = raw.length > 1 ? raw.replace(/\/+$/, "") : raw;
+  return /^\/crear-comercio$/i.test(clean);
 }
 function isAdminLoginPath(pathname) {
   const raw = String(pathname || "/");
@@ -3230,6 +3236,81 @@ function LoginScreen({ onLogin, users }) {
   </div>;
 }
 
+function PublicSignupScreen() {
+  const [nombre, setNombre] = useState("");
+  const [usuario, setUsuario] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [show, setShow] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState(null);
+  const [loading, setLoading] = useState(false);
+
+  async function submit() {
+    if (loading) return;
+    const normalizedName = nombre.trim();
+    const normalizedUser = usuario.trim().toLowerCase();
+    if (normalizedName.length < 2) return setError("Ingresa el nombre de tu comercio.");
+    if (!/^[a-z0-9._-]{3,40}$/.test(normalizedUser)) return setError("El usuario debe tener entre 3 y 40 caracteres: letras, numeros, punto, guion o guion bajo.");
+    if (password.length < 6) return setError("La contrasena debe tener al menos 6 caracteres.");
+    if (password !== confirm) return setError("Las contrasenas no coinciden.");
+    setLoading(true);
+    setError("");
+    try {
+      const { data, error: requestError } = await registerPublicComercio({
+        nombre: normalizedName,
+        usuario: normalizedUser,
+        password,
+      });
+      if (requestError) {
+        setError(requestError.message || "No se pudo crear el comercio.");
+        return;
+      }
+      setSuccess(data || { nombre: normalizedName });
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  if (success) {
+    return <AuthShell
+      themeName="admin"
+      icon={<StorefrontRoundedIcon sx={{ fontSize: 32 }} />}
+      title="Tu comercio ya esta listo"
+      subtitle={`Creamos ${success.nombre || nombre.trim()} con 7 dias de prueba gratuita.`}
+      footer={<AuthLinkButton themeName="admin" onClick={() => { if (typeof window !== "undefined") window.location.href = "/"; }}>Volver al inicio</AuthLinkButton>}
+    >
+      <div style={{ display: "grid", gap: 10, textAlign: "center", color: AUTH_THEMES.admin.muted, fontSize: 14, lineHeight: 1.5 }}>
+        <div>Ya podes entrar con el usuario <strong style={{ color: AUTH_THEMES.admin.title }}>{success.usuario}</strong> y la contrasena que elegiste.</div>
+        {success.menuUrl && <div style={{ fontSize: 12 }}>Tu menu publico quedo disponible en <strong style={{ color: AUTH_THEMES.admin.title }}>{success.menuUrl}</strong>.</div>}
+      </div>
+      <AuthButton themeName="admin" onClick={() => { if (typeof window !== "undefined") window.location.href = "/login"; }}>Ir a mi panel</AuthButton>
+    </AuthShell>;
+  }
+
+  return <AuthShell
+    themeName="admin"
+    icon={<StorefrontRoundedIcon sx={{ fontSize: 32 }} />}
+    title="Crea tu comercio"
+    subtitle="Empeza ahora con 7 dias gratis. No pedimos tarjeta."
+    footer={<AuthLinkButton themeName="admin" onClick={() => { if (typeof window !== "undefined") window.location.href = "/login"; }}>Ya tengo cuenta</AuthLinkButton>}
+  >
+    <AuthField themeName="admin" label="Nombre del comercio" icon={<StorefrontRoundedIcon sx={{ fontSize: 20 }} />}>
+      <input value={nombre} onChange={e => setNombre(e.target.value)} placeholder="Ej: La Parrilla del Sur" style={authInputStyle("admin")} autoFocus />
+    </AuthField>
+    <AuthField themeName="admin" label="Usuario administrador" icon={<PersonRoundedIcon sx={{ fontSize: 20 }} />}>
+      <input value={usuario} onChange={e => setUsuario(e.target.value.toLowerCase().replace(/\s+/g, ""))} placeholder="Ej: parrilla_sur" style={authInputStyle("admin")} />
+    </AuthField>
+    <AuthPasswordField themeName="admin" value={password} onChange={e => setPassword(e.target.value)} show={show} onToggle={() => setShow(v => !v)} />
+    <AuthField themeName="admin" label="Repetir contrasena" icon={<LockRoundedIcon sx={{ fontSize: 20 }} />}>
+      <input type={show ? "text" : "password"} value={confirm} onChange={e => setConfirm(e.target.value)} onKeyDown={e => e.key === "Enter" && submit()} placeholder="Repeti tu contrasena" style={authInputStyle("admin", { password: true })} />
+    </AuthField>
+    {error && <AuthError themeName="admin">{error}</AuthError>}
+    <AuthButton themeName="admin" onClick={submit} loading={loading}>{loading ? "Creando comercio..." : "Crear mi comercio"}</AuthButton>
+    <div style={{ textAlign: "center", color: AUTH_THEMES.admin.muted, fontSize: 12, lineHeight: 1.45 }}>Al continuar, tu comercio queda activo durante los primeros 7 dias de prueba.</div>
+  </AuthShell>;
+}
+
 //  DELIVERY LOGIN
 function DeliveryLoginScreen({ onLogin, users, comercio }) {
   const deliveryUsers = users.filter(x => x.role === "delivery");
@@ -3813,6 +3894,7 @@ export default function App() {
   const [isDeliveryRoute, setIsDeliveryRoute] = useState(() => typeof window !== "undefined" ? isDeliveryLoginPath(window.location.pathname) : false);
   const [isMozoRoute, setIsMozoRoute] = useState(() => typeof window !== "undefined" ? isMozoLoginPath(window.location.pathname) : false);
   const [isLoginRoute, setIsLoginRoute] = useState(() => typeof window !== "undefined" ? isAdminLoginPath(window.location.pathname) : false);
+  const [isSignupRoute, setIsSignupRoute] = useState(() => typeof window !== "undefined" ? isSignupPath(window.location.pathname) : false);
   const [isMesasRoute, setIsMesasRoute] = useState(() => typeof window !== "undefined" ? isMesasPath(window.location.pathname) : false);
   const [isLandingRoute, setIsLandingRoute] = useState(() => typeof window !== "undefined" ? isLandingPath(window.location.pathname) : false);
   const [lastTrackingByComercio, setLastTrackingByComercio] = useState(() => {
@@ -3831,12 +3913,13 @@ export default function App() {
   const hasPanelAuth = Boolean(session?.usuario && session?.authPassword);
   const canUsePedidosPanel = hasPanelAuth && session?.role !== "mozo";
   const canUseUsersPanel = hasPanelAuth && session?.role !== "mozo";
-  const isAuthOnlyRoute = !session && (isLoginRoute || ((isDeliveryRoute || isMozoRoute) && !staffSlug));
+  const isAuthOnlyRoute = !session && (isLoginRoute || isSignupRoute || ((isDeliveryRoute || isMozoRoute) && !staffSlug));
   const isPublicLandingRoute = !session && isLandingRoute;
+  const isPublicSignupRoute = !session && isSignupRoute;
   const publicComercioSlug = publicMenuSlug || (((isDeliveryRoute || isMozoRoute) && staffSlug) ? staffSlug : null);
   const isPublicComercioRoute = !session && Boolean(publicComercioSlug);
   const isPublicTrackingRoute = !session && Boolean(trackingPedidoId);
-  const isAnonymousNonPublicRoute = !session && !isPublicComercioRoute && !isPublicTrackingRoute && !isPublicLandingRoute;
+  const isAnonymousNonPublicRoute = !session && !isPublicComercioRoute && !isPublicTrackingRoute && !isPublicLandingRoute && !isPublicSignupRoute;
   const publicPedidoTrackingId = !session ? (trackingPedidoId || menuTrackingPedidoId || null) : null;
   const syncPedidosNowRef = useRef(() => { });
   const syncComerciosNowRef = useRef(() => { });
@@ -4423,6 +4506,7 @@ export default function App() {
       setIsDeliveryRoute(isDeliveryLoginPath(path));
       setIsMozoRoute(isMozoLoginPath(path));
       setIsLoginRoute(isAdminLoginPath(path));
+      setIsSignupRoute(isSignupPath(path));
       setIsMesasRoute(isMesasPath(path));
       setIsLandingRoute(isLandingPath(path));
     };
@@ -4445,7 +4529,7 @@ export default function App() {
       setIsMesasRoute(false);
       return;
     }
-    if (!session && path !== "/" && path !== "/login" && path !== "/delivery" && path !== "/mozo" && !isPublicPath) {
+    if (!session && path !== "/" && path !== "/login" && path !== "/crear-comercio" && path !== "/delivery" && path !== "/mozo" && !isPublicPath) {
       window.history.pushState({}, "", "/login");
       setIsLoginRoute(true);
       setIsDeliveryRoute(false);
@@ -4486,7 +4570,7 @@ export default function App() {
       setIsDeliveryRoute(false);
       setIsMozoRoute(false);
     }
-  }, [session, usersReady, sessionRestoreDone, isDeliveryRoute, isMozoRoute, cid]);
+  }, [session, usersReady, sessionRestoreDone, isDeliveryRoute, isMozoRoute, isSignupRoute, cid]);
 
   useEffect(() => {
     if (!trackingPedidoId) return;
@@ -6267,6 +6351,10 @@ export default function App() {
 
   if (isLandingRoute && !session) {
     return <Suspense fallback={null}><LazyLanding /></Suspense>;
+  }
+
+  if (isSignupRoute && !session) {
+    return <PublicSignupScreen />;
   }
 
   if (!session || (isDeliveryRoute && session.role !== "delivery") || (isMozoRoute && session.role !== "mozo")) {
