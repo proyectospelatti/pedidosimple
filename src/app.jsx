@@ -8801,7 +8801,10 @@ export default function App() {
           </button>}
         </div>
         <div style={{ display: isMobile && !mobileAdminMenuOpen ? "none" : "flex", alignItems: "center", gap: 8, flexWrap: "wrap", justifyContent: isMobile ? "stretch" : "flex-end" }}>
-          {session.role === "comercio" && <a href={getComercioSupportUrl(comercio, "consulta desde el panel")} target="_blank" rel="noreferrer" style={{ minHeight: 32, padding: "0 10px", display: "inline-flex", alignItems: "center", justifyContent: "center", borderRadius: 8, border: "1px solid #9DCEB0", background: "#F0FBF5", color: "#17744C", textDecoration: "none", fontSize: 12, fontWeight: 850, flex: isMobile ? "1 1 100%" : "0 0 auto" }}>Soporte directo</a>}
+          {session.role === "comercio" && <a href={getComercioSupportUrl(comercio, "consulta desde el panel")} target="_blank" rel="noreferrer" aria-label="Abrir soporte directo por WhatsApp" style={{ minHeight: 42, padding: "0 15px 0 12px", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, borderRadius: 12, border: "1px solid rgba(20, 151, 88, 0.32)", background: "linear-gradient(135deg, #25D366, #128C4C)", color: "#fff", textDecoration: "none", fontSize: 13, fontWeight: 850, letterSpacing: "-0.01em", boxShadow: "0 6px 14px rgba(18, 140, 76, 0.2)", flex: isMobile ? "1 1 100%" : "0 0 auto" }}>
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 11.5a8.5 8.5 0 10-15.5 4.8L4 21l4.9-1.3A8.5 8.5 0 1020 11.5z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /><path d="M9.6 8.9c.2-.4.4-.4.6-.4h.5c.2 0 .4 0 .6.4.2.5.8 1.9.9 2 .1.2.1.4 0 .6l-.4.5c-.1.1-.2.3-.1.5.2.3.7 1.2 1.8 1.9 1.4.9 2.5 1.2 2.8 1.3.3.1.5.1.7-.1l.8-.9c.2-.2.4-.3.7-.2.2.1 1.6.8 1.9.9.3.1.4.2.5.3.1.1.1.7-.2 1.3-.3.6-1.6 1.2-2.2 1.3-.6.1-1.4.1-2.3-.2-.5-.2-1.1-.5-1.9-.9-3.4-1.9-5.6-5.1-5.8-5.3-.2-.2-1.4-1.8-1.4-3.4 0-1.6.8-2.4 1.1-2.7z" fill="currentColor" /></svg>
+            <span>Soporte directo</span>
+          </a>}
           {!isMobile && <>
             <Btn small primary={tab === "pedidos"} onClick={() => { setTab("pedidos"); setPanelMoreOpen(false); }}>Pedidos</Btn>
             <Btn small primary={tab === "edicion" && editTab === "menu"} onClick={() => { setTab("edicion"); setEditTab("menu"); setPanelMoreOpen(false); }}>Menú</Btn>
