@@ -2659,7 +2659,7 @@ function ContactoPanel({ comercio, onSave, isMobile }) {
   return <div style={{ ...S.card, overflow: "hidden" }}>
     <div onClick={() => setOpen(o => !o)} style={{ display: "flex", alignItems: "center", gap: 12, padding: "13px 16px", cursor: "pointer", userSelect: "none" }}>
       <div style={{ width: 38, height: 38, borderRadius: 11, background: profileCompletion === 100 ? "#E6F8F1" : "#EAF0FB", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" stroke={profileCompletion === 100 ? "#17744C" : "#315D99"} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><circle cx="12" cy="10" r="3" stroke={profileCompletion === 100 ? "#17744C" : "#315D99"} strokeWidth="1.8" /></svg></div>
-      <div style={{ flex: 1, minWidth: 0 }}><div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap" }}><div style={{ fontSize: 14, fontWeight: 800 }}>Perfil del comercio</div><Chip c={profileCompletion === 100 ? "green" : "blue"} small>{profileCompletion}% completo</Chip></div><div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 2 }}>{!open && hasInfo ? [c.instagram && `@${c.instagram}`, c.telefono, c.direccion && "dirección cargada", c.banner && "banner cargado"].filter(Boolean).join(" · ") : "Logo, datos de contacto, horarios y presentación pública."}</div></div>
+      <div style={{ flex: 1, minWidth: 0 }}><div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap" }}><div style={{ fontSize: 14, fontWeight: 800 }}>Perfil del comercio</div><Chip c={profileCompletion === 100 ? "green" : "blue"} small>{profileCompletion}% completo</Chip></div><div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 2 }}>{!open && hasInfo ? [c.instagram && `@${c.instagram}`, c.telefono, c.direccion && "dirección cargada", c.banner && "banner cargado"].filter(Boolean).join(" · ") : "Datos de contacto, horarios y presentación pública."}</div></div>
       <svg width="14" height="14" viewBox="0 0 12 12" fill="none" style={{ transition: "transform .2s", transform: open ? "rotate(180deg)" : "rotate(0)", flexShrink: 0 }}><path d="M2 4l4 4 4-4" stroke="var(--color-text-secondary)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
     </div>
     {open && !editing && <div style={{ borderTop: "0.5px solid var(--color-border-tertiary)", padding: "14px 16px", background: "var(--color-background-secondary)" }}>
@@ -7213,10 +7213,6 @@ export default function App() {
             </div>
           </Field>
 
-          <Field label="URL del logo" hint="Opcional">
-            <input value={form.logoUrl || ""} onChange={e => setForm(f => ({ ...f, logoUrl: e.target.value }))} placeholder="https://ejemplo.com/logo.png" style={{ width: "100%", boxSizing: "border-box" }} />
-          </Field>
-
           <Field label="Colores del menú" hint="Personaliza cada elemento">
             <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-start" }}>
               {[
@@ -8678,7 +8674,6 @@ export default function App() {
   const subscriptionNotice = session?.role === "comercio" ? getSubscriptionNotice(comercio) : null;
   const onboardingContacto = normalizeComercioContacto(comercio?.contacto);
   const onboardingSteps = comercio && session?.role === "comercio" ? [
-    { id: "logo", label: "Agregá tu logo", detail: "Tu comercio se reconoce más rápido", done: Boolean(String(comercio.logoUrl || "").trim()) },
     { id: "contacto", label: "Cargá un contacto", detail: "Teléfono o WhatsApp para tus clientes", done: Boolean(String(onboardingContacto.telefono || "").trim()) },
     { id: "horarios", label: "Definí tus horarios", detail: "Indicá cuándo recibís pedidos", done: onboardingContacto.horarios.length > 0 },
     { id: "menu", label: "Creá un producto", detail: "Visible y con un precio de venta", done: (comercio.menu || []).some(item => item.on !== false && item.disponibleEnApp !== false && (Number(item.precio || 0) > 0 || getItemUnidadesActivas(item).some(unit => Number(unit.precio || 0) > 0))) },
@@ -8687,12 +8682,6 @@ export default function App() {
   const onboardingCompleted = onboardingSteps.filter(step => step.done).length;
   const onboardingVisible = onboardingSteps.length > 0 && onboardingCompleted < onboardingSteps.length;
   function openOnboardingStep(stepId) {
-    if (stepId === "logo") {
-      setForm({ nombre: comercio.nombre, siglas: comercio.siglas, descripcion: comercio.descripcion || "", color: comercio.color, textColor: comercio.textColor, menuTema: comercio.menuTema || "clasico", menuFuente: comercio.menuFuente || "default", bannerEstilo: comercio.bannerEstilo || "completo", logoUrl: comercio.logoUrl || "", colorPrimario: comercio.colorPrimario || null, colorTexto: comercio.colorTexto || null, colorFondo: comercio.colorFondo || null, colorCard: comercio.colorCard || null, colorTextoGeneral: comercio.colorTextoGeneral || null, colorBordeBtn: comercio.colorBordeBtn || null });
-      setEditId(comercio.id);
-      setModal("editComercio");
-      return;
-    }
     setTab("edicion");
     setEditTab(stepId === "contacto" || stepId === "horarios" ? "comercio" : stepId);
     setMobileAdminMenuOpen(false);
@@ -8756,7 +8745,6 @@ export default function App() {
     { id: "comercio", label: "Comercio", detail: "Datos, horarios y contacto", tone: "blue" },
     { id: "delivery", label: "Delivery/retiro", detail: `${comercioStats.enviosActivos} activos`, tone: comercioStats.enviosActivos > 0 ? "green" : "amber" },
     { id: "pagos", label: "Pagos", detail: `${comercioStats.pagosActivos} activos`, tone: comercioStats.pagosActivos > 0 ? "green" : "amber" },
-    { id: "reportes", label: "Reportes", detail: "Productos y ventas", tone: "purple" },
     { id: "cupones", label: "Cupones", detail: `${comercioStats.cupones} creados`, tone: "purple" },
     { id: "equipo", label: "Equipo", detail: `${comercioStats.usuariosEquipo} usuarios`, tone: "teal" },
     ...(session?.role === "comercio" ? [{ id: "cuenta", label: "Mi plan", detail: subscriptionNotice?.title || "Estado y pagos", tone: subscriptionNotice?.tone === "red" ? "red" : "blue" }] : []),
@@ -8807,7 +8795,7 @@ export default function App() {
           <span style={{ flexShrink: 0, padding: "5px 8px", borderRadius: 99, background: "#EAF0FB", color: "#315D99", fontSize: 11, fontWeight: 850 }}>Requerido</span>
         </div>
         <div aria-label="Progreso de configuración" style={{ height: 7, borderRadius: 99, overflow: "hidden", background: "#DCE7F8" }}><div style={{ height: "100%", width: `${Math.round((onboardingCompleted / onboardingSteps.length) * 100)}%`, borderRadius: 99, background: "#315D99", transition: "width .2s ease" }} /></div>
-        <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(5, minmax(0, 1fr))", gap: 8 }}>
+        <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(4, minmax(0, 1fr))", gap: 8 }}>
           {onboardingSteps.map((step, index) => <button key={step.id} type="button" onClick={() => openOnboardingStep(step.id)} style={{ minHeight: isMobile ? 52 : 70, display: "grid", gridTemplateColumns: isMobile ? "24px minmax(0, 1fr) auto" : "1fr", alignItems: "center", gap: 7, padding: "9px 10px", borderRadius: 10, border: step.done ? "1px solid #B9E2CB" : "1px solid #C9D8EF", background: step.done ? "#F0FBF5" : "rgba(255,255,255,.9)", color: "var(--color-text-primary)", cursor: "pointer", textAlign: isMobile ? "left" : "center" }}>
             <span aria-hidden="true" style={{ width: 22, height: 22, borderRadius: 99, display: "inline-flex", alignItems: "center", justifyContent: "center", background: step.done ? "#1D9E75" : "#EAF0FB", color: step.done ? "#fff" : "#315D99", fontSize: 12, fontWeight: 900 }}>{step.done ? "✓" : index + 1}</span>
             <span style={{ minWidth: 0 }}><span style={{ display: "block", fontSize: 12, fontWeight: 850 }}>{step.label}</span><span style={{ display: "block", marginTop: 2, fontSize: 11, lineHeight: 1.3, color: "var(--color-text-secondary)", fontWeight: 500 }}>{step.done ? "Listo" : step.detail}</span></span>
@@ -8857,6 +8845,7 @@ export default function App() {
           </a>}
           {!isMobile && <>
             <Btn small primary={tab === "pedidos"} onClick={() => { setTab("pedidos"); setPanelMoreOpen(false); }}>Pedidos</Btn>
+            <Btn small primary={tab === "reportes"} onClick={() => { setTab("reportes"); setPanelMoreOpen(false); }}>Reportes</Btn>
             <Btn small primary={tab === "edicion" && editTab === "menu"} onClick={() => { setTab("edicion"); setEditTab("menu"); setPanelMoreOpen(false); }}>Menú</Btn>
             <Btn small onClick={() => { if (comercioMenuPublicUrl && typeof window !== "undefined") window.open(comercioMenuPublicUrl, "_blank", "noopener,noreferrer"); }} disabled={!comercioMenuPublicUrl}>Ver menú</Btn>
             <Btn small primary={panelMoreOpen} onClick={() => setPanelMoreOpen(v => !v)}>Más</Btn>
@@ -9549,7 +9538,7 @@ export default function App() {
       </div>;
     })()}
 
-    {tab === "edicion" && editTab === "reportes" && <div style={{ display: "grid", gap: 12 }}>
+    {tab === "reportes" && <div style={{ display: "grid", gap: 12 }}>
       <AppCard sx={{ p: isMobile ? "15px" : "18px", borderColor: "rgba(126,87,194,.25)", background: "linear-gradient(135deg, #FAF8FF, #FFFFFF)" }}>
         <div style={{ display: "flex", alignItems: isMobile ? "flex-start" : "center", justifyContent: "space-between", gap: 10, flexDirection: isMobile ? "column" : "row" }}>
           <div><div style={{ fontSize: 16, fontWeight: 850, color: "#563C91" }}>Rendimiento de productos</div><div style={{ marginTop: 4, fontSize: 13, color: "var(--color-text-secondary)", lineHeight: 1.45 }}>Analiza los pedidos no cancelados de los últimos 30 días para decidir qué destacar, ajustar o pausar.</div></div>
@@ -10069,9 +10058,10 @@ export default function App() {
         </AppCard>;
       })()}
     </div>}
-    {isMobile && <div style={{ position: "fixed", left: 10, right: 10, bottom: 10, zIndex: 80, borderRadius: 10, border: "1px solid rgba(89,62,36,0.16)", background: "rgba(255,255,255,0.96)", boxShadow: "0 16px 38px rgba(75,49,22,0.18)", padding: 8, display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 6 }}>
+    {isMobile && <div style={{ position: "fixed", left: 10, right: 10, bottom: 10, zIndex: 80, borderRadius: 10, border: "1px solid rgba(89,62,36,0.16)", background: "rgba(255,255,255,0.96)", boxShadow: "0 16px 38px rgba(75,49,22,0.18)", padding: 8, display: "grid", gridTemplateColumns: "repeat(5, minmax(0, 1fr))", gap: 6 }}>
       {[
         { id: "pedidos", label: "Pedidos", onClick: () => setTab("pedidos"), active: tab === "pedidos" },
+        { id: "reportes", label: "Reportes", onClick: () => setTab("reportes"), active: tab === "reportes" },
         { id: "menu", label: "Menú", onClick: () => { setTab("edicion"); setEditTab("menu"); }, active: tab === "edicion" && editTab === "menu" },
         { id: "cliente", label: "Cliente", onClick: () => setAppView("cliente"), active: false },
         { id: "ajustes", label: "Ajustes", onClick: () => { setTab("edicion"); setEditTab("ajustes"); }, active: tab === "edicion" && editTab === "ajustes" },
