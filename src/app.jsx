@@ -2212,9 +2212,10 @@ function IconBtn({ onClick, children, danger, title }) {
       minWidth: 34,
       display: "inline-flex",
       alignItems: "center",
+      gap: danger ? 5 : 0,
       justifyContent: "center",
     }}
-  >{icon}</button>;
+  >{icon}{danger && <span style={{ fontSize: 12, fontWeight: 700 }}>Eliminar</span>}</button>;
 }
 function Btn({ onClick, children, small, danger, ghost, primary, full, disabled }) {
   if (primary) return <PrimaryButton onClick={onClick} small={small} full={full} disabled={disabled}>{children}</PrimaryButton>;
@@ -4001,6 +4002,7 @@ export default function App() {
   const [menuItemFilter, setMenuItemFilter] = useState("all");
   const [menuCompactMode, setMenuCompactMode] = useState(false);
   const [mobileAdminMenuOpen, setMobileAdminMenuOpen] = useState(false);
+  const [panelMoreOpen, setPanelMoreOpen] = useState(false);
   const [selectedMenuItems, setSelectedMenuItems] = useState(() => new Set());
   const [bulkMenuAction, setBulkMenuAction] = useState({ cat: "", sector: "cocina" });
   const [editIngr, setEditIngr] = useState(null);
@@ -6195,7 +6197,7 @@ export default function App() {
       subscriptionStatus: comercioTarget.subscriptionStatus || "active",
       trialEndsAt: comercioTarget.trialEndsAt ? String(comercioTarget.trialEndsAt).slice(0, 10) : "",
       paidUntil: comercioTarget.paidUntil ? String(comercioTarget.paidUntil).slice(0, 10) : "",
-      planId: comercioTarget.planId || "pedidos",
+      planId: comercioTarget.planId === "pedidos_mesas" ? "pedidos" : (comercioTarget.planId || "pedidos"),
       billingAmount: String(comercioTarget.billingAmount || ""),
       billingCurrency: comercioTarget.billingCurrency || "ARS",
       subscriptionNotes: comercioTarget.subscriptionNotes || "",
@@ -6222,7 +6224,7 @@ export default function App() {
         subscriptionStatus: updated.subscriptionStatus || "active",
         trialEndsAt: updated.trialEndsAt ? String(updated.trialEndsAt).slice(0, 10) : "",
         paidUntil: updated.paidUntil ? String(updated.paidUntil).slice(0, 10) : "",
-        planId: updated.planId || "pedidos",
+        planId: updated.planId === "pedidos_mesas" ? "pedidos" : (updated.planId || "pedidos"),
         billingAmount: String(updated.billingAmount || ""),
         billingCurrency: updated.billingCurrency || "ARS",
         subscriptionNotes: updated.subscriptionNotes || "",
@@ -6735,7 +6737,7 @@ export default function App() {
             <div style={{ fontSize: 14, fontWeight: 800 }}>Plan y vigencia</div>
             <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 10 }}>
               <Field label="Estado"><select value={form.subscriptionStatus || "active"} onChange={e => setForm(prev => ({ ...prev, subscriptionStatus: e.target.value }))} style={{ width: "100%" }}><option value="trial">Prueba</option><option value="active">Activa</option><option value="past_due">Vencida</option><option value="suspended">Suspendida</option><option value="cancelled">Cancelada</option></select></Field>
-              <Field label="Plan"><select value={form.planId || "pedidos"} onChange={e => setForm(prev => ({ ...prev, planId: e.target.value }))} style={{ width: "100%" }}><option value="pedidos">Pedidos</option><option value="pedidos_mesas">Pedidos + mesas</option></select></Field>
+              <Field label="Plan"><select value={form.planId || "pedidos"} onChange={e => setForm(prev => ({ ...prev, planId: e.target.value === "pedidos_mesas" ? "pedidos" : e.target.value }))} style={{ width: "100%" }}><option value="pedidos">Pedidos</option></select></Field>
               <Field label="Fin de prueba"><input type="date" value={form.trialEndsAt || ""} onChange={e => setForm(prev => ({ ...prev, trialEndsAt: e.target.value }))} style={{ width: "100%", boxSizing: "border-box" }} /></Field>
               <Field label="Servicio pago hasta"><input type="date" value={form.paidUntil || ""} onChange={e => setForm(prev => ({ ...prev, paidUntil: e.target.value }))} style={{ width: "100%", boxSizing: "border-box" }} /></Field>
               <Field label="Abono mensual"><input type="number" min="0" value={form.billingAmount || ""} onChange={e => setForm(prev => ({ ...prev, billingAmount: e.target.value }))} placeholder="0" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
@@ -8145,18 +8147,18 @@ export default function App() {
     return withToasts(<div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "28px 16px" }}>
       <div style={{ ...S.card, padding: "20px 22px", maxWidth: 460, width: "100%", display: "grid", gap: 12, textAlign: "center" }}>
         <div style={{ fontSize: 18, fontWeight: 600 }}>Comercio no disponible</div>
-        <div style={{ fontSize: 14, color: "var(--color-text-secondary)" }}>
-          No encontramos el comercio seleccionado. Elegí otro para continuar.
+        <div style={{ fontSize: 14, color: "var(--color-text-secondary)", lineHeight: 1.5 }}>
+          {session?.role === "superadmin"
+            ? "No encontramos el comercio seleccionado. Volvé a la lista de comercios para elegir otro."
+            : "No pudimos recuperar tu comercio. Tu sesión puede haber quedado desactualizada o el comercio ya no estar disponible."}
         </div>
-        <Btn onClick={() => {
-          const targetView = session?.role === "superadmin" ? "admin-sa" : "home";
-          setAppView(targetView);
-          if (typeof window !== "undefined" && window.location.pathname !== "/panel") {
-            window.history.pushState({}, "", "/panel");
-          }
-        }}>
-          Volver
-        </Btn>
+        <div style={{ display: "flex", justifyContent: "center", gap: 8, flexWrap: "wrap" }}>
+          {session?.role === "superadmin" ? <Btn onClick={() => {
+            setAppView("admin-sa");
+            if (typeof window !== "undefined" && window.location.pathname !== "/panel") window.history.pushState({}, "", "/panel");
+          }}>Ver comercios</Btn> : <Btn primary onClick={logout}>Iniciar sesión nuevamente</Btn>}
+          {session?.role !== "superadmin" && <a href="https://wa.me/542352487435" target="_blank" rel="noreferrer" style={{ alignSelf: "center", color: "#315D99", fontSize: 13, fontWeight: 700 }}>Contactar soporte</a>}
+        </div>
       </div>
     </div>);
   }
@@ -8181,19 +8183,6 @@ export default function App() {
     </div>);
   }
 
-  const TABS = [
-    { id: "pedidos", label: "Pedidos", badge: misPedidosActivos },
-    { id: "edicion", label: "Edicion" },
-  ];
-  const EDIT_TABS = [
-    { id: "menu", label: "Menu" },
-    { id: "comercio", label: "Comercio" },
-    { id: "delivery", label: "Delivery/retiro" },
-    { id: "pagos", label: "Pagos" },
-    { id: "cupones", label: "Cupones" },
-    { id: "equipo", label: "Equipo" },
-    { id: "ajustes", label: "Ajustes" },
-  ];
   const comercioStats = comercio ? {
     pedidosActivos: pedidos.filter(p => Number(p.comercioId) === Number(cid) && !isPedidoFinalizado(p)).length,
     productos: (comercio.menu || []).length,
@@ -8203,7 +8192,7 @@ export default function App() {
     enviosActivos: (comercio.envios || []).filter(i => i.on).length,
     pagosActivos: (comercio.pagos || []).filter(i => i.on).length,
     cupones: normalizeCupones(comercio?.contacto?.cupones || []).length,
-    usuariosEquipo: users.filter(u => Number(u.comercioId) === Number(cid) && ["delivery", "mozo"].includes(normalizePanelRole(u?.role))).length,
+    usuariosEquipo: users.filter(u => Number(u.comercioId) === Number(cid) && normalizePanelRole(u?.role) === "delivery").length,
   } : {
     pedidosActivos: 0,
     productos: 0,
@@ -8224,8 +8213,21 @@ export default function App() {
         : "Operando";
   const comercioStatusTone = comercio?.forzarCierre ? "red" : comercio?.deliverySuspendido ? "amber" : "green";
   const subscriptionNotice = session?.role === "comercio" ? getSubscriptionNotice(comercio) : null;
-  const editTabCards = [
-    { id: "menu", label: "Menu", detail: `${comercioStats.productosVisibles}/${comercioStats.productos} visibles`, tone: comercioStats.productosSinImagen > 0 ? "amber" : "green" },
+  const pedidosComercio = pedidos.filter(p => Number(p.comercioId) === Number(cid));
+  const pedidosActivos = pedidosComercio.filter(p => !isPedidoFinalizado(p));
+  const pedidosPendientes = pedidosActivos.filter(p => normalizePedidoEstado(p?.estado) === "pendiente");
+  const pedidosEnDelivery = pedidosActivos.filter(p => normalizePedidoEstado(p?.estado) === "en_camino");
+  const pedidosHoy = pedidosComercio.filter(p => toLocalDateKey(p?.createdAt || p?.hora) === toLocalDateKey(new Date()));
+  const totalHoy = pedidosHoy.filter(p => !isPedidoRechazado(p)).reduce((total, p) => total + (Number(p?.total) || 0), 0);
+  const pedidoMasAntiguo = pedidosActivos.reduce((oldest, p) => {
+    const time = new Date(p?.createdAt || p?.hora || 0).getTime();
+    if (!Number.isFinite(time)) return oldest;
+    if (!oldest || time < oldest.time) return { time };
+    return oldest;
+  }, null);
+  const minutosPedidoMasAntiguo = pedidoMasAntiguo ? Math.max(0, Math.floor((Date.now() - pedidoMasAntiguo.time) / 60000)) : 0;
+  const editTabs = [
+    { id: "menu", label: "Menú", detail: `${comercioStats.productosVisibles}/${comercioStats.productos} visibles`, tone: comercioStats.productosSinImagen > 0 ? "amber" : "green" },
     { id: "comercio", label: "Comercio", detail: "Datos, horarios y contacto", tone: "blue" },
     { id: "delivery", label: "Delivery/retiro", detail: `${comercioStats.enviosActivos} activos`, tone: comercioStats.enviosActivos > 0 ? "green" : "amber" },
     { id: "pagos", label: "Pagos", detail: `${comercioStats.pagosActivos} activos`, tone: comercioStats.pagosActivos > 0 ? "green" : "amber" },
@@ -8233,6 +8235,11 @@ export default function App() {
     { id: "equipo", label: "Equipo", detail: `${comercioStats.usuariosEquipo} usuarios`, tone: "teal" },
     { id: "ajustes", label: "Ajustes", detail: comercioStatusLabel, tone: comercioStatusTone },
   ];
+  const editGroups = [
+    { title: "Comercio", detail: "Información pública y apariencia", tabs: ["comercio", "ajustes"] },
+    { title: "Venta", detail: "Lo que ve y paga tu cliente", tabs: ["menu", "pagos", "cupones"] },
+    { title: "Operación", detail: "Entrega y personas del equipo", tabs: ["delivery", "equipo"] },
+  ].map(group => ({ ...group, tabs: group.tabs.map(id => editTabs.find(tabItem => tabItem.id === id)).filter(Boolean) }));
 
   return withToasts(<div style={{ padding: isMobile ? "14px 0 96px" : "22px 0 34px", width: "100%", maxWidth: 1500, margin: "0 auto", boxSizing: "border-box" }}>
     {renderModal()}
@@ -8300,30 +8307,25 @@ export default function App() {
           </button>}
         </div>
         <div style={{ display: isMobile && !mobileAdminMenuOpen ? "none" : "flex", alignItems: "center", gap: 8, flexWrap: "wrap", justifyContent: isMobile ? "stretch" : "flex-end" }}>
-          <Btn small full={isMobile} primary={tab === "pedidos"} onClick={() => { setTab("pedidos"); setMobileAdminMenuOpen(false); }}>Pedidos</Btn>
-          <Btn small full={isMobile} primary={tab === "edicion" && editTab === "menu"} onClick={() => { setTab("edicion"); setEditTab("menu"); setMobileAdminMenuOpen(false); }}>Menu</Btn>
-          <Btn small full={isMobile} onClick={() => { setAppView("cliente"); setMobileAdminMenuOpen(false); }}>Ver menu</Btn>
+          {!isMobile && <>
+            <Btn small primary={tab === "pedidos"} onClick={() => { setTab("pedidos"); setPanelMoreOpen(false); }}>Pedidos</Btn>
+            <Btn small primary={tab === "edicion" && editTab === "menu"} onClick={() => { setTab("edicion"); setEditTab("menu"); setPanelMoreOpen(false); }}>Menú</Btn>
+            <Btn small onClick={() => { setAppView("cliente"); setPanelMoreOpen(false); }}>Ver menú</Btn>
+            <Btn small primary={panelMoreOpen} onClick={() => setPanelMoreOpen(v => !v)}>Más</Btn>
+          </>}
+          {((!isMobile && panelMoreOpen) || (isMobile && mobileAdminMenuOpen)) && <>
           <Btn small full={isMobile} onClick={() => {
             if (!comercio?.slug) {
               notify("Este comercio no tiene slug para generar el QR.", "error");
               return;
             }
             setMobileAdminMenuOpen(false);
+            setPanelMoreOpen(false);
             setShowMenuQrModal(true);
           }}>QR</Btn>
-          {MESAS_FEATURE_ENABLED && <Btn small full={isMobile} onClick={() => {
-            if (!isMesasFeatureEnabled(comercio)) {
-              notify("El sistema de mesas no esta habilitado para este comercio.", "warning");
-              return;
-            }
-            setMobileAdminMenuOpen(false);
-            setAppView("mesas");
-            if (typeof window !== "undefined") window.history.pushState({}, "", "/mesas");
-            setIsMozoRoute(false);
-            setIsMesasRoute(true);
-          }}>Mesas</Btn>}
-          {tab === "edicion" && <Btn small full={isMobile} primary={!menuEditMode} onClick={() => { setMenuEditMode(v => !v); setMobileAdminMenuOpen(false); }}>{menuEditMode ? "Bloquear edicion" : "Editar"}</Btn>}
+          <Btn small full={isMobile} primary={tab === "edicion" && editTab === "ajustes"} onClick={() => { setTab("edicion"); setEditTab("ajustes"); setMobileAdminMenuOpen(false); setPanelMoreOpen(false); }}>Configuración</Btn>
           <Btn ghost small full={isMobile} onClick={logout}>Salir</Btn>
+          </>}
         </div>
       </div>
     </AppCard>}
@@ -8335,7 +8337,18 @@ export default function App() {
     </div>}
 
 
-    <ResponsiveTabs tabs={TABS} value={tab} onChange={setTab} sx={{ mb: 2.25, maxWidth: isMobile ? "100%" : 560 }} />
+    {tab === "pedidos" && <section aria-label="Resumen operativo" style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr 1fr" : "repeat(4, minmax(0, 1fr))", gap: 9, marginBottom: 16 }}>
+      {[
+        { label: "Pendientes", value: pedidosPendientes.length, detail: pedidosPendientes.length === 1 ? "requiere atención" : "requieren atención", tone: pedidosPendientes.length > 0 ? "#B26A00" : "#315D99" },
+        { label: "En delivery", value: pedidosEnDelivery.length, detail: pedidosEnDelivery.length === 1 ? "pedido en ruta" : "pedidos en ruta", tone: "#087E8B" },
+        { label: "Más antiguo", value: pedidoMasAntiguo ? `${minutosPedidoMasAntiguo} min` : "—", detail: pedidoMasAntiguo ? "pedido activo" : "sin pedidos activos", tone: minutosPedidoMasAntiguo >= 45 ? "#B5453D" : "#315D99" },
+        { label: "Ventas hoy", value: `$ ${totalHoy.toLocaleString("es-AR")}`, detail: `${pedidosHoy.length} pedido${pedidosHoy.length === 1 ? "" : "s"}`, tone: "#17744C" },
+      ].map(metric => <AppCard key={metric.label} sx={{ p: isMobile ? "12px" : "13px 14px", borderColor: "rgba(63,111,181,0.16)" }}>
+        <div style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: .55, fontWeight: 800, color: "var(--color-text-secondary)" }}>{metric.label}</div>
+        <div style={{ marginTop: 5, fontSize: isMobile ? 20 : 22, lineHeight: 1, fontWeight: 850, color: metric.tone }}>{metric.value}</div>
+        <div style={{ marginTop: 6, fontSize: 12, color: "var(--color-text-secondary)" }}>{metric.detail}</div>
+      </AppCard>)}
+    </section>}
 
     {/* PEDIDOS - alertas de opciones activas */}
     {tab === "pedidos" && (() => {
@@ -8383,37 +8396,35 @@ export default function App() {
     </Suspense>}
 
 
-    {tab === "edicion" && <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr 1fr" : "repeat(7, minmax(0, 1fr))", gap: 8, marginBottom: 16 }}>
-      {editTabCards.map(card => {
-        const active = editTab === card.id;
-        return (
-          <button
-            key={card.id}
-            type="button"
-            onClick={() => setEditTab(card.id)}
-            style={{
-              minHeight: 64,
-              border: active ? "1px solid #315D99" : "1px solid var(--color-border-tertiary)",
-              background: active ? "rgba(63,111,181,0.12)" : "rgba(255,255,255,0.86)",
-              color: "var(--color-text-primary)",
-              borderRadius: 8,
-              padding: "9px 10px",
-              cursor: "pointer",
-              textAlign: "left",
-              display: "grid",
-              gap: 4,
-              boxShadow: active ? "0 10px 22px rgba(49,93,153,0.12)" : "none",
-            }}
-          >
-            <span style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, fontSize: 12, fontWeight: 850 }}>
-              {card.label}
-              <span style={{ width: 7, height: 7, borderRadius: 99, background: card.tone === "red" ? "#c45151" : card.tone === "amber" ? "#c97b00" : card.tone === "green" ? "#2f8c54" : "#3f6fb5", flexShrink: 0 }} />
-            </span>
-            <span style={{ fontSize: 11, color: "var(--color-text-secondary)", lineHeight: 1.25 }}>{card.detail}</span>
-          </button>
-        );
-      })}
-    </div>}
+    {tab === "edicion" && <>
+      <AppCard sx={{ p: isMobile ? "12px" : "13px 16px", mb: 1.5, borderColor: menuEditMode ? "#99D9BB" : "#C9D8EF", background: menuEditMode ? "#F0FBF5" : "#F5F8FD" }}>
+        <div style={{ display: "flex", alignItems: isMobile ? "stretch" : "center", justifyContent: "space-between", gap: 12, flexDirection: isMobile ? "column" : "row" }}>
+          <div>
+            <div style={{ fontSize: 14, fontWeight: 850, color: menuEditMode ? "#17744C" : "#244F91" }}>{menuEditMode ? "Edición activada" : "Estás viendo la configuración"}</div>
+            <div style={{ marginTop: 3, fontSize: 12.5, lineHeight: 1.45, color: "var(--color-text-secondary)" }}>{menuEditMode ? "Los cambios se guardan automáticamente. Cuando termines, bloqueá la edición para evitar modificaciones accidentales." : "Podés recorrer todo con tranquilidad. Activá edición solo cuando quieras modificar información, menú u operación."}</div>
+          </div>
+          <Btn small full={isMobile} primary={!menuEditMode} onClick={() => setMenuEditMode(v => !v)}>{menuEditMode ? "Finalizar edición" : "Activar edición"}</Btn>
+        </div>
+      </AppCard>
+      <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(3, minmax(0, 1fr))", gap: 10, marginBottom: 16 }}>
+        {editGroups.map(group => <AppCard key={group.title} sx={{ p: "13px", display: "grid", gap: 10, alignContent: "start" }}>
+          <div>
+            <div style={{ fontSize: 13, fontWeight: 850, color: "var(--color-text-primary)" }}>{group.title}</div>
+            <div style={{ marginTop: 2, fontSize: 11.5, color: "var(--color-text-secondary)", lineHeight: 1.35 }}>{group.detail}</div>
+          </div>
+          <div style={{ display: "grid", gap: 6 }}>
+            {group.tabs.map(card => {
+              const active = editTab === card.id;
+              const tone = card.tone === "red" ? "#c45151" : card.tone === "amber" ? "#c97b00" : card.tone === "green" ? "#2f8c54" : "#3f6fb5";
+              return <button key={card.id} type="button" onClick={() => setEditTab(card.id)} style={{ border: active ? "1px solid #315D99" : "1px solid var(--color-border-tertiary)", background: active ? "rgba(63,111,181,0.10)" : "#fff", color: "var(--color-text-primary)", borderRadius: 8, padding: "9px 10px", cursor: "pointer", textAlign: "left", display: "grid", gap: 3 }}>
+                <span style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, fontSize: 12, fontWeight: 850 }}>{card.label}<span style={{ width: 7, height: 7, borderRadius: 99, background: tone, flexShrink: 0 }} /></span>
+                <span style={{ fontSize: 11, color: "var(--color-text-secondary)", lineHeight: 1.25 }}>{card.detail}</span>
+              </button>;
+            })}
+          </div>
+        </AppCard>)}
+      </div>
+    </>}
 
     {/* MENU */}
     {tab === "edicion" && editTab === "comercio" && <div style={{ display: "grid", gap: 12 }}>
@@ -9367,7 +9378,7 @@ export default function App() {
     {isMobile && <div style={{ position: "fixed", left: 10, right: 10, bottom: 10, zIndex: 80, borderRadius: 10, border: "1px solid rgba(89,62,36,0.16)", background: "rgba(255,255,255,0.96)", boxShadow: "0 16px 38px rgba(75,49,22,0.18)", padding: 8, display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 6 }}>
       {[
         { id: "pedidos", label: "Pedidos", onClick: () => setTab("pedidos"), active: tab === "pedidos" },
-        { id: "menu", label: "Menu", onClick: () => { setTab("edicion"); setEditTab("menu"); }, active: tab === "edicion" && editTab === "menu" },
+        { id: "menu", label: "Menú", onClick: () => { setTab("edicion"); setEditTab("menu"); }, active: tab === "edicion" && editTab === "menu" },
         { id: "cliente", label: "Cliente", onClick: () => setAppView("cliente"), active: false },
         { id: "ajustes", label: "Ajustes", onClick: () => { setTab("edicion"); setEditTab("ajustes"); }, active: tab === "edicion" && editTab === "ajustes" },
       ].map(item => (

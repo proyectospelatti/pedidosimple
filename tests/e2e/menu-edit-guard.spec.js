@@ -4,11 +4,12 @@ import { loginAsSuperAdmin } from './helpers'
 test('edicion de menu protegida y confirmacion al borrar item', async ({ page }) => {
   await loginAsSuperAdmin(page)
   await page.getByRole('button', { name: 'Gestionar' }).first().click()
-  await page.getByRole('tab', { name: 'Edicion' }).click()
+  await page.getByRole('button', { name: 'Menú' }).click()
 
   await expect(page.getByRole('button', { name: '+ Producto' })).toBeDisabled()
 
-  await page.getByRole('button', { name: 'Activar modo edicion' }).click()
+  await page.getByRole('button', { name: 'Activar edición' }).click()
+  await expect(page.getByText('Edición activada')).toBeVisible()
   await expect(page.getByRole('button', { name: '+ Producto' })).toBeEnabled()
 
   const deleteButtons = page.getByTitle('Eliminar producto')

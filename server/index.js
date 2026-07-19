@@ -2957,7 +2957,7 @@ app.post("/api/panel-admin", async (req, res) => {
       const trialEndsAt = addDaysIso(7);
       await query(
         "UPDATE comercios SET subscription_status = 'trial', trial_ends_at = ?, paid_until = NULL, plan_id = ?, billing_amount = 0, billing_currency = 'ARS', subscription_notes = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
-        [formatMysqlDate(trialEndsAt), String(comercio?.planId || "pedidos"), comercioId],
+        [formatMysqlDate(trialEndsAt), "pedidos", comercioId],
       );
       await query(`INSERT INTO panel_users (user_id,role,comercio_id,nombre,usuario,password_hash,password_salt,activo) VALUES (?,?,?,?,?,?,?,1) ON DUPLICATE KEY UPDATE nombre=VALUES(nombre),usuario=VALUES(usuario),password_hash=VALUES(password_hash),password_salt=VALUES(password_salt),activo=1,updated_at=CURRENT_TIMESTAMP`, [`comercio:${comercioId}`, "comercio", comercioId, nombre, usuario, passwordHash, passwordSalt]);
       return ok(res, { comercioId, usuario, trialEndsAt });
@@ -3018,7 +3018,7 @@ app.post("/api/panel-admin", async (req, res) => {
       if (!Number.isFinite(amount) || amount < 0) return fail(res, 400, "Monto de abono invalido.");
       await query(
         "UPDATE comercios SET subscription_status = ?, trial_ends_at = ?, paid_until = ?, plan_id = ?, billing_amount = ?, billing_currency = ?, subscription_notes = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
-        [status, trialEndsAt, paidUntil, String(subscription.planId || "pedidos").slice(0, 64), amount, String(subscription.billingCurrency || "ARS").toUpperCase().slice(0, 3), String(subscription.notes || ""), comercioId],
+        [status, trialEndsAt, paidUntil, "pedidos", amount, String(subscription.billingCurrency || "ARS").toUpperCase().slice(0, 3), String(subscription.notes || ""), comercioId],
       );
       const comercioRow = await queryOne("SELECT * FROM comercios WHERE id = ? LIMIT 1", [comercioId]);
       if (!comercioRow) return fail(res, 404, "Comercio no encontrado.");
