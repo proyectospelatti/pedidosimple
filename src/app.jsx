@@ -1325,15 +1325,15 @@ function stripDisabledPaymentMethods(pagos) {
 function ensureTransferenciaPago(pagos) {
   const list = Array.isArray(pagos) ? pagos : [];
   const idx = list.findIndex(p => normalizeText(p?.metodo) === "transferencia");
-  if (idx >= 0) {
-    const found = list[idx] || {};
-    if (found.metodo === "Transferencia" && found.on === true) return list;
-    const copy = [...list];
-    copy[idx] = { ...found, metodo: "Transferencia", on: true };
-    return copy;
-  }
-  const nextId = Math.max(0, ...list.map(p => Number(p?.id) || 0)) + 1;
-  return [...list, { id: nextId, metodo: "Transferencia", on: true }];
+  if (idx < 0) return list;
+
+  // Transferencia es una opción configurable: no debe reactivarse ni
+  // recrearse automáticamente después de que el comercio la pause o elimine.
+  const found = list[idx] || {};
+  if (found.metodo === "Transferencia") return list;
+  const copy = [...list];
+  copy[idx] = { ...found, metodo: "Transferencia" };
+  return copy;
 }
 function parsePositiveInt(value) {
   const n = Number(value);
