@@ -1285,9 +1285,10 @@ export default function VistaPedidos({
       textTransform: "uppercase",
       color: "var(--color-text-secondary)",
     };
+    const manualFieldStyle = isMobile ? { minHeight: 44 } : {};
 
     return <>
-      <Modal title="Pedido manual" onClose={closeManualModal} size={1180}>
+      <Modal title="Pedido manual" onClose={closeManualModal} size={1180} fullScreenMobile={isMobile}>
         <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "minmax(0, 1.28fr) minmax(360px, .82fr)", gap: isMobile ? 14 : 18, alignItems: "start" }}>
           <div style={{ ...manualPanelStyle, padding: isMobile ? 12 : 14, display: "grid", gap: 12 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
@@ -1301,9 +1302,9 @@ export default function VistaPedidos({
               value={manualBusq}
               onChange={(e) => setManualBusq(e.target.value)}
               placeholder="Buscar por nombre o categoría..."
-              style={{ width: "100%", boxSizing: "border-box" }}
+              style={{ width: "100%", boxSizing: "border-box", ...manualFieldStyle }}
             />
-            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            <div style={{ display: "flex", gap: 6, flexWrap: isMobile ? "nowrap" : "wrap", overflowX: isMobile ? "auto" : "visible", paddingBottom: isMobile ? 2 : 0, scrollbarWidth: "thin" }}>
               {Array.from(new Set(menuActivos.map(i => displayValue(i.cat, "Sin categoría")))).map(cat => (
                 <Chip key={cat} c={manualBusq.toLowerCase() === cat.toLowerCase() ? "blue" : "gray"} small onClick={() => setManualBusq(manualBusq.toLowerCase() === cat.toLowerCase() ? "" : cat)} style={{ cursor: "pointer" }}>{cat}</Chip>
               ))}
@@ -1345,7 +1346,7 @@ export default function VistaPedidos({
                     value={manualTempNombre}
                     onChange={(e) => setManualTempNombre(e.target.value)}
                     placeholder="Nombre (ej: Promo especial)"
-                    style={{ width: "100%", boxSizing: "border-box" }}
+                    style={{ width: "100%", boxSizing: "border-box", ...manualFieldStyle }}
                   />
                   <input
                     type="number"
@@ -1354,22 +1355,22 @@ export default function VistaPedidos({
                     value={manualTempPrecio}
                     onChange={(e) => setManualTempPrecio(e.target.value)}
                     placeholder="Precio"
-                    style={{ width: "100%", boxSizing: "border-box" }}
+                    style={{ width: "100%", boxSizing: "border-box", ...manualFieldStyle }}
                   />
-                  <Btn small primary disabled={!manualTempNombre.trim() || !manualTempPrecio} onClick={() => { addManualTempItem(); setManualShowTempForm(false); }}>
+                  <Btn small primary full={isMobile} disabled={!manualTempNombre.trim() || !manualTempPrecio} onClick={() => { addManualTempItem(); setManualShowTempForm(false); }}>
                     Agregar
                   </Btn>
                 </div>
               </div>
             )}
-            <div style={{ border: "1px solid var(--color-border-secondary)", borderRadius: R, maxHeight: isMobile ? 360 : 500, overflowY: "auto", background: "var(--color-background-secondary)" }}>
+            <div style={{ border: "1px solid var(--color-border-secondary)", borderRadius: R, maxHeight: isMobile ? "38dvh" : 500, minHeight: isMobile ? 120 : undefined, overflowY: "auto", overscrollBehavior: "contain", background: "var(--color-background-secondary)" }}>
               {menuFiltrado.map((item) => {
                 const unidadesActivas = getManualItemUnidadesActivas(item);
                 const precioResumen = unidadesActivas.length > 0
                   ? unidadesActivas.map((unidad) => `${unidad.nombre}: $ ${formatManualMoney(unidad.precio)}`).join(" · ")
                   : `$ ${formatManualMoney(item?.precio || 0)}`;
                 return (
-                  <div key={item.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "11px 12px", borderBottom: "1px solid var(--color-border-tertiary)", background: "var(--color-background-primary)" }}>
+                  <div key={item.id} style={{ display: "flex", flexDirection: isMobile ? "column" : "row", alignItems: isMobile ? "stretch" : "center", gap: 10, padding: "11px 12px", borderBottom: "1px solid var(--color-border-tertiary)", background: "var(--color-background-primary)" }}>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontSize: 13, fontWeight: 600 }}>{displayValue(item.nombre, "Producto")}</div>
                       <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>{displayValue(item.cat, "Sin categoría")} · {precioResumen}</div>
@@ -1379,7 +1380,7 @@ export default function VistaPedidos({
                         </div>
                       )}
                     </div>
-                    <Btn small onClick={() => addManualItem(item)}>Agregar</Btn>
+                    <Btn small full={isMobile} onClick={() => addManualItem(item)}>Agregar</Btn>
                   </div>
                 );
               })}
@@ -1393,9 +1394,9 @@ export default function VistaPedidos({
               <div style={manualSectionTitleStyle}>Datos</div>
               <div style={{ fontSize: 18, fontWeight: 800, marginTop: 2 }}>Cliente y cobro</div>
             </div>
-            <input value={manualCliente} onChange={(e) => setManualCliente(e.target.value)} placeholder="Cliente (ej: Mostrador)" style={{ width: "100%", boxSizing: "border-box" }} />
-            <input value={manualComentario} onChange={(e) => setManualComentario(e.target.value)} placeholder="Comentario (opcional)" style={{ width: "100%", boxSizing: "border-box" }} />
-            <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 132px", gap: 10 }}>
+            <input value={manualCliente} onChange={(e) => setManualCliente(e.target.value)} placeholder="Cliente (ej: Mostrador)" style={{ width: "100%", boxSizing: "border-box", ...manualFieldStyle }} />
+            <input value={manualComentario} onChange={(e) => setManualComentario(e.target.value)} placeholder="Comentario (opcional)" style={{ width: "100%", boxSizing: "border-box", ...manualFieldStyle }} />
+            <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "minmax(0, 1fr) 132px", gap: 10 }}>
               <select
                 value={manualEnvioTipo}
                 onChange={(e) => {
@@ -1405,7 +1406,7 @@ export default function VistaPedidos({
                   if (isRetiro) setManualDireccion("");
                   if (!String(nextTipo || "").toLowerCase().includes("delivery")) setManualDeliveryUserId("");
                 }}
-                style={{ width: "100%", boxSizing: "border-box" }}
+                style={{ width: "100%", boxSizing: "border-box", ...manualFieldStyle }}
               >
                 {enviosActivos.length > 0
                   ? enviosActivos.map((e) => <option key={e.id} value={e.tipo}>{e.tipo}</option>)
@@ -1437,14 +1438,14 @@ export default function VistaPedidos({
                 value={manualDireccion}
                 onChange={(e) => setManualDireccion(e.target.value)}
                 placeholder="Direccion / referencia del cliente"
-                style={{ width: "100%", boxSizing: "border-box" }}
+                style={{ width: "100%", boxSizing: "border-box", ...manualFieldStyle }}
               />
             )}
             {envioEsDelivery && (
               <select
                 value={manualDeliveryUserId}
                 onChange={(e) => setManualDeliveryUserId(e.target.value)}
-                style={{ width: "100%", boxSizing: "border-box" }}
+                style={{ width: "100%", boxSizing: "border-box", ...manualFieldStyle }}
               >
                 <option value="">Seleccionar repartidor...</option>
                 {(deliveryUsers || []).map((u) => (
@@ -1457,7 +1458,7 @@ export default function VistaPedidos({
                 No hay repartidores configurados para asignar este pedido.
               </div>
             )}
-            <select value={manualPagoMetodo} onChange={(e) => setManualPagoMetodo(e.target.value)} style={{ width: "100%", boxSizing: "border-box" }}>
+            <select value={manualPagoMetodo} onChange={(e) => setManualPagoMetodo(e.target.value)} style={{ width: "100%", boxSizing: "border-box", ...manualFieldStyle }}>
               {pagosActivos.length > 0
                 ? pagosActivos.map((p) => <option key={p.id} value={p.metodo}>{p.metodo}</option>)
                 : <option value="Efectivo">Efectivo</option>}
@@ -1471,7 +1472,7 @@ export default function VistaPedidos({
                   value={manualMontoCon}
                   onChange={(e) => setManualMontoCon(e.target.value)}
                   placeholder="Paga con..."
-                  style={{ width: "100%", boxSizing: "border-box" }}
+                  style={{ width: "100%", boxSizing: "border-box", ...manualFieldStyle }}
                 />
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                   <Chip c="gray" small onClick={() => setManualMontoCon(String(total))} style={{ cursor: "pointer" }}>Exacto ($ {formatManualMoney(total)})</Chip>
@@ -1491,7 +1492,7 @@ export default function VistaPedidos({
               </div>
               <Chip c={manualItems.length ? "blue" : "gray"} small>{manualItems.length} items</Chip>
             </div>
-            <div style={{ border: "1px solid var(--color-border-secondary)", borderRadius: R, maxHeight: isMobile ? 240 : 330, overflowY: "auto", background: "var(--color-background-secondary)" }}>
+            <div style={{ border: "1px solid var(--color-border-secondary)", borderRadius: R, maxHeight: isMobile ? "28dvh" : 330, minHeight: isMobile ? 92 : undefined, overflowY: "auto", overscrollBehavior: "contain", background: "var(--color-background-secondary)" }}>
               {manualItems.length === 0 && <div style={{ padding: "22px 14px", fontSize: 13, color: "var(--color-text-secondary)", textAlign: "center" }}>Agrega productos desde la carta para armar el pedido.</div>}
               {manualItems.map((item) => {
                 const lineKey = String(item?.lineKey || item?.mergeKey || item?.itemId);
@@ -1540,7 +1541,7 @@ export default function VistaPedidos({
               {missingDireccion && <div style={{ fontSize: 12, color: "var(--color-text-danger)" }}>Ingresa la direccion para continuar con delivery.</div>}
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 8 }}>
+            <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 8, position: isMobile ? "sticky" : "static", bottom: isMobile ? 0 : undefined, zIndex: isMobile ? 2 : undefined, paddingTop: isMobile ? 10 : 0, paddingBottom: isMobile ? "calc(4px + env(safe-area-inset-bottom))" : 0, background: isMobile ? "var(--color-background-primary)" : "transparent", boxShadow: isMobile ? "0 -8px 18px rgba(15, 23, 42, 0.08)" : "none" }}>
               <Btn full onClick={closeManualModal}>Cancelar</Btn>
               <Btn full primary disabled={!canSave} onClick={() => createManualPedido({ printAfterCreate: false })}>Guardar en historial</Btn>
               <div style={{ gridColumn: isMobile ? "auto" : "1 / -1" }}>

@@ -124,6 +124,7 @@ function normalizeTicketSettings(raw) {
 export function normalizeComercioContacto(contacto) {
   const base = contacto || {};
   const transferencia = base.transferencia || {};
+  const recargoTransferencia = Number(transferencia.recargoPorcentaje || 0);
   return {
     instagram: String(base.instagram || ""),
     telefono: String(base.telefono || ""),
@@ -137,6 +138,7 @@ export function normalizeComercioContacto(contacto) {
       cbu: String(transferencia.cbu || EMPTY_TRANSFERENCIA_INFO.cbu).trim(),
       cuit: String(transferencia.cuit || EMPTY_TRANSFERENCIA_INFO.cuit).trim(),
       whatsappComprobante: String(transferencia.whatsappComprobante || EMPTY_TRANSFERENCIA_INFO.whatsappComprobante).trim(),
+      recargoPorcentaje: Number.isFinite(recargoTransferencia) ? Math.min(100, Math.max(0, Math.round(recargoTransferencia * 100) / 100)) : 0,
     },
     ticket: normalizeTicketSettings(base.ticket),
     menuCategorias: Array.isArray(base.menuCategorias) ? base.menuCategorias : [],

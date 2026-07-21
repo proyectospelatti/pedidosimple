@@ -669,7 +669,6 @@ export default function VistaCliente({
         : (deliveryHorariosHoyLabel ? `Ahora mismo no hay delivery disponible por horario. Hoy: ${deliveryHorariosHoyLabel}` : "Ahora mismo no hay delivery disponible por horario.");
   const envioSelActual = envioSel ? enviosActivos.find((e) => e.id === envioSel.id) || null : null;
   const envioSeleccionado = envioSelActual || envioSel || null;
-  const total = Math.max(0, subtotal - descuentoCupon) + Number(envioSeleccionado?.costo ?? 0);
   const pagoEsEfectivo = normalizeText(pagoSel?.metodo) === "efectivo";
   const pagoEsMercadoPago = normalizeText(pagoSel?.metodo) === "mercado pago";
   const comercioAceptaMercadoPago = (comercio.pagos || []).some((p) => p.on && normalizeText(p?.metodo) === "mercado pago");
@@ -678,6 +677,11 @@ export default function VistaCliente({
     return key === "transferencia" || key.includes("transfer");
   };
   const pagoEsTransferencia = isTransferenciaMetodo(pagoSel?.metodo);
+  const transferenciaBase = comercio.contacto?.transferencia || {};
+  const recargoTransferenciaPorcentaje = Math.min(100, Math.max(0, Number(transferenciaBase.recargoPorcentaje || 0)));
+  const totalBase = Math.max(0, subtotal - descuentoCupon) + Number(envioSeleccionado?.costo ?? 0);
+  const recargoTransferencia = pagoEsTransferencia ? Math.round(totalBase * recargoTransferenciaPorcentaje) / 100 : 0;
+  const total = totalBase + recargoTransferencia;
   const montoEfectivo = Number(efectivoCon || 0);
   const montoEfectivoValido = !pagoEsEfectivo || (Number.isFinite(montoEfectivo) && montoEfectivo >= total);
   const mercadoPagoConfigurado = mercadoPagoConfigState.enabled === true;
@@ -691,6 +695,7 @@ export default function VistaCliente({
     cbu: String(transferencia?.cbu || "").trim(),
     cuit: String(transferencia?.cuit || "").trim(),
     whatsappComprobante: String(transferencia?.whatsappComprobante || "").trim(),
+    recargoPorcentaje: recargoTransferenciaPorcentaje,
   };
   const transferenciaConfigurada = Boolean(
     transferenciaInfo.alias ||
@@ -1323,6 +1328,10 @@ export default function VistaCliente({
         <span style={{ color: T.textSec }}>{envioSeleccionado.tipo}</span>
         <span style={{ fontWeight: 750 }}>{envioCosto === 0 ? "Gratis" : `$ ${formatMoney(envioCosto)}`}</span>
       </div>}
+      {includeEnvio && pagoEsTransferencia && recargoTransferencia > 0 && <div style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: 13, color: T.textSec, padding: "3px 0" }}>
+        <span>Recargo por transferencia ({recargoTransferenciaPorcentaje}%)</span>
+        <span style={{ fontWeight: 750 }}>+ $ {formatMoney(recargoTransferencia)}</span>
+      </div>}
       <Divider m="10px 0" />
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12 }}>
         <span style={{ fontSize: 14, color: T.textSec }}>Total</span>
@@ -1905,6 +1914,7 @@ export default function VistaCliente({
         {transferenciaInfo.alias && <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 13, padding: "2px 0" }}><span style={{ color: T.textSec }}>Alias</span><span style={{ textAlign: "right" }}>{transferenciaInfo.alias}</span></div>}
         {transferenciaInfo.cbu && <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 13, padding: "2px 0" }}><span style={{ color: T.textSec }}>CBU</span><span style={{ textAlign: "right" }}>{transferenciaInfo.cbu}</span></div>}
         {transferenciaInfo.cuit && <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 13, padding: "2px 0" }}><span style={{ color: T.textSec }}>CUIT</span><span style={{ textAlign: "right" }}>{transferenciaInfo.cuit}</span></div>}
+        {recargoTransferencia > 0 && <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 13, color: T.textSec, padding: "6px 0 2px", borderTop: `1px solid ${T.cardBorder}` }}><span>Recargo por transferencia ({recargoTransferenciaPorcentaje}%)</span><span style={{ fontWeight: 750 }}>+ $ {formatMoney(recargoTransferencia)}</span></div>}
         {transferenciaWhatsapp && <div style={{ marginTop: 8 }}>
           <a href={transferenciaWhatsapp} target="_blank" rel="noreferrer" style={{ fontSize: 13, textDecoration: "none", color: "#085041", fontWeight: 600 }}>
             Enviar comprobante por WhatsApp
@@ -1934,7 +1944,7 @@ export default function VistaCliente({
           : pagoEsMercadoPago
             ? { ...pagoSel, estado: "pendiente_acreditacion", mpPaymentStatus: "pending", ...(cuponPedido ? { cupon: cuponPedido, descuentoCupon: descuentoCuponPedido } : {}) }
           : pagoEsTransferencia
-            ? { ...pagoSel, transferencia: transferenciaInfo, comprobanteWhatsapp: transferenciaWhatsapp, estado: "pendiente_comprobante", ...(cuponPedido ? { cupon: cuponPedido, descuentoCupon: descuentoCuponPedido } : {}) }
+            ? { ...pagoSel, transferencia: transferenciaInfo, comprobanteWhatsapp: transferenciaWhatsapp, recargoPorcentaje: recargoTransferenciaPorcentaje, recargoMonto: recargoTransferencia, estado: "pendiente_comprobante", ...(cuponPedido ? { cupon: cuponPedido, descuentoCupon: descuentoCuponPedido } : {}) }
             : { ...pagoSel, ...(cuponPedido ? { cupon: cuponPedido, descuentoCupon: descuentoCuponPedido } : {}) };
         const comentario = String(comentarioPedido || "").trim();
         const result = await onNuevoPedido({ comercioId: comercio.id, estado: "pendiente", hora: new Date().toISOString(),

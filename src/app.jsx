@@ -80,7 +80,6 @@ import LockRoundedIcon from "@mui/icons-material/LockRounded";
 import VisibilityRoundedIcon from "@mui/icons-material/VisibilityRounded";
 import VisibilityOffRoundedIcon from "@mui/icons-material/VisibilityOffRounded";
 import ArrowForwardRoundedIcon from "@mui/icons-material/ArrowForwardRounded";
-import SimpleChatbot from "./ui/SimpleChatbot";
 
 // Se mantiene el codigo de mesas para una futura etapa, pero no se expone
 // ni permite acceder mientras la funcionalidad esta pausada.
@@ -453,12 +452,14 @@ function getComercioSupportUrl(comercio, topic = "") {
 
 function sanitizeTransferenciaInfo(raw) {
   const base = raw || {};
+  const recargoRaw = Number(base.recargoPorcentaje || 0);
   return {
     titular: String(base.titular || "").trim(),
     alias: String(base.alias || "").trim(),
     cbu: String(base.cbu || "").trim(),
     cuit: String(base.cuit || "").trim(),
     whatsappComprobante: String(base.whatsappComprobante || "").trim(),
+    recargoPorcentaje: Number.isFinite(recargoRaw) ? Math.min(100, Math.max(0, Math.round(recargoRaw * 100) / 100)) : 0,
   };
 }
 
@@ -2473,7 +2474,7 @@ function TransferenciaPagosPanel({ comercio, onSave, editEnabled = true }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(() => sanitizeTransferenciaInfo(comercio?.contacto?.transferencia));
   const transferencia = sanitizeTransferenciaInfo(comercio?.contacto?.transferencia);
-  const hasTransferInfo = Boolean(transferencia.titular || transferencia.alias || transferencia.cbu || transferencia.cuit || transferencia.whatsappComprobante);
+  const hasTransferInfo = Boolean(transferencia.titular || transferencia.alias || transferencia.cbu || transferencia.cuit || transferencia.whatsappComprobante || transferencia.recargoPorcentaje > 0);
   const whatsappComprobanteUrl = getWhatsAppComprobanteUrl(
     transferencia.whatsappComprobante,
     `Hola! Te envio el comprobante de transferencia para ${comercio?.nombre || "el pedido"}.`,
@@ -2504,6 +2505,7 @@ function TransferenciaPagosPanel({ comercio, onSave, editEnabled = true }) {
         {transferencia.alias && <div style={{ fontSize: 13 }}><span style={{ color: "var(--color-text-secondary)" }}>Alias: </span><span>{transferencia.alias}</span></div>}
         {transferencia.cbu && <div style={{ fontSize: 13 }}><span style={{ color: "var(--color-text-secondary)" }}>CBU/CVU: </span><span>{transferencia.cbu}</span></div>}
         {transferencia.cuit && <div style={{ fontSize: 13 }}><span style={{ color: "var(--color-text-secondary)" }}>CUIT: </span><span>{transferencia.cuit}</span></div>}
+        {transferencia.recargoPorcentaje > 0 && <div style={{ fontSize: 13 }}><span style={{ color: "var(--color-text-secondary)" }}>Recargo transferencia: </span><span>{transferencia.recargoPorcentaje}%</span></div>}
         {whatsappComprobanteUrl && <div>
           <InfoActionLink
             href={whatsappComprobanteUrl}
@@ -2545,6 +2547,20 @@ function TransferenciaPagosPanel({ comercio, onSave, editEnabled = true }) {
         placeholder="WhatsApp para comprobantes (link o numero)"
         style={{ width: "100%", boxSizing: "border-box" }}
       />
+      <label style={{ display: "grid", gap: 5, fontSize: 12, color: "var(--color-text-secondary)" }}>
+        Recargo por transferencia (%)
+        <input
+          type="number"
+          min="0"
+          max="100"
+          step="0.01"
+          value={draft.recargoPorcentaje ?? 0}
+          onChange={e => setDraft(d => ({ ...sanitizeTransferenciaInfo(d), recargoPorcentaje: e.target.value }))}
+          placeholder="0"
+          style={{ width: "100%", boxSizing: "border-box" }}
+        />
+        <span style={{ fontSize: 11 }}>Se suma al total del pedido solo cuando el cliente elige Transferencia.</span>
+      </label>
       <div style={{ display: "flex", gap: 8 }}>
         <Btn primary full onClick={() => {
           const cleaned = sanitizeTransferenciaInfo(draft);
@@ -8753,7 +8769,6 @@ export default function App() {
   ];
 
   return withToasts(<div style={{ padding: isMobile ? "14px 0 96px" : "22px 0 34px", width: "100%", maxWidth: 1500, margin: "0 auto", boxSizing: "border-box" }}>
-    <SimpleChatbot supportUrl={getComercioSupportUrl(comercio, "consulta desde el chatbot")} />
     {renderModal()}
     {renderMenuQrModal()}
     {renderConfirmActionModal()}
