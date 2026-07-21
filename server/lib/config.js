@@ -23,6 +23,11 @@ export const config = {
     privateKey: String(process.env.WEB_PUSH_VAPID_PRIVATE_KEY || "").trim(),
     subject: String(process.env.WEB_PUSH_VAPID_SUBJECT || "mailto:admin@pedidosimple.online").trim(),
   },
+  gemini: {
+    apiKey: String(process.env.GEMINI_API_KEY || "").trim(),
+    model: String(process.env.GEMINI_MODEL || "gemini-3.5-flash").trim(),
+    timeoutMs: Number(process.env.GEMINI_TIMEOUT_MS || 15000),
+  },
 };
 
 export function hasMysqlConfig() {

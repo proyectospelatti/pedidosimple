@@ -1918,6 +1918,39 @@ app.get("/api/health", async (_req, res) => {
   }
 });
 
+app.post("/api/chatbot", async (req, res) => {
+  const apiKey = String(config.gemini?.apiKey || "").trim();
+  if (!apiKey) return fail(res, 503, "El chatbot de IA no está configurado todavía.");
+  const rawMessages = Array.isArray(req.body?.messages) ? req.body.messages : [];
+  const messages = rawMessages.slice(-10).map((message) => ({
+    role: message?.role === "assistant" ? "model" : "user",
+    parts: [{ text: String(message?.text || "").trim().slice(0, 1200) }],
+  })).filter((message) => message.parts[0].text);
+  const question = String(req.body?.message || "").trim().slice(0, 1200);
+  if (!question) return fail(res, 400, "Escribí una consulta para continuar.");
+  const systemPrompt = "Sos el asistente de soporte de PedidoSimple, una plataforma argentina para menús digitales, pedidos online, delivery, retiro, pagos y cupones. Respondé siempre en español rioplatense, con claridad y en pocas líneas. No inventes precios, estados de cuenta ni datos privados. Si no sabés algo, recomendá contactar soporte por WhatsApp. No ejecutes acciones ni solicites contraseñas.";
+  const contents = [{ role: "user", parts: [{ text: `${systemPrompt}\n\nConsulta actual: ${question}` }] }, ...messages.filter((message) => message.parts[0].text !== question)];
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), Math.max(5000, config.gemini.timeoutMs || 15000));
+  try {
+    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.gemini.model)}:generateContent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+      body: JSON.stringify({ contents, generationConfig: { temperature: 0.35, maxOutputTokens: 240 } }),
+      signal: controller.signal,
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) return fail(res, 502, "No se pudo consultar el asistente.", payload?.error?.message || null);
+    const answer = payload?.candidates?.[0]?.content?.parts?.map((part) => part?.text || "").join("").trim();
+    if (!answer) return fail(res, 502, "El asistente no devolvió una respuesta.");
+    return ok(res, { answer });
+  } catch (error) {
+    return fail(res, error?.name === "AbortError" ? 504 : 502, "El asistente no está disponible en este momento.");
+  } finally {
+    clearTimeout(timeout);
+  }
+});
+
 app.get("/api/public/comercios/:slug", async (req, res) => {
   if (!dbReady()) return fail(res, 500, "Falta configurar MySQL.");
   try {

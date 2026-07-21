@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import SimpleChatbot from "./ui/SimpleChatbot";
 
 const SUPPORT_URL = "https://wa.me/542352487435?text=Hola%2C%20quiero%20conocer%20PedidoSimple.";
 
@@ -133,5 +134,6 @@ export default function Landing() {
     <Header />
     <main><Hero /><Intro /><MenuDigital /><Plan /><Faq /><Closing /></main>
     <Footer />
+    <SimpleChatbot supportUrl={SUPPORT_URL} />
   </div>;
 }

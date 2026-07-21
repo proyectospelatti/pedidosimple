@@ -80,6 +80,7 @@ import LockRoundedIcon from "@mui/icons-material/LockRounded";
 import VisibilityRoundedIcon from "@mui/icons-material/VisibilityRounded";
 import VisibilityOffRoundedIcon from "@mui/icons-material/VisibilityOffRounded";
 import ArrowForwardRoundedIcon from "@mui/icons-material/ArrowForwardRounded";
+import SimpleChatbot from "./ui/SimpleChatbot";
 
 // Se mantiene el codigo de mesas para una futura etapa, pero no se expone
 // ni permite acceder mientras la funcionalidad esta pausada.
@@ -8752,6 +8753,7 @@ export default function App() {
   ];
 
   return withToasts(<div style={{ padding: isMobile ? "14px 0 96px" : "22px 0 34px", width: "100%", maxWidth: 1500, margin: "0 auto", boxSizing: "border-box" }}>
+    <SimpleChatbot supportUrl={getComercioSupportUrl(comercio, "consulta desde el chatbot")} />
     {renderModal()}
     {renderMenuQrModal()}
     {renderConfirmActionModal()}
