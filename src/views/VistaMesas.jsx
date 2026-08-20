@@ -303,11 +303,28 @@ function getMesaItemSectorLabel(sector) {
   return MENU_SECTOR_ENTRIES.find((entry) => entry.id === normalizeMesaItemSector(sector))?.label || "Cocina";
 }
 
+function getMesaItemUnidadesActivas(item) {
+  return (Array.isArray(item?.unidades) ? item.unidades : [])
+    .filter((unidad) => unidad?.on !== false && Number(unidad?.precio || 0) > 0)
+    .map((unidad, index) => ({
+      id: Number(unidad?.id || index + 1),
+      nombre: String(unidad?.nombre || `Variedad ${index + 1}`).trim(),
+      precio: Number(unidad?.precio || 0),
+    }));
+}
+
+function getMesaItemDisplayName(item) {
+  const nombre = String(item?.nombre || "Producto");
+  const unidad = String(item?.unidad?.nombre || "").trim();
+  return unidad ? `${nombre} (${unidad})` : nombre;
+}
+
 function getItemMergeKey(item) {
   return JSON.stringify({
     sourceItemId: item?.sourceItemId || null,
     nombre: String(item?.nombre || ""),
     precio: Number(item?.precio || 0),
+    unidad: item?.unidad ? `${item.unidad.id || ""}:${item.unidad.nombre || ""}` : "",
     esTemporario: item?.esTemporario === true,
     observacion: String(item?.observacion || "").trim(),
     cargadoPorUsuario: String(item?.cargadoPorUsuario || ""),
@@ -467,14 +484,24 @@ function isMesaLockActive(lock) {
 }
 
 function getMesasLocalKeys(comercioId) {
-  if (!comercioId) return { layoutKey: null, cuentasKey: null, historialKey: null, objetosKey: null, planoKey: null };
+  if (!comercioId) return { layoutKey: null, cuentasKey: null, historialKey: null, objetosKey: null, planoKey: null, pendingKey: null };
   return {
     layoutKey: `mesas_layout_${comercioId}`,
     cuentasKey: `mesas_cuentas_${comercioId}`,
     historialKey: `mesas_historial_${comercioId}`,
     objetosKey: `mesas_objetos_${comercioId}`,
     planoKey: `mesas_plano_${comercioId}`,
+    pendingKey: `mesas_pending_sync_${comercioId}`,
   };
+}
+
+function isMesasConnectionError(error) {
+  const status = Number(error?.status || 0);
+  const message = String(error?.message || "").toLowerCase();
+  return status === 0
+    || message.includes("backend http no configurado")
+    || message.includes("failed to fetch")
+    || message.includes("no se pudo conectar");
 }
 
 function getMesaTabOwnerId() {
@@ -557,6 +584,46 @@ function writeMesasLocalState(comercioId, state) {
   }
 }
 
+function readMesasPendingState(comercioId) {
+  if (typeof window === "undefined" || !comercioId) return null;
+  const { pendingKey } = getMesasLocalKeys(comercioId);
+  try {
+    const raw = pendingKey ? window.localStorage.getItem(pendingKey) : null;
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed?.state) return null;
+    return {
+      state: normalizeMesasStatePayload(parsed.state),
+      savedAt: String(parsed.savedAt || ""),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeMesasPendingState(comercioId, state) {
+  if (typeof window === "undefined" || !comercioId) return;
+  const { pendingKey } = getMesasLocalKeys(comercioId);
+  try {
+    window.localStorage.setItem(pendingKey, JSON.stringify({
+      state: normalizeMesasStatePayload(state),
+      savedAt: new Date().toISOString(),
+    }));
+  } catch {
+    // La cache principal sigue siendo el respaldo si el almacenamiento esta lleno.
+  }
+}
+
+function clearMesasPendingState(comercioId) {
+  if (typeof window === "undefined" || !comercioId) return;
+  const { pendingKey } = getMesasLocalKeys(comercioId);
+  try {
+    if (pendingKey) window.localStorage.removeItem(pendingKey);
+  } catch {
+    // ignore
+  }
+}
+
 function createMobileMesaSections(esMozo) {
   return {
     info: false,
@@ -587,6 +654,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   const remoteSyncInFlightRef = useRef(false);
   const layoutInteractionRef = useRef(false);
   const mesasPresenceEnabledRef = useRef(true);
+  const isOnlineRef = useRef(typeof navigator === "undefined" ? true : navigator.onLine);
   const actorOwnerKey = useMemo(() => {
     const parts = [actor?.role || "panel", actor?.id ?? actor?.usuario ?? "anon"];
     return parts.join(":");
@@ -621,6 +689,8 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   const [historial, setHistorial] = useState(() => readMesasLocalState(cId).historial);
   const [mesasHydrated, setMesasHydrated] = useState(false);
   const [mesasPresence, setMesasPresence] = useState([]);
+  const [isOnline, setIsOnline] = useState(isOnlineRef.current);
+  const [hasPendingOfflineSync, setHasPendingOfflineSync] = useState(() => Boolean(readMesasPendingState(cId)));
   const loadWarnedRef = useRef(false);
   const saveWarnedRef = useRef(false);
   const saveTimerRef = useRef(null);
@@ -647,6 +717,28 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       else if (typeof onBackRef.current === "function") onBackRef.current();
     }, 250);
   }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const updateConnection = () => {
+      const online = navigator.onLine;
+      isOnlineRef.current = online;
+      setIsOnline(online);
+      if (!online || !cId || !mesasHydrated) return;
+      const pending = readMesasPendingState(cId);
+      if (pending?.state) {
+        setHasPendingOfflineSync(true);
+        persistMesasState(pending.state, { allowDuringEdit: true });
+      }
+    };
+    updateConnection();
+    window.addEventListener("online", updateConnection);
+    window.addEventListener("offline", updateConnection);
+    return () => {
+      window.removeEventListener("online", updateConnection);
+      window.removeEventListener("offline", updateConnection);
+    };
+  }, [cId, mesasHydrated]);
 
   useEffect(() => {
     if (!cId) {
@@ -679,7 +771,9 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     mesasAuthErrorHandledRef.current = false;
     suppressNextSaveRef.current = false;
     mesasPresenceEnabledRef.current = true;
-    const localState = readMesasLocalState(cId);
+    const pendingLocal = readMesasPendingState(cId);
+    const localState = pendingLocal?.state || readMesasLocalState(cId);
+    setHasPendingOfflineSync(Boolean(pendingLocal));
     setMesas(localState.mesas);
     setCuentas(localState.cuentas);
     setHistorial(localState.historial);
@@ -693,10 +787,43 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
 
     let cancelled = false;
     (async () => {
+      if (!isOnlineRef.current) {
+        setMesasHydrated(true);
+        return;
+      }
+      if (pendingLocal?.state) {
+        const { data: savedData, error: saveError } = await upsertMesasState(cId, pendingLocal.state);
+        if (cancelled) return;
+        if (!saveError) {
+          const syncedState = normalizeMesasStatePayload(savedData || pendingLocal.state);
+          clearMesasPendingState(cId);
+          setHasPendingOfflineSync(false);
+          localDirtyRef.current = false;
+          remoteUpdatedAtRef.current = String(savedData?.updatedAt || "").trim();
+          suppressNextSaveRef.current = true;
+          setMesas(syncedState.mesas);
+          setCuentas(syncedState.cuentas);
+          setHistorial(syncedState.historial);
+          setObjetosPlano(Array.isArray(syncedState.objetos) ? syncedState.objetos : []);
+          setPlanoWidth(clamp(Number(syncedState?.plano?.width) || PLANO_DEFAULT_WIDTH, PLANO_MIN_WIDTH, PLANO_MAX_WIDTH));
+          setPlanoHeight(clamp(Number(syncedState?.plano?.height) || PLANO_DEFAULT_HEIGHT, PLANO_MIN_HEIGHT, PLANO_MAX_HEIGHT));
+          writeMesasLocalState(cId, syncedState);
+          mesasStateRef.current = syncedState;
+          setMesasHydrated(true);
+          return;
+        }
+        if (Number(saveError?.status || 0) === 401 || Number(saveError?.status || 0) === 403) {
+          handleMesasAuthError();
+          setMesasHydrated(true);
+          return;
+        }
+        if (isMesasConnectionError(saveError)) setIsOnline(false);
+      }
       const { data, error } = await fetchMesasState(cId);
       if (cancelled) return;
       if (error) {
         const status = Number(error?.status || 0);
+        if (isMesasConnectionError(error)) setIsOnline(false);
         if (status === 401 || status === 403) {
           handleMesasAuthError();
           setMesasHydrated(true);
@@ -773,6 +900,8 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       return;
     }
     localDirtyRef.current = true;
+    writeMesasPendingState(cId, nextState);
+    setHasPendingOfflineSync(true);
 
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current);
@@ -815,6 +944,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   const [reservaDraft, setReservaDraft] = useState({ nombre: "", telefono: "", hora: "", personas: "2", notas: "" });
   const [personalizandoMesaId, setPersonalizandoMesaId] = useState(null);
   const [personalizandoItem, setPersonalizandoItem] = useState(null);
+  const [personalizandoUnidad, setPersonalizandoUnidad] = useState(null);
   const [ingredientesDraft, setIngredientesDraft] = useState({});
   const [itemObservacionDraft, setItemObservacionDraft] = useState("");
   const [cobroMesaId, setCobroMesaId] = useState(null);
@@ -981,6 +1111,8 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       return;
     }
     localDirtyRef.current = true;
+    writeMesasPendingState(cId, nextState);
+    setHasPendingOfflineSync(true);
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
@@ -1332,6 +1464,16 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       return true;
     }
     const normalized = normalizeMesasStatePayload(nextState || {});
+    writeMesasLocalState(cId, normalized);
+    writeMesasPendingState(cId, normalized);
+    setHasPendingOfflineSync(true);
+    localDirtyRef.current = true;
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      isOnlineRef.current = false;
+      setIsOnline(false);
+      persistQueuedStateRef.current = null;
+      return true;
+    }
     persistQueuedStateRef.current = normalized;
     if (persistLoopRunningRef.current && persistLoopPromiseRef.current) {
       if (allowDuringEdit) {
@@ -1355,13 +1497,22 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         persistQueuedStateRef.current = null;
         let saved = false;
         let authDenied = false;
+        let networkUnavailable = false;
+        let savedData = null;
         for (let attempt = 0; attempt < MESAS_PERSIST_RETRIES; attempt += 1) {
-          const { error } = await upsertMesasState(cId, stateToSave);
+          const { data, error } = await upsertMesasState(cId, stateToSave);
           if (!error) {
             saved = true;
+            savedData = data;
+            isOnlineRef.current = true;
+            setIsOnline(true);
             break;
           }
           const status = Number(error?.status || 0);
+          if (isMesasConnectionError(error)) {
+            networkUnavailable = true;
+            setIsOnline(false);
+          }
           if (status === 401 || status === 403) {
             authDenied = true;
             break;
@@ -1377,7 +1528,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         }
         if (!saved) {
           if (!saveWarnedRef.current && typeof notifyRef.current === "function") {
-            notifyRef.current("No se pudo guardar mesas en la base. Reintentando en segundo plano.", "error");
+            notifyRef.current("Sin conexion con la base. Los cambios quedaron guardados en este dispositivo.", "warning");
             saveWarnedRef.current = true;
           }
           persistQueuedStateRef.current = persistQueuedStateRef.current || stateToSave;
@@ -1386,15 +1537,18 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
               persistRetryTimerRef.current = null;
               const pending = persistQueuedStateRef.current;
               if (pending) persistMesasState(pending, { allowDuringEdit });
-            }, MESAS_PERSIST_RETRY_DELAY_MS);
+            }, Math.max(2000, MESAS_PERSIST_RETRY_DELAY_MS));
           }
-          success = false;
+          success = networkUnavailable || (typeof navigator !== "undefined" && navigator.onLine === false);
           break;
         }
         if (!persistQueuedStateRef.current) {
+          remoteUpdatedAtRef.current = String(savedData?.updatedAt || remoteUpdatedAtRef.current || "").trim();
           localDirtyRef.current = false;
           localMutationBarrierUntilRef.current = 0;
           saveWarnedRef.current = false;
+          clearMesasPendingState(cId);
+          setHasPendingOfflineSync(false);
         }
       }
       persistLoopRunningRef.current = false;
@@ -1446,6 +1600,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     if (layoutEditModeRef.current) return undefined;
 
     const syncRemoteMesas = async (force = false) => {
+      if (typeof navigator !== "undefined" && navigator.onLine === false) return;
       if (remoteSyncInFlightRef.current) return;
       if (layoutEditModeRef.current) return;
       if (layoutInteractionRef.current) return;
@@ -1455,12 +1610,14 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         const { data, error } = await fetchMesasState(cId);
         if (error) {
           const status = Number(error?.status || 0);
+          if (isMesasConnectionError(error)) setIsOnline(false);
           if (status === 401 || status === 403) {
             handleMesasAuthError();
           }
           return;
         }
         if (!data) return;
+        setIsOnline(true);
 
         const nextUpdatedAt = String(data?.updatedAt || "").trim();
         if (!force && nextUpdatedAt && remoteUpdatedAtRef.current && nextUpdatedAt === remoteUpdatedAtRef.current) {
@@ -1501,6 +1658,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
 
   const syncMesasPresence = useCallback(async (mode = "heartbeat") => {
     if (!cId || !mesasHydrated || !mesasPresenceEnabledRef.current) return;
+    if (typeof navigator !== "undefined" && navigator.onLine === false) return;
     const payload = {
       sessionKey: presenceSessionKey,
       view: vistaRef.current,
@@ -1610,6 +1768,20 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   }, []);
   const refreshMesaLock = async (mesaId) => {
     if (!cId || !mesaId) return false;
+    const applyOfflineLock = () => {
+      patchMesaLockLocal(mesaId, {
+        ownerKey: actorOwnerKey,
+        ownerLabel: actorOwnerLabel,
+        ownerTab: tabOwnerRef.current,
+        takenAt: new Date().toISOString(),
+        expiresAt: new Date(Date.now() + MESA_LOCK_TTL_MS).toISOString(),
+      });
+      return true;
+    };
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      setIsOnline(false);
+      return applyOfflineLock();
+    }
     const { data, error } = await acquireMesaLock(cId, {
       mesaId,
       ownerKey: actorOwnerKey,
@@ -1618,6 +1790,10 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       ttlMs: MESA_LOCK_TTL_MS,
     });
     if (error) {
+      if (isMesasConnectionError(error)) {
+        setIsOnline(false);
+        return applyOfflineLock();
+      }
       const otherLock = normalizeMesaLock(error?.details?.lock);
       if (otherLock && typeof notify === "function") {
         notify(`Mesa en uso por ${otherLock.ownerLabel}.`, "warning");
@@ -1627,6 +1803,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       }
       return false;
     }
+    setIsOnline(true);
     patchMesaLockLocal(mesaId, data?.lock || {
       ownerKey: actorOwnerKey,
       ownerLabel: actorOwnerLabel,
@@ -1639,6 +1816,10 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   const unlockMesa = async (mesaId, options = {}) => {
     if (!cId || !mesaId) return;
     const applyState = options.applyState !== false;
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      if (applyState) patchMesaLockLocal(mesaId, null);
+      return;
+    }
     const { data } = await releaseMesaLock(cId, {
       mesaId,
       ownerKey: actorOwnerKey,
@@ -1913,6 +2094,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         nombre: item.nombre,
         precio: Number(item.precio || 0),
         basePrecio: Number((item.basePrecio ?? item.precio) || 0),
+        unidad: item.unidad ? { ...item.unidad } : null,
         qty: Math.max(1, Number(item.qty || 1)),
         esTemporario,
         observacion: item.observacion || "",
@@ -2215,7 +2397,8 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     if (!ensureMesaPermission(mesaId, "cargar productos en esta mesa")) return;
     if (!item) return;
     const tieneIngredientes = Array.isArray(item.ingredientes) && item.ingredientes.length > 0;
-    if (!tieneIngredientes) {
+    const unidadesActivas = getMesaItemUnidadesActivas(item);
+    if (!tieneIngredientes && unidadesActivas.length === 0) {
       agregarItemCuenta(mesaId, {
         id: nextItemId(mesaId),
         sourceItemId: item.id,
@@ -2230,6 +2413,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     }
     setPersonalizandoMesaId(mesaId);
     setPersonalizandoItem(item);
+    setPersonalizandoUnidad(unidadesActivas[0] || null);
     setIngredientesDraft(getDefaultIngredientSelection(item));
     setItemObservacionDraft("");
   };
@@ -2245,12 +2429,14 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       return;
     }
     const extraTotal = seleccionados.reduce((acc, ingrediente) => acc + (Number(ingrediente.extra || 0) || 0), 0);
+    const precioBase = Number(personalizandoUnidad?.precio ?? personalizandoItem.precio ?? 0);
     agregarItemCuenta(personalizandoMesaId, {
       id: nextItemId(personalizandoMesaId),
       sourceItemId: personalizandoItem.id,
       nombre: personalizandoItem.nombre,
-      precio: Number(personalizandoItem.precio || 0) + extraTotal,
-      basePrecio: Number(personalizandoItem.precio || 0),
+      precio: precioBase + extraTotal,
+      basePrecio: precioBase,
+      unidad: personalizandoUnidad ? { ...personalizandoUnidad } : null,
       qty: 1,
       observacion: itemObservacionDraft.trim(),
       ingredientes: seleccionados,
@@ -2258,6 +2444,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     }, false);
     setPersonalizandoMesaId(null);
     setPersonalizandoItem(null);
+    setPersonalizandoUnidad(null);
     setIngredientesDraft({});
     setItemObservacionDraft("");
   };
@@ -2417,7 +2604,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       const cargadoPor = String(item?._cargadoPor || "");
       return `
       <div class="item">
-        <div class="row strong"><span>${esc(item.nombre)}</span><span>x${esc(item.qty)}</span></div>
+        <div class="row strong"><span>${esc(getMesaItemDisplayName(item))}</span><span>x${esc(item.qty)}</span></div>
         ${Number(item.qty || 0) > 1 ? `<div class="row muted"><span>Unitario</span><span>$ ${formatMoney(item.precio)}</span></div>` : ""}
         ${ingredientesResumen ? `<div class="muted">${esc(ingredientesResumen)}</div>` : ""}
         ${ingredientesQuitadosResumen ? `<div class="muted">Sin: ${esc(ingredientesQuitadosResumen)}</div>` : ""}
@@ -2501,7 +2688,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       const cargadoPor = String(item?._cargadoPor || "");
       return `
       <div class="item">
-        <div class="row strong"><span>${esc(item.nombre)}</span><span>x${esc(item.qty)}</span></div>
+        <div class="row strong"><span>${esc(getMesaItemDisplayName(item))}</span><span>x${esc(item.qty)}</span></div>
         ${ingredientesResumen ? `<div class="muted">${esc(ingredientesResumen)}</div>` : ""}
         ${ingredientesQuitadosResumen ? `<div class="muted">Sin: ${esc(ingredientesQuitadosResumen)}</div>` : ""}
         ${observacion ? `<div class="muted">Obs: ${esc(observacion)}</div>` : ""}
@@ -2566,7 +2753,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       .replace(/'/g, "&#39;");
     const rows = historialFiltrado.map((entry) => {
       const items = (entry.items || []).map((item) => {
-        const detalles = [item.nombre, `x${item.qty}`];
+        const detalles = [getMesaItemDisplayName(item), `x${item.qty}`];
         const ingredientes = getIngredientesResumen(item.ingredientes || []);
         const ingredientesQuitados = getIngredientesQuitadosResumen(item.ingredientesQuitados || []);
         if (ingredientes) detalles.push(`(${ingredientes})`);
@@ -2696,7 +2883,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       const items = (entry.items || []).map((item) => {
         const ingredientes = getIngredientesResumen(item.ingredientes || []);
         const ingredientesQuitados = getIngredientesQuitadosResumen(item.ingredientesQuitados || []);
-        const partes = [`${item.nombre} x${item.qty}`];
+        const partes = [`${getMesaItemDisplayName(item)} x${item.qty}`];
         if (ingredientes) partes.push(`(${ingredientes})`);
         if (ingredientesQuitados) partes.push(`[Sin: ${ingredientesQuitados}]`);
         if (item.observacion) partes.push(`[Obs: ${item.observacion}]`);
@@ -2808,7 +2995,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         const cargadoPor = String(item?._cargadoPor || "");
         return `
         <div class="item">
-          <div class="row strong"><span>${esc(item.nombre)}</span><span>x${esc(item.qty)}</span></div>
+          <div class="row strong"><span>${esc(getMesaItemDisplayName(item))}</span><span>x${esc(item.qty)}</span></div>
           ${Number(item.qty || 0) > 1 ? `<div class="row muted"><span>Unitario</span><span>$ ${formatMoney(item.precio)}</span></div>` : ""}
           ${ingredientesResumen ? `<div class="muted">${esc(ingredientesResumen)}</div>` : ""}
           ${ingredientesQuitadosResumen ? `<div class="muted">Sin: ${esc(ingredientesQuitadosResumen)}</div>` : ""}
@@ -2940,6 +3127,8 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     ? (personalizandoItem.ingredientes || []).reduce((acc, ingrediente) => acc + ((ingrediente?.removable === false || ingredientesDraft[ingrediente.id] !== false) ? 1 : 0), 0)
     : 0;
   const personalizacionExtraTotal = getSelectedIngredientes(personalizandoItem, ingredientesDraft).reduce((acc, ingrediente) => acc + Number(ingrediente.extra || 0), 0);
+  const personalizacionUnidades = getMesaItemUnidadesActivas(personalizandoItem);
+  const personalizacionPrecioBase = Number(personalizandoUnidad?.precio ?? personalizandoItem?.precio ?? 0);
   const cobroTotalMesa = cobroMesaId ? getCuentaTotal(cobroMesaId) : 0;
   const cobroDescuento = Math.max(0, Number(cobroDraft.descuento || 0) || 0);
   const cobroTotalFinal = Math.max(0, cobroTotalMesa - cobroDescuento);
@@ -3237,6 +3426,22 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     });
   }, [cId, actorOwnerKey]);
 
+  const connectionBanner = !isOnline ? <div
+    role="status"
+    style={{
+      padding: "9px 12px",
+      borderRadius: 10,
+      border: "1px solid #F4C56A",
+      background: "#FFF8E8",
+      color: "#7A4A00",
+      fontSize: 12,
+      fontWeight: 700,
+      lineHeight: 1.4,
+    }}
+  >
+    Modo offline: podes seguir trabajando. {hasPendingOfflineSync ? "Los cambios se sincronizaran automaticamente cuando vuelva la conexion." : "Se esta usando la informacion guardada en este dispositivo."}
+  </div> : null;
+
   const overlays = <>
     {reservaModalMesaId && <div style={{ position: "fixed", inset: 0, zIndex: 160, background: "rgba(0,0,0,.44)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
       <div style={{ ...S.card, width: "min(520px, 100%)", padding: "18px 20px", display: "grid", gap: 12 }}>
@@ -3268,12 +3473,22 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
             <div style={{ fontSize: 18, fontWeight: 700 }}>{personalizandoItem.nombre}</div>
             {personalizandoItem.descripcion && <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 4 }}>{personalizandoItem.descripcion}</div>}
             <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 4 }}>
-              Base $ {formatMoney(personalizandoItem.precio)}{personalizacionExtraTotal > 0 ? ` + extras $ ${formatMoney(personalizacionExtraTotal)}` : ""}
+              Base $ {formatMoney(personalizacionPrecioBase)}{personalizacionExtraTotal > 0 ? ` + extras $ ${formatMoney(personalizacionExtraTotal)}` : ""}
             </div>
           </div>
-          <button onClick={() => { setPersonalizandoMesaId(null); setPersonalizandoItem(null); }} style={{ background: "var(--color-background-secondary)", border: "none", width: 32, height: 32, borderRadius: 10, cursor: "pointer", fontSize: 18, color: "var(--color-text-secondary)" }}>x</button>
+          <button onClick={() => { setPersonalizandoMesaId(null); setPersonalizandoItem(null); setPersonalizandoUnidad(null); }} style={{ background: "var(--color-background-secondary)", border: "none", width: 32, height: 32, borderRadius: 10, cursor: "pointer", fontSize: 18, color: "var(--color-text-secondary)" }}>x</button>
         </div>
         <div style={{ padding: "16px 20px", overflowY: "auto", display: "grid", gap: 12 }}>
+          {personalizacionUnidades.length > 0 && <div style={{ display: "grid", gap: 8 }}>
+            <div style={{ fontSize: 12, fontWeight: 800, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: 0.6 }}>Variedad</div>
+            {personalizacionUnidades.map((unidad) => {
+              const selected = Number(unidad.id) === Number(personalizandoUnidad?.id);
+              return <button key={unidad.id} type="button" onClick={() => setPersonalizandoUnidad(unidad)} style={{ minHeight: 44, padding: "9px 11px", borderRadius: 10, border: selected ? "2px solid var(--color-text-brand)" : "1px solid var(--color-border-secondary)", background: selected ? "rgba(49,93,153,.08)" : "var(--color-background-primary)", color: "var(--color-text-primary)", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, cursor: "pointer", fontFamily: "inherit", textAlign: "left" }}>
+                <span style={{ fontWeight: 700 }}>{unidad.nombre}</span>
+                <strong>$ {formatMoney(unidad.precio)}</strong>
+              </button>;
+            })}
+          </div>}
           {!!(personalizacionMinimo || personalizacionLimite) && <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>
             {personalizacionMinimo ? `Minimo ${personalizacionMinimo}` : "Sin minimo"}{personalizacionLimite ? ` - Maximo ${personalizacionLimite}` : ""}{personalizacionLimite ? ` (${seleccionadosPersonalizacion}/${personalizacionLimite})` : ""}
           </div>}
@@ -3310,7 +3525,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         </div>
         <div style={{ padding: "14px 20px 20px", borderTop: "1px solid var(--color-border-tertiary)" }}>
           <Btn small full primary disabled={Boolean(personalizacionMinimo && seleccionadosPersonalizacion < personalizacionMinimo)} onClick={confirmarPersonalizacionMesa}>
-            Agregar $ {formatMoney(Number(personalizandoItem.precio || 0) + personalizacionExtraTotal)}
+            Agregar $ {formatMoney(personalizacionPrecioBase + personalizacionExtraTotal)}
           </Btn>
         </div>
       </div>
@@ -3427,6 +3642,20 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       setLayoutSaveState("saving");
       const nextState = buildLayoutDraftState();
       const normalized = normalizeMesasStatePayload(nextState);
+      writeMesasLocalState(cId, normalized);
+      writeMesasPendingState(cId, normalized);
+      setHasPendingOfflineSync(true);
+      if (typeof navigator !== "undefined" && navigator.onLine === false) {
+        mesasStateRef.current = normalized;
+        localDirtyRef.current = true;
+        layoutEditBaseRef.current = normalized;
+        setLayoutHasUnsavedChanges(false);
+        setLayoutSaveState("saved");
+        setLayoutSavedAt(new Date().toISOString());
+        setIsOnline(false);
+        if (typeof notify === "function") notify("Layout guardado en este dispositivo. Se sincronizara al volver internet.", "success");
+        return;
+      }
       // Guardar en DB
       let savedData = null;
       for (let attempt = 0; attempt < 2; attempt++) {
@@ -3437,8 +3666,10 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         if (attempt < 1) await new Promise(r => setTimeout(r, 400));
       }
       if (!savedData) {
-        setLayoutSaveState("error");
-        if (typeof notify === "function") notify("No se pudo guardar el layout. Reintenta.", "error");
+        setLayoutSaveState("retrying");
+        localDirtyRef.current = true;
+        setLayoutHasUnsavedChanges(false);
+        if (typeof notify === "function") notify("Layout guardado en este dispositivo. Se sincronizara automaticamente.", "warning");
         return;
       }
       // Usar el estado devuelto por el servidor como fuente de verdad
@@ -3447,6 +3678,8 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       mesasStateRef.current = serverState;
       writeMesasLocalState(cId, serverState);
       localDirtyRef.current = false;
+      clearMesasPendingState(cId);
+      setHasPendingOfflineSync(false);
       layoutEditBaseRef.current = serverState;
       // Aplicar posiciones ajustadas por el servidor (clamping al plano)
       setMesas(serverState.mesas);
@@ -3487,6 +3720,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       : 8;
     return <>{overlays}
       <div style={{ display: "flex", flexDirection: "column", height: "100vh", overflow: "hidden", position: "relative" }}>
+        {connectionBanner && <div style={{ padding: "8px 12px 0", flexShrink: 0 }}>{connectionBanner}</div>}
         {/* Toolbar */}
         <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 16px", borderBottom: "1px solid var(--color-border-tertiary)", background: "var(--color-background-secondary)", flexShrink: 0, flexWrap: "wrap" }}>
           <Btn small onClick={volverDesdeEditor}>Volver</Btn>
@@ -4164,6 +4398,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   }
 
   if (vista === "historial") return <>{overlays}<div style={{ maxWidth: isDesktop ? pageWidth : 600, margin: "0 auto", padding: "16px" }}>
+    {connectionBanner && <div style={{ marginBottom: 12 }}>{connectionBanner}</div>}
     <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}>
       <Btn small onClick={() => setVista("mapa")}>Volver</Btn>
       <div style={{ flex: 1, fontWeight: 600, fontSize: 18 }}>Historial de mesas</div>
@@ -4267,7 +4502,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
               {(h.items || []).map((item, idx) => (
                 <div key={`${detailId}-${idx}`} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 56px 90px", gap: 10, alignItems: "center", padding: "10px 12px", borderRadius: 12, background: "var(--color-background-secondary)", border: "1px solid var(--color-border-tertiary)" }}>
                   <div style={{ minWidth: 0 }}>
-                    <div style={{ fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{item.nombre}</div>
+                    <div style={{ fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{getMesaItemDisplayName(item)}</div>
                     {item.ingredientes?.length > 0 && <div style={{ fontSize: 11, color: "var(--color-text-secondary)", marginTop: 2, lineHeight: 1.4 }}>{getIngredientesResumen(item.ingredientes)}</div>}
                     {item.ingredientesQuitados?.length > 0 && <div style={{ fontSize: 11, color: "#B45309", marginTop: 2, lineHeight: 1.4 }}>Sin: {getIngredientesQuitadosResumen(item.ingredientesQuitados)}</div>}
                     {item.observacion && <div style={{ fontSize: 11, color: "var(--color-text-secondary)", marginTop: 2 }}>Obs: {item.observacion}</div>}
@@ -4300,6 +4535,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
 
   // VISTA MAPA (principal)
   if (isDesktop) return <>{overlays}<div style={{ maxWidth: pageWidth, margin: "0 auto", padding: "16px" }}>
+    {connectionBanner && <div style={{ marginBottom: 12 }}>{connectionBanner}</div>}
     <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 16 }}>
       <Btn small onClick={esMozo ? (onLogout || onBack) : onBack}>{esMozo ? "Cerrar sesion" : "Panel"}</Btn>
       <div style={{ flex: 1 }}>
@@ -4563,7 +4799,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
             {showResumen && cuentaActiva ? <div style={{ flex: 1, overflowY: "auto", padding: "0 28px" }}>
               <div style={{ textAlign: "center", padding: "18px 0 10px", borderBottom: "2px solid var(--color-text-primary)" }}>
                 <div style={{ fontSize: 18, fontWeight: 800, letterSpacing: 1 }}>{comercio?.nombre || "Restaurante"}</div>
-                {comercio?.direccion && <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 2 }}>{comercio.direccion}</div>}
+                {(comercio?.contacto?.direccion || comercio?.direccion) && <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 2 }}>{comercio?.contacto?.direccion || comercio?.direccion}</div>}
                 <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 2 }}>Mesa {mesaActivaObj.numero}{cuentaActiva.cliente ? ` - ${cuentaActiva.cliente}` : ""}</div>
               </div>
               <div style={{ borderBottom: "1px dashed var(--color-border-secondary)", padding: "10px 0" }}>
@@ -4576,7 +4812,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
                 {itemsMesaActiva.map((item, i) => (
                   <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "7px 0", borderBottom: "1px dotted var(--color-border-tertiary)", fontSize: 14 }}>
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontWeight: 500 }}>{item.nombre}{item.esTemporario ? " *" : ""}</div>
+                      <div style={{ fontWeight: 500 }}>{getMesaItemDisplayName(item)}{item.esTemporario ? " *" : ""}</div>
                       {getItemCargadoPor(item, cuentaActiva) && <div style={{ fontSize: 11, color: "var(--color-text-secondary)", marginTop: 2 }}>Agrego: {getItemCargadoPor(item, cuentaActiva)}</div>}
                     </div>
                     <span style={{ width: 36, textAlign: "center", color: "var(--color-text-secondary)" }}>{item.qty}</span>
@@ -4615,7 +4851,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
                             <div key={item.id} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto auto auto auto", alignItems: "center", gap: 12, padding: "12px 14px", borderRadius: 14, background: "var(--color-background-secondary)", border: "1px solid var(--color-border-tertiary)" }}>
                               <div style={{ minWidth: 0 }}>
                               <div style={{ fontSize: 15, display: "flex", alignItems: "center", gap: 8, fontWeight: 600 }}>
-                                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{item.nombre}</span>
+                                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{getMesaItemDisplayName(item)}</span>
                                   {item.esTemporario && <span style={{ fontSize: 10, background: "#DBEAFE", color: "#1D4ED8", padding: "2px 7px", borderRadius: 999, fontWeight: 700 }}>temp</span>}
                                 </div>
                                 <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 4 }}>$ {formatMoney(item.precio)} c/u</div>
@@ -4697,7 +4933,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
                         }}
                       >
                         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-                          <div style={{ minWidth: 0, fontWeight: 700, fontSize: 15, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{item.nombre}</div>
+                          <div style={{ minWidth: 0, fontWeight: 700, fontSize: 15, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{getMesaItemDisplayName(item)}</div>
                           <div style={{ flexShrink: 0, fontWeight: 800, fontSize: 15, lineHeight: 1, whiteSpace: "nowrap" }}>$ {formatMoney(item.precio)}</div>
                         </div>
                         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
@@ -4758,6 +4994,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   </div></>;
 
   return <>{overlays}<div style={{ maxWidth: 640, margin: "0 auto", padding: "12px 12px 20px" }}>
+    {connectionBanner && <div style={{ marginBottom: 12 }}>{connectionBanner}</div>}
     {/* Header */}
     <div style={{ ...mobileSectionCardStyle, display: "grid", gap: 12, marginBottom: 16 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
@@ -4910,7 +5147,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
             {showResumen && cuentaActiva ? <div style={{ flex: 1, overflowY: "auto", padding: "0 20px" }}>
               <div style={{ textAlign: "center", padding: "18px 0 10px", borderBottom: "2px solid var(--color-text-primary)" }}>
                 <div style={{ fontSize: 18, fontWeight: 800, letterSpacing: 1 }}>{comercio?.nombre || "Restaurante"}</div>
-                {comercio?.direccion && <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 2 }}>{comercio.direccion}</div>}
+                {(comercio?.contacto?.direccion || comercio?.direccion) && <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 2 }}>{comercio?.contacto?.direccion || comercio?.direccion}</div>}
                 <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 2 }}>Mesa {mesaActivaObj.numero}{cuentaActiva.cliente ? ` - ${cuentaActiva.cliente}` : ""}</div>
                 <div style={{ fontSize: 11, color: "var(--color-text-tertiary)", marginTop: 4 }}>{new Date().toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit", year: "numeric" })} {new Date().toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" })}</div>
               </div>
@@ -4923,7 +5160,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
                 </div>
                 {getCuentaItems(mesaActiva).map((item, i) => (
                   <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "7px 0", borderBottom: "1px dotted var(--color-border-tertiary)", fontSize: 14 }}>
-                    <span style={{ flex: 1, fontWeight: 500 }}>{item.nombre}{item.esTemporario ? " *" : ""}</span>
+                    <span style={{ flex: 1, fontWeight: 500 }}>{getMesaItemDisplayName(item)}{item.esTemporario ? " *" : ""}</span>
                     <span style={{ width: 36, textAlign: "center", color: "var(--color-text-secondary)" }}>{item.qty}</span>
                     <span style={{ width: 70, textAlign: "right", color: "var(--color-text-secondary)" }}>$ {formatMoney(item.precio)}</span>
                     <span style={{ width: 80, textAlign: "right", fontWeight: 600 }}>$ {formatMoney(item.precio * item.qty)}</span>
@@ -5015,7 +5252,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
                               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10 }}>
                                 <div style={{ flex: 1, minWidth: 0 }}>
                                   <div style={{ fontSize: 15, fontWeight: 700, display: "flex", alignItems: "center", gap: 6, lineHeight: 1.2 }}>
-                                    {item.nombre}
+                                    {getMesaItemDisplayName(item)}
                                     {item.esTemporario && <span style={{ fontSize: 10, background: "#DBEAFE", color: "#1D4ED8", padding: "1px 6px", borderRadius: 4, fontWeight: 600 }}>temp</span>}
                                   </div>
                                   <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 4 }}>$ {formatMoney(item.precio)} c/u</div>
@@ -5063,7 +5300,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
                         {menuFiltrado.map(item => (
                           <div key={item.id} onClick={() => abrirPersonalizacionMesa(mesaActiva, item)} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "10px 12px", cursor: "pointer", borderRadius: 14, fontSize: 13, background: "var(--color-background-secondary)", border: "1px solid var(--color-border-tertiary)" }}>
                             <div style={{ minWidth: 0 }}>
-                              <div style={{ fontWeight: 700, fontSize: 14 }}>{item.nombre}</div>
+                              <div style={{ fontWeight: 700, fontSize: 14 }}>{getMesaItemDisplayName(item)}</div>
                               <div style={{ fontSize: 11, color: "var(--color-text-secondary)", marginTop: 2 }}>{item.cat}</div>
                             </div>
                             <span style={{ fontWeight: 700, color: "var(--color-text-primary)", whiteSpace: "nowrap" }}>$ {formatMoney(item.precio)}</span>

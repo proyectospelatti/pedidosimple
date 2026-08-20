@@ -33,6 +33,55 @@
   })());
 });
 
+const APP_SHELL_CACHE = "pedidosimple-shell-v1";
+const APP_ASSETS_CACHE = "pedidosimple-assets-v1";
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches.open(APP_SHELL_CACHE).then((cache) => cache.addAll([
+      "/",
+      "/pedidosimple-icon.png",
+      "/pedidosimple-wordmark.png",
+    ])).then(() => self.skipWaiting())
+  );
+});
+
+self.addEventListener("fetch", (event) => {
+  const request = event.request;
+  if (request.method !== "GET") return;
+
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin || url.pathname.startsWith("/api/")) return;
+
+  if (request.mode === "navigate") {
+    event.respondWith((async () => {
+      try {
+        const response = await fetch(request);
+        if (response?.ok) {
+          const cache = await caches.open(APP_SHELL_CACHE);
+          cache.put("/", response.clone());
+        }
+        return response;
+      } catch {
+        return (await caches.match("/")) || Response.error();
+      }
+    })());
+    return;
+  }
+
+  event.respondWith((async () => {
+    const cached = await caches.match(request);
+    const network = fetch(request).then(async (response) => {
+      if (response?.ok) {
+        const cache = await caches.open(APP_ASSETS_CACHE);
+        cache.put(request, response.clone());
+      }
+      return response;
+    }).catch(() => null);
+    return cached || (await network) || Response.error();
+  })());
+});
+
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
 
@@ -79,9 +128,13 @@ self.addEventListener("message", (event) => {
 
 // Limpiar notificaciones al activar el service worker
 self.addEventListener("activate", (event) => {
-  event.waitUntil(
-    self.registration.getNotifications().then((notifications) => {
+  event.waitUntil((async () => {
+    const allowedCaches = new Set([APP_SHELL_CACHE, APP_ASSETS_CACHE]);
+    const cacheNames = await caches.keys();
+    await Promise.all(cacheNames.filter((name) => !allowedCaches.has(name)).map((name) => caches.delete(name)));
+    await self.clients.claim();
+    return self.registration.getNotifications().then((notifications) => {
       notifications.forEach((notification) => notification.close());
-    })
-  );
+    });
+  })());
 });

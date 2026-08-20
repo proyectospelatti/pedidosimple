@@ -83,7 +83,7 @@ import ArrowForwardRoundedIcon from "@mui/icons-material/ArrowForwardRounded";
 
 // Se mantiene el codigo de mesas para una futura etapa, pero no se expone
 // ni permite acceder mientras la funcionalidad esta pausada.
-const MESAS_FEATURE_ENABLED = false;
+const MESAS_FEATURE_ENABLED = true;
 
 function getGlobalAnnouncementExpiry(announcement, now = Date.now()) {
   const expiresAt = announcement?.expiresAt ? new Date(announcement.expiresAt).getTime() : NaN;
@@ -122,6 +122,8 @@ const COMERCIOS_STORAGE_KEY = "delivery_admin_comercios_cache_v2";
 const PEDIDOS_STORAGE_KEY = "delivery_admin_pedidos_cache_v2";
 const PEDIDO_RATINGS_STORAGE_KEY = "delivery_admin_pedido_ratings_v1";
 const SESSION_STORAGE_KEY = "delivery_admin_session_v1";
+const SESSION_TAB_STORAGE_KEY = "delivery_admin_session_tab_v1";
+const SESSION_TAB_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const NOTIFICATIONS_STORAGE_KEY = "delivery_admin_notifications_enabled_v1";
 const TRACKING_BY_COMERCIO_KEY = "delivery_tracking_by_comercio_v1";
 const SELECTED_COMERCIO_STORAGE_KEY = "delivery_admin_selected_comercio_v1";
@@ -156,14 +158,16 @@ function saveNotificationsEnabled(value) {
 function loadPersistedSession() {
   if (typeof window === "undefined") return null;
   try {
-    const raw = window.localStorage.getItem(SESSION_STORAGE_KEY);
+    const raw = window.sessionStorage.getItem(SESSION_TAB_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object") return null;
-    if (parsed.authPassword || parsed.passwordHash || parsed.passwordSalt) {
-      window.localStorage.removeItem(SESSION_STORAGE_KEY);
+    const savedAt = Date.parse(parsed.at || "");
+    if (!Number.isFinite(savedAt) || Date.now() - savedAt > SESSION_TAB_MAX_AGE_MS) {
+      window.sessionStorage.removeItem(SESSION_TAB_STORAGE_KEY);
       return null;
     }
+    if (!parsed.usuario || !parsed.authPassword || !parsed.role) return null;
     return parsed;
   } catch {
     return null;
@@ -331,6 +335,10 @@ function savePersistedSession(session) {
       at: new Date().toISOString(),
     };
     window.localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(payload));
+    window.sessionStorage.setItem(SESSION_TAB_STORAGE_KEY, JSON.stringify({
+      ...payload,
+      authPassword: String(session?.authPassword || ""),
+    }));
   } catch {
     // ignore
   }
@@ -340,6 +348,7 @@ function clearPersistedSession() {
   if (typeof window === "undefined") return;
   try {
     window.localStorage.removeItem(SESSION_STORAGE_KEY);
+    window.sessionStorage.removeItem(SESSION_TAB_STORAGE_KEY);
   } catch {
     // ignore
   }
@@ -4046,13 +4055,16 @@ export default function App() {
   const [pedidos, setPedidos] = useState(() => loadPersistedPedidos().map(normalizePedidoModel));
   const [users, setUsers] = useState([]);
   const [usersReady, setUsersReady] = useState(false);
-  const [session, setSession] = useState(null);
-  const [sessionRestoreDone, setSessionRestoreDone] = useState(() => typeof window === "undefined");
+  const [session, setSession] = useState(() => {
+    const stored = loadPersistedSession();
+    return stored ? toSessionUser(stored, stored.authPassword) : null;
+  });
+  const [sessionRestoreDone, setSessionRestoreDone] = useState(() => typeof window !== "undefined" && Boolean(loadPersistedSession()));
   // Evita montar una pantalla equivocada mientras se resuelve la URL inicial.
   // Es especialmente importante en enlaces públicos /menu/<slug>.
   const [routeReady, setRouteReady] = useState(() => typeof window === "undefined");
   const [appView, setAppView] = useState("home");
-  const [cid, setCid] = useState(null);
+  const [cid, setCid] = useState(() => loadPersistedSelectedComercioId());
   const [tab, setTab] = useState("pedidos");
   const [editTab, setEditTab] = useState("menu");
   const [menuEditMode, setMenuEditMode] = useState(false);
@@ -4531,8 +4543,15 @@ export default function App() {
         return;
       }
       const stored = loadPersistedSession();
-      if (stored) clearPersistedSession();
       if (cancelled) return;
+      if (stored) {
+        const restored = toSessionUser(stored, stored.authPassword);
+        setSession(restored);
+        const storedComercioId = Number(stored.comercioId ?? (restored.role === "comercio" ? restored.id : 0));
+        if (Number.isFinite(storedComercioId) && storedComercioId > 0) {
+          setCid(storedComercioId);
+        }
+      }
       setSessionRestoreDone(true);
     })();
     return () => { cancelled = true; };

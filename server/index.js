@@ -34,9 +34,8 @@ const __dirname = path.dirname(__filename);
 const distDir = path.resolve(__dirname, "..", "dist");
 const app = express();
 const publicRegistrationAttempts = new Map();
-// Se conserva el codigo y los datos de mesas para retomarlos mas adelante,
-// pero la funcionalidad queda fuera de servicio en esta etapa del producto.
-const MESAS_FEATURE_ENABLED = false;
+// Feature global de salon; cada comercio conserva ademas su propio interruptor.
+const MESAS_FEATURE_ENABLED = true;
 
 app.set("trust proxy", 1);
 app.use((req, res, next) => {
@@ -2233,7 +2232,15 @@ app.put("/api/mesas/:comercioId", async (req, res) => {
        ON DUPLICATE KEY UPDATE layout_json = VALUES(layout_json), cuentas_json = VALUES(cuentas_json), historial_json = VALUES(historial_json), updated_at = CURRENT_TIMESTAMP`,
       [comercioId, serializeLayoutJson(state), JSON.stringify(state.cuentas), JSON.stringify(state.historial)],
     );
-    return ok(res, { comercioId, ...state });
+    const savedRow = await queryOne(
+      "SELECT updated_at FROM comercio_mesas_state WHERE comercio_id = ? LIMIT 1",
+      [comercioId],
+    );
+    return ok(res, {
+      comercioId,
+      ...state,
+      updatedAt: savedRow?.updated_at ? new Date(savedRow.updated_at).toISOString() : new Date().toISOString(),
+    });
   } catch (error) {
     return fail(res, 500, "No se pudo guardar el estado de mesas.", error?.message || error);
   }

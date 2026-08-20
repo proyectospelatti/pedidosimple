@@ -15,6 +15,14 @@ if (typeof window !== 'undefined') {
     window.sessionStorage.setItem(reloadKey, '1')
     window.location.reload()
   })
+
+  if ('serviceWorker' in navigator && import.meta.env.PROD) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/sw-push.js', { scope: '/' }).catch((error) => {
+        console.warn('No se pudo habilitar el modo offline:', error)
+      })
+    })
+  }
 }
 
 function AppWithTheme() {
