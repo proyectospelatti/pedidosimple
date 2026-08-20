@@ -940,8 +940,9 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   const [historialDetalleId, setHistorialDetalleId] = useState(null);
   const [historialFechaFiltro, setHistorialFechaFiltro] = useState(() => formatDateInputValue(new Date()));
   const [historialMesaFiltro, setHistorialMesaFiltro] = useState("all");
+  const [reservasListaOpen, setReservasListaOpen] = useState(false);
   const [reservaModalMesaId, setReservaModalMesaId] = useState(null);
-  const [reservaDraft, setReservaDraft] = useState({ nombre: "", telefono: "", hora: "", personas: "2", notas: "" });
+  const [reservaDraft, setReservaDraft] = useState({ nombre: "", telefono: "", fecha: "", hora: "", personas: "2", notas: "" });
   const [personalizandoMesaId, setPersonalizandoMesaId] = useState(null);
   const [personalizandoItem, setPersonalizandoItem] = useState(null);
   const [personalizandoUnidad, setPersonalizandoUnidad] = useState(null);
@@ -2357,9 +2358,14 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   const abrirReservaModal = (mesaId) => {
     if (!ensureMesaPermission(mesaId, "gestionar esta mesa")) return;
     const reserva = getMesaReserva(mesaId);
+    if (cuentas[mesaId] && !reserva) {
+      if (typeof notify === "function") notify("Cerrá la cuenta actual antes de reservar esta mesa.", "warning");
+      return;
+    }
     setReservaDraft({
       nombre: reserva?.nombre || "",
       telefono: reserva?.telefono || "",
+      fecha: reserva?.fecha || formatDateInputValue(new Date()),
       hora: reserva?.hora || "",
       personas: String(reserva?.personas || 2),
       notas: reserva?.notas || "",
@@ -2372,6 +2378,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     if (!ensureMesaPermission(reservaModalMesaId, "guardar la reserva de esta mesa")) return;
     const nombre = String(reservaDraft.nombre || "").trim();
     const telefono = String(reservaDraft.telefono || "").trim();
+    const fecha = String(reservaDraft.fecha || "").trim();
     const hora = String(reservaDraft.hora || "").trim();
     const notas = String(reservaDraft.notas || "").trim();
     const personas = Math.max(1, Number(reservaDraft.personas || 2) || 2);
@@ -2379,9 +2386,13 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       if (typeof notify === "function") notify("La reserva necesita al menos un nombre.", "warning");
       return;
     }
+    if (cuentas[reservaModalMesaId] && !getMesaReserva(reservaModalMesaId)) {
+      if (typeof notify === "function") notify("No se puede reservar una mesa con una cuenta abierta.", "warning");
+      return;
+    }
     updateMesaOperationalState(reservaModalMesaId, {
-      estado: "reservada",
-      reserva: { nombre, telefono, hora, personas, notas },
+      estado: cuentas[reservaModalMesaId] ? "ocupada" : "reservada",
+      reserva: { nombre, telefono, fecha, hora, personas, notas },
     });
     setReservaModalMesaId(null);
     if (typeof notify === "function") notify("Reserva guardada.", "success");
@@ -3077,6 +3088,13 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   const mesasOcupadas = mesas.filter(m => getMesaEstado(m) === "ocupada").length;
   const mesasLibres = mesas.filter(m => getMesaEstado(m) === "libre").length;
   const mesasSucias = mesas.filter(m => getMesaEstado(m) === "sucia").length;
+  const mesasReservadas = useMemo(() => mesas
+    .filter((mesa) => mesa?.reserva)
+    .sort((a, b) => {
+      const reservaA = `${a?.reserva?.fecha || "9999-12-31"} ${a?.reserva?.hora || "23:59"}`;
+      const reservaB = `${b?.reserva?.fecha || "9999-12-31"} ${b?.reserva?.hora || "23:59"}`;
+      return reservaA.localeCompare(reservaB) || String(a?.numero || a?.id).localeCompare(String(b?.numero || b?.id), "es", { numeric: true });
+    }), [mesas]);
   const historialHoy = historial.filter(h => {
     if (isHistorialCancelado(h)) return false;
     const d = new Date(h.cerradaEn);
@@ -3443,19 +3461,40 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   </div> : null;
 
   const overlays = <>
+    {reservasListaOpen && <div role="dialog" aria-modal="true" aria-labelledby="reservas-lista-title" style={{ position: "fixed", inset: 0, zIndex: 165, background: "rgba(0,0,0,.44)", display: "flex", alignItems: isDesktop ? "center" : "flex-end", justifyContent: "center", padding: isDesktop ? 20 : 0 }}>
+      <div style={{ ...S.card, width: isDesktop ? "min(720px, 100%)" : "100%", maxHeight: isDesktop ? "min(760px, 90vh)" : "88vh", padding: 0, borderRadius: isDesktop ? 20 : "20px 20px 0 0", overflow: "hidden", display: "flex", flexDirection: "column" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "17px 18px", borderBottom: "1px solid var(--color-border-tertiary)" }}>
+          <div><div id="reservas-lista-title" style={{ fontSize: 18, fontWeight: 800 }}>Mesas reservadas</div><div style={{ marginTop: 3, fontSize: 12, color: "var(--color-text-secondary)" }}>{mesasReservadas.length ? `${mesasReservadas.length} reserva${mesasReservadas.length === 1 ? "" : "s"} cargada${mesasReservadas.length === 1 ? "" : "s"}` : "No hay reservas pendientes"}</div></div>
+          <button type="button" aria-label="Cerrar reservas" onClick={() => setReservasListaOpen(false)} style={{ background: "var(--color-background-secondary)", border: "none", width: 38, height: 38, borderRadius: 11, cursor: "pointer", fontSize: 20, color: "var(--color-text-secondary)" }}>×</button>
+        </div>
+        <div style={{ padding: isDesktop ? 18 : 14, overflowY: "auto", display: "grid", gap: 10 }}>
+          {mesasReservadas.length === 0 ? <div style={{ padding: "34px 18px", textAlign: "center", borderRadius: 14, background: "var(--color-background-secondary)", color: "var(--color-text-secondary)", fontSize: 13 }}>Cuando reserves una mesa, vas a ver acá el nombre, horario, teléfono, cantidad de personas y notas.</div> : mesasReservadas.map((mesa) => {
+            const reserva = mesa.reserva || {};
+            const fechaLabel = reserva.fecha ? new Date(`${reserva.fecha}T12:00:00`).toLocaleDateString("es-AR", { weekday: "short", day: "2-digit", month: "short" }) : "Fecha sin definir";
+            return <article key={mesa.id} style={{ padding: "13px 14px", border: "1px solid var(--color-border-tertiary)", borderRadius: 14, background: "var(--color-background-primary)", display: "grid", gap: 9 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10 }}><div><div style={{ color: "var(--color-text-primary)", fontWeight: 850 }}>Mesa {mesa.numero || mesa.id} · {reserva.nombre || "Sin nombre"}</div><div style={{ marginTop: 3, color: "#315D99", fontSize: 12.5, fontWeight: 750 }}>{fechaLabel}{reserva.hora ? ` · ${reserva.hora}` : ""}</div></div><span style={{ padding: "4px 8px", borderRadius: 999, background: "#F3F4F6", color: "#4B5563", fontSize: 11, fontWeight: 800 }}>{reserva.personas || "-"} personas</span></div>
+              <div style={{ display: "grid", gridTemplateColumns: isDesktop ? "1fr 1fr" : "1fr", gap: 5, color: "var(--color-text-secondary)", fontSize: 12.5 }}><div>Teléfono: {reserva.telefono || "Sin teléfono"}</div>{reserva.notas && <div>Notas: {reserva.notas}</div>}</div>
+              <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}><Btn small onClick={() => { setReservasListaOpen(false); setMesaActiva(mesa.id); }}>Ver mesa</Btn><Btn small onClick={() => { setReservasListaOpen(false); abrirReservaModal(mesa.id); }}>Editar</Btn><Btn small danger ghost onClick={() => { if (typeof window === "undefined" || window.confirm(`¿Quitar la reserva de la mesa ${mesa.numero || mesa.id}?`)) limpiarReservaMesa(mesa.id); }}>Quitar</Btn></div>
+            </article>;
+          })}
+        </div>
+      </div>
+    </div>}
+
     {reservaModalMesaId && <div style={{ position: "fixed", inset: 0, zIndex: 160, background: "rgba(0,0,0,.44)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
       <div style={{ ...S.card, width: "min(520px, 100%)", padding: "18px 20px", display: "grid", gap: 12 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
           <div>
             <div style={{ fontSize: 18, fontWeight: 700 }}>Reserva de mesa</div>
-            <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Guarda nombre, telefono y hora para el salon.</div>
+            <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Guardá cliente, fecha, hora y cantidad de personas.</div>
           </div>
           <button onClick={() => setReservaModalMesaId(null)} style={{ background: "var(--color-background-secondary)", border: "none", width: 32, height: 32, borderRadius: 10, cursor: "pointer", fontSize: 18, color: "var(--color-text-secondary)" }}>x</button>
         </div>
         <div style={{ display: "grid", gridTemplateColumns: isDesktop ? "1fr 1fr" : "1fr", gap: 10 }}>
           <input value={reservaDraft.nombre} onChange={(e) => setReservaDraft((prev) => ({ ...prev, nombre: e.target.value }))} placeholder="Nombre" />
           <input value={reservaDraft.telefono} onChange={(e) => setReservaDraft((prev) => ({ ...prev, telefono: e.target.value }))} placeholder="Telefono" />
-          <input value={reservaDraft.hora} onChange={(e) => setReservaDraft((prev) => ({ ...prev, hora: e.target.value }))} placeholder="Hora (ej: 21:30)" />
+          <input type="date" value={reservaDraft.fecha} onChange={(e) => setReservaDraft((prev) => ({ ...prev, fecha: e.target.value }))} aria-label="Fecha de la reserva" />
+          <input type="time" value={reservaDraft.hora} onChange={(e) => setReservaDraft((prev) => ({ ...prev, hora: e.target.value }))} aria-label="Hora de la reserva" />
           <input type="number" min="1" value={reservaDraft.personas} onChange={(e) => setReservaDraft((prev) => ({ ...prev, personas: e.target.value }))} placeholder="Personas" />
         </div>
         <textarea value={reservaDraft.notas} onChange={(e) => setReservaDraft((prev) => ({ ...prev, notas: e.target.value }))} placeholder="Notas de reserva" rows={3} style={{ width: "100%", boxSizing: "border-box", resize: "vertical" }} />
@@ -4542,6 +4581,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         <div style={{ fontWeight: 600, fontSize: 18 }}>Mesas</div>
         <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>{comercio?.nombre}</div>
       </div>
+      <Btn small onClick={() => setReservasListaOpen(true)}>Reservadas ({mesasReservadas.length})</Btn>
       <Btn small onClick={() => setVista("historial")}>Historial</Btn>
       {canEditLayout && <Btn small onClick={() => setVista("editar")}>Editar</Btn>}
     </div>
@@ -4777,6 +4817,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
                 <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Tenes una reserva cargada para esta mesa.</div>
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8, marginTop: 6 }}>
                   <div><strong>Nombre:</strong> {mesaActivaObj?.reserva?.nombre || "-"}</div>
+                  <div><strong>Fecha:</strong> {mesaActivaObj?.reserva?.fecha ? new Date(`${mesaActivaObj.reserva.fecha}T12:00:00`).toLocaleDateString("es-AR") : "-"}</div>
                   <div><strong>Hora:</strong> {mesaActivaObj?.reserva?.hora || "-"}</div>
                   <div><strong>Telefono:</strong> {mesaActivaObj?.reserva?.telefono || "-"}</div>
                   <div><strong>Personas:</strong> {mesaActivaObj?.reserva?.personas || "-"}</div>
@@ -5005,8 +5046,9 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         </div>
       </div>
       <div style={mobileActionGridStyle}>
+        <Btn small full onClick={() => setReservasListaOpen(true)}>Ver reservadas ({mesasReservadas.length})</Btn>
         <Btn small full onClick={() => setVista("historial")}>Historial</Btn>
-        {canEditLayout ? <Btn small full onClick={() => setVista("editar")}>Editar</Btn> : <div />}
+        {canEditLayout && <Btn small full onClick={() => setVista("editar")}>Editar</Btn>}
       </div>
     </div>
 
@@ -5126,6 +5168,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
               <div style={{ textAlign: "center", display: "grid", gap: 6 }}>
                 <div>Mesa reservada.</div>
                 {mesaActivaObj?.reserva?.nombre && <div style={{ fontSize: 13, color: "var(--color-text-primary)" }}>{mesaActivaObj.reserva.nombre}</div>}
+                {mesaActivaObj?.reserva?.fecha && <div style={{ fontSize: 12 }}>Fecha: {new Date(`${mesaActivaObj.reserva.fecha}T12:00:00`).toLocaleDateString("es-AR")}</div>}
                 {mesaActivaObj?.reserva?.hora && <div style={{ fontSize: 12 }}>Hora: {mesaActivaObj.reserva.hora}</div>}
               </div>
             </div>

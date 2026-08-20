@@ -41,7 +41,6 @@ import {
   updateComercioSubscriptionSecure,
   registerComercioPaymentSecure,
   deleteComercioPaymentSecure,
-  createSubscriptionCheckoutSecure,
   getGlobalAnnouncementsSecure,
   createGlobalAnnouncementSecure,
   updateGlobalAnnouncementSecure,
@@ -448,7 +447,7 @@ const SUBSCRIPTION_SUPPORT_WHATSAPP = "542352487435";
 
 function getSubscriptionTransferUrl(comercio) {
   const commerceName = String(comercio?.nombre || "mi comercio").trim();
-  const message = `Hola, quiero renovar ${commerceName} por transferencia o pago manual.`;
+  const message = `Hola, quiero pagar o renovar el plan de ${commerceName} por transferencia.`;
   return `https://wa.me/${SUBSCRIPTION_SUPPORT_WHATSAPP}?text=${encodeURIComponent(message)}`;
 }
 
@@ -826,6 +825,19 @@ function getDateInputAfterMonths(months) {
 function isMesasFeatureEnabled(comercio) {
   if (!MESAS_FEATURE_ENABLED || !comercio) return false;
   return comercio?.mesasHabilitadas !== false && comercio?.contacto?.mesasHabilitadas !== false;
+}
+
+const SUBSCRIPTION_PLAN_DETAILS = Object.freeze({
+  pedidos: { id: "pedidos", name: "Plan Pedidos", amount: 25000, description: "Menú online, pedidos, delivery y retiro." },
+  pedidos_mesas: { id: "pedidos_mesas", name: "Plan Pedidos + Mesas", amount: 50000, description: "Todo el sistema de pedidos más salón, mesas y acceso para mozos." },
+});
+
+function normalizeSubscriptionPlanId(value) {
+  return String(value || "").trim().toLowerCase() === "pedidos_mesas" ? "pedidos_mesas" : "pedidos";
+}
+
+function getSubscriptionPlanDetails(value) {
+  return SUBSCRIPTION_PLAN_DETAILS[normalizeSubscriptionPlanId(value)];
 }
 
 function clearLegacyLocalOrderStorage() {
@@ -3062,22 +3074,7 @@ function MozoUserCard({ comercioId, users, setUsers, notify }) {
       const { data: savedUser, error } = await upsertPanelUser(newUser);
       if (error) {
         console.error("Error al guardar mozo:", error);
-        const detail = String(error?.details?.message || error?.message || "");
-        if (detail.includes("panel_users_role_check") || detail.includes("chk_panel_users_role")) {
-          notify("La base no acepta rol mozo aun. Se guardo localmente.", "warning");
-        } else {
-          notify("No se pudo guardar en la nube. Se guardo localmente.", "warning");
-        }
-        setUsers(prev => {
-          const filtered = prev.filter(x => x.id !== newUser.id);
-          return [...filtered, newUser];
-        });
-        setMode(null);
-        setEditId(null);
-        setUsuario("");
-        setNombre("");
-        setPass("");
-        setPass2("");
+        notify(error.message || "No se pudo guardar el mozo. No se realizaron cambios.", "error");
         return;
       }
 
@@ -3117,6 +3114,23 @@ function MozoUserCard({ comercioId, users, setUsers, notify }) {
     }
   }
 
+  async function cambiarEstado(user) {
+    if (!user || loading) return;
+    setLoading(true);
+    try {
+      const nextUser = { ...user, role: "mozo", comercioId: Number(comercioId), activo: user.activo === false };
+      const { data: savedUser, error } = await upsertPanelUser(nextUser);
+      if (error) {
+        notify(error.message || "No se pudo cambiar el acceso del mozo.", "error");
+        return;
+      }
+      setUsers(prev => prev.map(entry => String(entry.id) === String(user.id) ? { ...entry, ...(savedUser || nextUser), activo: nextUser.activo } : entry));
+      notify(nextUser.activo ? "Acceso del mozo activado." : "Acceso del mozo pausado.", "success");
+    } finally {
+      setLoading(false);
+    }
+  }
+
   async function eliminar(targetId) {
     askConfirm({
       title: "Eliminar mozo",
@@ -3129,7 +3143,8 @@ function MozoUserCard({ comercioId, users, setUsers, notify }) {
           const { error } = await deletePanelUserById(targetId);
           if (error) {
             console.error("Error eliminando mozo:", error);
-            notify("No se pudo eliminar de la nube. Se elimino localmente.", "warning");
+            notify(error.message || "No se pudo eliminar el mozo.", "error");
+            return;
           }
           setUsers(prev => prev.filter(x => x.id !== targetId));
           notify("Mozo eliminado", "success");
@@ -3150,7 +3165,7 @@ function MozoUserCard({ comercioId, users, setUsers, notify }) {
     </div>
 
     <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 12 }}>
-      Cada mozo entra con usuario y contraseña desde <strong>/mozo</strong>, y solo puede trabajar las mesas que tiene asignadas.
+      Cada mozo entra con usuario y contraseña desde <strong>/mozo</strong>. Puede trabajar las mesas del comercio; el sistema bloquea una mesa mientras otro usuario la está usando.
     </div>
 
     {mode === null && (
@@ -3161,9 +3176,10 @@ function MozoUserCard({ comercioId, users, setUsers, notify }) {
             <Avatar siglas={u.nombre.split(" ").map(n => n[0]).join("").toUpperCase() || "M"} size={28} color="#FEF3C7" textColor="#B45309" />
             <div style={{ flex: 1 }}>
               <div style={{ fontSize: 13, fontWeight: 600 }}>{u.nombre}</div>
-              <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>@{u.usuario}</div>
+              <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>@{u.usuario} · {u.activo === false ? "Acceso pausado" : "Activo"}</div>
             </div>
             <div style={{ display: "flex", gap: 4 }}>
+              <Btn small onClick={() => cambiarEstado(u)} disabled={loading}>{u.activo === false ? "Activar" : "Pausar"}</Btn>
               <Btn small onClick={() => { setMode("edit"); setEditId(u.id); setUsuario(u.usuario || ""); setNombre(u.nombre || ""); setPass(""); setPass2(""); }}>Editar</Btn>
               <Btn small danger ghost onClick={() => eliminar(u.id)}>Eliminar</Btn>
             </div>
@@ -3406,6 +3422,10 @@ function LoginScreen({ onLogin, users }) {
 }
 
 function PublicSignupScreen() {
+  const [planId, setPlanId] = useState(() => {
+    if (typeof window === "undefined") return "pedidos";
+    return normalizeSubscriptionPlanId(new URLSearchParams(window.location.search).get("plan"));
+  });
   const [nombre, setNombre] = useState("");
   const [email, setEmail] = useState("");
   const [usuario, setUsuario] = useState("");
@@ -3434,6 +3454,7 @@ function PublicSignupScreen() {
         email: normalizedEmail,
         usuario: normalizedUser,
         password,
+        planId,
       });
       if (requestError) {
         setError(requestError.message || "No se pudo crear el comercio.");
@@ -3468,6 +3489,14 @@ function PublicSignupScreen() {
     subtitle="Creá tu comercio en minutos. Tenés 7 días gratis y no pedimos tarjeta."
     footer={<AuthLinkButton themeName="admin" onClick={() => { if (typeof window !== "undefined") window.location.href = "/login"; }}>Ya tengo cuenta</AuthLinkButton>}
   >
+    <AuthField themeName="admin" label="Plan elegido" icon={<RestaurantRoundedIcon sx={{ fontSize: 20 }} />}>
+      <div role="radiogroup" aria-label="Plan elegido" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+        {Object.values(SUBSCRIPTION_PLAN_DETAILS).map(plan => {
+          const selected = planId === plan.id;
+          return <button key={plan.id} type="button" role="radio" aria-checked={selected} onClick={() => setPlanId(plan.id)} style={{ minHeight: 70, padding: "10px", textAlign: "left", borderRadius: 11, border: `2px solid ${selected ? AUTH_THEMES.admin.accent : AUTH_THEMES.admin.border}`, color: AUTH_THEMES.admin.title, background: selected ? AUTH_THEMES.admin.soft : "#fff", cursor: "pointer" }}><strong style={{ display: "block", fontSize: 12.5 }}>{plan.name}</strong><span style={{ display: "block", marginTop: 4, color: AUTH_THEMES.admin.muted, fontSize: 11 }}>$ {plan.amount.toLocaleString("es-AR")} por mes</span></button>;
+        })}
+      </div>
+    </AuthField>
     <AuthField themeName="admin" label="Nombre del comercio" icon={<StorefrontRoundedIcon sx={{ fontSize: 20 }} />}>
       <input value={nombre} onChange={e => setNombre(e.target.value)} placeholder="Ej: La Parrilla del Sur" style={authInputStyle("admin")} autoFocus />
     </AuthField>
@@ -3483,7 +3512,7 @@ function PublicSignupScreen() {
     </AuthField>
     {error && <AuthError themeName="admin">{error}</AuthError>}
     <AuthButton themeName="admin" onClick={submit} loading={loading}>{loading ? "Creando comercio..." : "Crear mi comercio"}</AuthButton>
-    <div style={{ textAlign: "center", color: AUTH_THEMES.admin.muted, fontSize: 12, lineHeight: 1.45 }}>Al continuar, tu comercio queda activo durante los primeros 7 dias de prueba. El correo se registra una sola vez por comercio.</div>
+    <div style={{ textAlign: "center", color: AUTH_THEMES.admin.muted, fontSize: 12, lineHeight: 1.45 }}>Al continuar, tu comercio queda activo durante los primeros 7 días de prueba con {getSubscriptionPlanDetails(planId).name}. El correo se registra una sola vez por comercio.</div>
   </AuthShell>;
 }
 
@@ -4079,9 +4108,6 @@ export default function App() {
   const [merchantSubscriptionPayments, setMerchantSubscriptionPayments] = useState([]);
   const [merchantSubscriptionBusy, setMerchantSubscriptionBusy] = useState(false);
   const [merchantSubscriptionLoaded, setMerchantSubscriptionLoaded] = useState(false);
-  const [subscriptionCheckoutBusy, setSubscriptionCheckoutBusy] = useState(false);
-  const [subscriptionEmail, setSubscriptionEmail] = useState("");
-  const [subscriptionEmailRequired, setSubscriptionEmailRequired] = useState(false);
   const [globalAnnouncements, setGlobalAnnouncements] = useState([]);
   const [globalAnnouncementDraft, setGlobalAnnouncementDraft] = useState({ message: "", tone: "info", durationHours: "" });
   const [globalAnnouncementsBusy, setGlobalAnnouncementsBusy] = useState(false);
@@ -6415,8 +6441,8 @@ export default function App() {
       subscriptionStatus: comercioTarget.subscriptionStatus || "active",
       trialEndsAt: comercioTarget.trialEndsAt ? String(comercioTarget.trialEndsAt).slice(0, 10) : "",
       paidUntil: comercioTarget.paidUntil ? String(comercioTarget.paidUntil).slice(0, 10) : "",
-      planId: comercioTarget.planId === "pedidos_mesas" ? "pedidos" : (comercioTarget.planId || "pedidos"),
-      billingAmount: String(comercioTarget.billingAmount || ""),
+      planId: normalizeSubscriptionPlanId(comercioTarget.planId),
+      billingAmount: String(comercioTarget.billingAmount || getSubscriptionPlanDetails(comercioTarget.planId).amount),
       billingCurrency: comercioTarget.billingCurrency || "ARS",
       subscriptionNotes: comercioTarget.subscriptionNotes || "",
       paymentAmount: "",
@@ -6442,8 +6468,8 @@ export default function App() {
         subscriptionStatus: updated.subscriptionStatus || "active",
         trialEndsAt: updated.trialEndsAt ? String(updated.trialEndsAt).slice(0, 10) : "",
         paidUntil: updated.paidUntil ? String(updated.paidUntil).slice(0, 10) : "",
-        planId: updated.planId === "pedidos_mesas" ? "pedidos" : (updated.planId || "pedidos"),
-        billingAmount: String(updated.billingAmount || ""),
+        planId: normalizeSubscriptionPlanId(updated.planId),
+        billingAmount: String(updated.billingAmount || getSubscriptionPlanDetails(updated.planId).amount),
         billingCurrency: updated.billingCurrency || "ARS",
         subscriptionNotes: updated.subscriptionNotes || "",
       }));
@@ -6552,33 +6578,6 @@ export default function App() {
       setSubscriptionBusy(false);
       setDeletingSubscriptionPaymentId(null);
     }
-  }
-
-  async function startMercadoPagoSubscription(comercioId) {
-    if (!(dbEnabled && dbReady && panelAdminAuth)) {
-      notify("No se pudo conectar con el servidor para iniciar Mercado Pago.", "error");
-      return;
-    }
-    setSubscriptionCheckoutBusy(true);
-    const { data: result, error } = await createSubscriptionCheckoutSecure({ auth: panelAdminAuth, comercioId, payerEmail: subscriptionEmail });
-    setSubscriptionCheckoutBusy(false);
-    if (error) {
-      if (String(error.message || "").includes("correo valido")) {
-        setSubscriptionEmailRequired(true);
-        notify("Ingresá el correo que usará este comercio para la suscripción.", "warning");
-        return;
-      }
-      notify(error.message || "No se pudo iniciar la suscripcion de Mercado Pago.", "error");
-      return;
-    }
-    setSubscriptionEmailRequired(false);
-    if (!result?.initPoint) {
-      notify(result?.status === "authorized"
-        ? "Tu suscripcion ya esta activa. El servicio se renovara al acreditarse cada cobro."
-        : "Tu suscripcion esta en proceso. Revisa Mercado Pago para completarla.", "info");
-      return;
-    }
-    window.location.assign(result.initPoint);
   }
 
   async function loadMerchantSubscription(comercioId = cid) {
@@ -6722,16 +6721,6 @@ export default function App() {
     }
     applyGlobalAnnouncements(result);
     notify("Aviso eliminado.", "success");
-  }
-
-  function SubscriptionEmailCapture({ comercio }) {
-    if (!subscriptionEmailRequired) return null;
-    return <div style={{ display: "grid", gap: 8, textAlign: "left", padding: "12px", borderRadius: 10, border: "1px solid #C9DCF8", background: "#EEF4FF" }}>
-      <label htmlFor="subscription-payer-email" style={{ fontSize: 12, fontWeight: 800, color: "#244F91" }}>Correo para la suscripción</label>
-      <input id="subscription-payer-email" type="email" autoComplete="email" value={subscriptionEmail} onChange={event => setSubscriptionEmail(event.target.value)} placeholder="nombre@comercio.com" style={{ minHeight: 40, width: "100%", boxSizing: "border-box", border: "1px solid #AFC8EE", borderRadius: 8, padding: "0 11px", fontSize: 14 }} />
-      <span style={{ fontSize: 11.5, lineHeight: 1.4, color: "#45618D" }}>Se guardará en los datos del comercio y Mercado Pago lo usará para vincular los cobros recurrentes.</span>
-      <button type="button" disabled={subscriptionCheckoutBusy || !String(subscriptionEmail || "").trim()} onClick={() => startMercadoPagoSubscription(Number(comercio.id))} style={{ minHeight: 38, border: 0, borderRadius: 8, color: "#ffffff", background: "#3157D6", fontWeight: 800, cursor: subscriptionCheckoutBusy ? "wait" : "pointer", opacity: subscriptionCheckoutBusy || !String(subscriptionEmail || "").trim() ? .72 : 1 }}>{subscriptionCheckoutBusy ? "Abriendo Mercado Pago..." : "Continuar con Mercado Pago"}</button>
-    </div>;
   }
 
   function openTrackingPedido(pedidoId) {
@@ -7047,7 +7036,7 @@ export default function App() {
           <Chip c={dbEnabled ? "green" : "gray"} small>{dbEnabled ? "Online" : "Local"}</Chip>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: isMobile ? "stretch" : "flex-end" }}>
-          {MESAS_FEATURE_ENABLED && (session.role === "comercio" || session.role === "superadmin" || session.role === "mozo") && <Btn small full={isMobile} onClick={() => {
+          {MESAS_FEATURE_ENABLED && (session.role === "superadmin" || session.role === "mozo" || (session.role === "comercio" && isMesasFeatureEnabled(comercio))) && <Btn small full={isMobile} onClick={() => {
             const targetComercio = session.role === "superadmin"
               ? (
                 (Number.isFinite(Number(cid)) && Number(cid) > 0
@@ -7130,7 +7119,7 @@ export default function App() {
             <div style={{ fontSize: 14, fontWeight: 800 }}>Plan y vigencia</div>
             <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 10 }}>
               <Field label="Estado"><select value={form.subscriptionStatus || "active"} onChange={e => setForm(prev => ({ ...prev, subscriptionStatus: e.target.value }))} style={{ width: "100%" }}><option value="trial">Prueba</option><option value="active">Activa</option><option value="past_due">Vencida</option><option value="suspended">Suspendida</option><option value="cancelled">Cancelada</option></select></Field>
-              <Field label="Plan"><select value={form.planId || "pedidos"} onChange={e => setForm(prev => ({ ...prev, planId: e.target.value === "pedidos_mesas" ? "pedidos" : e.target.value }))} style={{ width: "100%" }}><option value="pedidos">Pedidos</option></select></Field>
+              <Field label="Plan"><select value={normalizeSubscriptionPlanId(form.planId)} onChange={e => { const plan = getSubscriptionPlanDetails(e.target.value); setForm(prev => ({ ...prev, planId: plan.id, billingAmount: String(plan.amount) })); }} style={{ width: "100%" }}><option value="pedidos">Pedidos · $25.000</option><option value="pedidos_mesas">Pedidos + Mesas · $50.000</option></select></Field>
               <Field label="Fin de prueba"><input type="date" value={form.trialEndsAt || ""} onChange={e => setForm(prev => ({ ...prev, trialEndsAt: e.target.value }))} style={{ width: "100%", boxSizing: "border-box" }} /></Field>
               <Field label="Servicio pago hasta"><input type="date" value={form.paidUntil || ""} onChange={e => setForm(prev => ({ ...prev, paidUntil: e.target.value }))} style={{ width: "100%", boxSizing: "border-box" }} /></Field>
               <Field label="Abono mensual"><input type="number" min="0" value={form.billingAmount || ""} onChange={e => setForm(prev => ({ ...prev, billingAmount: e.target.value }))} placeholder="0" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
@@ -7144,7 +7133,7 @@ export default function App() {
             <div><div style={{ fontSize: 14, fontWeight: 800 }}>Registrar pago</div><div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 2 }}>Al registrarlo, el comercio queda activo hasta la fecha indicada.</div></div>
             <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 10 }}>
               <Field label="Monto"><input type="number" min="0" value={form.paymentAmount || ""} onChange={e => setForm(prev => ({ ...prev, paymentAmount: e.target.value }))} placeholder="0" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
-              <Field label="Medio de pago"><select value={form.paymentMethod || "Transferencia"} onChange={e => setForm(prev => ({ ...prev, paymentMethod: e.target.value }))} style={{ width: "100%" }}><option>Transferencia</option><option>Mercado Pago</option><option>Efectivo</option><option>Otro</option></select></Field>
+              <Field label="Medio de pago"><input value="Transferencia" readOnly aria-readonly="true" style={{ width: "100%", boxSizing: "border-box", background: "var(--color-background-secondary)" }} /></Field>
               <Field label="Activo hasta">
                 <div style={{ display: "grid", gap: 7 }}>
                   <input type="date" value={form.paymentUntil || ""} onChange={e => setForm(prev => ({ ...prev, paymentUntil: e.target.value }))} style={{ width: "100%", boxSizing: "border-box" }} />
@@ -8665,14 +8654,10 @@ export default function App() {
         <div style={{ display: "grid", gap: 8 }}>
           <div style={{ fontSize: 22, fontWeight: 750, color: "var(--color-text-primary)" }}>Tu plan está vencido</div>
           <div style={{ fontSize: 14, lineHeight: 1.55, color: "var(--color-text-secondary)" }}>
-            El panel y el menú online quedaron desactivados. Renovalo con Mercado Pago o solicitá una transferencia para reactivar tu comercio.
+            El panel y el menú online quedaron desactivados. Pagá por transferencia para reactivar tu comercio.
           </div>
         </div>
-        <SubscriptionEmailCapture comercio={comercio} />
-        <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 9 }}>
-          <button type="button" disabled={subscriptionCheckoutBusy} onClick={() => startMercadoPagoSubscription(Number(comercio.id))} style={{ minHeight: 46, border: 0, display: "inline-flex", alignItems: "center", justifyContent: "center", borderRadius: 11, color: "#ffffff", background: "#3157D6", textDecoration: "none", fontWeight: 800, cursor: subscriptionCheckoutBusy ? "wait" : "pointer", opacity: subscriptionCheckoutBusy ? .72 : 1 }}>{subscriptionCheckoutBusy ? "Abriendo Mercado Pago..." : "Pagar con Mercado Pago"}</button>
-          <a href={getSubscriptionTransferUrl(comercio)} target="_blank" rel="noreferrer" style={{ minHeight: 46, display: "inline-flex", alignItems: "center", justifyContent: "center", borderRadius: 11, border: "1px solid #d8deeb", color: "#3157D6", background: "#ffffff", textDecoration: "none", fontWeight: 800 }}>Transferencia o manual</a>
-        </div>
+        <a href={getSubscriptionTransferUrl(comercio)} target="_blank" rel="noreferrer" style={{ minHeight: 46, display: "inline-flex", alignItems: "center", justifyContent: "center", borderRadius: 11, border: 0, color: "#ffffff", background: "#3157D6", textDecoration: "none", fontWeight: 800 }}>Pagar por transferencia</a>
         <Btn onClick={logout}>Cerrar sesión</Btn>
       </div>
     </div>);
@@ -8814,10 +8799,8 @@ export default function App() {
       <div style={{ minWidth: 0 }}>
         <div style={{ fontWeight: 850, fontSize: 14 }}>{subscriptionNotice.title}</div>
         <div style={{ marginTop: 3, fontSize: 12.5, lineHeight: 1.45 }}>{subscriptionNotice.message}</div>
-        <SubscriptionEmailCapture comercio={comercio} />
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
-          <button type="button" disabled={subscriptionCheckoutBusy} onClick={() => startMercadoPagoSubscription(Number(comercio.id))} style={{ display: "inline-flex", alignItems: "center", minHeight: 32, padding: "0 10px", border: 0, borderRadius: 8, color: "#ffffff", background: "#3157D6", textDecoration: "none", fontSize: 12, fontWeight: 800, cursor: subscriptionCheckoutBusy ? "wait" : "pointer", opacity: subscriptionCheckoutBusy ? .72 : 1 }}>{subscriptionCheckoutBusy ? "Abriendo..." : "Renovar con Mercado Pago"}</button>
-          <a href={getSubscriptionTransferUrl(comercio)} target="_blank" rel="noreferrer" style={{ display: "inline-flex", alignItems: "center", minHeight: 32, padding: "0 10px", borderRadius: 8, border: "1px solid currentColor", color: "inherit", textDecoration: "none", fontSize: 12, fontWeight: 800 }}>Transferencia o manual</a>
+          <a href={getSubscriptionTransferUrl(comercio)} target="_blank" rel="noreferrer" style={{ display: "inline-flex", alignItems: "center", minHeight: 32, padding: "0 10px", borderRadius: 8, border: "1px solid currentColor", color: "inherit", textDecoration: "none", fontSize: 12, fontWeight: 800 }}>Pagar por transferencia</a>
         </div>
       </div>
     </div>}
@@ -9023,6 +9006,7 @@ export default function App() {
       const accountStatusLabel = { trial: "Prueba gratuita", active: "Plan activo", past_due: "Plan vencido", suspended: "Plan suspendido", cancelled: "Plan cancelado" }[accountStatus] || "Plan activo";
       const accountStatusColor = accountStatus === "active" ? "#17744C" : accountStatus === "trial" ? "#244F91" : "#9F2D24";
       const accountStatusBg = accountStatus === "active" ? "#F0FBF5" : accountStatus === "trial" ? "#EEF5FF" : "#FFF1F0";
+      const accountPlan = getSubscriptionPlanDetails(accountComercio?.planId);
       const activeUntil = accountStatus === "trial" ? accountComercio?.trialEndsAt : accountComercio?.paidUntil;
       const activeUntilLabel = activeUntil && !Number.isNaN(new Date(activeUntil).getTime()) ? new Date(activeUntil).toLocaleDateString("es-AR", { day: "2-digit", month: "long", year: "numeric" }) : "Sin fecha informada";
       const planAmount = Number(accountComercio?.billingAmount || 0);
@@ -9033,8 +9017,8 @@ export default function App() {
           <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "minmax(0, 1fr) auto", gap: 14, alignItems: "start" }}>
             <div style={{ display: "grid", gap: 7 }}>
               <div style={{ fontSize: 12, color: "var(--color-text-secondary)", fontWeight: 800, textTransform: "uppercase", letterSpacing: .55 }}>Mi cuenta</div>
-              <div style={{ fontSize: 19, fontWeight: 900, color: "var(--color-text-primary)" }}>Plan de Pedidos</div>
-              <div style={{ fontSize: 13, color: "var(--color-text-secondary)", lineHeight: 1.45 }}>Menú online, pedidos, delivery y retiro para tu comercio.</div>
+              <div style={{ fontSize: 19, fontWeight: 900, color: "var(--color-text-primary)" }}>{accountPlan.name}</div>
+              <div style={{ fontSize: 13, color: "var(--color-text-secondary)", lineHeight: 1.45 }}>{accountPlan.description}</div>
               <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 3 }}>
                 <span style={{ padding: "5px 9px", borderRadius: 999, background: accountStatusBg, color: accountStatusColor, fontSize: 12, fontWeight: 850 }}>{accountStatusLabel}</span>
                 <span style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>{accountStatus === "trial" ? "Prueba hasta" : "Vigente hasta"} <strong style={{ color: "var(--color-text-primary)" }}>{activeUntilLabel}</strong></span>
@@ -9046,11 +9030,8 @@ export default function App() {
             </div>
           </div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 15 }}>
-            <button type="button" disabled={subscriptionCheckoutBusy} onClick={() => startMercadoPagoSubscription(Number(accountComercio?.id))} style={{ minHeight: 42, padding: "0 13px", border: 0, borderRadius: 9, background: "#3157D6", color: "#fff", cursor: subscriptionCheckoutBusy ? "wait" : "pointer", fontSize: 13, fontWeight: 850, opacity: subscriptionCheckoutBusy ? .72 : 1 }}>{subscriptionCheckoutBusy ? "Abriendo Mercado Pago..." : accountStatus === "active" ? "Gestionar renovación" : "Pagar con Mercado Pago"}</button>
-            <a href={getSubscriptionTransferUrl(accountComercio)} target="_blank" rel="noreferrer" style={{ minHeight: 42, padding: "0 13px", display: "inline-flex", alignItems: "center", justifyContent: "center", borderRadius: 9, border: "1px solid #B8C9E4", color: "#244F91", background: "#fff", textDecoration: "none", fontSize: 13, fontWeight: 850 }}>Pago manual o transferencia</a>
-            <a href={getComercioSupportUrl(accountComercio, "cambiar medio de pago de la suscripción")} target="_blank" rel="noreferrer" style={{ minHeight: 42, padding: "0 13px", display: "inline-flex", alignItems: "center", justifyContent: "center", borderRadius: 9, border: "1px solid #9DCEB0", color: "#17744C", background: "#F0FBF5", textDecoration: "none", fontSize: 13, fontWeight: 850 }}>Actualizar medio de pago</a>
+            <a href={getSubscriptionTransferUrl(accountComercio)} target="_blank" rel="noreferrer" style={{ minHeight: 42, padding: "0 13px", display: "inline-flex", alignItems: "center", justifyContent: "center", borderRadius: 9, border: 0, color: "#fff", background: "#3157D6", textDecoration: "none", fontSize: 13, fontWeight: 850 }}>{accountStatus === "active" ? "Renovar por transferencia" : "Pagar por transferencia"}</a>
           </div>
-          <SubscriptionEmailCapture comercio={accountComercio} />
         </AppCard>
 
         <AppCard sx={{ p: isMobile ? "15px" : "18px" }}>
@@ -9073,7 +9054,7 @@ export default function App() {
         </AppCard>
 
         <AppCard sx={{ p: "14px 16px", borderColor: "rgba(29,158,117,.27)", background: "#F3FCF7" }}>
-          <div style={{ display: "flex", alignItems: isMobile ? "flex-start" : "center", justifyContent: "space-between", flexDirection: isMobile ? "column" : "row", gap: 10 }}><div><div style={{ fontSize: 14, fontWeight: 850, color: "#17744C" }}>¿Necesitás una mano?</div><div style={{ marginTop: 2, fontSize: 12.5, color: "#426457" }}>Consultanos por pagos, tu suscripción o la configuración del comercio.</div></div><a href={getComercioSupportUrl(accountComercio, "consulta sobre mi cuenta")} target="_blank" rel="noreferrer" style={{ minHeight: 40, padding: "0 12px", display: "inline-flex", alignItems: "center", justifyContent: "center", borderRadius: 9, background: "#17744C", color: "#fff", fontSize: 12.5, fontWeight: 850, textDecoration: "none" }}>Abrir soporte directo</a></div>
+          <div style={{ display: "flex", alignItems: isMobile ? "flex-start" : "center", justifyContent: "space-between", flexDirection: isMobile ? "column" : "row", gap: 10 }}><div><div style={{ fontSize: 14, fontWeight: 850, color: "#17744C" }}>¿Necesitás una mano?</div><div style={{ marginTop: 2, fontSize: 12.5, color: "#426457" }}>Consultanos por pagos, tu suscripción o la configuración del comercio.</div></div><a href={getComercioSupportUrl(accountComercio, "consulta sobre mi cuenta")} target="_blank" rel="noreferrer" style={{ minHeight: 40, padding: "0 12px", display: "inline-flex", alignItems: "center", justifyContent: "center", borderRadius: 9, background: "#17744C", color: "#fff", fontSize: 12.5, fontWeight: 850, textDecoration: "none" }}>Consultar soporte</a></div>
         </AppCard>
       </div>;
     })()}
@@ -9638,9 +9619,12 @@ export default function App() {
         <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(2, minmax(0, 1fr))", gap: 8, marginTop: 13 }}>
           <div style={{ padding: "10px 11px", borderRadius: 10, border: "1px solid #C9DCF8", background: "#F3F8FF" }}><div style={{ fontSize: 12.5, fontWeight: 850, color: "#315D99" }}>Administrador</div><div style={{ fontSize: 11.5, color: "var(--color-text-secondary)", marginTop: 3 }}>Gestiona menú, pedidos, horarios y cobros.</div></div>
           <div style={{ padding: "10px 11px", borderRadius: 10, border: "1px solid #BCE8D6", background: "#F1FBF6" }}><div style={{ fontSize: 12.5, fontWeight: 850, color: "#17744C" }}>Repartidor</div><div style={{ fontSize: 11.5, color: "var(--color-text-secondary)", marginTop: 3 }}>Ve sus entregas asignadas y actualiza su estado.</div></div>
+          {isMesasFeatureEnabled(comercio) && <div style={{ padding: "10px 11px", borderRadius: 10, border: "1px solid #F2D49B", background: "#FFF9EC" }}><div style={{ fontSize: 12.5, fontWeight: 850, color: "#8A5A08" }}>Mozo</div><div style={{ fontSize: 11.5, color: "var(--color-text-secondary)", marginTop: 3 }}>Toma mesas, carga comandas y consulta reservas del salón.</div></div>}
         </div>
       </AppCard>
-      {MESAS_FEATURE_ENABLED && <MozoUserCard comercioId={cid} users={users} setUsers={setUsers} notify={notify} />}
+      {MESAS_FEATURE_ENABLED && (isMesasFeatureEnabled(comercio)
+        ? <MozoUserCard comercioId={cid} users={users} setUsers={setUsers} notify={notify} />
+        : <AppCard sx={{ p: "15px 17px", borderColor: "#D7E2F5", background: "#F7FAFF" }}><div style={{ fontSize: 14, fontWeight: 850, color: "#244F91" }}>Usuarios de salón</div><div style={{ marginTop: 4, fontSize: 12.5, lineHeight: 1.5, color: "var(--color-text-secondary)" }}>Los accesos para mozos están disponibles con el Plan Pedidos + Mesas.</div></AppCard>)}
       <DeliveryUserCard comercioId={cid} users={users} setUsers={setUsers} notify={notify} />
     </div>}
 

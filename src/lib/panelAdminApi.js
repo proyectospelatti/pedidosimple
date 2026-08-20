@@ -19,10 +19,10 @@ export async function createComercioSecure({ auth, comercio, adminUser }) {
   return invokePanelAdmin("create_comercio", { comercio, adminUser }, auth);
 }
 
-export async function registerPublicComercio({ nombre, email, usuario, password }) {
+export async function registerPublicComercio({ nombre, email, usuario, password, planId }) {
   const { data, error } = await apiRequest("/api/public-register", {
     method: "POST",
-    body: { nombre, email, usuario, password },
+    body: { nombre, email, usuario, password, planId },
   });
   return { data, error };
 }
@@ -49,10 +49,6 @@ export async function registerComercioPaymentSecure({ auth, comercioId, payment 
 
 export async function deleteComercioPaymentSecure({ auth, comercioId, paymentId }) {
   return invokePanelAdmin("delete_comercio_payment", { comercioId, paymentId }, auth);
-}
-
-export async function createSubscriptionCheckoutSecure({ auth, comercioId, payerEmail }) {
-  return invokePanelAdmin("create_subscription_checkout", { comercioId, payerEmail }, auth);
 }
 
 export async function getGlobalAnnouncementsSecure({ auth }) {

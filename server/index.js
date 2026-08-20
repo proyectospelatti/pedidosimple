@@ -36,6 +36,18 @@ const app = express();
 const publicRegistrationAttempts = new Map();
 // Feature global de salon; cada comercio conserva ademas su propio interruptor.
 const MESAS_FEATURE_ENABLED = true;
+const SUBSCRIPTION_PLANS = Object.freeze({
+  pedidos: { id: "pedidos", amount: 25000, mesasHabilitadas: false },
+  pedidos_mesas: { id: "pedidos_mesas", amount: 50000, mesasHabilitadas: true },
+});
+
+function normalizeSubscriptionPlanId(value) {
+  return String(value || "").trim().toLowerCase() === "pedidos_mesas" ? "pedidos_mesas" : "pedidos";
+}
+
+function getSubscriptionPlan(value) {
+  return SUBSCRIPTION_PLANS[normalizeSubscriptionPlanId(value)];
+}
 
 app.set("trust proxy", 1);
 app.use((req, res, next) => {
@@ -1054,11 +1066,12 @@ function normalizeMesaReserva(input = {}) {
   const reserva = input && typeof input === "object" ? input : {};
   const nombre = String(reserva?.nombre || "").trim();
   const telefono = String(reserva?.telefono || "").trim();
+  const fecha = String(reserva?.fecha || "").trim().slice(0, 10);
   const hora = String(reserva?.hora || "").trim();
   const notas = String(reserva?.notas || "").trim();
   const personas = Math.max(0, Math.floor(toNumber(reserva?.personas, 0)));
-  if (!nombre && !telefono && !hora && !notas && personas <= 0) return null;
-  return { nombre, telefono, hora, notas, personas };
+  if (!nombre && !telefono && !fecha && !hora && !notas && personas <= 0) return null;
+  return { nombre, telefono, fecha, hora, notas, personas };
 }
 
 function normalizeMesaItem(item, idx = 0) {
@@ -1543,6 +1556,26 @@ function canManageComercio(actor, comercioId) {
 function canAccessMesasComercio(actor, comercioId) {
   return actor?.role === "superadmin"
     || ((actor?.role === "comercio" || actor?.role === "mozo") && Number(actor?.comercioId) === Number(comercioId));
+}
+
+async function getMesasComercioAccess(comercioId) {
+  const row = await queryOne("SELECT * FROM comercios WHERE id = ? LIMIT 1", [comercioId]);
+  if (!row) return { enabled: false, status: 404, error: "Comercio no encontrado." };
+  const comercio = mapComercioDbRowToModel(row);
+  if (comercio.activo === false) return { enabled: false, status: 403, error: "El comercio esta desactivado." };
+  if (!getSubscriptionSnapshot(comercio).canReceiveOrders) return { enabled: false, status: 402, error: "El plan de este comercio esta vencido." };
+  const mesasEnabled = comercio?.mesasHabilitadas !== false && comercio?.contacto?.mesasHabilitadas !== false;
+  if (!mesasEnabled) return { enabled: false, status: 403, error: "El plan de este comercio no incluye Mesas." };
+  return { enabled: true, comercio };
+}
+
+async function requireMesasComercioAccess(res, comercioId) {
+  const access = await getMesasComercioAccess(comercioId);
+  if (!access.enabled) {
+    fail(res, access.status || 403, access.error || "Mesas no esta habilitado para este comercio.");
+    return null;
+  }
+  return access.comercio;
 }
 
 async function fetchMercadoPagoConfig(comercioId) {
@@ -2035,6 +2068,8 @@ app.post("/api/auth/mozo/login", async (req, res) => {
     if (result.error) {
       return fail(res, result.status || 401, result.error);
     }
+    const mesasAccess = await getMesasComercioAccess(result.actor?.comercioId);
+    if (!mesasAccess.enabled) return fail(res, mesasAccess.status || 403, mesasAccess.error);
     return ok(res, sanitizeUserForResponse(result.actor));
   } catch (error) {
     return fail(res, 500, "No se pudo iniciar sesion de mozo.", error?.message || error);
@@ -2108,6 +2143,7 @@ app.get("/api/mesas/:comercioId", async (req, res) => {
     if (!Number.isFinite(comercioId) || comercioId <= 0) return fail(res, 400, "comercioId invalido.");
     if (!canAccessMesasComercio(actor, comercioId)) return fail(res, 403, "No autorizado.");
     if (actor.role === "delivery") return fail(res, 403, "No autorizado.");
+    if (!await requireMesasComercioAccess(res, comercioId)) return;
 
     const row = await queryOne(
       "SELECT layout_json, cuentas_json, historial_json, updated_at FROM comercio_mesas_state WHERE comercio_id = ? LIMIT 1",
@@ -2139,6 +2175,7 @@ app.get("/api/mesas/:comercioId/presence", async (req, res) => {
     if (!Number.isFinite(comercioId) || comercioId <= 0) return fail(res, 400, "comercioId invalido.");
     if (!canAccessMesasComercio(actor, comercioId)) return fail(res, 403, "No autorizado.");
     if (actor.role === "delivery") return fail(res, 403, "No autorizado.");
+    if (!await requireMesasComercioAccess(res, comercioId)) return;
 
     return ok(res, {
       comercioId,
@@ -2159,6 +2196,7 @@ app.post("/api/mesas/:comercioId/presence", async (req, res) => {
     if (!Number.isFinite(comercioId) || comercioId <= 0) return fail(res, 400, "comercioId invalido.");
     if (!canAccessMesasComercio(actor, comercioId)) return fail(res, 403, "No autorizado.");
     if (actor.role === "delivery") return fail(res, 403, "No autorizado.");
+    if (!await requireMesasComercioAccess(res, comercioId)) return;
 
     const sessionKey = String(req.body?.sessionKey || "").trim();
     if (!sessionKey) return fail(res, 400, "sessionKey invalido.");
@@ -2183,6 +2221,7 @@ app.delete("/api/mesas/:comercioId/presence", async (req, res) => {
     if (!Number.isFinite(comercioId) || comercioId <= 0) return fail(res, 400, "comercioId invalido.");
     if (!canAccessMesasComercio(actor, comercioId)) return fail(res, 403, "No autorizado.");
     if (actor.role === "delivery") return fail(res, 403, "No autorizado.");
+    if (!await requireMesasComercioAccess(res, comercioId)) return;
 
     const sessionKey = String(req.body?.sessionKey || "").trim();
     if (!sessionKey) return fail(res, 400, "sessionKey invalido.");
@@ -2207,6 +2246,7 @@ app.put("/api/mesas/:comercioId", async (req, res) => {
     if (!Number.isFinite(comercioId) || comercioId <= 0) return fail(res, 400, "comercioId invalido.");
     if (!canAccessMesasComercio(actor, comercioId)) return fail(res, 403, "No autorizado.");
     if (actor.role === "delivery") return fail(res, 403, "No autorizado.");
+    if (!await requireMesasComercioAccess(res, comercioId)) return;
 
     const currentRow = await queryOne(
       "SELECT layout_json, cuentas_json, historial_json FROM comercio_mesas_state WHERE comercio_id = ? LIMIT 1",
@@ -2254,6 +2294,7 @@ app.post("/api/mesas/:comercioId/lock", async (req, res) => {
     if (!Number.isFinite(comercioId) || comercioId <= 0) return fail(res, 400, "comercioId invalido.");
     if (!canAccessMesasComercio(actor, comercioId)) return fail(res, 403, "No autorizado.");
     if (actor.role === "delivery") return fail(res, 403, "No autorizado.");
+    if (!await requireMesasComercioAccess(res, comercioId)) return;
 
     const mesaId = Number(req.body?.mesaId || 0);
     const ownerKey = String(req.body?.ownerKey || "").trim();
@@ -2313,6 +2354,7 @@ app.post("/api/mesas/:comercioId/unlock", async (req, res) => {
     if (!Number.isFinite(comercioId) || comercioId <= 0) return fail(res, 400, "comercioId invalido.");
     if (!canAccessMesasComercio(actor, comercioId)) return fail(res, 403, "No autorizado.");
     if (actor.role === "delivery") return fail(res, 403, "No autorizado.");
+    if (!await requireMesasComercioAccess(res, comercioId)) return;
 
     const mesaId = Number(req.body?.mesaId || 0);
     const ownerKey = String(req.body?.ownerKey || "").trim();
@@ -2769,6 +2811,8 @@ app.put("/api/users", async (req, res) => {
       return ok(res, sanitizeUserForResponse({ ...user, id: `du:${result.insertId}` }));
     }
     if (user.role === "mozo") {
+      const mesasAccess = await getMesasComercioAccess(Number(user.comercioId));
+      if (!mesasAccess.enabled) return fail(res, mesasAccess.status || 403, mesasAccess.error);
       const rawRow = mapMozoUserModelToDbRow(user);
       const row = await resolveMozoUserDbCredentialsForWrite(rawRow, user);
       if (!row) return fail(res, 400, "Faltan credenciales para guardar el usuario mozo.");
@@ -2778,6 +2822,10 @@ app.put("/api/users", async (req, res) => {
       );
       if (duplicate) return fail(res, 409, "Ese usuario de mozo ya existe en otro comercio.");
       if (row.id) {
+        const existingMozo = await queryOne("SELECT comercio_id FROM mozo_users WHERE id = ? LIMIT 1", [row.id]);
+        if (!existingMozo) return fail(res, 404, "Usuario mozo no encontrado.");
+        if (actor.role !== "superadmin" && Number(existingMozo.comercio_id) !== Number(actor.comercioId)) return fail(res, 403, "No autorizado.");
+        if (actor.role !== "superadmin" && Number(row.comercio_id) !== Number(existingMozo.comercio_id)) return fail(res, 403, "No se puede mover un mozo a otro comercio.");
         await query("UPDATE mozo_users SET comercio_id=?,nombre=?,usuario=?,password_hash=?,password_salt=?,activo=?,updated_at=CURRENT_TIMESTAMP WHERE id=?", [row.comercio_id,row.nombre,row.usuario,row.password_hash,row.password_salt,row.activo,row.id]);
         return ok(res, sanitizeUserForResponse({ ...user, id: `mz:${row.id}` }));
       }
@@ -2915,6 +2963,7 @@ app.post("/api/public-register", async (req, res) => {
     const email = toLowerTrim(req.body?.email);
     const usuario = toLowerTrim(req.body?.usuario);
     const password = String(req.body?.password || "");
+    const selectedPlan = getSubscriptionPlan(req.body?.planId);
     const slug = publicComercioSlug(nombre);
     if (nombre.length < 2 || nombre.length > 100) return fail(res, 400, "Ingresa un nombre de comercio valido.");
     if (!slug) return fail(res, 400, "No se pudo generar una direccion para el comercio.");
@@ -2982,6 +3031,7 @@ app.post("/api/public-register", async (req, res) => {
         menu: [],
         envios: [],
         pagos: [],
+        mesasHabilitadas: selectedPlan.mesasHabilitadas,
         contacto: {
           instagram: "",
           telefono: "",
@@ -2989,11 +3039,12 @@ app.post("/api/public-register", async (req, res) => {
           banner: "",
           horarios: [],
           transferencia: {},
+          mesasHabilitadas: selectedPlan.mesasHabilitadas,
           adminAuth: { usuario, passwordHash, passwordSalt, activo: true },
         },
       };
       const row = mapComercioModelToDbRow(comercio);
-      row.contacto_json = JSON.stringify({ ...JSON.parse(row.contacto_json), registroEmail: email });
+      row.contacto_json = JSON.stringify({ ...JSON.parse(row.contacto_json), registroEmail: email, mesasHabilitadas: selectedPlan.mesasHabilitadas });
       const trialEndsAt = addDaysIso(7);
       await execute(
         "INSERT INTO comercios (id,nombre,siglas,slug,color,text_color,activo,descripcion,soft_deleted,soft_deleted_at,mitad_item_requerido,forzar_cierre,tiempo_cancelacion,contacto_json,menu_json,envios_json,pagos_json,menu_tema,menu_fuente,banner_estilo,logo_url,color_primario,color_texto,color_fondo,color_card,color_texto_general,color_borde_btn,subscription_status,trial_ends_at,paid_until,plan_id,billing_amount,billing_currency,subscription_notes) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -3002,14 +3053,14 @@ app.post("/api/public-register", async (req, res) => {
           row.soft_deleted, row.soft_deleted_at, row.mitad_item_requerido, row.forzar_cierre, row.tiempo_cancelacion,
           row.contacto_json, row.menu_json, row.envios_json, row.pagos_json, row.menu_tema, row.menu_fuente,
           row.banner_estilo, row.logo_url, row.color_primario, row.color_texto, row.color_fondo, row.color_card,
-          row.color_texto_general, row.color_borde_btn, "trial", formatMysqlDate(trialEndsAt), null, "pedidos", 0, "ARS", null,
+          row.color_texto_general, row.color_borde_btn, "trial", formatMysqlDate(trialEndsAt), null, selectedPlan.id, selectedPlan.amount, "ARS", null,
         ],
       );
       await execute(
         "INSERT INTO panel_users (user_id,role,comercio_id,nombre,usuario,password_hash,password_salt,activo) VALUES (?,?,?,?,?,?,?,1)",
         [`comercio:${comercioId}`, "comercio", comercioId, nombre, usuario, passwordHash, passwordSalt],
       );
-      return { comercioId, nombre, usuario, trialEndsAt, menuUrl: `/menu/${slug}` };
+      return { comercioId, nombre, usuario, trialEndsAt, menuUrl: `/menu/${slug}`, planId: selectedPlan.id };
     });
     return ok(res, registration);
   } catch (error) {
@@ -3085,9 +3136,7 @@ app.post("/api/panel-admin", async (req, res) => {
       const comercioId = Number(payload.comercioId || actor.comercioId || 0);
       if (!Number.isFinite(comercioId) || comercioId <= 0) return fail(res, 400, "comercioId invalido.");
       if (!canManageComercio(actor, comercioId)) return fail(res, 403, "No autorizado.");
-      const result = await handleCreateSubscriptionCheckout(comercioId, payload.payerEmail);
-      if (result.error) return fail(res, result.status || 400, result.error, result.details || null);
-      return ok(res, result.data);
+      return fail(res, 410, "Las suscripciones se gestionan unicamente por transferencia.");
     }
 
     if (action === "create_comercio") {
@@ -3180,9 +3229,10 @@ app.post("/api/panel-admin", async (req, res) => {
       if (subscription.paidUntil && !paidUntil) return fail(res, 400, "Fecha de vigencia invalida.");
       const amount = Number(subscription.billingAmount || 0);
       if (!Number.isFinite(amount) || amount < 0) return fail(res, 400, "Monto de abono invalido.");
+      const selectedPlan = getSubscriptionPlan(subscription.planId);
       await query(
-        "UPDATE comercios SET subscription_status = ?, trial_ends_at = ?, paid_until = ?, plan_id = ?, billing_amount = ?, billing_currency = ?, subscription_notes = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
-        [status, trialEndsAt, paidUntil, "pedidos", amount, String(subscription.billingCurrency || "ARS").toUpperCase().slice(0, 3), String(subscription.notes || ""), comercioId],
+        "UPDATE comercios SET subscription_status = ?, trial_ends_at = ?, paid_until = ?, plan_id = ?, billing_amount = ?, billing_currency = ?, subscription_notes = ?, contacto_json = JSON_SET(COALESCE(contacto_json, JSON_OBJECT()), '$.mesasHabilitadas', ?), updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+        [status, trialEndsAt, paidUntil, selectedPlan.id, amount, String(subscription.billingCurrency || "ARS").toUpperCase().slice(0, 3), String(subscription.notes || ""), selectedPlan.mesasHabilitadas, comercioId],
       );
       const comercioRow = await queryOne("SELECT * FROM comercios WHERE id = ? LIMIT 1", [comercioId]);
       if (!comercioRow) return fail(res, 404, "Comercio no encontrado.");
