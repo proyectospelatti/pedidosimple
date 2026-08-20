@@ -67,6 +67,54 @@ const MENU_SECTOR_ENTRIES = [
   { id: "otros", label: "Otros" },
 ];
 const MENU_SECTOR_IDS = new Set(MENU_SECTOR_ENTRIES.map((entry) => entry.id));
+const SALON_SECTORES = [
+  { id: "salon", label: "Salón" },
+  { id: "vereda", label: "Vereda" },
+  { id: "patio", label: "Patio" },
+  { id: "planta_alta", label: "Planta alta" },
+];
+const RESERVA_ESTADOS = [
+  { id: "pendiente", label: "Pendiente", color: "#B45309", bg: "#FFF7E6" },
+  { id: "confirmada", label: "Confirmada", color: "#2563EB", bg: "#EFF6FF" },
+  { id: "presente", label: "Cliente presente", color: "#15803D", bg: "#F0FDF4" },
+  { id: "cancelada", label: "Cancelada", color: "#B91C1C", bg: "#FEF2F2" },
+];
+const COCINA_ESTADOS = [
+  { id: "pendiente", label: "Sin enviar", color: "#64748B", bg: "#F1F5F9" },
+  { id: "en_preparacion", label: "En preparación", color: "#B45309", bg: "#FFF7E6" },
+  { id: "listo", label: "Listo", color: "#15803D", bg: "#F0FDF4" },
+  { id: "entregado", label: "Entregado", color: "#2563EB", bg: "#EFF6FF" },
+];
+const MESAS_HELP_TOPICS = [
+  ["Plano y sectores", "Editá el salón, arrastrá mesas, elegí forma, tamaño y sector. Sirve para copiar la distribución real del local."],
+  ["Abrir una mesa", "Seleccioná una mesa libre y abrila para comenzar una cuenta. Podés guardar cliente, mozo y notas."],
+  ["Productos y cocina", "Agregá productos y avanzalos por Sin enviar, En preparación, Listo y Entregado. Así salón y cocina comparten el mismo estado."],
+  ["Reservas", "Guardá cliente, teléfono, fecha, hora, personas y estado. El listado permite buscar, confirmar, marcar presencia o cancelar."],
+  ["Mover o unir cuentas", "Mové toda la cuenta a otra mesa. Si la mesa destino ya tiene productos, ambas cuentas se fusionan."],
+  ["Dividir y cobrar", "Calculá cuánto corresponde por persona y registrá pagos combinados en efectivo, transferencia, tarjeta u otro medio."],
+  ["Propina y descuentos", "Al cobrar podés registrar descuento y propina por separado para que el cierre de turno sea claro."],
+  ["Historial y cierre", "Consultá ventas, medios de pago, descuentos, propinas y desempeño por mozo. También podés reimprimir o reabrir una mesa."],
+  ["Auditoría", "La actividad de cada cuenta registra quién agregó, eliminó o cambió productos y estados de cocina."],
+  ["Trabajo simultáneo", "Una mesa queda bloqueada mientras otro usuario la edita, evitando que dos equipos pisen la misma cuenta."],
+  ["Modo offline", "Sin internet podés seguir trabajando. Los cambios quedan guardados en el dispositivo y se sincronizan al volver la conexión."],
+  ["Accesos de mozos", "Cada mozo entra desde /mozo. El administrador configura usuarios desde Equipo y puede pausar su acceso."],
+];
+
+function normalizeReservaEstado(value) {
+  return RESERVA_ESTADOS.some((entry) => entry.id === value) ? value : "pendiente";
+}
+
+function normalizeCocinaEstado(value) {
+  return COCINA_ESTADOS.some((entry) => entry.id === value) ? value : "pendiente";
+}
+
+function getCocinaEstado(value) {
+  return COCINA_ESTADOS.find((entry) => entry.id === normalizeCocinaEstado(value)) || COCINA_ESTADOS[0];
+}
+
+function createActividad(tipo, detalle, usuario) {
+  return { id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, tipo, detalle, usuario, fecha: new Date().toISOString() };
+}
 
 function snapToGrid(value) {
   return Math.round(value / SNAP_SIZE) * SNAP_SIZE;
@@ -330,6 +378,7 @@ function getItemMergeKey(item) {
     cargadoPorUsuario: String(item?.cargadoPorUsuario || ""),
     cargadoPor: String(item?.cargadoPor || ""),
     sector: normalizeMesaItemSector(item?.sector, item?.esTemporario ? "otros" : "cocina"),
+    estadoCocina: normalizeCocinaEstado(item?.estadoCocina),
     ingredientes: (item?.ingredientes || []).map((ingrediente) => `${ingrediente?.id || ingrediente?.nombre}:${ingrediente?.nombre}:${Number(ingrediente?.extra || 0)}`),
     ingredientesQuitados: (item?.ingredientesQuitados || []).map((ingrediente) => `${ingrediente?.id || ingrediente?.nombre}:${ingrediente?.nombre}`),
   });
@@ -432,6 +481,7 @@ function preserveStateItemAuthors(nextState = {}, fallbackState = {}) {
 function createEmptyPagoDraft() {
   return {
     descuento: "",
+    propina: "",
     cierreNota: "",
     pagos: {
       efectivo: "",
@@ -530,6 +580,8 @@ function normalizeMesasStatePayload(input = {}) {
       id: Number(mesa?.id || idx + 1),
       forma,
       sillas,
+      sectorSalon: String(mesa?.sectorSalon || "salon"),
+      reserva: mesa?.reserva ? { ...mesa.reserva, estado: normalizeReservaEstado(mesa.reserva.estado) } : null,
     };
   });
   const cuentas = input?.cuentas && typeof input.cuentas === "object" ? input.cuentas : {};
@@ -941,8 +993,12 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   const [historialFechaFiltro, setHistorialFechaFiltro] = useState(() => formatDateInputValue(new Date()));
   const [historialMesaFiltro, setHistorialMesaFiltro] = useState("all");
   const [reservasListaOpen, setReservasListaOpen] = useState(false);
+  const [ayudaOpen, setAyudaOpen] = useState(false);
+  const [reservaBusqueda, setReservaBusqueda] = useState("");
+  const [reservaEstadoFiltro, setReservaEstadoFiltro] = useState("activas");
+  const [sectorSalonFiltro, setSectorSalonFiltro] = useState("todos");
   const [reservaModalMesaId, setReservaModalMesaId] = useState(null);
-  const [reservaDraft, setReservaDraft] = useState({ nombre: "", telefono: "", fecha: "", hora: "", personas: "2", notas: "" });
+  const [reservaDraft, setReservaDraft] = useState({ nombre: "", telefono: "", fecha: "", hora: "", personas: "2", notas: "", estado: "pendiente" });
   const [personalizandoMesaId, setPersonalizandoMesaId] = useState(null);
   const [personalizandoItem, setPersonalizandoItem] = useState(null);
   const [personalizandoUnidad, setPersonalizandoUnidad] = useState(null);
@@ -952,7 +1008,9 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   const [cobroDraft, setCobroDraft] = useState(() => createEmptyPagoDraft());
   const [moverMesaId, setMoverMesaId] = useState(null);
   const [mesaDestinoMover, setMesaDestinoMover] = useState("");
-  const [, setTick] = useState(0);
+  const [moverItemIds, setMoverItemIds] = useState([]);
+  const [moverSoloItems, setMoverSoloItems] = useState(false);
+  const [clockTick, setTick] = useState(0);
 
 
   // Zoom del editor
@@ -1738,7 +1796,23 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     if (entry?.view === "historial") return "Historial";
     return "Salon";
   };
-  const ensureMesaPermission = () => true;
+  const permisosMesas = actor?.permisosMesas || {};
+  const canCobrar = !esMozo || permisosMesas.cobrar !== false;
+  const canAplicarDescuentos = !esMozo || permisosMesas.descuentos === true;
+  const canCancelar = !esMozo || permisosMesas.cancelar === true;
+  const ensureMesaPermission = (_mesaId, action = "gestionar esta mesa") => {
+    if (!esMozo) return true;
+    const normalizedAction = String(action || "").toLowerCase();
+    const allowed = normalizedAction.includes("cancelar") || normalizedAction.includes("anular")
+      ? canCancelar
+      : normalizedAction.includes("cobrar") || normalizedAction.includes("cerrar")
+        ? canCobrar
+        : true;
+    if (!allowed && typeof notify === "function") {
+      notify(`No tenés permiso para ${action}. Pedile acceso al administrador.`, "warning");
+    }
+    return allowed;
+  };
   const getMesaReserva = (mesaId) => mesas.find((mesa) => mesa.id === mesaId)?.reserva || null;
   const getCuentaDefault = (mesaId, overrides = {}) => {
     const reserva = getMesaReserva(mesaId);
@@ -1751,6 +1825,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       mozoUsuario: esMozo ? actorUsuarioKey : "",
       pideCuenta: false,
       pagos: normalizePagos(),
+      actividad: [createActividad("apertura", "Cuenta abierta", actorOwnerLabel)],
       ...overrides,
     };
   };
@@ -2103,15 +2178,19 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         cargadoPor: String(item.cargadoPor || actorOwnerLabel || "").trim(),
         cargadoPorUsuario: String(item.cargadoPorUsuario || actorUsuarioKey || String(actor?.usuario || "").trim().toLowerCase()).trim().toLowerCase(),
         sector: normalizeMesaItemSector(item.sector, fallbackSector),
+        estadoCocina: normalizeCocinaEstado(item.estadoCocina),
+        enviadoCocinaAt: item.enviadoCocinaAt || "",
+        listoCocinaAt: item.listoCocinaAt || "",
+        entregadoAt: item.entregadoAt || "",
         ingredientes: Array.isArray(item.ingredientes) ? item.ingredientes : [],
         ingredientesQuitados: Array.isArray(item.ingredientesQuitados) ? item.ingredientesQuitados : [],
       };
       const mergeKey = getItemMergeKey(nextItem);
       const existente = cuenta.items.find(i => getItemMergeKey(i) === mergeKey);
       if (existente) {
-        return { ...prev, [mesaId]: { ...cuenta, items: cuenta.items.map(i => i === existente ? { ...i, qty: i.qty + nextItem.qty } : i) } };
+        return { ...prev, [mesaId]: { ...cuenta, items: cuenta.items.map(i => i === existente ? { ...i, qty: i.qty + nextItem.qty } : i), actividad: [...(cuenta.actividad || []), createActividad("producto", `${nextItem.nombre} agregado`, actorOwnerLabel)].slice(-300) } };
       }
-      return { ...prev, [mesaId]: { ...cuenta, items: [...cuenta.items, nextItem] } };
+      return { ...prev, [mesaId]: { ...cuenta, items: [...cuenta.items, nextItem], actividad: [...(cuenta.actividad || []), createActividad("producto", `${nextItem.nombre} agregado`, actorOwnerLabel)].slice(-300) } };
     });
   };
 
@@ -2132,7 +2211,31 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     setCuentas(prev => {
       const cuenta = prev[mesaId];
       if (!cuenta) return prev;
-      return { ...prev, [mesaId]: { ...cuenta, items: cuenta.items.filter(i => i.id !== itemId) } };
+      const removed = cuenta.items.find(i => i.id === itemId);
+      return { ...prev, [mesaId]: { ...cuenta, items: cuenta.items.filter(i => i.id !== itemId), actividad: [...(cuenta.actividad || []), createActividad("producto", `${removed?.nombre || "Producto"} eliminado`, actorOwnerLabel)].slice(-300) } };
+    });
+  };
+
+  const avanzarEstadoCocina = (mesaId, itemId) => {
+    if (!ensureMesaPermission(mesaId, "actualizar cocina")) return;
+    markLocalMesasMutation();
+    setCuentas((prev) => {
+      const cuenta = prev[mesaId];
+      if (!cuenta) return prev;
+      const item = cuenta.items.find((entry) => entry.id === itemId);
+      if (!item) return prev;
+      const currentIndex = COCINA_ESTADOS.findIndex((entry) => entry.id === normalizeCocinaEstado(item.estadoCocina));
+      const nextStatus = COCINA_ESTADOS[Math.min(currentIndex + 1, COCINA_ESTADOS.length - 1)].id;
+      const now = new Date().toISOString();
+      const items = cuenta.items.map((entry) => entry.id === itemId ? {
+        ...entry,
+        estadoCocina: nextStatus,
+        ...(nextStatus === "en_preparacion" ? { enviadoCocinaAt: now } : {}),
+        ...(nextStatus === "listo" ? { listoCocinaAt: now } : {}),
+        ...(nextStatus === "entregado" ? { entregadoAt: now } : {}),
+      } : entry);
+      const label = getCocinaEstado(nextStatus).label;
+      return { ...prev, [mesaId]: { ...cuenta, items, actividad: [...(cuenta.actividad || []), createActividad("cocina", `${item.nombre}: ${label}`, actorOwnerLabel)].slice(-300) } };
     });
   };
 
@@ -2172,6 +2275,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     if (cuenta) {
       const pagosNormalizados = normalizePagos(cierre?.pagos);
       const descuento = Math.max(0, Number(cierre?.descuento || 0) || 0);
+      const propina = Math.max(0, Number(cierre?.propina || 0) || 0);
       const totalMesa = (cuenta.items || []).reduce((acc, item) => acc + (Number(item.precio || 0) * Number(item.qty || 0)), 0);
       const totalCobrado = Number(cierre?.totalCobrado || Math.max(0, totalMesa - descuento) || 0);
       nextHistorial = [{
@@ -2183,6 +2287,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         total: totalMesa,
         totalCobrado,
         descuento,
+        propina,
         pagos: pagosNormalizados,
         cliente: cuenta.cliente,
         notas: cuenta.notas || "",
@@ -2193,6 +2298,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         estadoCierre: "cerrada",
         cierreNota: cierre?.cierreNota || "",
         reserva: mesaActual?.reserva || cuenta?.reserva || null,
+        actividad: [...(cuenta.actividad || []), createActividad("cierre", `Cuenta cobrada por $ ${totalCobrado.toLocaleString("es-AR")}`, actorOwnerLabel)].slice(-300),
       }, ...(currentState.historial || [])].slice(0, 5000);
     }
     const nextCuentas = { ...(currentState.cuentas || {}) };
@@ -2261,6 +2367,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       canceladaPorUsuario: actorUsuarioKey,
       cierreNota: "",
       reserva: (currentState.mesas || []).find((mesa) => mesa.id === mesaId)?.reserva || cuenta?.reserva || null,
+      actividad: [...(cuenta?.actividad || []), createActividad("cancelacion", "Mesa cancelada", actorOwnerLabel)].slice(-300),
     }, ...(currentState.historial || [])].slice(0, 5000);
 
     const nextCuentas = { ...(currentState.cuentas || {}) };
@@ -2369,6 +2476,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       hora: reserva?.hora || "",
       personas: String(reserva?.personas || 2),
       notas: reserva?.notas || "",
+      estado: normalizeReservaEstado(reserva?.estado),
     });
     setReservaModalMesaId(mesaId);
   };
@@ -2382,6 +2490,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     const hora = String(reservaDraft.hora || "").trim();
     const notas = String(reservaDraft.notas || "").trim();
     const personas = Math.max(1, Number(reservaDraft.personas || 2) || 2);
+    const estadoReserva = normalizeReservaEstado(reservaDraft.estado);
     if (!nombre) {
       if (typeof notify === "function") notify("La reserva necesita al menos un nombre.", "warning");
       return;
@@ -2391,8 +2500,8 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       return;
     }
     updateMesaOperationalState(reservaModalMesaId, {
-      estado: cuentas[reservaModalMesaId] ? "ocupada" : "reservada",
-      reserva: { nombre, telefono, fecha, hora, personas, notas },
+      estado: cuentas[reservaModalMesaId] ? "ocupada" : (estadoReserva === "cancelada" ? "libre" : "reservada"),
+      reserva: { nombre, telefono, fecha, hora, personas, notas, estado: estadoReserva },
     });
     setReservaModalMesaId(null);
     if (typeof notify === "function") notify("Reserva guardada.", "success");
@@ -2466,6 +2575,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     setCobroMesaId(mesaId);
     setCobroDraft({
       descuento: "",
+      propina: "",
       cierreNota: "",
       pagos: {
         efectivo: String(total),
@@ -2481,16 +2591,23 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     if (!ensureMesaPermission(cobroMesaId, "cobrar esta mesa")) return;
     const totalMesa = getCuentaTotal(cobroMesaId);
     const descuento = Math.max(0, Number(cobroDraft.descuento || 0) || 0);
+    if (descuento > 0 && !canAplicarDescuentos) {
+      if (typeof notify === "function") notify("No tenés permiso para aplicar descuentos.", "warning");
+      return;
+    }
+    const propina = Math.max(0, Number(cobroDraft.propina || 0) || 0);
     const totalFinal = Math.max(0, totalMesa - descuento);
     const pagos = normalizePagos(cobroDraft.pagos);
-    const pagosFinales = resolveCobroPagosDraft(totalFinal, pagos);
+    const totalConPropina = totalFinal + propina;
+    const pagosFinales = resolveCobroPagosDraft(totalConPropina, pagos);
     const sumaPagos = getPagosTotal(pagosFinales);
-    if (Math.abs(sumaPagos - totalFinal) > 0.01) {
-      if (typeof notify === "function") notify(`El total de los pagos debe coincidir con el total final de la cuenta. Final: $ ${formatMoney(totalFinal)} | Pagado: $ ${formatMoney(sumaPagos)}`, "warning");
+    if (Math.abs(sumaPagos - totalConPropina) > 0.01) {
+      if (typeof notify === "function") notify(`El total de los pagos debe coincidir con cuenta más propina. Total: $ ${formatMoney(totalConPropina)} | Pagado: $ ${formatMoney(sumaPagos)}`, "warning");
       return;
     }
     cerrarMesa(cobroMesaId, {
       descuento,
+      propina,
       totalCobrado: totalFinal,
       pagos: pagosFinales,
       cierreNota: cobroDraft.cierreNota || "",
@@ -2508,13 +2625,22 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     }
     const targetLocked = await refreshMesaLock(targetId);
     if (!targetLocked) return;
+    const sourceSnapshot = cuentas[sourceId];
+    const selectedIds = new Set(moverSoloItems ? moverItemIds.map(Number) : (sourceSnapshot?.items || []).map((item) => Number(item.id)));
+    if (moverSoloItems && selectedIds.size === 0) {
+      if (typeof notify === "function") notify("Seleccioná al menos un producto para transferir.", "warning");
+      return;
+    }
+    const sourceWillKeepItems = (sourceSnapshot?.items || []).some((item) => !selectedIds.has(Number(item.id)));
     markLocalMesasMutation();
     setCuentas((prev) => {
       const source = prev[sourceId];
       if (!source) return prev;
       const target = prev[targetId] || getCuentaDefault(targetId);
+      const movedItems = source.items.filter((item) => selectedIds.has(Number(item.id)));
+      const remainingItems = source.items.filter((item) => !selectedIds.has(Number(item.id)));
       const mergedItems = [...target.items];
-      for (const item of source.items) {
+      for (const item of movedItems) {
         const mergeKey = getItemMergeKey(item);
         const existing = mergedItems.find((current) => getItemMergeKey(current) === mergeKey);
         if (existing) {
@@ -2533,11 +2659,13 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         mozoUsuario: target.mozoUsuario || source.mozoUsuario || "",
         pideCuenta: target.pideCuenta || source.pideCuenta,
         items: mergedItems,
+        actividad: [...(target.actividad || []), createActividad("transferencia", `${movedItems.length} producto${movedItems.length === 1 ? "" : "s"} recibido${movedItems.length === 1 ? "" : "s"} desde otra mesa`, actorOwnerLabel)].slice(-300),
       };
-      delete next[sourceId];
+      if (remainingItems.length > 0) next[sourceId] = { ...source, items: remainingItems, actividad: [...(source.actividad || []), createActividad("transferencia", `${movedItems.length} producto${movedItems.length === 1 ? "" : "s"} transferido${movedItems.length === 1 ? "" : "s"}`, actorOwnerLabel)].slice(-300) };
+      else delete next[sourceId];
       return next;
     });
-    updateMesaOperationalState(sourceId, { estado: "libre", reserva: null, bloqueo: null });
+    if (!sourceWillKeepItems) updateMesaOperationalState(sourceId, { estado: "libre", reserva: null, bloqueo: null });
     updateMesaOperationalState(targetId, {
       estado: "ocupada",
       reserva: null,
@@ -2549,11 +2677,13 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         expiresAt: new Date(Date.now() + MESA_LOCK_TTL_MS).toISOString(),
       },
     });
-    unlockMesa(sourceId, { applyState: false });
+    if (!sourceWillKeepItems) unlockMesa(sourceId, { applyState: false });
     setMesaActiva(targetId);
     setMoverMesaId(null);
     setMesaDestinoMover("");
-    if (typeof notify === "function") notify("La cuenta se movio de mesa.", "success");
+    setMoverItemIds([]);
+    setMoverSoloItems(false);
+    if (typeof notify === "function") notify(sourceWillKeepItems ? "Los productos seleccionados se transfirieron." : "La cuenta se movió y se unió a la mesa destino.", "success");
   };
 
   const agruparItemsImpresion = (items = []) => {
@@ -2668,6 +2798,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     ${itemsHtml}
     <div class="sep"></div>
     ${Number(entry.descuento || 0) > 0 ? `<div class="row"><span>Descuento</span><span>$ ${formatMoney(entry.descuento)}</span></div>` : ""}
+    ${Number(entry.propina || 0) > 0 ? `<div class="row"><span>Propina</span><span>$ ${formatMoney(entry.propina)}</span></div>` : ""}
     <div class="row total"><span>TOTAL</span><span>$ ${formatMoney(cancelada ? (entry.totalOriginalCancelado ?? entry.total ?? 0) : entry.total)}</span></div>
     ${!cancelada && entry.totalCobrado != null ? `<div class="row"><span>Cobrado</span><span>$ ${formatMoney(entry.totalCobrado)}</span></div>` : ""}
   </body>
@@ -2791,6 +2922,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         <td>${esc(items)}</td>
         <td style="mso-number-format:'\\#\\,\\#\\#0'; text-align:right;">${Number(entry.total || 0)}</td>
         <td style="mso-number-format:'\\#\\,\\#\\#0'; text-align:right;">${Number(entry.descuento || 0)}</td>
+        <td style="mso-number-format:'\\#\\,\\#\\#0'; text-align:right;">${Number(entry.propina || 0)}</td>
         <td style="mso-number-format:'\\#\\,\\#\\#0'; text-align:right;">${Number((entry.totalCobrado ?? entry.total) || 0)}</td>
         <td>${esc(pagos)}</td>
         <td>${esc(entry.notas || "")}</td>
@@ -2857,6 +2989,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
           <th>Items</th>
           <th>Total</th>
           <th>Descuento</th>
+          <th>Propina</th>
           <th>Cobrado</th>
           <th>Pagos</th>
           <th>Notas</th>
@@ -3088,6 +3221,15 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   const mesasOcupadas = mesas.filter(m => getMesaEstado(m) === "ocupada").length;
   const mesasLibres = mesas.filter(m => getMesaEstado(m) === "libre").length;
   const mesasSucias = mesas.filter(m => getMesaEstado(m) === "sucia").length;
+  const cocinaResumen = useMemo(() => Object.values(cuentas).flatMap((cuenta) => cuenta?.items || []).reduce((acc, item) => {
+    const estado = normalizeCocinaEstado(item?.estadoCocina);
+    acc[estado] = (acc[estado] || 0) + Number(item?.qty || 0);
+    return acc;
+  }, { pendiente: 0, en_preparacion: 0, listo: 0, entregado: 0 }), [cuentas]);
+  const mesasDemoradas = useMemo(() => Object.entries(cuentas).filter(([, cuenta]) => {
+    const openedAt = new Date(cuenta?.abiertaEn || 0).getTime();
+    return Number.isFinite(openedAt) && Date.now() - openedAt >= 75 * 60 * 1000;
+  }).map(([mesaId]) => Number(mesaId)), [cuentas, clockTick]);
   const mesasReservadas = useMemo(() => mesas
     .filter((mesa) => mesa?.reserva)
     .sort((a, b) => {
@@ -3095,6 +3237,25 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       const reservaB = `${b?.reserva?.fecha || "9999-12-31"} ${b?.reserva?.hora || "23:59"}`;
       return reservaA.localeCompare(reservaB) || String(a?.numero || a?.id).localeCompare(String(b?.numero || b?.id), "es", { numeric: true });
     }), [mesas]);
+  const reservasFiltradas = useMemo(() => {
+    const query = String(reservaBusqueda || "").trim().toLowerCase();
+    return mesasReservadas.filter((mesa) => {
+      const reserva = mesa.reserva || {};
+      const estado = normalizeReservaEstado(reserva.estado);
+      const matchesStatus = reservaEstadoFiltro === "todas"
+        || (reservaEstadoFiltro === "activas" && estado !== "cancelada")
+        || estado === reservaEstadoFiltro;
+      const haystack = `${mesa.numero || mesa.id} ${reserva.nombre || ""} ${reserva.telefono || ""}`.toLowerCase();
+      return matchesStatus && (!query || haystack.includes(query));
+    });
+  }, [mesasReservadas, reservaBusqueda, reservaEstadoFiltro]);
+  const reservasProximas = useMemo(() => mesasReservadas.filter((mesa) => {
+    const reserva = mesa.reserva || {};
+    if (normalizeReservaEstado(reserva.estado) === "cancelada" || !reserva.fecha) return false;
+    const time = new Date(`${reserva.fecha}T${reserva.hora || "23:59"}:00`).getTime();
+    return Number.isFinite(time) && time >= Date.now() && time - Date.now() <= 2 * 60 * 60 * 1000;
+  }), [mesasReservadas]);
+  const mesasVisibles = useMemo(() => sectorSalonFiltro === "todos" ? mesas : mesas.filter((mesa) => String(mesa.sectorSalon || "salon") === sectorSalonFiltro), [mesas, sectorSalonFiltro]);
   const historialHoy = historial.filter(h => {
     if (isHistorialCancelado(h)) return false;
     const d = new Date(h.cerradaEn);
@@ -3127,18 +3288,33 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   const historialTotal = historialNoCancelado.reduce((acc, entry) => acc + Number(entry?.total || 0), 0);
   const historialCobrado = historialNoCancelado.reduce((acc, entry) => acc + Number((entry?.totalCobrado ?? entry?.total) || 0), 0);
   const historialDescuentos = historialNoCancelado.reduce((acc, entry) => acc + Number(entry?.descuento || 0), 0);
+  const historialPropinas = historialNoCancelado.reduce((acc, entry) => acc + Number(entry?.propina || 0), 0);
   const historialItemsVendidos = historialNoCancelado.reduce((acc, entry) => acc + (entry?.items || []).reduce((sum, item) => sum + Number(item?.qty || 0), 0), 0);
   const historialTicketPromedio = historialNoCancelado.length ? Math.round(historialTotal / historialNoCancelado.length) : 0;
   const historialPagosResumen = useMemo(() => PAYMENT_METHODS.reduce((acc, method) => {
     acc[method.id] = historialNoCancelado.reduce((sum, entry) => sum + Number(entry?.pagos?.[method.id] || 0), 0);
     return acc;
   }, {}), [historialNoCancelado]);
+  const cierrePorMozo = useMemo(() => Object.values(historialNoCancelado.reduce((acc, entry) => {
+    const nombre = String(entry?.mozo || entry?.cobradoPor || "Sin asignar").trim() || "Sin asignar";
+    if (!acc[nombre]) acc[nombre] = { nombre, mesas: 0, ventas: 0, propinas: 0, descuentos: 0 };
+    acc[nombre].mesas += 1;
+    acc[nombre].ventas += Number(entry?.totalCobrado ?? entry?.total ?? 0);
+    acc[nombre].propinas += Number(entry?.propina || 0);
+    acc[nombre].descuentos += Number(entry?.descuento || 0);
+    return acc;
+  }, {})).sort((a, b) => b.ventas - a.ventas), [historialNoCancelado]);
 
   // Render
   const mesaActivaObj = mesas.find(m => m.id === mesaActiva);
   const mesaEditandoObj = mesas.find(m => m.id === mesaEditando) || null;
   const cuentaActiva = mesaActiva ? cuentas[mesaActiva] : null;
   const formatMoney = (v) => Number(v || 0).toLocaleString("es-AR");
+  const renderCocinaControl = (item) => {
+    const estado = getCocinaEstado(item?.estadoCocina);
+    const finalizado = estado.id === "entregado";
+    return <button type="button" onClick={() => avanzarEstadoCocina(mesaActiva, item.id)} disabled={finalizado} title={finalizado ? "Producto entregado" : "Avanzar estado de cocina"} style={{ marginTop: 6, minHeight: 30, padding: "4px 9px", borderRadius: 999, border: `1px solid ${estado.color}55`, background: estado.bg, color: estado.color, fontSize: 10.5, fontWeight: 850, cursor: finalizado ? "default" : "pointer" }}>{estado.label}{finalizado ? "" : " →"}</button>;
+  };
   const personalizacionLimite = parsePositiveInt(personalizandoItem?.maxIngredientes);
   const personalizacionMinimo = parsePositiveInt(personalizandoItem?.minIngredientes);
   const seleccionadosPersonalizacion = personalizandoItem
@@ -3149,7 +3325,9 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   const personalizacionPrecioBase = Number(personalizandoUnidad?.precio ?? personalizandoItem?.precio ?? 0);
   const cobroTotalMesa = cobroMesaId ? getCuentaTotal(cobroMesaId) : 0;
   const cobroDescuento = Math.max(0, Number(cobroDraft.descuento || 0) || 0);
+  const cobroPropina = Math.max(0, Number(cobroDraft.propina || 0) || 0);
   const cobroTotalFinal = Math.max(0, cobroTotalMesa - cobroDescuento);
+  const cobroTotalAPagar = cobroTotalFinal + cobroPropina;
   const cobroPagosNormalizados = normalizePagos(cobroDraft.pagos);
   const cobroPagado = getPagosTotal(cobroPagosNormalizados);
   const mesasDestinoMover = mesas.filter((mesa) => mesa.id !== moverMesaId);
@@ -3459,22 +3637,40 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   >
     Modo offline: podes seguir trabajando. {hasPendingOfflineSync ? "Los cambios se sincronizaran automaticamente cuando vuelva la conexion." : "Se esta usando la informacion guardada en este dispositivo."}
   </div> : null;
+  const serviceAlerts = (cocinaResumen.listo > 0 || mesasDemoradas.length > 0 || reservasProximas.length > 0) ? <div role="status" style={{ padding: "10px 12px", borderRadius: 11, border: "1px solid #C9DCF8", background: "#F3F8FF", color: "#244F91", fontSize: 12, fontWeight: 750, display: "flex", gap: 12, flexWrap: "wrap" }}>
+    {cocinaResumen.listo > 0 && <span>{cocinaResumen.listo} producto{cocinaResumen.listo === 1 ? "" : "s"} listo{cocinaResumen.listo === 1 ? "" : "s"} para entregar</span>}
+    {mesasDemoradas.length > 0 && <span>{mesasDemoradas.length} mesa{mesasDemoradas.length === 1 ? "" : "s"} con más de 75 minutos</span>}
+    {reservasProximas.length > 0 && <span>{reservasProximas.length} reserva{reservasProximas.length === 1 ? "" : "s"} en las próximas 2 horas</span>}
+  </div> : null;
 
   const overlays = <>
+    {ayudaOpen && <div role="dialog" aria-modal="true" aria-labelledby="mesas-ayuda-title" style={{ position: "fixed", inset: 0, zIndex: 220, background: "rgba(15,23,42,.56)", display: "flex", alignItems: isDesktop ? "center" : "flex-end", justifyContent: "center", padding: isDesktop ? 20 : 0 }}>
+      <div style={{ ...S.card, width: isDesktop ? "min(820px, 100%)" : "100%", maxHeight: isDesktop ? "88vh" : "91vh", padding: 0, borderRadius: isDesktop ? 22 : "22px 22px 0 0", overflow: "hidden", display: "flex", flexDirection: "column" }}>
+        <div style={{ padding: "18px 20px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, borderBottom: "1px solid var(--color-border-tertiary)" }}>
+          <div><div id="mesas-ayuda-title" style={{ fontSize: 20, fontWeight: 850 }}>Ayuda del sistema de mesas</div><div style={{ marginTop: 3, fontSize: 12.5, color: "var(--color-text-secondary)" }}>Qué hace cada herramienta y cuándo conviene usarla.</div></div>
+          <button type="button" aria-label="Cerrar ayuda" onClick={() => setAyudaOpen(false)} style={{ width: 40, height: 40, border: 0, borderRadius: 12, background: "var(--color-background-secondary)", color: "var(--color-text-primary)", cursor: "pointer", fontSize: 22 }}>×</button>
+        </div>
+        <div style={{ padding: isDesktop ? 20 : 14, overflowY: "auto", display: "grid", gridTemplateColumns: isDesktop ? "repeat(2, minmax(0, 1fr))" : "1fr", gap: 10 }}>
+          {MESAS_HELP_TOPICS.map(([title, description], index) => <article key={title} style={{ padding: "14px 15px", borderRadius: 14, border: "1px solid var(--color-border-tertiary)", background: "var(--color-background-primary)" }}><div style={{ display: "flex", alignItems: "center", gap: 9 }}><span aria-hidden="true" style={{ width: 25, height: 25, borderRadius: 8, display: "inline-flex", alignItems: "center", justifyContent: "center", background: "#EEF4FF", color: "#315D99", fontSize: 11, fontWeight: 900 }}>{index + 1}</span><strong style={{ fontSize: 14 }}>{title}</strong></div><p style={{ margin: "8px 0 0", color: "var(--color-text-secondary)", fontSize: 12.5, lineHeight: 1.5 }}>{description}</p></article>)}
+        </div>
+      </div>
+    </div>}
     {reservasListaOpen && <div role="dialog" aria-modal="true" aria-labelledby="reservas-lista-title" style={{ position: "fixed", inset: 0, zIndex: 165, background: "rgba(0,0,0,.44)", display: "flex", alignItems: isDesktop ? "center" : "flex-end", justifyContent: "center", padding: isDesktop ? 20 : 0 }}>
       <div style={{ ...S.card, width: isDesktop ? "min(720px, 100%)" : "100%", maxHeight: isDesktop ? "min(760px, 90vh)" : "88vh", padding: 0, borderRadius: isDesktop ? 20 : "20px 20px 0 0", overflow: "hidden", display: "flex", flexDirection: "column" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "17px 18px", borderBottom: "1px solid var(--color-border-tertiary)" }}>
-          <div><div id="reservas-lista-title" style={{ fontSize: 18, fontWeight: 800 }}>Mesas reservadas</div><div style={{ marginTop: 3, fontSize: 12, color: "var(--color-text-secondary)" }}>{mesasReservadas.length ? `${mesasReservadas.length} reserva${mesasReservadas.length === 1 ? "" : "s"} cargada${mesasReservadas.length === 1 ? "" : "s"}` : "No hay reservas pendientes"}</div></div>
+          <div><div id="reservas-lista-title" style={{ fontSize: 18, fontWeight: 800 }}>Mesas reservadas</div><div style={{ marginTop: 3, fontSize: 12, color: "var(--color-text-secondary)" }}>{mesasReservadas.length ? `${mesasReservadas.length} reserva${mesasReservadas.length === 1 ? "" : "s"} cargada${mesasReservadas.length === 1 ? "" : "s"}${reservasProximas.length ? ` · ${reservasProximas.length} próxima${reservasProximas.length === 1 ? "" : "s"}` : ""}` : "No hay reservas pendientes"}</div></div>
           <button type="button" aria-label="Cerrar reservas" onClick={() => setReservasListaOpen(false)} style={{ background: "var(--color-background-secondary)", border: "none", width: 38, height: 38, borderRadius: 11, cursor: "pointer", fontSize: 20, color: "var(--color-text-secondary)" }}>×</button>
         </div>
         <div style={{ padding: isDesktop ? 18 : 14, overflowY: "auto", display: "grid", gap: 10 }}>
-          {mesasReservadas.length === 0 ? <div style={{ padding: "34px 18px", textAlign: "center", borderRadius: 14, background: "var(--color-background-secondary)", color: "var(--color-text-secondary)", fontSize: 13 }}>Cuando reserves una mesa, vas a ver acá el nombre, horario, teléfono, cantidad de personas y notas.</div> : mesasReservadas.map((mesa) => {
+          <div style={{ display: "grid", gridTemplateColumns: isDesktop ? "minmax(0, 1fr) 180px" : "1fr", gap: 8 }}><input value={reservaBusqueda} onChange={(event) => setReservaBusqueda(event.target.value)} placeholder="Buscar nombre, teléfono o mesa" aria-label="Buscar reservas" /><select value={reservaEstadoFiltro} onChange={(event) => setReservaEstadoFiltro(event.target.value)} aria-label="Filtrar reservas por estado"><option value="activas">Activas</option><option value="todas">Todas</option>{RESERVA_ESTADOS.map((estado) => <option key={estado.id} value={estado.id}>{estado.label}</option>)}</select></div>
+          {reservasFiltradas.length === 0 ? <div style={{ padding: "34px 18px", textAlign: "center", borderRadius: 14, background: "var(--color-background-secondary)", color: "var(--color-text-secondary)", fontSize: 13 }}>No hay reservas que coincidan con la búsqueda y el estado elegidos.</div> : reservasFiltradas.map((mesa) => {
             const reserva = mesa.reserva || {};
+            const reservaEstado = RESERVA_ESTADOS.find((entry) => entry.id === normalizeReservaEstado(reserva.estado)) || RESERVA_ESTADOS[0];
             const fechaLabel = reserva.fecha ? new Date(`${reserva.fecha}T12:00:00`).toLocaleDateString("es-AR", { weekday: "short", day: "2-digit", month: "short" }) : "Fecha sin definir";
             return <article key={mesa.id} style={{ padding: "13px 14px", border: "1px solid var(--color-border-tertiary)", borderRadius: 14, background: "var(--color-background-primary)", display: "grid", gap: 9 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10 }}><div><div style={{ color: "var(--color-text-primary)", fontWeight: 850 }}>Mesa {mesa.numero || mesa.id} · {reserva.nombre || "Sin nombre"}</div><div style={{ marginTop: 3, color: "#315D99", fontSize: 12.5, fontWeight: 750 }}>{fechaLabel}{reserva.hora ? ` · ${reserva.hora}` : ""}</div></div><span style={{ padding: "4px 8px", borderRadius: 999, background: "#F3F4F6", color: "#4B5563", fontSize: 11, fontWeight: 800 }}>{reserva.personas || "-"} personas</span></div>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10 }}><div><div style={{ color: "var(--color-text-primary)", fontWeight: 850 }}>Mesa {mesa.numero || mesa.id} · {reserva.nombre || "Sin nombre"}</div><div style={{ marginTop: 3, color: "#315D99", fontSize: 12.5, fontWeight: 750 }}>{fechaLabel}{reserva.hora ? ` · ${reserva.hora}` : ""}</div></div><div style={{ display: "grid", justifyItems: "end", gap: 5 }}><span style={{ padding: "4px 8px", borderRadius: 999, background: reservaEstado.bg, color: reservaEstado.color, fontSize: 11, fontWeight: 800 }}>{reservaEstado.label}</span><span style={{ fontSize: 11, color: "var(--color-text-secondary)" }}>{reserva.personas || "-"} personas</span></div></div>
               <div style={{ display: "grid", gridTemplateColumns: isDesktop ? "1fr 1fr" : "1fr", gap: 5, color: "var(--color-text-secondary)", fontSize: 12.5 }}><div>Teléfono: {reserva.telefono || "Sin teléfono"}</div>{reserva.notas && <div>Notas: {reserva.notas}</div>}</div>
-              <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}><Btn small onClick={() => { setReservasListaOpen(false); setMesaActiva(mesa.id); }}>Ver mesa</Btn><Btn small onClick={() => { setReservasListaOpen(false); abrirReservaModal(mesa.id); }}>Editar</Btn><Btn small danger ghost onClick={() => { if (typeof window === "undefined" || window.confirm(`¿Quitar la reserva de la mesa ${mesa.numero || mesa.id}?`)) limpiarReservaMesa(mesa.id); }}>Quitar</Btn></div>
+              <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}><Btn small onClick={() => { setReservasListaOpen(false); openMesaPanel(mesa.id); }}>Ver mesa</Btn>{normalizeReservaEstado(reserva.estado) === "pendiente" && <Btn small onClick={() => updateMesaOperationalState(mesa.id, { reserva: { ...reserva, estado: "confirmada" } })}>Confirmar</Btn>}{normalizeReservaEstado(reserva.estado) === "confirmada" && <Btn small onClick={() => updateMesaOperationalState(mesa.id, { reserva: { ...reserva, estado: "presente" } })}>Llegó</Btn>}<Btn small onClick={() => { setReservasListaOpen(false); abrirReservaModal(mesa.id); }}>Editar</Btn><Btn small danger ghost onClick={() => updateMesaOperationalState(mesa.id, { estado: cuentas[mesa.id] ? "ocupada" : "libre", reserva: { ...reserva, estado: "cancelada" } })}>Cancelar</Btn></div>
             </article>;
           })}
         </div>
@@ -3496,6 +3692,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
           <input type="date" value={reservaDraft.fecha} onChange={(e) => setReservaDraft((prev) => ({ ...prev, fecha: e.target.value }))} aria-label="Fecha de la reserva" />
           <input type="time" value={reservaDraft.hora} onChange={(e) => setReservaDraft((prev) => ({ ...prev, hora: e.target.value }))} aria-label="Hora de la reserva" />
           <input type="number" min="1" value={reservaDraft.personas} onChange={(e) => setReservaDraft((prev) => ({ ...prev, personas: e.target.value }))} placeholder="Personas" />
+          <select value={reservaDraft.estado} onChange={(e) => setReservaDraft((prev) => ({ ...prev, estado: e.target.value }))} aria-label="Estado de la reserva">{RESERVA_ESTADOS.map((estado) => <option key={estado.id} value={estado.id}>{estado.label}</option>)}</select>
         </div>
         <textarea value={reservaDraft.notas} onChange={(e) => setReservaDraft((prev) => ({ ...prev, notas: e.target.value }))} placeholder="Notas de reserva" rows={3} style={{ width: "100%", boxSizing: "border-box", resize: "vertical" }} />
         <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
@@ -3572,8 +3769,10 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
 
     {moverMesaId && <div style={{ position: "fixed", inset: 0, zIndex: 180, background: "rgba(0,0,0,.44)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
       <div style={{ ...S.card, width: "min(480px, 100%)", padding: "18px 20px", display: "grid", gap: 12 }}>
-        <div style={{ fontSize: 18, fontWeight: 700 }}>Mover pedido de mesa</div>
-        <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Si la mesa destino ya tiene cuenta abierta, se fusionan los items.</div>
+        <div style={{ fontSize: 18, fontWeight: 700 }}>Mover o unir mesa</div>
+        <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Podés mover la cuenta completa o transferir productos. Si la mesa destino está abierta, las cuentas se unen.</div>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}><Btn small primary={!moverSoloItems} onClick={() => { setMoverSoloItems(false); setMoverItemIds([]); }}>Cuenta completa</Btn><Btn small primary={moverSoloItems} onClick={() => setMoverSoloItems(true)}>Elegir productos</Btn></div>
+        {moverSoloItems && <div style={{ maxHeight: 220, overflowY: "auto", display: "grid", gap: 6 }}>{(cuentas[moverMesaId]?.items || []).map((item) => <label key={item.id} style={{ minHeight: 42, padding: "7px 9px", border: "1px solid var(--color-border-tertiary)", borderRadius: 9, display: "flex", alignItems: "center", gap: 9, cursor: "pointer" }}><input type="checkbox" checked={moverItemIds.includes(Number(item.id))} onChange={(event) => setMoverItemIds((prev) => event.target.checked ? [...prev, Number(item.id)] : prev.filter((id) => id !== Number(item.id)))} /><span style={{ flex: 1, fontSize: 12.5 }}>{getMesaItemDisplayName(item)} × {item.qty}</span><strong style={{ fontSize: 12 }}>$ {formatMoney(item.precio * item.qty)}</strong></label>)}</div>}
         <select value={mesaDestinoMover} onChange={(e) => setMesaDestinoMover(e.target.value)} style={{ width: "100%", boxSizing: "border-box" }}>
           <option value="">Selecciona una mesa</option>
           {mesasDestinoMover
@@ -3581,8 +3780,8 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
             .map((mesa) => <option key={mesa.id} value={mesa.id}>Mesa {mesa.numero} - {ESTADOS_MESA[getMesaEstado(mesa)]?.label || "Libre"}</option>)}
         </select>
         <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
-          <Btn small onClick={() => { setMoverMesaId(null); setMesaDestinoMover(""); }}>Cancelar</Btn>
-          <Btn small primary disabled={!mesaDestinoMover} onClick={() => moverCuentaMesa(moverMesaId, Number(mesaDestinoMover))}>Mover ahora</Btn>
+          <Btn small onClick={() => { setMoverMesaId(null); setMesaDestinoMover(""); setMoverItemIds([]); setMoverSoloItems(false); }}>Cancelar</Btn>
+          <Btn small primary disabled={!mesaDestinoMover || (moverSoloItems && moverItemIds.length === 0)} onClick={() => moverCuentaMesa(moverMesaId, Number(mesaDestinoMover))}>{moverSoloItems ? "Transferir productos" : "Mover y unir"}</Btn>
         </div>
       </div>
     </div>}
@@ -3596,22 +3795,24 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
           </div>
           <button onClick={() => setCobroMesaId(null)} style={{ background: "var(--color-background-secondary)", border: "none", width: 32, height: 32, borderRadius: 10, cursor: "pointer", fontSize: 18, color: "var(--color-text-secondary)" }}>x</button>
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: isDesktop ? "repeat(4, minmax(0, 1fr))" : "repeat(2, minmax(0, 1fr))", gap: 8 }}>
+        <div style={{ display: "grid", gridTemplateColumns: isDesktop ? "repeat(5, minmax(0, 1fr))" : "repeat(2, minmax(0, 1fr))", gap: 8 }}>
           <div style={{ ...S.card, padding: "10px 12px" }}><div style={{ fontSize: 11, color: "var(--color-text-secondary)" }}>Total mesa</div><div style={{ fontSize: 18, fontWeight: 800 }}>$ {formatMoney(cobroTotalMesa)}</div></div>
           <div style={{ ...S.card, padding: "10px 12px" }}><div style={{ fontSize: 11, color: "var(--color-text-secondary)" }}>Descuento</div><div style={{ fontSize: 18, fontWeight: 800 }}>$ {formatMoney(cobroDescuento)}</div></div>
-          <div style={{ ...S.card, padding: "10px 12px" }}><div style={{ fontSize: 11, color: "var(--color-text-secondary)" }}>Total final</div><div style={{ fontSize: 18, fontWeight: 800 }}>$ {formatMoney(cobroTotalFinal)}</div></div>
-          <div style={{ ...S.card, padding: "10px 12px" }}><div style={{ fontSize: 11, color: "var(--color-text-secondary)" }}>Pagado</div><div style={{ fontSize: 18, fontWeight: 800, color: Math.abs(cobroPagado - cobroTotalFinal) <= 0.01 ? "#16A34A" : "var(--color-text-primary)" }}>$ {formatMoney(cobroPagado)}</div></div>
+          <div style={{ ...S.card, padding: "10px 12px" }}><div style={{ fontSize: 11, color: "var(--color-text-secondary)" }}>Propina</div><div style={{ fontSize: 18, fontWeight: 800 }}>$ {formatMoney(cobroPropina)}</div></div>
+          <div style={{ ...S.card, padding: "10px 12px" }}><div style={{ fontSize: 11, color: "var(--color-text-secondary)" }}>A cobrar</div><div style={{ fontSize: 18, fontWeight: 800 }}>$ {formatMoney(cobroTotalAPagar)}</div></div>
+          <div style={{ ...S.card, padding: "10px 12px" }}><div style={{ fontSize: 11, color: "var(--color-text-secondary)" }}>Pagado</div><div style={{ fontSize: 18, fontWeight: 800, color: Math.abs(cobroPagado - cobroTotalAPagar) <= 0.01 ? "#16A34A" : "var(--color-text-primary)" }}>$ {formatMoney(cobroPagado)}</div></div>
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: isDesktop ? "110px minmax(0, 1fr) auto" : "1fr", gap: 10, alignItems: "end" }}>
+        <div style={{ display: "grid", gridTemplateColumns: isDesktop ? "110px 110px minmax(0, 1fr) auto" : "1fr", gap: 10, alignItems: "end" }}>
           <div>
             <div style={{ fontSize: 11, color: "var(--color-text-secondary)", marginBottom: 4 }}>Descuento</div>
-            <input type="number" min="0" value={cobroDraft.descuento} onChange={(e) => setCobroDraft((prev) => ({ ...prev, descuento: e.target.value }))} placeholder="0" style={{ width: "100%", boxSizing: "border-box" }} />
+            <input type="number" min="0" value={cobroDraft.descuento} onChange={(e) => setCobroDraft((prev) => ({ ...prev, descuento: e.target.value }))} placeholder="0" disabled={!canAplicarDescuentos} title={!canAplicarDescuentos ? "No tenés permiso para aplicar descuentos" : undefined} style={{ width: "100%", boxSizing: "border-box", opacity: canAplicarDescuentos ? 1 : .6 }} />
           </div>
+          <div><div style={{ fontSize: 11, color: "var(--color-text-secondary)", marginBottom: 4 }}>Propina</div><input type="number" min="0" value={cobroDraft.propina} onChange={(e) => setCobroDraft((prev) => ({ ...prev, propina: e.target.value }))} placeholder="0" style={{ width: "100%", boxSizing: "border-box" }} /></div>
           <div>
             <div style={{ fontSize: 11, color: "var(--color-text-secondary)", marginBottom: 4 }}>Nota de cierre</div>
             <input value={cobroDraft.cierreNota} onChange={(e) => setCobroDraft((prev) => ({ ...prev, cierreNota: e.target.value }))} placeholder="Observacion de caja" style={{ width: "100%", boxSizing: "border-box" }} />
           </div>
-          <Btn small onClick={() => setCobroDraft((prev) => ({ ...prev, pagos: { efectivo: String(cobroTotalFinal), transferencia: "", tarjeta: "", otro: "" } }))}>Todo efectivo</Btn>
+          <Btn small onClick={() => setCobroDraft((prev) => ({ ...prev, pagos: { efectivo: String(cobroTotalAPagar), transferencia: "", tarjeta: "", otro: "" } }))}>Todo efectivo</Btn>
         </div>
         <div style={{ display: "grid", gridTemplateColumns: isDesktop ? "repeat(4, minmax(0, 1fr))" : "repeat(2, minmax(0, 1fr))", gap: 10 }}>
           {PAYMENT_METHODS.map((method) => <div key={method.id}>
@@ -3621,8 +3822,8 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         </div>
         <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
           <Btn small onClick={() => setCobroMesaId(null)}>Cancelar</Btn>
-          <Btn small danger onClick={() => cancelarMesa(cobroMesaId)}>Anular mesa</Btn>
-          <Btn small primary onClick={confirmarCobroMesa}>Cobrar y cerrar</Btn>
+          <Btn small danger disabled={!canCancelar} onClick={() => cancelarMesa(cobroMesaId)}>Anular mesa</Btn>
+          <Btn small primary disabled={!canCobrar} onClick={confirmarCobroMesa}>Cobrar y cerrar</Btn>
         </div>
       </div>
     </div>}
@@ -4288,6 +4489,12 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
                     {FORMAS.map(f => <option key={f.id} value={f.id}>{f.label}</option>)}
                   </select>
                 </div>
+                <div>
+                  <label style={{ fontSize: 11, color: "#64748b" }}>Sector</label>
+                  <select value={mesaObj.sectorSalon || "salon"} onChange={e => updateMesaLayout(mesaObj.id, { sectorSalon: e.target.value })} style={{ width: "100%", padding: "6px 8px", border: "1px solid #e2e8f0", borderRadius: 6 }}>
+                    {SALON_SECTORES.map((sector) => <option key={sector.id} value={sector.id}>{sector.label}</option>)}
+                  </select>
+                </div>
                 {mesaObj.forma === "rectangular" && (
                   <div>
                     <label style={{ fontSize: 11, color: "#64748b" }}>Largo ({Math.round(getMesaLargoFactor(mesaObj) * 100)}%)</label>
@@ -4463,7 +4670,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
           <Btn small onClick={imprimirCierreHistorial}>Imprimir cierre</Btn>
         </div>
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: isDesktop ? "repeat(6, minmax(0, 1fr))" : "repeat(2, minmax(0, 1fr))", gap: 8 }}>
+      <div style={{ display: "grid", gridTemplateColumns: isDesktop ? "repeat(7, minmax(0, 1fr))" : "repeat(2, minmax(0, 1fr))", gap: 8 }}>
         <div style={{ ...S.card, padding: "10px 14px" }}>
           <div style={{ fontSize: 20, fontWeight: 800 }}>{historialFiltrado.length}</div>
           <div style={{ fontSize: 11, color: "var(--color-text-secondary)" }}>Mesas cerradas</div>
@@ -4480,6 +4687,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
           <div style={{ fontSize: 20, fontWeight: 800 }}>$ {formatMoney(historialDescuentos)}</div>
           <div style={{ fontSize: 11, color: "var(--color-text-secondary)" }}>Descuentos</div>
         </div>
+        <div style={{ ...S.card, padding: "10px 14px" }}><div style={{ fontSize: 20, fontWeight: 800 }}>$ {formatMoney(historialPropinas)}</div><div style={{ fontSize: 11, color: "var(--color-text-secondary)" }}>Propinas</div></div>
         <div style={{ ...S.card, padding: "10px 14px" }}>
           <div style={{ fontSize: 20, fontWeight: 800 }}>$ {formatMoney(historialTicketPromedio)}</div>
           <div style={{ fontSize: 11, color: "var(--color-text-secondary)" }}>Ticket promedio</div>
@@ -4498,6 +4706,12 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         ))}
       </div>
     </div>
+    {cierrePorMozo.length > 0 && <div style={{ display: "grid", gap: 8, marginBottom: 12 }}>
+      <div style={{ fontSize: 12, fontWeight: 850, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: .6 }}>Cierre por mozo</div>
+      <div style={{ display: "grid", gridTemplateColumns: isDesktop ? "repeat(3, minmax(0, 1fr))" : "1fr", gap: 8 }}>
+        {cierrePorMozo.map((resumen) => <div key={resumen.nombre} style={{ ...S.card, padding: "11px 13px" }}><div style={{ fontWeight: 800 }}>{resumen.nombre}</div><div style={{ marginTop: 5, fontSize: 11.5, color: "var(--color-text-secondary)", lineHeight: 1.5 }}>{resumen.mesas} mesas · Ventas $ {formatMoney(resumen.ventas)}<br />Propinas $ {formatMoney(resumen.propinas)} · Descuentos $ {formatMoney(resumen.descuentos)}</div></div>)}
+      </div>
+    </div>}
     {historialFiltrado.length === 0 && <div style={{ ...S.card, padding: "30px 20px", textAlign: "center", color: "var(--color-text-secondary)", fontSize: 14 }}>No hay mesas cerradas para ese filtro.</div>}
     <div style={{ display: "grid", gap: 8 }}>
       {historialFiltrado.map((h) => {
@@ -4525,6 +4739,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
               <div style={{ display: "grid", justifyItems: "end", gap: 2 }}>
                 <span style={{ fontWeight: 700 }}>$ {formatMoney(cancelada ? (h.totalOriginalCancelado ?? h.total ?? 0) : h.total)}</span>
                 {Number(h.descuento || 0) > 0 && <span style={{ fontSize: 11, color: "var(--color-text-secondary)" }}>Desc. $ {formatMoney(h.descuento)}</span>}
+                {Number(h.propina || 0) > 0 && <span style={{ fontSize: 11, color: "#15803D" }}>Propina $ {formatMoney(h.propina)}</span>}
                 {!cancelada && h.totalCobrado != null && <span style={{ fontSize: 11, color: "var(--color-text-secondary)" }}>Cobrado $ {formatMoney(h.totalCobrado)}</span>}
               </div>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
@@ -4566,6 +4781,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
               </div>
             )}
             {h.cierreNota && <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}><strong style={{ color: "var(--color-text-primary)" }}>Cierre:</strong> {h.cierreNota}</div>}
+            {Array.isArray(h.actividad) && h.actividad.length > 0 && <details><summary style={{ cursor: "pointer", fontSize: 12, fontWeight: 800 }}>Ver auditoría ({h.actividad.length})</summary><div style={{ display: "grid", gap: 6, marginTop: 8 }}>{h.actividad.slice().reverse().map((entry) => <div key={entry.id || `${entry.fecha}-${entry.detalle}`} style={{ padding: "7px 9px", borderRadius: 8, background: "var(--color-background-secondary)", fontSize: 11.5, color: "var(--color-text-secondary)" }}><strong style={{ color: "var(--color-text-primary)" }}>{entry.usuario || "Sistema"}</strong> · {entry.detalle}<span style={{ float: "right" }}>{formatFechaHora(entry.fecha)}</span></div>)}</div></details>}
           </div>}
         </div>;
       })}
@@ -4575,6 +4791,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   // VISTA MAPA (principal)
   if (isDesktop) return <>{overlays}<div style={{ maxWidth: pageWidth, margin: "0 auto", padding: "16px" }}>
     {connectionBanner && <div style={{ marginBottom: 12 }}>{connectionBanner}</div>}
+    {serviceAlerts && <div style={{ marginBottom: 12 }}>{serviceAlerts}</div>}
     <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 16 }}>
       <Btn small onClick={esMozo ? (onLogout || onBack) : onBack}>{esMozo ? "Cerrar sesion" : "Panel"}</Btn>
       <div style={{ flex: 1 }}>
@@ -4582,9 +4799,11 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>{comercio?.nombre}</div>
       </div>
       <Btn small onClick={() => setReservasListaOpen(true)}>Reservadas ({mesasReservadas.length})</Btn>
+      <Btn small onClick={() => setAyudaOpen(true)}>Ayuda</Btn>
       <Btn small onClick={() => setVista("historial")}>Historial</Btn>
       {canEditLayout && <Btn small onClick={() => setVista("editar")}>Editar</Btn>}
     </div>
+    <div style={{ display: "flex", gap: 7, marginBottom: 12, flexWrap: "wrap" }}><Btn small primary={sectorSalonFiltro === "todos"} onClick={() => setSectorSalonFiltro("todos")}>Todos los sectores</Btn>{SALON_SECTORES.map((sector) => <Btn key={sector.id} small primary={sectorSalonFiltro === sector.id} onClick={() => setSectorSalonFiltro(sector.id)}>{sector.label}</Btn>)}</div>
     <div style={{ display: "flex", gap: 8, marginBottom: 16, flexWrap: "wrap" }}>
       <div style={{ ...S.card, padding: "10px 14px", flex: 1, minWidth: 70, textAlign: "center" }}>
         <div style={{ fontSize: 20, fontWeight: 700, color: "#16A34A" }}>{mesasLibres}</div>
@@ -4684,7 +4903,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
                   {String(obj.label || "").trim() ? <span>{String(obj.label || "").trim()}</span> : null}
                 </div>;
               })}
-              {mesas.map((m) => {
+              {mesasVisibles.map((m) => {
                 const estado = getMesaEstado(m);
                 const est = ESTADOS_MESA[estado] || ESTADOS_MESA.libre;
                 const cuenta = cuentas[m.id];
@@ -4707,7 +4926,15 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
                 const tooltipNearTop = pos.y < 90;
                 return <div
                   key={m.id}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`Mesa ${m.numero}, ${est.label}${reserva?.nombre ? `, reserva de ${reserva.nombre}` : ""}`}
                   onClick={() => openMesaPanel(m.id)}
+                  onKeyDown={(event) => {
+                    if (event.key !== "Enter" && event.key !== " ") return;
+                    event.preventDefault();
+                    openMesaPanel(m.id);
+                  }}
                   onMouseEnter={() => setMesaHover(m.id)}
                   onMouseLeave={() => setMesaHover(null)}
                   style={{
@@ -4899,6 +5126,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
                                 {item.ingredientes?.length > 0 && <div style={{ fontSize: 11, color: "var(--color-text-secondary)", marginTop: 4, lineHeight: 1.45 }}>{getIngredientesResumen(item.ingredientes)}</div>}
                                 {item.ingredientesQuitados?.length > 0 && <div style={{ fontSize: 11, color: "#B45309", marginTop: 4, lineHeight: 1.45 }}>Sin: {getIngredientesQuitadosResumen(item.ingredientesQuitados)}</div>}
                                 {getItemCargadoPor(item, cuentaActiva) && <div style={{ fontSize: 11, color: "var(--color-text-secondary)", marginTop: 4 }}>Agrego: {getItemCargadoPor(item, cuentaActiva)}</div>}
+                                {renderCocinaControl(item)}
                                 <input
                                   value={item.observacion || ""}
                                   onChange={(e) => updateObservacionItem(mesaActiva, item.id, e.target.value)}
@@ -5021,7 +5249,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
                   {itemsCount > 0 && <Btn small onClick={() => pedirCuenta(mesaActiva)}>Pedir cuenta</Btn>}
                   {itemsCount > 0 && <Btn small onClick={() => imprimirPreCuenta(mesaActiva)}>Pre-cuenta</Btn>}
                   {estadoActual === "ocupada" && itemsCount > 0 && <Btn small onClick={() => setShowDividir(!showDividir)}>{showDividir ? "Ocultar division" : "Dividir"}</Btn>}
-                  {estadoActual === "ocupada" && <Btn small onClick={() => { setMoverMesaId(mesaActiva); setMesaDestinoMover(""); }}>Mover mesa</Btn>}
+                  {estadoActual === "ocupada" && <Btn small onClick={() => { setMoverMesaId(mesaActiva); setMesaDestinoMover(""); setMoverItemIds([]); setMoverSoloItems(false); }}>Mover/unir</Btn>}
                   {estadoActual === "ocupada" && itemsCount > 0 && <Btn small onClick={() => imprimirComanda(mesaActiva)}>Comanda</Btn>}
                   {itemsCount > 0 && <Btn small danger onClick={() => cancelarMesa(mesaActiva)}>Cancelar mesa</Btn>}
                   <Btn small danger onClick={() => (itemsCount > 0 ? abrirCobroMesa(mesaActiva) : cancelarMesa(mesaActiva))}>{itemsCount > 0 ? "Cobrar" : "Cancelar mesa"}</Btn>
@@ -5036,6 +5264,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
 
   return <>{overlays}<div style={{ maxWidth: 640, margin: "0 auto", padding: "12px 12px 20px" }}>
     {connectionBanner && <div style={{ marginBottom: 12 }}>{connectionBanner}</div>}
+    {serviceAlerts && <div style={{ marginBottom: 12 }}>{serviceAlerts}</div>}
     {/* Header */}
     <div style={{ ...mobileSectionCardStyle, display: "grid", gap: 12, marginBottom: 16 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
@@ -5047,10 +5276,12 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       </div>
       <div style={mobileActionGridStyle}>
         <Btn small full onClick={() => setReservasListaOpen(true)}>Ver reservadas ({mesasReservadas.length})</Btn>
+        <Btn small full onClick={() => setAyudaOpen(true)}>Ayuda</Btn>
         <Btn small full onClick={() => setVista("historial")}>Historial</Btn>
         {canEditLayout && <Btn small full onClick={() => setVista("editar")}>Editar</Btn>}
       </div>
     </div>
+    <div style={{ display: "flex", gap: 6, marginBottom: 12, overflowX: "auto", paddingBottom: 2 }}><Btn small primary={sectorSalonFiltro === "todos"} onClick={() => setSectorSalonFiltro("todos")}>Todos</Btn>{SALON_SECTORES.map((sector) => <Btn key={sector.id} small primary={sectorSalonFiltro === sector.id} onClick={() => setSectorSalonFiltro(sector.id)}>{sector.label}</Btn>)}</div>
 
     {/* Stats */}
     <div style={mobileStatGridStyle}>
@@ -5082,7 +5313,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
           {canEditLayout && <Btn small primary onClick={() => setVista("editar")}>Configurar mesas</Btn>}
         </div>
       : <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(148px, 1fr))", gap: 12, marginBottom: 16 }}>
-          {mesas.map(m => {
+          {mesasVisibles.map(m => {
             const estado = getMesaEstado(m);
             const est = ESTADOS_MESA[estado] || ESTADOS_MESA.libre;
             const cuenta = cuentas[m.id];
@@ -5092,7 +5323,15 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
             const bloqueo = normalizeMesaLock(m.bloqueo);
             const bloqueadaPorOtro = isMesaLockedByOther(bloqueo);
             return <div key={m.id}
+              role="button"
+              tabIndex={0}
+              aria-label={`Mesa ${m.numero}, ${est.label}${m?.reserva?.nombre ? `, reserva de ${m.reserva.nombre}` : ""}`}
               onClick={() => openMesaPanel(m.id)}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter" && event.key !== " ") return;
+                event.preventDefault();
+                openMesaPanel(m.id);
+              }}
               style={{
                 ...mobileSectionCardStyle, padding: "16px 14px", cursor: "pointer", textAlign: "center",
                 borderLeft: `4px solid ${est.color}`, background: `linear-gradient(180deg, ${est.bg}, var(--color-background-primary))`,
@@ -5306,6 +5545,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
                                 {item.ingredientes?.length > 0 && <div style={{ fontSize: 11, color: "var(--color-text-secondary)", lineHeight: 1.45 }}>{getIngredientesResumen(item.ingredientes)}</div>}
                                 {item.ingredientesQuitados?.length > 0 && <div style={{ fontSize: 11, color: "#B45309", marginTop: 4, lineHeight: 1.45 }}>Sin: {getIngredientesQuitadosResumen(item.ingredientesQuitados)}</div>}
                                 {getItemCargadoPor(item, cuentaActiva) && <div style={{ fontSize: 11, color: "var(--color-text-secondary)", marginTop: 4 }}>Agrego: {getItemCargadoPor(item, cuentaActiva)}</div>}
+                                {renderCocinaControl(item)}
                               </div>
                               <input value={item.observacion || ""} onChange={(e) => updateObservacionItem(mesaActiva, item.id, e.target.value)} placeholder="Observacion" style={{ width: "100%", boxSizing: "border-box", fontSize: 13 }} />
                               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
@@ -5365,7 +5605,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
                       }}>{mobileActionsOpen ? "Ocultar extras" : "Extras"}</Btn>
                       {itemsCount > 0 ? <Btn small full onClick={() => pedirCuenta(mesaActiva)}>Pedir cuenta</Btn> : <div />}
                       {itemsCount > 0 ? <Btn small full onClick={() => imprimirPreCuenta(mesaActiva)}>Pre-cuenta</Btn> : <div />}
-                      {estadoActual === "ocupada" ? <Btn small full onClick={() => { setMoverMesaId(mesaActiva); setMesaDestinoMover(""); }}>Mover</Btn> : <div />}
+                      {estadoActual === "ocupada" ? <Btn small full onClick={() => { setMoverMesaId(mesaActiva); setMesaDestinoMover(""); setMoverItemIds([]); setMoverSoloItems(false); }}>Mover/unir</Btn> : <div />}
                       {estadoActual === "ocupada" && itemsCount > 0 ? <Btn small full onClick={() => {
                         const nextShow = !showDividir;
                         setShowDividir(nextShow);

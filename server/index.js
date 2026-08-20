@@ -1070,8 +1070,21 @@ function normalizeMesaReserva(input = {}) {
   const hora = String(reserva?.hora || "").trim();
   const notas = String(reserva?.notas || "").trim();
   const personas = Math.max(0, Math.floor(toNumber(reserva?.personas, 0)));
+  const estado = ["pendiente", "confirmada", "presente", "cancelada"].includes(String(reserva?.estado || ""))
+    ? String(reserva.estado)
+    : "pendiente";
   if (!nombre && !telefono && !fecha && !hora && !notas && personas <= 0) return null;
-  return { nombre, telefono, fecha, hora, notas, personas };
+  return { nombre, telefono, fecha, hora, notas, personas, estado };
+}
+
+function normalizeMesaActividad(input = []) {
+  return (Array.isArray(input) ? input : []).map((entry) => ({
+    id: String(entry?.id || "").slice(0, 80),
+    tipo: String(entry?.tipo || "cambio").slice(0, 48),
+    detalle: String(entry?.detalle || "").slice(0, 240),
+    usuario: String(entry?.usuario || "").slice(0, 120),
+    fecha: String(entry?.fecha || new Date().toISOString()),
+  })).filter((entry) => entry.detalle).slice(-300);
 }
 
 function normalizeMesaItem(item, idx = 0) {
@@ -1110,6 +1123,9 @@ function normalizeMesaItem(item, idx = 0) {
   const sourceItemId = toNumber(item?.sourceItemId, 0);
   const cargadoPor = String(item?.cargadoPor || item?.mozo || "").trim();
   const cargadoPorUsuario = String(item?.cargadoPorUsuario || item?.mozoUsuario || "").trim().toLowerCase();
+  const estadoCocina = ["pendiente", "en_preparacion", "listo", "entregado"].includes(String(item?.estadoCocina || ""))
+    ? String(item.estadoCocina)
+    : "pendiente";
   return {
     id: Number.isFinite(itemId) && itemId > 0 ? itemId : idx + 1,
     sourceItemId: Number.isFinite(sourceItemId) && sourceItemId > 0 ? sourceItemId : null,
@@ -1122,6 +1138,11 @@ function normalizeMesaItem(item, idx = 0) {
     customKey: String(item?.customKey || "").trim(),
     cargadoPor,
     cargadoPorUsuario,
+    sector: String(item?.sector || (item?.esTemporario ? "otros" : "cocina")).trim().slice(0, 32),
+    estadoCocina,
+    enviadoCocinaAt: String(item?.enviadoCocinaAt || ""),
+    listoCocinaAt: String(item?.listoCocinaAt || ""),
+    entregadoAt: String(item?.entregadoAt || ""),
     ingredientes,
     ingredientesQuitados,
   };
@@ -1175,6 +1196,7 @@ function normalizeMesasStatePayload(input = {}) {
         estado,
         rotacion,
         largoFactor,
+        sectorSalon: String(mesa?.sectorSalon || "salon").trim().slice(0, 40),
         reserva: normalizeMesaReserva(mesa?.reserva),
         bloqueo: normalizeMesaLock(mesa?.bloqueo),
       };
@@ -1243,6 +1265,7 @@ function normalizeMesasStatePayload(input = {}) {
       pideCuenta: cuenta?.pideCuenta === true,
       pagos,
       items,
+      actividad: normalizeMesaActividad(cuenta?.actividad),
     };
   }
 
@@ -1269,8 +1292,17 @@ function normalizeMesasStatePayload(input = {}) {
         total: Number(toNumber(entry?.total, 0).toFixed(2)),
         descuento: Number(toNumber(entry?.descuento, 0).toFixed(2)),
         totalCobrado: Number(toNumber(entry?.totalCobrado, entry?.total || 0).toFixed(2)),
+        propina: Number(toNumber(entry?.propina, 0).toFixed(2)),
         pagos,
         cierreNota: String(entry?.cierreNota || ""),
+        cobradoPor: String(entry?.cobradoPor || ""),
+        cobradoPorUsuario: String(entry?.cobradoPorUsuario || ""),
+        estadoCierre: String(entry?.estadoCierre || "cerrada"),
+        cancelada: entry?.cancelada === true,
+        canceladaPor: String(entry?.canceladaPor || ""),
+        canceladaPorUsuario: String(entry?.canceladaPorUsuario || ""),
+        totalOriginalCancelado: Number(toNumber(entry?.totalOriginalCancelado, 0).toFixed(2)),
+        actividad: normalizeMesaActividad(entry?.actividad),
         reserva: normalizeMesaReserva(entry?.reserva),
         items,
         order: idx,
@@ -2826,10 +2858,10 @@ app.put("/api/users", async (req, res) => {
         if (!existingMozo) return fail(res, 404, "Usuario mozo no encontrado.");
         if (actor.role !== "superadmin" && Number(existingMozo.comercio_id) !== Number(actor.comercioId)) return fail(res, 403, "No autorizado.");
         if (actor.role !== "superadmin" && Number(row.comercio_id) !== Number(existingMozo.comercio_id)) return fail(res, 403, "No se puede mover un mozo a otro comercio.");
-        await query("UPDATE mozo_users SET comercio_id=?,nombre=?,usuario=?,password_hash=?,password_salt=?,activo=?,updated_at=CURRENT_TIMESTAMP WHERE id=?", [row.comercio_id,row.nombre,row.usuario,row.password_hash,row.password_salt,row.activo,row.id]);
+        await query("UPDATE mozo_users SET comercio_id=?,nombre=?,usuario=?,password_hash=?,password_salt=?,activo=?,permissions_json=?,updated_at=CURRENT_TIMESTAMP WHERE id=?", [row.comercio_id,row.nombre,row.usuario,row.password_hash,row.password_salt,row.activo,row.permissions_json,row.id]);
         return ok(res, sanitizeUserForResponse({ ...user, id: `mz:${row.id}` }));
       }
-      const result = await query("INSERT INTO mozo_users (comercio_id,nombre,usuario,password_hash,password_salt,activo) VALUES (?,?,?,?,?,?)", [row.comercio_id,row.nombre,row.usuario,row.password_hash,row.password_salt,row.activo]);
+      const result = await query("INSERT INTO mozo_users (comercio_id,nombre,usuario,password_hash,password_salt,activo,permissions_json) VALUES (?,?,?,?,?,?,?)", [row.comercio_id,row.nombre,row.usuario,row.password_hash,row.password_salt,row.activo,row.permissions_json]);
       return ok(res, sanitizeUserForResponse({ ...user, id: `mz:${result.insertId}` }));
     }
     const rawRow = mapPanelUserModelToDbRow(user);

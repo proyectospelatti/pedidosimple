@@ -517,6 +517,7 @@ export function mapMozoUserDbRowToModel(row) {
     passwordHash: row.password_hash || "",
     passwordSalt: row.password_salt || "",
     activo: row.activo !== 0,
+    permisosMesas: parseJson(row.permissions_json, { cobrar: true, descuentos: false, cancelar: false }),
   };
 }
 
@@ -531,6 +532,7 @@ export function mapMozoUserModelToDbRow(user) {
     password_hash: String(user.passwordHash || ""),
     password_salt: String(user.passwordSalt || ""),
     activo: user.activo !== false ? 1 : 0,
+    permissions_json: serializeJson(user.permisosMesas || { cobrar: true, descuentos: false, cancelar: false }),
   };
 }
 

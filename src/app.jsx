@@ -3028,6 +3028,7 @@ function MozoUserCard({ comercioId, users, setUsers, notify }) {
   const [nombre, setNombre] = useState("");
   const [pass, setPass] = useState("");
   const [pass2, setPass2] = useState("");
+  const [permisos, setPermisos] = useState({ cobrar: true, descuentos: false, cancelar: false });
   const [loading, setLoading] = useState(false);
 
   async function guardar() {
@@ -3068,6 +3069,7 @@ function MozoUserCard({ comercioId, users, setUsers, notify }) {
         usuario: inputUser,
         nombre: nombre.trim(),
         activo: true,
+        permisosMesas: permisos,
         ...creds,
       };
 
@@ -3105,6 +3107,7 @@ function MozoUserCard({ comercioId, users, setUsers, notify }) {
       setNombre("");
       setPass("");
       setPass2("");
+      setPermisos({ cobrar: true, descuentos: false, cancelar: false });
       notify("Mozo guardado", "success");
     } catch (error) {
       console.error("Error guardando mozo:", error);
@@ -3161,7 +3164,7 @@ function MozoUserCard({ comercioId, users, setUsers, notify }) {
   return <div style={{ ...S.card, padding: "16px 18px" }}>
     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
       <div style={{ fontSize: 14, fontWeight: 500 }}>Usuarios mozos ({mozoUsers.length})</div>
-      {mode === null && <Btn small primary onClick={() => { setMode("create"); setEditId(null); setUsuario(""); setNombre(""); setPass(""); setPass2(""); }}>+ Agregar</Btn>}
+      {mode === null && <Btn small primary onClick={() => { setMode("create"); setEditId(null); setUsuario(""); setNombre(""); setPass(""); setPass2(""); setPermisos({ cobrar: true, descuentos: false, cancelar: false }); }}>+ Agregar</Btn>}
     </div>
 
     <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 12 }}>
@@ -3180,7 +3183,7 @@ function MozoUserCard({ comercioId, users, setUsers, notify }) {
             </div>
             <div style={{ display: "flex", gap: 4 }}>
               <Btn small onClick={() => cambiarEstado(u)} disabled={loading}>{u.activo === false ? "Activar" : "Pausar"}</Btn>
-              <Btn small onClick={() => { setMode("edit"); setEditId(u.id); setUsuario(u.usuario || ""); setNombre(u.nombre || ""); setPass(""); setPass2(""); }}>Editar</Btn>
+              <Btn small onClick={() => { setMode("edit"); setEditId(u.id); setUsuario(u.usuario || ""); setNombre(u.nombre || ""); setPass(""); setPass2(""); setPermisos({ cobrar: u?.permisosMesas?.cobrar !== false, descuentos: u?.permisosMesas?.descuentos === true, cancelar: u?.permisosMesas?.cancelar === true }); }}>Editar</Btn>
               <Btn small danger ghost onClick={() => eliminar(u.id)}>Eliminar</Btn>
             </div>
           </div>
@@ -3198,8 +3201,20 @@ function MozoUserCard({ comercioId, users, setUsers, notify }) {
         </Field>
         {pass.length > 0 && <Field label="Repetir contraseña"><input type="password" value={pass2} onChange={e => setPass2(e.target.value)} placeholder="repetir" style={{ width: "100%", boxSizing: "border-box" }} /></Field>}
 
+        <div style={{ display: "grid", gap: 7 }}>
+          <div style={{ fontSize: 12, fontWeight: 750 }}>Permisos en mesas</div>
+          {[
+            ["cobrar", "Cobrar y cerrar cuentas"],
+            ["descuentos", "Aplicar descuentos"],
+            ["cancelar", "Anular mesas"],
+          ].map(([key, label]) => <label key={key} style={{ display: "flex", alignItems: "center", gap: 9, minHeight: 36, fontSize: 12.5, cursor: "pointer" }}>
+            <input type="checkbox" checked={Boolean(permisos[key])} onChange={(event) => setPermisos((prev) => ({ ...prev, [key]: event.target.checked }))} />
+            <span>{label}</span>
+          </label>)}
+        </div>
+
         <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
-          <Btn small onClick={() => { setMode(null); setEditId(null); setUsuario(""); setNombre(""); setPass(""); setPass2(""); }}>Cancelar</Btn>
+          <Btn small onClick={() => { setMode(null); setEditId(null); setUsuario(""); setNombre(""); setPass(""); setPass2(""); setPermisos({ cobrar: true, descuentos: false, cancelar: false }); }}>Cancelar</Btn>
           <Btn small primary disabled={loading} onClick={guardar}>{loading ? "Guardando..." : "Guardar mozo"}</Btn>
         </div>
       </div>
@@ -6614,6 +6629,22 @@ export default function App() {
     loadMerchantSubscription(Number(cid));
   }
 
+  function openMesasFromPanel() {
+    if (!isMesasFeatureEnabled(comercio)) {
+      notify("Tu plan actual no incluye Mesas. Podés solicitar el Plan Pedidos + Mesas desde Mi plan.", "warning");
+      openMerchantAccount();
+      return;
+    }
+    setAppView("mesas");
+    if (typeof window !== "undefined" && window.location.pathname !== "/mesas") {
+      window.history.pushState({}, "", "/mesas");
+    }
+    setIsMozoRoute(false);
+    setIsMesasRoute(true);
+    setMobileAdminMenuOpen(false);
+    setPanelMoreOpen(false);
+  }
+
   async function processTicketLogoFile(file) {
     if (!file) return;
     if (!String(file.type || "").startsWith("image/")) {
@@ -8865,6 +8896,7 @@ export default function App() {
           {!isMobile && <>
             <Btn small primary={tab === "pedidos"} onClick={() => { setTab("pedidos"); setPanelMoreOpen(false); }}>Pedidos</Btn>
             <Btn small primary={tab === "reportes"} onClick={() => { setTab("reportes"); setPanelMoreOpen(false); }}>Reportes</Btn>
+            <Btn small onClick={openMesasFromPanel} title={isMesasFeatureEnabled(comercio) ? "Abrir gestión de mesas" : "Disponible con el Plan Pedidos + Mesas"}>Mesas</Btn>
             <Btn small primary={tab === "edicion" && editTab === "menu"} onClick={() => { setTab("edicion"); setEditTab("menu"); setPanelMoreOpen(false); }}>Menú</Btn>
             <Btn small onClick={() => { if (comercioMenuPublicUrl && typeof window !== "undefined") window.open(comercioMenuPublicUrl, "_blank", "noopener,noreferrer"); }} disabled={!comercioMenuPublicUrl}>Ver menú</Btn>
             <Btn small primary={panelMoreOpen} onClick={() => setPanelMoreOpen(v => !v)}>Más</Btn>
@@ -8880,6 +8912,7 @@ export default function App() {
             setShowMenuQrModal(true);
           }}>QR</Btn>
           {isMobile && <Btn small full onClick={() => { if (comercioMenuPublicUrl && typeof window !== "undefined") window.open(comercioMenuPublicUrl, "_blank", "noopener,noreferrer"); }} disabled={!comercioMenuPublicUrl}>Ver menú público</Btn>}
+          {isMobile && <Btn small full onClick={openMesasFromPanel}>Mesas</Btn>}
           <Btn small full={isMobile} primary={tab === "edicion" && editTab === "ajustes"} onClick={() => { setTab("edicion"); setEditTab("ajustes"); setMobileAdminMenuOpen(false); setPanelMoreOpen(false); }}>Configuración</Btn>
           {session.role === "comercio" && <Btn small full={isMobile} primary={tab === "edicion" && editTab === "cuenta"} onClick={openMerchantAccount}>Mi plan</Btn>}
           <Btn ghost small full={isMobile} onClick={logout}>Salir</Btn>
