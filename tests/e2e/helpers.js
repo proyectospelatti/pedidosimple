@@ -17,23 +17,25 @@ const PIZZERIA = {
 }
 
 async function activarModoEdicion(page) {
-  const modoActivado = page.getByText(/modo edicion activado/i)
+  const modoActivado = page.getByText(/edici[oó]n activada/i)
   if (await modoActivado.isVisible().catch(() => false)) return
-  const btn = page.getByRole('button', { name: /activar modo edicion/i })
+  const btn = page.getByRole('button', { name: /activar edici[oó]n/i })
   if (await btn.isVisible().catch(() => false)) await btn.click()
   await expect(modoActivado).toBeVisible({ timeout: 10000 })
 }
 
 async function asegurarEnvio(page, tipo, costo = '0') {
-  const yaExiste = await page.getByText(tipo).isVisible().catch(() => false)
-  if (yaExiste) return
+  const envios = page.getByRole('button', { name: 'Eliminar envio' })
+  const enviosAntes = await envios.count()
+  const tiposExistentes = await envios.evaluateAll((buttons) => buttons.map((button) => button.parentElement?.textContent || ''))
+  if (tiposExistentes.some((texto) => texto.toLowerCase().includes(tipo.toLowerCase()))) return
   await page.getByRole('button', { name: /\+ env[ií]o/i }).click()
   await page.locator('select').first().selectOption({ label: tipo })
   if (tipo !== 'Retiro en local') {
     await page.locator('input[type="number"]').fill(costo)
   }
-  await page.getByRole('button', { name: /agregar envio/i }).click()
-  await expect(page.getByText(tipo)).toBeVisible({ timeout: 6000 })
+  await page.getByRole('button', { name: 'Agregar envio', exact: true }).click()
+  await expect(envios).toHaveCount(enviosAntes + 1, { timeout: 6000 })
 }
 
 /** Garantiza que el comercio Pizzeria Test QA exista con menu, envios y pago listos. */
@@ -51,7 +53,7 @@ export async function setupPizzeriaTestQA(page) {
     await page.getByRole('button', { name: /crear comercio/i }).click()
     await expect(page.getByText(PIZZERIA.nombre).first()).toBeVisible({ timeout: 8000 })
   }
-  await page.getByRole('button', { name: /cerrar sesion/i }).click()
+  await page.getByRole('button', { name: /salir|cerrar sesi[oó]n/i }).click()
 
   await page.goto('/login')
   await page.getByPlaceholder('Ej: parrilla').fill(PIZZERIA.usuario)
@@ -60,7 +62,7 @@ export async function setupPizzeriaTestQA(page) {
   await expect(page.getByText(PIZZERIA.nombre).first()).toBeVisible({ timeout: 8000 })
   await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
 
-  await page.getByRole('tab', { name: /edicion/i }).click()
+  await page.getByRole('button', { name: /^Men[uú]$/i }).click()
   await activarModoEdicion(page)
   const hayProducto = await page.getByText('Pizza Mozzarella').isVisible().catch(() => false)
   if (!hayProducto) {
@@ -85,20 +87,24 @@ export async function setupPizzeriaTestQA(page) {
     await expect(page.getByText('Pizza Mozzarella').first()).toBeVisible({ timeout: 6000 })
   }
 
-  await page.getByRole('tab', { name: /env[ií]os/i }).click()
-  await asegurarEnvio(page, 'Delivery propio', '500')
+  await page.getByRole('button', { name: /Delivery\/retiro/i }).click()
+  await asegurarEnvio(page, 'Delivery', '500')
   await asegurarEnvio(page, 'Retiro en local')
 
-  await page.getByRole('tab', { name: /pagos/i }).click()
+  await page.getByRole('button', { name: /^Pagos\b/i }).click()
   const hayEfectivo = await page.getByText('Efectivo').isVisible().catch(() => false)
   if (!hayEfectivo) {
     const addBtn = page.getByRole('button', { name: /\+ m[eé]todo/i })
     if (await addBtn.isVisible({ timeout: 3000 }).catch(() => false)) {
       await addBtn.click()
-      await page.getByRole('button', { name: /agregar metodo/i }).click()
+      await page.getByRole('button', { name: 'Agregar metodo', exact: true }).first().click()
       await expect(page.getByText('Efectivo')).toBeVisible({ timeout: 6000 })
     }
   }
 
-  await page.getByRole('button', { name: /cerrar sesion/i }).click()
+  const salir = page.getByRole('button', { name: /salir|cerrar sesi[oó]n/i })
+  if (!await salir.isVisible().catch(() => false)) {
+    await page.getByRole('button', { name: 'Más', exact: true }).click()
+  }
+  await salir.click()
 }

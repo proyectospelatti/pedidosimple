@@ -19,9 +19,10 @@ test('comercio puede crear pedido manual y verlo en historial', async ({ page })
   const clienteManual = `QA Manual ${Date.now()}`
 
   await page.getByRole('button', { name: /Pedido manual/i }).click()
-  await expect(page.getByText('Pedido manual (presencial)')).toBeVisible({ timeout: 10000 })
+  await expect(page.getByPlaceholder('Cliente (ej: Mostrador)')).toBeVisible({ timeout: 10000 })
 
-  await page.getByRole('button', { name: /\+ Agregar/i }).first().click()
+  await page.getByRole('button', { name: 'Agregar', exact: true }).first().click()
+  await page.getByRole('button', { name: 'Agregar al pedido', exact: true }).click()
   await page.getByPlaceholder('Cliente (ej: Mostrador)').fill(clienteManual)
   await page.getByRole('button', { name: /Guardar en historial/i }).click()
 

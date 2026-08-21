@@ -23,9 +23,9 @@ test('flujo de pedidos: detalle e intercambio de estado', async ({ page }) => {
   await page.getByPlaceholder('Maria Garcia').fill('QA Pedido Flow')
   await page.getByPlaceholder('11 4567-8901').fill('1122334455')
   await page.getByPlaceholder('Av. Corrientes 1234, CABA').fill('Calle QA 456')
-  await page.getByRole('button', { name: 'Continuar' }).click({ force: true })
+  await page.getByRole('button', { name: 'Elegir entrega' }).click({ force: true })
 
-  await page.getByText('Delivery propio').first().click()
+  await page.getByText('Delivery', { exact: true }).first().click()
   await page.getByRole('button', { name: 'Elegir pago' }).click({ force: true })
   await page.getByText('Efectivo').first().click()
   await page.locator('input[type="number"]').fill('10000')

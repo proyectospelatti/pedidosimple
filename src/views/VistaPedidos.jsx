@@ -1129,7 +1129,7 @@ export default function VistaPedidos({
         cambio: pagoEsEfectivo ? (envioEsRetiro ? 0 : Math.max(0, montoConNum - total)) : 0,
       },
       total,
-      fechaDia: new Date().toISOString().slice(0, 10),
+      fechaDia: getTodayDateKey(),
     };
 
     setCreatingManualPedido(true);
@@ -2729,19 +2729,34 @@ export default function VistaPedidos({
       sx={{
         borderRadius: R,
         p: 0,
-        mb: 2,
+        mb: 1.25,
         overflow: "hidden",
         borderColor: "rgba(89,62,36,0.14)",
-        background: "linear-gradient(155deg, rgba(29,158,117,0.09) 0%, rgba(255,255,255,0.96) 44%, rgba(255,247,235,0.9) 100%)",
+        background: "rgba(255,255,255,0.86)",
       }}
     >
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: isMobile ? "14px" : "16px 18px 12px", flexWrap: "wrap" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, padding: isMobile ? "11px" : "10px 12px", flexWrap: "wrap" }}>
         <SectionHeader
           title="Pedidos"
-          subtitle={headerSubtitle}
+          subtitle={isMobile ? headerSubtitle : undefined}
           sx={{ mb: 0 }}
         />
-        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", justifyContent: isMobile ? "stretch" : "flex-end", width: isMobile ? "100%" : "auto" }}>
+        <ResponsiveTabs
+          tabs={PEDIDOS_TABS}
+          value={filtro}
+          onChange={cambiarTab}
+          sx={{
+            order: isMobile ? 3 : 0,
+            width: isMobile ? "100%" : "auto",
+            minHeight: 38,
+            px: 0.4,
+            py: 0.25,
+            borderColor: "rgba(89,62,36,0.12)",
+            '& .MuiTab-root': { minHeight: 32, px: 1.4, py: 0.5 },
+          }}
+        />
+        <div style={{ flex: "1 1 12px" }} />
+        <div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap", justifyContent: isMobile ? "stretch" : "flex-end", width: isMobile ? "100%" : "auto" }}>
           {typeof onCreateManualPedido === "function" && (
             <SecondaryButton small onClick={openManualPedidoModal}>
               Pedido manual
@@ -2800,36 +2815,24 @@ export default function VistaPedidos({
           </SecondaryButton>
         </div>
       </div>
-      <ResponsiveTabs
-        tabs={PEDIDOS_TABS}
-        value={filtro}
-        onChange={cambiarTab}
-        sx={{
-          mb: 0,
-          px: 1,
-          minHeight: 44,
-          borderColor: "rgba(89,62,36,0.12)",
-          background: "rgba(255,255,255,0.48)",
-        }}
-      />
     </AppCard>
 
     {/* ── Historial date picker ── */}
     {filtro === "historial" && (
-      <AppCard sx={{ borderRadius: R, p: "12px 14px", mb: 1.5, background: "var(--color-background-secondary)", position: "sticky", top: 8, zIndex: 7, boxShadow: (theme) => theme.palette.mode === "dark" ? "0 8px 24px rgba(0,0,0,0.28)" : "0 8px 18px rgba(15, 23, 42, 0.08)" }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: isMobile ? "wrap" : "nowrap" }}>
-          <div style={{ fontSize: 13, fontWeight: 600, color: "var(--color-text-primary)" }}>Rango del historial</div>
-          <div style={{ display: "flex", alignItems: "flex-end", gap: 8, width: isMobile ? "100%" : "auto", flexWrap: "wrap" }}>
-            <div style={{ display: "grid", gap: 4 }}>
-              <div style={{ fontSize: 11, fontWeight: 600, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: 0.5 }}>Desde</div>
+      <AppCard sx={{ borderRadius: R, p: isMobile ? "9px" : "7px 10px", mb: 1.25, background: "var(--color-background-secondary)", position: "sticky", top: 8, zIndex: 7, boxShadow: (theme) => theme.palette.mode === "dark" ? "0 8px 24px rgba(0,0,0,0.28)" : "0 6px 14px rgba(15, 23, 42, 0.06)" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          {!isMobile && <div style={{ marginRight: "auto", fontSize: 12, fontWeight: 750, color: "var(--color-text-primary)" }}>Historial</div>}
+          <div style={{ display: "flex", alignItems: "center", gap: 7, width: isMobile ? "100%" : "auto", flexWrap: isMobile ? "wrap" : "nowrap" }}>
+            <label style={{ display: "flex", alignItems: "center", gap: 6, flex: isMobile ? "1 1 150px" : "0 0 auto" }}>
+              <span style={{ fontSize: 10.5, fontWeight: 750, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: 0.4 }}>Desde</span>
               <input
                 type="date"
                 value={historialDesde}
                 onChange={(e) => handleHistorialDesdeChange(e.target.value)}
                 style={{
-                  minHeight: 38,
+                  minHeight: 36,
                   fontSize: 13,
-                  flex: isMobile ? 1 : "none",
+                  width: isMobile ? "100%" : 136,
                   borderRadius: R,
                   border: "1px solid var(--color-border-secondary)",
                   padding: "0 10px",
@@ -2838,17 +2841,17 @@ export default function VistaPedidos({
                   fontFamily: "inherit",
                 }}
               />
-            </div>
-            <div style={{ display: "grid", gap: 4 }}>
-              <div style={{ fontSize: 11, fontWeight: 600, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: 0.5 }}>Hasta</div>
+            </label>
+            <label style={{ display: "flex", alignItems: "center", gap: 6, flex: isMobile ? "1 1 150px" : "0 0 auto" }}>
+              <span style={{ fontSize: 10.5, fontWeight: 750, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: 0.4 }}>Hasta</span>
               <input
                 type="date"
                 value={historialHasta}
                 onChange={(e) => handleHistorialHastaChange(e.target.value)}
                 style={{
-                  minHeight: 38,
+                  minHeight: 36,
                   fontSize: 13,
-                  flex: isMobile ? 1 : "none",
+                  width: isMobile ? "100%" : 136,
                   borderRadius: R,
                   border: "1px solid var(--color-border-secondary)",
                   padding: "0 10px",
@@ -2857,7 +2860,7 @@ export default function VistaPedidos({
                   fontFamily: "inherit",
                 }}
               />
-            </div>
+            </label>
             <SecondaryButton small onClick={() => setShowInforme(true)}>Ver informe</SecondaryButton>
           </div>
         </div>
@@ -2873,7 +2876,7 @@ export default function VistaPedidos({
         { id: "en_camino",label: "En camino", value: enCaminoHoy,    tone: "teal",  hint: "despachados",       accent: "#0D9488", emoji: "🛵" },
       ];
       return (
-        <div style={{ display: "grid", gap: 10, gridTemplateColumns: isMobile ? "1fr 1fr" : "repeat(4, minmax(0, 1fr))", marginBottom: 16 }}>
+        <div aria-label="Filtrar pedidos por estado" style={{ display: "flex", gap: 7, marginBottom: 9, overflowX: "auto", paddingBottom: 2, scrollbarWidth: "thin" }}>
           {FILTRO_CARDS.map((card) => {
             const isActive = filtroEstado === card.id;
             return (
@@ -2882,32 +2885,27 @@ export default function VistaPedidos({
                 onClick={() => setFiltroEstado(isActive && card.id !== "todos" ? "todos" : card.id)}
                 sx={{
                   borderRadius: R,
-                  p: "12px 14px",
-                  display: "grid",
-                  gap: 0.75,
+                  p: "7px 10px",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 0.8,
+                  flex: "0 0 auto",
+                  minHeight: 38,
                   cursor: "pointer",
                   borderColor: isActive ? card.accent : "divider",
-                  borderWidth: isActive ? 2 : 1,
+                  borderWidth: 1,
                   transition: "all 0.2s ease",
                   userSelect: "none",
-                  transform: isActive ? "translateY(-2px)" : "none",
-                  borderTop: `4px solid ${isActive ? card.accent : "rgba(89,62,36,0.12)"}`,
-                  background: isActive ? "rgba(255,255,255,0.98)" : "rgba(255,255,255,0.82)",
+                  background: isActive ? `${card.accent}12` : "rgba(255,255,255,0.82)",
                   "&:hover": {
                     borderColor: card.accent,
-                    transform: "translateY(-2px)",
-                    boxShadow: "0 10px 26px rgba(75,49,22,0.1)",
+                    boxShadow: "0 5px 14px rgba(75,49,22,0.08)",
                   },
                 }}
               >
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                  <span style={{ fontSize: 11.5, fontWeight: isActive ? 750 : 550, color: isActive ? card.accent : "var(--color-text-tertiary)", textTransform: "uppercase", letterSpacing: 0.6 }}>{card.label}</span>
-                  <span style={{ width: 8, height: 8, borderRadius: 99, background: card.accent, opacity: isActive ? 1 : 0.4 }} />
-                </div>
-                <div style={{ fontSize: 28, fontWeight: 850, lineHeight: 1.05, color: isActive ? card.accent : "var(--color-text-primary)", fontVariantNumeric: "tabular-nums" }}>{card.value}</div>
-                <div style={{ display: "flex" }}>
-                  <Chip c={isActive ? card.tone : "gray"} small>{card.hint}</Chip>
-                </div>
+                <span style={{ width: 7, height: 7, borderRadius: 99, background: card.accent, opacity: isActive ? 1 : 0.55 }} />
+                <span style={{ fontSize: 12, fontWeight: isActive ? 800 : 650, color: isActive ? card.accent : "var(--color-text-secondary)", whiteSpace: "nowrap" }}>{card.label}</span>
+                <strong style={{ minWidth: 18, fontSize: 13, color: isActive ? card.accent : "var(--color-text-primary)", fontVariantNumeric: "tabular-nums" }}>{card.value}</strong>
               </AppCard>
             );
           })}
@@ -2916,17 +2914,17 @@ export default function VistaPedidos({
     })()}
 
     {filtro === "historial" && (
-      <div style={{ display: "grid", gap: 8, gridTemplateColumns: isMobile ? "1fr 1fr" : "repeat(4, 1fr)", marginBottom: 14 }}>
+      <div aria-label="Resumen del historial" style={{ display: "flex", gap: 7, marginBottom: 9, overflowX: "auto", paddingBottom: 2, scrollbarWidth: "thin" }}>
         {[
           { label: "Nuevos",     value: nuevosHoy,     tone: "amber", accent: "#D97706" },
           { label: "En curso",   value: enCursoHoy,    tone: "blue",  accent: "#2563EB" },
           { label: "En camino",  value: enCaminoHoy,   tone: "teal",  accent: "#0D9488" },
           { label: "Entregados", value: entregadosHoy, tone: "green", accent: STATUS.success.main },
         ].map((card) => (
-          <AppCard key={card.label} sx={{ borderRadius: R, p: "11px 13px", display: "grid", gap: 0.5 }}>
-            <div style={{ fontSize: 11.5, fontWeight: 500, color: "var(--color-text-tertiary)", textTransform: "uppercase", letterSpacing: 0.5 }}>{card.label}</div>
-            <div style={{ fontSize: 22, fontWeight: 800, lineHeight: 1.15, fontVariantNumeric: "tabular-nums" }}>{card.value}</div>
-            <div style={{ display: "flex" }}><Chip c={card.tone} small>hoy</Chip></div>
+          <AppCard key={card.label} sx={{ borderRadius: R, p: "7px 10px", minHeight: 38, display: "flex", alignItems: "center", gap: 0.8, flex: "0 0 auto" }}>
+            <span style={{ width: 7, height: 7, borderRadius: 99, background: card.accent }} />
+            <span style={{ fontSize: 12, fontWeight: 650, color: "var(--color-text-secondary)", whiteSpace: "nowrap" }}>{card.label}</span>
+            <strong style={{ minWidth: 18, fontSize: 13, color: card.accent, fontVariantNumeric: "tabular-nums" }}>{card.value}</strong>
           </AppCard>
         ))}
       </div>
@@ -2939,9 +2937,9 @@ export default function VistaPedidos({
           position: filtro === "activos" ? "sticky" : "relative",
           top: filtro === "activos" ? 8 : undefined,
           zIndex: filtro === "activos" ? 6 : undefined,
-          marginBottom: 14,
+          marginBottom: 10,
           background: filtro === "activos" ? "linear-gradient(180deg, var(--color-background-primary), rgba(255,250,244,0.78))" : "transparent",
-          padding: filtro === "activos" ? "8px 0 6px" : 0,
+          padding: filtro === "activos" ? "4px 0" : 0,
         }}
       >
         <div style={{ position: "relative" }}>
@@ -2958,7 +2956,7 @@ export default function VistaPedidos({
             onBlur={() => setBusquedaFocus(false)}
             style={{
               width: "100%",
-              height: 46,
+              height: 40,
               paddingLeft: 38,
               paddingRight: busqueda ? 44 : 12,
               fontSize: 13.5,
@@ -2968,7 +2966,7 @@ export default function VistaPedidos({
               color: "var(--color-text-primary)",
               fontFamily: "inherit",
               outline: "none",
-              boxShadow: busquedaFocus ? "0 0 0 4px rgba(216,149,79,0.16)" : "0 8px 22px rgba(75,49,22,0.05)",
+              boxShadow: busquedaFocus ? "0 0 0 3px rgba(216,149,79,0.14)" : "0 4px 12px rgba(75,49,22,0.04)",
               transition: "border-color 0.15s, box-shadow 0.15s",
             }}
           />

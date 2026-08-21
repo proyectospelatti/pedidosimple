@@ -8928,18 +8928,22 @@ export default function App() {
     </div>}
 
 
-    {tab === "pedidos" && <section aria-label="Resumen operativo" style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr 1fr" : "1.25fr 1.25fr repeat(2, minmax(0, 1fr))", gap: 9, marginBottom: 16 }}>
+    {tab === "pedidos" && <AppCard component="section" aria-label="Resumen operativo" sx={{ mb: 1.5, p: isMobile ? "7px" : "8px 10px", borderColor: "rgba(63,111,181,0.2)", background: "rgba(255,255,255,.78)" }}>
+      <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr 1fr" : "repeat(4, minmax(0, 1fr))" }}>
       {[
         { label: "Pendientes", value: pedidosPendientes.length, detail: pedidosPendientes.length === 1 ? "requiere atención" : "requieren atención", tone: pedidosPendientes.length > 0 ? "#B26A00" : "#315D99", primary: true },
         { label: "En delivery", value: pedidosEnDelivery.length, detail: pedidosEnDelivery.length === 1 ? "pedido en ruta" : "pedidos en ruta", tone: "#087E8B" },
         { label: "Más antiguo", value: pedidoMasAntiguo ? `${minutosPedidoMasAntiguo} min` : "—", detail: pedidoMasAntiguo ? "pedido activo" : "sin pedidos activos", tone: minutosPedidoMasAntiguo >= 45 ? "#B5453D" : "#315D99", primary: true },
         { label: "Ventas hoy", value: `$ ${totalHoy.toLocaleString("es-AR")}`, detail: `${pedidosHoy.length} pedido${pedidosHoy.length === 1 ? "" : "s"}`, tone: "#17744C" },
-      ].map(metric => <AppCard key={metric.label} sx={{ p: isMobile ? "12px" : "13px 14px", borderColor: metric.primary ? "rgba(63,111,181,0.28)" : "rgba(63,111,181,0.16)", background: metric.primary ? "linear-gradient(135deg, #FFFFFF 0%, #F4F8FE 100%)" : "var(--color-background-primary)" }}>
-        <div style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: .55, fontWeight: 800, color: "var(--color-text-secondary)" }}>{metric.label}</div>
-        <div style={{ marginTop: 5, fontSize: isMobile ? 20 : 22, lineHeight: 1, fontWeight: 850, color: metric.tone }}>{metric.value}</div>
-        <div style={{ marginTop: 6, fontSize: 12, color: "var(--color-text-secondary)" }}>{metric.detail}</div>
-      </AppCard>)}
-    </section>}
+      ].map((metric, index) => <div key={metric.label} style={{ minWidth: 0, padding: isMobile ? "8px 9px" : "7px 12px", borderLeft: index % (isMobile ? 2 : 4) === 0 ? 0 : "1px solid var(--color-border-tertiary)", borderTop: isMobile && index >= 2 ? "1px solid var(--color-border-tertiary)" : 0 }}>
+        <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 7 }}>
+          <span style={{ fontSize: 10.5, textTransform: "uppercase", letterSpacing: .5, fontWeight: 850, color: "var(--color-text-secondary)" }}>{metric.label}</span>
+          <strong style={{ fontSize: isMobile ? 18 : 19, lineHeight: 1, color: metric.tone, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{metric.value}</strong>
+        </div>
+        <div style={{ marginTop: 3, fontSize: 10.5, color: "var(--color-text-secondary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{metric.detail}</div>
+      </div>)}
+      </div>
+    </AppCard>}
 
     {/* PEDIDOS - alertas de opciones activas */}
     {tab === "pedidos" && (() => {
