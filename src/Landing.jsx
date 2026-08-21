@@ -95,12 +95,21 @@ function MenuDigital() {
   </div></section>;
 }
 
-function Plan() {
+const DEFAULT_PLAN_PRICES = { pedidos: 25000, pedidos_mesas: 50000 };
+
+function formatPlanPrice(value) {
+  const amount = Number(value);
+  return `$${(Number.isFinite(amount) ? amount : 0).toLocaleString("es-AR")}`;
+}
+
+function Plan({ subscriptionPlans }) {
+  const pedidosPrice = subscriptionPlans?.pedidos?.amount ?? DEFAULT_PLAN_PRICES.pedidos;
+  const mesasPrice = subscriptionPlans?.pedidos_mesas?.amount ?? DEFAULT_PLAN_PRICES.pedidos_mesas;
   return <section id="plan" className="plan-section"><div className="ps-shell plan-layout">
     <div className="plan-copy" data-reveal><span className="eyebrow">Planes simples</span><h2>Elegí cómo trabaja tu local.</h2><p>Ambos planes incluyen 7 días gratis, sin contratos largos y sin comisión por pedido. El abono mensual se paga por transferencia.</p></div>
     <div className="plan-cards">
-      <article className="plan-card" data-reveal><div className="plan-card-top"><span>Menú online</span><i>7 días gratis</i></div><div className="plan-price"><strong>$25.000</strong><span>por mes</span></div><ul><li>Menú digital con tu marca</li><li>Panel de pedidos y cocina</li><li>Seguimiento para clientes</li><li>Delivery y retiro incluidos</li></ul><a className="plan-main-action" href="/crear-comercio?plan=pedidos">Elegir Menú online <Arrow /></a><div className="plan-payment-links"><a href="/crear-comercio?plan=pedidos">Crear comercio</a><a href={TRANSFER_URL} target="_blank" rel="noreferrer">Pagar por transferencia</a></div></article>
-      <article className="plan-card plan-card-featured" data-reveal><div className="plan-card-top"><span>Menú online + mesas</span><i>Salón completo</i></div><div className="plan-price"><strong>$50.000</strong><span>por mes</span></div><ul><li>Todo lo incluido en Menú online</li><li>Plano y gestión de mesas</li><li>Cuentas, comandas y tickets</li><li>Acceso independiente para mozos</li></ul><a className="plan-main-action" href="/crear-comercio?plan=pedidos_mesas">Elegir Menú + mesas <Arrow /></a><div className="plan-payment-links"><a href="/crear-comercio?plan=pedidos_mesas">Crear comercio con Mesas</a><a href={TRANSFER_URL} target="_blank" rel="noreferrer">Pagar por transferencia</a></div></article>
+      <article className="plan-card" data-reveal><div className="plan-card-top"><span>Menú online</span><i>7 días gratis</i></div><div className="plan-price"><strong>{formatPlanPrice(pedidosPrice)}</strong><span>por mes</span></div><ul><li>Menú digital con tu marca</li><li>Panel de pedidos y cocina</li><li>Seguimiento para clientes</li><li>Delivery y retiro incluidos</li></ul><a className="plan-main-action" href="/crear-comercio?plan=pedidos">Elegir Menú online <Arrow /></a><div className="plan-payment-links"><a href="/crear-comercio?plan=pedidos">Crear comercio</a><a href={TRANSFER_URL} target="_blank" rel="noreferrer">Pagar por transferencia</a></div></article>
+      <article className="plan-card plan-card-featured" data-reveal><div className="plan-card-top"><span>Menú online + mesas</span><i>Salón completo</i></div><div className="plan-price"><strong>{formatPlanPrice(mesasPrice)}</strong><span>por mes</span></div><ul><li>Todo lo incluido en Menú online</li><li>Plano y gestión de mesas</li><li>Cuentas, comandas y tickets</li><li>Acceso independiente para mozos</li></ul><a className="plan-main-action" href="/crear-comercio?plan=pedidos_mesas">Elegir Menú + mesas <Arrow /></a><div className="plan-payment-links"><a href="/crear-comercio?plan=pedidos_mesas">Crear comercio con Mesas</a><a href={TRANSFER_URL} target="_blank" rel="noreferrer">Pagar por transferencia</a></div></article>
     </div>
   </div></section>;
 }
@@ -117,9 +126,27 @@ function Footer() {
   return <footer className="ps-footer"><div className="ps-shell footer-inner"><Logo /><div className="footer-links"><a href="/login">Comercio</a><a href="/delivery">Delivery</a><a href={SUPPORT_URL} target="_blank" rel="noreferrer">Soporte</a></div><small>© {new Date().getFullYear()} PedidoSimple</small></div></footer>;
 }
 
-export default function Landing() {
+export default function Landing({ subscriptionPlans }) {
   useReveal();
   useEffect(() => { document.title = "Menú digital y menú online para restaurantes | PedidoSimple"; }, []);
+  useEffect(() => {
+    const script = document.getElementById("pedidosimple-structured-data");
+    if (!script) return;
+    try {
+      const structuredData = JSON.parse(script.textContent || "{}");
+      const application = structuredData?.["@graph"]?.find((entry) => entry?.["@type"] === "SoftwareApplication");
+      if (!application) return;
+      application.offers = Object.values(subscriptionPlans || {}).map((plan) => ({
+        "@type": "Offer",
+        name: plan.name,
+        price: String(Number(plan.amount || 0)),
+        priceCurrency: plan.currency || "ARS",
+      }));
+      script.textContent = JSON.stringify(structuredData);
+    } catch {
+      // El contenido visible de la landing sigue funcionando aunque el JSON-LD no pueda actualizarse.
+    }
+  }, [subscriptionPlans]);
   return <div className="landing">
     <style>{`
       :root{--ps-navy:#10274a;--ps-blue:#2459d7;--ps-ink:#152033;--ps-muted:#647187;--ps-line:#dce3ec;--ps-cream:#f7f6f1;--ps-orange:#ff7048;--ps-mint:#dff5eb;--ps-display:"Nunito","Segoe UI",sans-serif}html{scroll-behavior:smooth}body{margin:0;background:var(--ps-cream)}.landing{overflow:hidden;color:var(--ps-ink);background:var(--ps-cream);font-family:var(--ps-display)}.landing *,.landing *::before,.landing *::after{box-sizing:border-box}.ps-shell{width:min(1160px,calc(100% - 40px));margin:0 auto}[data-reveal]{opacity:0;transform:translateY(20px);transition:opacity .55s ease,transform .55s ease}[data-reveal].is-visible{opacity:1;transform:none}
@@ -135,7 +162,7 @@ export default function Landing() {
       @media(max-width:640px){.ps-shell{width:min(100% - 28px,1160px)}.header-inner{min-height:66px}.ps-logo img:first-child{width:29px;height:29px}.ps-logo img:last-child{width:115px}.hero-section,.intro-section,.menu-section,.plan-section,.faq-section{padding:66px 0}.hero-section{padding-top:55px}.hero-copy h1{font-size:clamp(2.65rem,13vw,4rem)}.hero-copy p{font-size:1rem}.hero-buttons{align-items:stretch;flex-direction:column;gap:15px}.button-primary{width:100%}.button-text{text-align:center}.hero-proof{display:grid;gap:8px}.hero-proof span+span{padding-left:0;border-left:0}.preview-window{transform:none}.order-toast{left:10px;bottom:-18px;transform:none}.benefit-grid{grid-template-columns:1fr;margin-top:32px}.benefit-grid article{min-height:0;padding:22px}.benefit-grid h3{margin-top:23px}.menu-image{min-height:315px}.menu-grid,.plan-layout{gap:44px}.plan-cards{grid-template-columns:1fr}.plan-card{padding:22px}.plan-price strong{font-size:3.15rem}.closing-section{padding:56px 0}.closing-card{align-items:flex-start;flex-direction:column;padding:30px 25px}.button-light{width:100%}.footer-inner{align-items:flex-start;flex-direction:column}.footer-links{justify-content:flex-start}}
     `}</style>
     <Header />
-    <main><Hero /><Intro /><MenuDigital /><Plan /><Faq /><Closing /></main>
+    <main><Hero /><Intro /><MenuDigital /><Plan subscriptionPlans={subscriptionPlans} /><Faq /><Closing /></main>
     <Footer />
   </div>;
 }

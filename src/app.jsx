@@ -11,13 +11,14 @@ import {
   deletePedidosByComercio,
   fetchComercios,
   fetchPublicComercioById,
+  fetchPublicComercioAccessBySlug,
   fetchPublicGlobalAnnouncements,
+  fetchPublicSubscriptionPlans,
   fetchPublicComercioBySlug,
   fetchPanelUsers,
   fetchPedidos,
   setPanelRequestAuth,
   setPublicTrackingPedidoId,
-  seedIfEmpty,
   createPedido,
   ratePedido,
   subscribeComercios,
@@ -45,6 +46,8 @@ import {
   createGlobalAnnouncementSecure,
   updateGlobalAnnouncementSecure,
   deleteGlobalAnnouncementSecure,
+  getSubscriptionPlansSecure,
+  updateSubscriptionPlansSecure,
 } from "./lib/panelAdminApi";
 import { createMercadoPagoCheckout, getMercadoPagoCheckoutAvailability } from "./lib/mercadoPagoApi";
 import {
@@ -837,8 +840,20 @@ function normalizeSubscriptionPlanId(value) {
   return String(value || "").trim().toLowerCase() === "pedidos_mesas" ? "pedidos_mesas" : "pedidos";
 }
 
-function getSubscriptionPlanDetails(value) {
-  return SUBSCRIPTION_PLAN_DETAILS[normalizeSubscriptionPlanId(value)];
+function mergeSubscriptionPlanDetails(plans) {
+  const merged = Object.fromEntries(Object.entries(SUBSCRIPTION_PLAN_DETAILS).map(([id, plan]) => [id, { ...plan }]));
+  for (const plan of Array.isArray(plans) ? plans : []) {
+    const id = normalizeSubscriptionPlanId(plan?.id);
+    if (String(plan?.id || "").trim().toLowerCase() !== id) continue;
+    const amount = Number(plan?.amount);
+    if (!Number.isFinite(amount) || amount < 0) continue;
+    merged[id] = { ...merged[id], amount, currency: String(plan?.currency || "ARS").toUpperCase() };
+  }
+  return merged;
+}
+
+function getSubscriptionPlanDetails(value, plans = SUBSCRIPTION_PLAN_DETAILS) {
+  return plans[normalizeSubscriptionPlanId(value)] || SUBSCRIPTION_PLAN_DETAILS[normalizeSubscriptionPlanId(value)];
 }
 
 function clearLegacyLocalOrderStorage() {
@@ -1075,7 +1090,6 @@ function getActiveMenuColorPresetId(comercio) {
 }
 const ENVIOS_OPT = ["Delivery", "Retiro en local"];
 const PAGOS_OPT = ["Efectivo", "Mercado Pago", "Transferencia"];
-const ENABLE_DB_SEED = String(import.meta.env.VITE_ENABLE_DB_SEED || "").toLowerCase() === "true";
 
 const ESTADOS = [
   { id: "pendiente", label: "Pendiente", color: "amber", next: "preparado", nextLabel: "Tomar pedido" },
@@ -1192,6 +1206,7 @@ function resolveSessionDeliveryUserId(session, users = []) {
   const matched = (users || []).find(u =>
     u?.role === "delivery" &&
     u?.activo !== false &&
+    Number(u?.comercioId) === Number(session?.comercioId) &&
     String(u?.usuario || "").trim().toLowerCase() === usuario
   );
   return matched?.id ? String(matched.id) : null;
@@ -1681,6 +1696,30 @@ function validateHorarioRows(rows) {
   }
   return { horarios, errors };
 }
+const RESERVED_COMMERCE_ACCESS_SLUGS = new Set([
+  "api", "crear-comercio", "delivery", "login", "menu", "menu-digital", "menu-online", "mesas", "mozo", "mozos", "panel", "seguimiento", "suscripcion-exitosa",
+]);
+function createSafeComercioSlug(value) {
+  const slug = String(value || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 70);
+  return RESERVED_COMMERCE_ACCESS_SLUGS.has(slug) ? `${slug}-comercio` : slug;
+}
+function decodePathSegment(value) {
+  try { return decodeURIComponent(value); } catch { return value; }
+}
+function getComercioLoginSlugFromPath(pathname) {
+  const raw = String(pathname || "/");
+  const clean = raw.length > 1 ? raw.replace(/\/+$/, "") : raw;
+  const match = clean.match(/^\/([^/]+)$/i);
+  if (!match) return null;
+  const slug = String(decodePathSegment(match[1]) || "").trim().toLowerCase();
+  return slug && !RESERVED_COMMERCE_ACCESS_SLUGS.has(slug) ? slug : null;
+}
 function isDeliveryLoginPath(pathname) {
   const raw = String(pathname || "/");
   const clean = raw.length > 1 ? raw.replace(/\/+$/, "") : raw;
@@ -1689,14 +1728,14 @@ function isDeliveryLoginPath(pathname) {
 function isMozoLoginPath(pathname) {
   const raw = String(pathname || "/");
   const clean = raw.length > 1 ? raw.replace(/\/+$/, "") : raw;
-  return /^\/mozo$/i.test(clean) || /^\/[^/]+\/mozo$/i.test(clean);
+  return /^\/mozo$/i.test(clean) || /^\/[^/]+\/mozos?$/i.test(clean);
 }
 function getStaffSlugFromPath(pathname) {
   const raw = String(pathname || "/");
   const clean = raw.length > 1 ? raw.replace(/\/+$/, "") : raw;
-  const match = clean.match(/^\/([^/]+)\/(mozo|delivery)$/i);
+  const match = clean.match(/^\/([^/]+)\/(mozos?|delivery)$/i);
   if (!match) return null;
-  try { return decodeURIComponent(match[1]); } catch { return match[1]; }
+  return decodePathSegment(match[1]);
 }
 function isLoginPath(pathname) {
   const raw = String(pathname || "/");
@@ -2366,7 +2405,7 @@ function AuthShell({ themeName = "admin", icon, title, subtitle, commerceName, c
       <div style={{ display: "grid", justifyItems: "center", textAlign: "center", gap: 10, marginBottom: 22 }}>
         <div style={{ width: 66, height: 66, borderRadius: 21, background: theme.iconBg, color: theme.iconColor, display: "grid", placeItems: "center", boxShadow: `0 20px 46px ${theme.glow}`, border: "1px solid rgba(255,255,255,.7)" }}>{icon}</div>
         <div>
-          <div style={{ fontSize: 28, lineHeight: 1.1, fontWeight: 850, letterSpacing: -0.7, color: isAdminAuth ? "#ffffff" : theme.title }}>{title}</div>
+          <h1 style={{ margin: 0, fontSize: 28, lineHeight: 1.1, fontWeight: 850, letterSpacing: -0.7, color: isAdminAuth ? "#ffffff" : theme.title }}>{title}</h1>
           {commerceName && <div style={{ fontSize: 14, color: isAdminAuth ? "rgba(255,255,255,.86)" : theme.muted, marginTop: 7, fontWeight: 800 }}>{commerceName}</div>}
           <div style={{ fontSize: 14, color: isAdminAuth ? "rgba(255,255,255,.76)" : theme.muted, marginTop: 7, lineHeight: 1.45 }}>{subtitle}</div>
         </div>
@@ -2439,8 +2478,8 @@ function AuthLinkButton({ themeName = "admin", children, onClick }) {
 function Modal({ title, onClose, children, size, fullScreenMobile = false }) {
   const fullScreen = Boolean(fullScreenMobile);
   return <div style={{ position: "fixed", inset: 0, zIndex: 200, display: "flex", alignItems: fullScreen ? "stretch" : "center", justifyContent: "center", padding: fullScreen ? 0 : 16, background: "rgba(0,0,0,.4)", backdropFilter: "blur(4px)" }}>
-    <div style={{ background: "var(--color-background-primary)", borderRadius: fullScreen ? 0 : 20, border: fullScreen ? "none" : "0.5px solid var(--color-border-secondary)", width: "100%", maxWidth: fullScreen ? "none" : (size || 460), height: fullScreen ? "100dvh" : "auto", maxHeight: fullScreen ? "100dvh" : "88vh", display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: fullScreen ? "none" : "0 20px 60px rgba(0,0,0,0.16), 0 4px 16px rgba(0,0,0,0.08)" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: fullScreen ? "14px 16px" : "17px 22px 16px", borderBottom: "0.5px solid var(--color-border-tertiary)" }}><span style={{ fontWeight: 700, fontSize: 16 }}>{title}</span><button aria-label="Cerrar" onClick={onClose} style={{ background: "var(--color-background-secondary)", border: "1px solid var(--color-border-tertiary)", width: 36, height: 36, borderRadius: 8, cursor: "pointer", color: "var(--color-text-secondary)", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center" }}>×</button></div>
+    <div role="dialog" aria-modal="true" aria-label={String(title || "Ventana")} style={{ background: "var(--color-background-primary)", borderRadius: fullScreen ? 0 : 20, border: fullScreen ? "none" : "0.5px solid var(--color-border-secondary)", width: "100%", maxWidth: fullScreen ? "none" : (size || 460), height: fullScreen ? "100dvh" : "auto", maxHeight: fullScreen ? "100dvh" : "88vh", display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: fullScreen ? "none" : "0 20px 60px rgba(0,0,0,0.16), 0 4px 16px rgba(0,0,0,0.08)" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: fullScreen ? "14px 16px" : "17px 22px 16px", borderBottom: "0.5px solid var(--color-border-tertiary)" }}><h2 style={{ margin: 0, fontWeight: 700, fontSize: 16 }}>{title}</h2><button aria-label="Cerrar" onClick={onClose} style={{ background: "var(--color-background-secondary)", border: "1px solid var(--color-border-tertiary)", width: 36, height: 36, borderRadius: 8, cursor: "pointer", color: "var(--color-text-secondary)", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center" }}>×</button></div>
       <div style={{ overflowY: "auto", overflowX: "hidden", flex: 1, display: "flex", flexDirection: "column" }}><div style={{ padding: fullScreen ? "16px 16px calc(24px + env(safe-area-inset-bottom))" : "20px 22px", display: "flex", flexDirection: "column", gap: 16, flex: 1 }}>{children}</div></div>
     </div>
   </div>;
@@ -2852,7 +2891,7 @@ function AIAgent({ comercio, onUpdateComercio, onClose }) {
   </Modal>;
 }
 
-function DeliveryUserCard({ comercioId, users, setUsers, notify }) {
+function DeliveryUserCard({ comercioId, comercioSlug, users, setUsers, notify }) {
   const deliveryUsers = users.filter(u =>
     (Number(u.comercioId) === Number(comercioId) && u.role === "delivery") ||
     (String(u.usuario || "").startsWith("d.") && Number(u.comercioId) === Number(comercioId))
@@ -2885,7 +2924,7 @@ function DeliveryUserCard({ comercioId, users, setUsers, notify }) {
     }
 
     const u = ensureDeliveryPrefix(rawInput);
-    const duplicado = users.some(x => x.id !== editId && String(x.usuario || "").trim().toLowerCase() === u);
+    const duplicado = users.some(x => x.id !== editId && normalizePanelRole(x?.role) === "delivery" && Number(x?.comercioId) === Number(comercioId) && String(x.usuario || "").trim().toLowerCase() === u);
     if (duplicado) {
       notify("Ese usuario ya existe", "error");
       return;
@@ -2973,7 +3012,7 @@ function DeliveryUserCard({ comercioId, users, setUsers, notify }) {
     </div>
 
     <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 12 }}>
-      Administrá el personal de delivery. Cada uno tiene su propio acceso en <strong>/delivery</strong>.
+      Administrá el personal de delivery. Acceden desde <a href={comercioSlug ? `/${encodeURIComponent(comercioSlug)}/delivery` : "/delivery"} target="_blank" rel="noreferrer" style={{ color: "#17744C", fontWeight: 850 }}>{comercioSlug ? `/${comercioSlug}/delivery` : "/delivery"}</a>.
     </div>
 
     {mode === null && (
@@ -3018,7 +3057,7 @@ function DeliveryUserCard({ comercioId, users, setUsers, notify }) {
     )}
   </div>;
 }
-function MozoUserCard({ comercioId, users, setUsers, notify }) {
+function MozoUserCard({ comercioId, comercioSlug, users, setUsers, notify }) {
   const mozoUsers = users.filter(u =>
     normalizePanelRole(u?.role) === "mozo" &&
     Number(u?.comercioId) === Number(comercioId)
@@ -3045,7 +3084,8 @@ function MozoUserCard({ comercioId, users, setUsers, notify }) {
 
     const duplicado = users.some(x =>
       x.id !== editId &&
-      normalizePanelRole(x?.role) !== "delivery" &&
+      normalizePanelRole(x?.role) === "mozo" &&
+      Number(x?.comercioId) === Number(comercioId) &&
       String(x.usuario || "").trim().toLowerCase() === inputUser
     );
     if (duplicado) {
@@ -3169,7 +3209,7 @@ function MozoUserCard({ comercioId, users, setUsers, notify }) {
     </div>
 
     <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 12 }}>
-      Cada mozo entra con usuario y contraseña desde <strong>/mozo</strong>. Puede trabajar las mesas del comercio; el sistema bloquea una mesa mientras otro usuario la está usando.
+      Cada mozo entra con usuario y contraseña desde <a href={comercioSlug ? `/${encodeURIComponent(comercioSlug)}/mozos` : "/mozo"} target="_blank" rel="noreferrer" style={{ color: "#8A5A08", fontWeight: 850 }}>{comercioSlug ? `/${comercioSlug}/mozos` : "/mozo"}</a>. Puede trabajar las mesas del comercio; el sistema bloquea una mesa mientras otro usuario la está usando.
     </div>
 
     {mode === null && (
@@ -3357,8 +3397,16 @@ function VistaDelivery({ comercio, pedidos, repartidorNombre, onMarcarEntregado,
   </div>;
 }
 //  LOGIN
-function LoginScreen({ onLogin, users }) {
-  const adminUsers = users.filter(x => x.role !== "delivery" && x.role !== "mozo");
+function LoginScreen({ onLogin, users, comercio = null }) {
+  const comercioId = Number(comercio?.id || 0);
+  const adminUsers = users.filter(x => {
+    if (x.role === "delivery" || x.role === "mozo") return false;
+    if (!comercioId) return true;
+    return x.role === "comercio" && Number(x.comercioId ?? x.id) === comercioId;
+  });
+  const comercioSlug = String(comercio?.slug || "").trim();
+  const deliveryAccessUrl = comercioSlug ? `/${encodeURIComponent(comercioSlug)}/delivery` : "/delivery";
+  const mozoAccessUrl = comercioSlug ? `/${encodeURIComponent(comercioSlug)}/mozos` : "/mozo";
   const [u, setU] = useState(""); const [p, setP] = useState(""); const [err, setErr] = useState(""); const [show, setShow] = useState(false); const [loading, setLoading] = useState(false);
   async function go() {
     if (loading) return;
@@ -3369,8 +3417,8 @@ function LoginScreen({ onLogin, users }) {
     }
     setLoading(true);
     try {
-      const { data, error } = await authenticatePanelUser({ usuario: inputUser, password: p });
-      if (data?.role && data.role !== "delivery") {
+      const { data, error } = await authenticatePanelUser({ usuario: inputUser, password: p, comercioSlug: comercioSlug || undefined, role: comercioSlug ? "comercio" : undefined });
+      if (data?.role && data.role !== "delivery" && data.role !== "mozo" && (!comercioSlug || data.role === "comercio")) {
         setErr("");
         onLogin(toSessionUser(data, p));
         return;
@@ -3381,6 +3429,10 @@ function LoginScreen({ onLogin, users }) {
           setErr(error.message || "El plan de este comercio está vencido.");
           return;
         }
+      }
+      if (canUseDb()) {
+        setErr(error?.message || "Usuario o contrasena incorrectos.");
+        return;
       }
       const user = adminUsers.find(x => x.usuario === inputUser && x.activo !== false);
       if (!user) {
@@ -3423,7 +3475,7 @@ function LoginScreen({ onLogin, users }) {
         <div className="merchant-login-heading">
           <span className="merchant-login-secure"><i /> Acceso seguro</span>
           <h2 id="merchant-login-title">Bienvenido</h2>
-          <p>Ingresá con los datos de tu comercio.</p>
+          <p>{comercio?.nombre ? <>Ingresá al panel de <strong>{comercio.nombre}</strong>.</> : "Ingresá con los datos de tu comercio."}</p>
         </div>
         <div className="merchant-login-fields">
           <AuthField themeName="admin" label="Usuario" icon={<PersonRoundedIcon sx={{ fontSize: 20 }} />}>
@@ -3436,8 +3488,8 @@ function LoginScreen({ onLogin, users }) {
         <nav className="merchant-login-other-access" aria-label="Otros accesos">
           <span>Otros accesos</span>
           <div>
-            <a href="/delivery"><LocalShippingRoundedIcon sx={{ fontSize: 18 }} /> Repartidor</a>
-            {MESAS_FEATURE_ENABLED && <a href="/mozo"><RestaurantRoundedIcon sx={{ fontSize: 18 }} /> Mozo</a>}
+            <a href={deliveryAccessUrl}><LocalShippingRoundedIcon sx={{ fontSize: 18 }} /> Repartidor</a>
+            {MESAS_FEATURE_ENABLED && <a href={mozoAccessUrl}><RestaurantRoundedIcon sx={{ fontSize: 18 }} /> Mozo</a>}
           </div>
         </nav>
         <div className="merchant-login-mobile-signup">¿No tenés cuenta? <a href="/crear-comercio">Creá tu comercio</a></div>
@@ -3446,7 +3498,7 @@ function LoginScreen({ onLogin, users }) {
   </main>;
 }
 
-function PublicSignupScreen() {
+function PublicSignupScreen({ subscriptionPlans = SUBSCRIPTION_PLAN_DETAILS }) {
   const [planId, setPlanId] = useState(() => {
     if (typeof window === "undefined") return "pedidos";
     return normalizeSubscriptionPlanId(new URLSearchParams(window.location.search).get("plan"));
@@ -3508,7 +3560,7 @@ function PublicSignupScreen() {
         <div>Ya podes entrar con el usuario <strong style={{ color: AUTH_THEMES.admin.title }}>{success.usuario}</strong> y la contrasena que elegiste.</div>
         {success.menuUrl && <div style={{ fontSize: 12 }}>Tu menu publico quedo disponible en <strong style={{ color: AUTH_THEMES.admin.title }}>{success.menuUrl}</strong>.</div>}
       </div>
-      <AuthButton themeName="admin" onClick={() => { if (typeof window !== "undefined") window.location.href = "/login"; }}>Ir a mi panel</AuthButton>
+      <AuthButton themeName="admin" onClick={() => { if (typeof window !== "undefined") window.location.href = success.accessUrl || "/login"; }}>Ir a mi panel</AuthButton>
     </AuthShell>;
   }
 
@@ -3521,7 +3573,7 @@ function PublicSignupScreen() {
   >
     <AuthField themeName="admin" label="Plan elegido" icon={<RestaurantRoundedIcon sx={{ fontSize: 20 }} />}>
       <div role="radiogroup" aria-label="Plan elegido" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-        {Object.values(SUBSCRIPTION_PLAN_DETAILS).map(plan => {
+        {Object.values(subscriptionPlans).map(plan => {
           const selected = planId === plan.id;
           return <button key={plan.id} type="button" role="radio" aria-checked={selected} onClick={() => setPlanId(plan.id)} style={{ minHeight: 70, padding: "10px", textAlign: "left", borderRadius: 11, border: `2px solid ${selected ? AUTH_THEMES.admin.accent : AUTH_THEMES.admin.border}`, color: AUTH_THEMES.admin.title, background: selected ? AUTH_THEMES.admin.soft : "#fff", cursor: "pointer" }}><strong style={{ display: "block", fontSize: 12.5 }}>{plan.name}</strong><span style={{ display: "block", marginTop: 4, color: AUTH_THEMES.admin.muted, fontSize: 11 }}>$ {plan.amount.toLocaleString("es-AR")} por mes</span></button>;
         })}
@@ -3545,7 +3597,7 @@ function PublicSignupScreen() {
     </AuthField>
     {error && <AuthError themeName="admin">{error}</AuthError>}
     <AuthButton themeName="admin" onClick={submit} loading={loading}>{loading ? "Creando comercio..." : "Crear mi comercio"}</AuthButton>
-    <div style={{ textAlign: "center", color: AUTH_THEMES.admin.muted, fontSize: 12, lineHeight: 1.45 }}>Al continuar, tu comercio queda activo durante los primeros 7 días de prueba con {getSubscriptionPlanDetails(planId).name}. El correo se registra una sola vez por comercio.</div>
+    <div style={{ textAlign: "center", color: AUTH_THEMES.admin.muted, fontSize: 12, lineHeight: 1.45 }}>Al continuar, tu comercio queda activo durante los primeros 7 días de prueba con {getSubscriptionPlanDetails(planId, subscriptionPlans).name}. El correo se registra una sola vez por comercio.</div>
   </AuthShell>;
 }
 
@@ -3578,7 +3630,9 @@ function SubscriptionPaymentSuccessScreen() {
 
 //  DELIVERY LOGIN
 function DeliveryLoginScreen({ onLogin, users, comercio }) {
-  const deliveryUsers = users.filter(x => x.role === "delivery");
+  const comercioId = Number(comercio?.id || 0);
+  const deliveryUsers = users.filter(x => x.role === "delivery" && (!comercioId || Number(x.comercioId) === comercioId));
+  const comercioAccessUrl = comercio?.slug ? `/${encodeURIComponent(comercio.slug)}` : "/login";
   const [u, setU] = useState(""); const [p, setP] = useState(""); const [err, setErr] = useState(""); const [show, setShow] = useState(false); const [loading, setLoading] = useState(false);
   async function go() {
     if (loading) return;
@@ -3589,7 +3643,7 @@ function DeliveryLoginScreen({ onLogin, users, comercio }) {
     }
     setLoading(true);
     try {
-      const { data, error } = await authenticatePanelUser({ usuario: inputUser, password: p, comercioSlug: comercio?.slug || undefined });
+      const { data, error } = await authenticatePanelUser({ usuario: inputUser, password: p, comercioSlug: comercio?.slug || undefined, role: "delivery" });
       if (data?.role === "delivery") {
         setErr("");
         onLogin(toSessionUser(data, p));
@@ -3601,6 +3655,10 @@ function DeliveryLoginScreen({ onLogin, users, comercio }) {
           setErr(error.message || "El plan de este comercio está vencido.");
           return;
         }
+      }
+      if (canUseDb()) {
+        setErr(error?.message || "Usuario o contrasena incorrectos.");
+        return;
       }
       const user = deliveryUsers.find(x => x.usuario === inputUser && x.activo !== false);
       if (!user) {
@@ -3624,7 +3682,7 @@ function DeliveryLoginScreen({ onLogin, users, comercio }) {
     title="Panel Repartidor"
     commerceName={comercio?.nombre}
     subtitle="Ingresa con tu usuario de delivery para ver tus entregas."
-    footer={<AuthLinkButton themeName="delivery" onClick={() => { if (typeof window !== "undefined") window.location.href = "/login"; }}>Entrar como comerciante</AuthLinkButton>}
+    footer={<AuthLinkButton themeName="delivery" onClick={() => { if (typeof window !== "undefined") window.location.href = comercioAccessUrl; }}>Entrar como comerciante</AuthLinkButton>}
   >
     <AuthField themeName="delivery" label="Usuario" icon={<PersonRoundedIcon sx={{ fontSize: 20 }} />} prefix="d.">
       <input value={u} onChange={e => setU(e.target.value.toLowerCase().replace(/^d\./, ""))} onKeyDown={e => e.key === "Enter" && go()} placeholder="tu usuario" style={authInputStyle("delivery", { prefix: true })} autoFocus />
@@ -3655,7 +3713,9 @@ function DeliveryLoginScreen({ onLogin, users, comercio }) {
 }
 
 function MozoLoginScreen({ onLogin, users, comercio }) {
-  const mozoUsers = users.filter(x => normalizePanelRole(x?.role) === "mozo");
+  const comercioId = Number(comercio?.id || 0);
+  const mozoUsers = users.filter(x => normalizePanelRole(x?.role) === "mozo" && (!comercioId || Number(x.comercioId) === comercioId));
+  const comercioAccessUrl = comercio?.slug ? `/${encodeURIComponent(comercio.slug)}` : "/login";
   const [u, setU] = useState("");
   const [p, setP] = useState("");
   const [err, setErr] = useState("");
@@ -3671,7 +3731,7 @@ function MozoLoginScreen({ onLogin, users, comercio }) {
     }
     setLoading(true);
     try {
-      const { data, error } = await authenticateMozoUser({ usuario: inputUser, password: p, comercioSlug: comercio?.slug || undefined });
+      const { data, error } = await authenticateMozoUser({ usuario: inputUser, password: p, comercioSlug: comercio?.slug || undefined, role: "mozo" });
       if (data?.role === "mozo") {
         setErr("");
         onLogin(toSessionUser(data, p));
@@ -3683,6 +3743,10 @@ function MozoLoginScreen({ onLogin, users, comercio }) {
           setErr(error.message || "El plan de este comercio está vencido.");
           return;
         }
+      }
+      if (canUseDb()) {
+        setErr(error?.message || "Usuario o contrasena incorrectos.");
+        return;
       }
       const user = mozoUsers.find(x => String(x?.usuario || "").trim().toLowerCase() === inputUser && x.activo !== false);
       if (!user) {
@@ -3707,7 +3771,7 @@ function MozoLoginScreen({ onLogin, users, comercio }) {
     title="Panel Mozo"
     commerceName={comercio?.nombre}
     subtitle="Ingresa con tu usuario de salon para tomar mesas."
-    footer={<AuthLinkButton themeName="mozo" onClick={() => { if (typeof window !== "undefined") window.location.href = "/login"; }}>Entrar como comerciante</AuthLinkButton>}
+    footer={<AuthLinkButton themeName="mozo" onClick={() => { if (typeof window !== "undefined") window.location.href = comercioAccessUrl; }}>Entrar como comerciante</AuthLinkButton>}
   >
     <AuthField themeName="mozo" label="Usuario" icon={<PersonRoundedIcon sx={{ fontSize: 20 }} />}>
       <input value={u} onChange={e => setU(e.target.value.toLowerCase().replace(/\s+/g, ""))} onKeyDown={e => e.key === "Enter" && go()} placeholder="juan" style={authInputStyle("mozo")} autoFocus />
@@ -4137,6 +4201,8 @@ export default function App() {
   const [form, setForm] = useState({});
   const [subscriptionPayments, setSubscriptionPayments] = useState([]);
   const [subscriptionBusy, setSubscriptionBusy] = useState(false);
+  const [subscriptionPlans, setSubscriptionPlans] = useState(() => mergeSubscriptionPlanDetails([]));
+  const [subscriptionPlansBusy, setSubscriptionPlansBusy] = useState(false);
   const [deletingSubscriptionPaymentId, setDeletingSubscriptionPaymentId] = useState(null);
   const [merchantSubscriptionPayments, setMerchantSubscriptionPayments] = useState([]);
   const [merchantSubscriptionBusy, setMerchantSubscriptionBusy] = useState(false);
@@ -4187,6 +4253,7 @@ export default function App() {
   const [trackingPedidoId, setTrackingPedidoId] = useState(() => typeof window !== "undefined" ? getTrackingPedidoIdFromPath(window.location.pathname) : null);
   const [menuTrackingPedidoId, setMenuTrackingPedidoId] = useState(() => typeof window !== "undefined" ? getTrackingFromSearch(window.location.search) : null);
   const [staffSlug, setStaffSlug] = useState(() => typeof window !== "undefined" ? getStaffSlugFromPath(window.location.pathname) : null);
+  const [comercioLoginSlug, setComercioLoginSlug] = useState(() => typeof window !== "undefined" ? getComercioLoginSlugFromPath(window.location.pathname) : null);
   const [isDeliveryRoute, setIsDeliveryRoute] = useState(() => typeof window !== "undefined" ? isDeliveryLoginPath(window.location.pathname) : false);
   const [isMozoRoute, setIsMozoRoute] = useState(() => typeof window !== "undefined" ? isMozoLoginPath(window.location.pathname) : false);
   const [isLoginRoute, setIsLoginRoute] = useState(() => typeof window !== "undefined" ? isAdminLoginPath(window.location.pathname) : false);
@@ -4211,13 +4278,15 @@ export default function App() {
   const hasPanelAuth = Boolean(session?.usuario && session?.authPassword);
   const canUsePedidosPanel = hasPanelAuth && session?.role !== "mozo";
   const canUseUsersPanel = hasPanelAuth && session?.role !== "mozo";
+  const scopedAccessSlug = comercioLoginSlug || staffSlug;
+  const isScopedAccessRoute = !session && Boolean(scopedAccessSlug);
   const isAuthOnlyRoute = !session && (isLoginRoute || isSignupRoute || ((isDeliveryRoute || isMozoRoute) && !staffSlug));
   const isPublicLandingRoute = !session && isLandingRoute;
   const isPublicSignupRoute = !session && isSignupRoute;
-  const publicComercioSlug = publicMenuSlug || (((isDeliveryRoute || isMozoRoute) && staffSlug) ? staffSlug : null);
-  const isPublicComercioRoute = !session && Boolean(publicComercioSlug);
+  const publicComercioSlug = publicMenuSlug;
+  const isPublicComercioRoute = !session && Boolean(publicMenuSlug);
   const isPublicTrackingRoute = !session && Boolean(trackingPedidoId);
-  const isAnonymousNonPublicRoute = !session && !isPublicComercioRoute && !isPublicTrackingRoute && !isPublicLandingRoute && !isPublicSignupRoute;
+  const isAnonymousNonPublicRoute = !session && !isScopedAccessRoute && !isPublicComercioRoute && !isPublicTrackingRoute && !isPublicLandingRoute && !isPublicSignupRoute;
   const publicPedidoTrackingId = !session ? (trackingPedidoId || menuTrackingPedidoId || null) : null;
   const syncPedidosNowRef = useRef(() => { });
   const syncComerciosNowRef = useRef(() => { });
@@ -4498,6 +4567,16 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (!dbEnabled || !dbReady) return undefined;
+    let cancelled = false;
+    fetchPublicSubscriptionPlans().then(({ data: plans, error }) => {
+      if (cancelled || error || !Array.isArray(plans)) return;
+      setSubscriptionPlans(mergeSubscriptionPlanDetails(plans));
+    });
+    return () => { cancelled = true; };
+  }, [dbEnabled, dbReady]);
+
+  useEffect(() => {
     if (!dbEnabled || !dbReady) {
       setGlobalAnnouncements([]);
       return undefined;
@@ -4521,7 +4600,7 @@ export default function App() {
   useEffect(() => {
     if (appView !== "admin-sa" || session?.role !== "superadmin" || !(dbEnabled && dbReady) || !session?.usuario || !session?.authPassword) return;
     let cancelled = false;
-    getGlobalAnnouncementsSecure({ auth: { usuario: session.usuario, password: session.authPassword } }).then(({ data: result, error }) => {
+    getGlobalAnnouncementsSecure({ auth: { usuario: session.usuario, password: session.authPassword, role: session.role, comercioId: session.comercioId || null } }).then(({ data: result, error }) => {
       if (!cancelled && !error && Array.isArray(result?.announcements)) setGlobalAnnouncements(result.announcements);
     });
     return () => { cancelled = true; };
@@ -4777,11 +4856,13 @@ export default function App() {
       setPanelRequestAuth({
         usuario: String(session?.usuario || ""),
         password: String(session?.authPassword || ""),
+        role: String(session?.role || ""),
+        comercioId: Number(session?.comercioId || 0) || null,
       });
     } else {
       setPanelRequestAuth(null);
     }
-  }, [hasPanelAuth, session?.usuario, session?.authPassword]);
+  }, [hasPanelAuth, session?.usuario, session?.authPassword, session?.role, session?.comercioId]);
 
   useEffect(() => {
     if (!hasPanelAuth && publicPedidoTrackingId) {
@@ -4816,19 +4897,16 @@ export default function App() {
 
         setDbEnabled(true);
 
-        if (ENABLE_DB_SEED) {
-          const seed = await seedIfEmpty({ comercios: INIT, pedidos: PEDIDOS_INIT, users });
-          if (seed.error) console.error("Error inicializando la base de datos:", seed.error.message);
-        }
-
         if (isAuthOnlyRoute || isPublicLandingRoute || isAnonymousNonPublicRoute) return;
 
         const canLoadPedidos = canUsePedidosPanel || Boolean(publicPedidoTrackingId);
         const canLoadUsers = canUseUsersPanel;
         const pedidosPromise = canLoadPedidos ? fetchPedidos() : Promise.resolve({ data: [], error: null });
         const usersPromise = canLoadUsers ? fetchPanelUsers() : Promise.resolve({ data: null, error: null });
-        const comerciosPromise = isPublicComercioRoute
-          ? fetchPublicComercioBySlug(publicComercioSlug)
+        const comerciosPromise = isScopedAccessRoute
+          ? fetchPublicComercioAccessBySlug(scopedAccessSlug)
+          : isPublicComercioRoute
+            ? fetchPublicComercioBySlug(publicComercioSlug)
           : isPublicTrackingRoute
             ? Promise.resolve({ data: [], error: null })
           : fetchComercios();
@@ -4849,11 +4927,11 @@ export default function App() {
         if (pedidosRes.error) { console.error("Error cargando pedidos:", pedidosRes.error.message); notify("Error al cargar los pedidos. Verifica la conexión.", "error"); }
         if (usersRes.error) { console.error("Error cargando usuarios:", usersRes.error.message); notify("Error al cargar los usuarios.", "error"); }
 
-        const comerciosDesdeDb = isPublicComercioRoute
+        const comerciosDesdeDb = isPublicComercioRoute || isScopedAccessRoute
           ? (comerciosRes.data ? [comerciosRes.data] : [])
           : (Array.isArray(comerciosRes.data) ? comerciosRes.data : []);
         const comerciosNoEliminados = comerciosDesdeDb.filter(c => !isComercioSoftDeleted(c));
-        if (isPublicComercioRoute || isPublicTrackingRoute || Array.isArray(comerciosRes.data)) {
+        if (isPublicComercioRoute || isScopedAccessRoute || isPublicTrackingRoute || Array.isArray(comerciosRes.data)) {
           setData(prev => mergeFetchedComercios(comerciosDesdeDb, prev, {
             dirtyIds: dirtyComercioIdsRef.current,
             dirtyState: dirtyComercioStateRef.current,
@@ -4874,7 +4952,7 @@ export default function App() {
 
     initDb();
     return () => { cancelled = true; };
-  }, [usersReady, users, sessionRestoreDone, canUsePedidosPanel, canUseUsersPanel, publicPedidoTrackingId, isAuthOnlyRoute, isPublicLandingRoute, isAnonymousNonPublicRoute, isPublicComercioRoute, isPublicTrackingRoute, publicComercioSlug]);
+  }, [usersReady, users, sessionRestoreDone, canUsePedidosPanel, canUseUsersPanel, publicPedidoTrackingId, isAuthOnlyRoute, isPublicLandingRoute, isAnonymousNonPublicRoute, isScopedAccessRoute, scopedAccessSlug, isPublicComercioRoute, isPublicTrackingRoute, publicComercioSlug]);
 
 
 
@@ -4901,12 +4979,18 @@ export default function App() {
   useEffect(() => {
     if (typeof window === "undefined") return;
     const syncPath = () => {
-      const path = window.location.pathname;
+      let path = window.location.pathname;
+      const legacyMozoMatch = path.match(/^\/([^/]+)\/mozo\/?$/i);
+      if (legacyMozoMatch) {
+        path = `/${legacyMozoMatch[1]}/mozos`;
+        window.history.replaceState({}, "", `${path}${window.location.search || ""}`);
+      }
       setPublicMenuSlug(getMenuSlugFromPath(path));
       setPublicMenuUnavailable(null);
       setTrackingPedidoId(getTrackingPedidoIdFromPath(path));
       setMenuTrackingPedidoId(getTrackingFromSearch(window.location.search));
       setStaffSlug(getStaffSlugFromPath(path));
+      setComercioLoginSlug(getComercioLoginSlugFromPath(path));
       setIsDeliveryRoute(isDeliveryLoginPath(path));
       setIsMozoRoute(isMozoLoginPath(path));
       setIsLoginRoute(isAdminLoginPath(path));
@@ -4925,6 +5009,9 @@ export default function App() {
     if (typeof window === "undefined" || !usersReady || !sessionRestoreDone) return;
     const path = window.location.pathname;
     const isPublicPath = getMenuSlugFromPath(path) !== null || getTrackingPedidoIdFromPath(path) !== null;
+    const scopedLoginSlug = getComercioLoginSlugFromPath(path);
+    const scopedStaffSlug = getStaffSlugFromPath(path);
+    const isScopedAccess = Boolean(scopedLoginSlug || scopedStaffSlug);
     const isMesas = isMesasPath(path);
 
     if (!session && isMesas) {
@@ -4935,7 +5022,7 @@ export default function App() {
       setIsMesasRoute(false);
       return;
     }
-    if (!session && path !== "/" && path !== "/login" && path !== "/crear-comercio" && path !== "/delivery" && path !== "/mozo" && !isPublicPath) {
+    if (!session && path !== "/" && path !== "/login" && path !== "/crear-comercio" && path !== "/delivery" && path !== "/mozo" && !isPublicPath && !isScopedAccess) {
       window.history.pushState({}, "", "/login");
       setIsLoginRoute(true);
       setIsDeliveryRoute(false);
@@ -4969,6 +5056,18 @@ export default function App() {
       setIsMesasRoute(true);
       return;
     }
+    if (session && isScopedAccess) {
+      if (session.role === "superadmin") {
+        setAppView("admin-sa");
+        return;
+      }
+      const sessionComercioId = Number(session.comercioId ?? getUserComercioId(session) ?? session.id ?? 0);
+      if (Number.isFinite(sessionComercioId) && sessionComercioId > 0) setCid(sessionComercioId);
+      if (session.role === "delivery") setAppView("delivery");
+      else if (session.role === "mozo") setAppView("mesas");
+      else setAppView("admin-c");
+      return;
+    }
     if (session && !isDeliveryRoute && !isMozoRoute && !isPublicPath && !isMesas && path !== "/panel") {
       window.history.pushState({}, "", "/panel");
       setIsLoginRoute(false);
@@ -4977,6 +5076,19 @@ export default function App() {
       setIsMozoRoute(false);
     }
   }, [session, usersReady, sessionRestoreDone, isDeliveryRoute, isMozoRoute, isSignupRoute, cid]);
+
+  useEffect(() => {
+    if (!session || !sessionRestoreDone || appView !== "home") return;
+    if (session.role === "superadmin") {
+      setAppView("admin-sa");
+      return;
+    }
+    const sessionComercioId = Number(session.comercioId ?? getUserComercioId(session) ?? session.id ?? 0);
+    if (Number.isFinite(sessionComercioId) && sessionComercioId > 0) setCid(sessionComercioId);
+    if (session.role === "delivery") setAppView("delivery");
+    else if (session.role === "mozo") setAppView("mesas");
+    else setAppView("admin-c");
+  }, [session, sessionRestoreDone, appView]);
 
   useEffect(() => {
     if (!trackingPedidoId) return;
@@ -5004,7 +5116,7 @@ export default function App() {
   }, [dbEnabled, dbReady, session, trackingPedidoId, pedidos, data]);
 
   useEffect(() => {
-    if (!dbEnabled || !dbReady || isAuthOnlyRoute || isPublicLandingRoute || isAnonymousNonPublicRoute) return;
+    if (!dbEnabled || !dbReady || isAuthOnlyRoute || isScopedAccessRoute || isPublicLandingRoute || isAnonymousNonPublicRoute) return;
     let cancelled = false;
     let pedidosSyncTimer = null;
     let comerciosSyncTimer = null;
@@ -5021,9 +5133,11 @@ export default function App() {
     const allowPedidosSync = canUsePedidosPanel || Boolean(publicPedidoTrackingId);
     const allowUsersSync = canUseUsersPanel;
     const getRetryDelayMs = (streak) => Math.min(15000, 700 * (2 ** Math.min(5, Math.max(0, streak))));
+    const pageIsVisible = () => typeof document === "undefined" || document.visibilityState === "visible";
 
     const syncPedidos = async (force = false) => {
       if (!allowPedidosSync) return;
+      if (!force && !pageIsVisible()) return;
       if (syncingPedidos) return;
       if (pedidoUpdateInFlightRef.current > 0) {
         if (force) queuePedidosSync({ force: true, delayMs: 220 });
@@ -5045,6 +5159,7 @@ export default function App() {
     };
 
     const syncComercios = async (force = false) => {
+      if (!force && !pageIsVisible()) return;
       if (syncingComercios) return;
       if (comercioUpdateInFlightRef.current > 0) return;
       if (!force && Date.now() - lastLocalComercioMutationAtRef.current < 1200) return;
@@ -5084,6 +5199,7 @@ export default function App() {
 
     const syncUsers = async (force = false) => {
       if (!allowUsersSync) return;
+      if (!force && !pageIsVisible()) return;
       if (syncingUsers) return;
       syncingUsers = true;
       const usersRes = await fetchPanelUsers();
@@ -5150,9 +5266,10 @@ export default function App() {
 
     const pedidosSub = allowPedidosSync ? subscribePedidos(() => queuePedidosSync()) : null;
     const comerciosSub = subscribeComercios(() => queueComerciosSync());
-    const pedidosPoll = allowPedidosSync ? setInterval(() => queuePedidosSync(), 1700) : null;
-    const comerciosPoll = setInterval(() => queueComerciosSync(), 3500);
-    const usersPoll = allowUsersSync ? setInterval(() => queueUsersSync(), 4500) : null;
+    const pedidosPollMs = session?.role === "superadmin" ? 5000 : 2800;
+    const pedidosPoll = allowPedidosSync ? setInterval(() => queuePedidosSync(), pedidosPollMs) : null;
+    const comerciosPoll = setInterval(() => queueComerciosSync(), 30000);
+    const usersPoll = allowUsersSync ? setInterval(() => queueUsersSync(), 60000) : null;
 
     syncPedidosNowRef.current = (options = {}) => queuePedidosSync(options);
     syncComerciosNowRef.current = (options = {}) => queueComerciosSync(options);
@@ -5196,15 +5313,7 @@ export default function App() {
       pedidosSub?.unsubscribe?.();
       comerciosSub?.unsubscribe?.();
     };
-  }, [dbEnabled, dbReady, canUsePedidosPanel, canUseUsersPanel, publicPedidoTrackingId, isAuthOnlyRoute, isPublicLandingRoute, isAnonymousNonPublicRoute, isPublicComercioRoute, isPublicTrackingRoute, publicComercioSlug]);
-
-  useEffect(() => {
-    if (!dbEnabled || !dbReady || !publicPedidoTrackingId) return;
-    const timer = setInterval(() => {
-      syncPedidosNowRef.current?.();
-    }, 1200);
-    return () => clearInterval(timer);
-  }, [dbEnabled, dbReady, publicPedidoTrackingId]);
+  }, [dbEnabled, dbReady, canUsePedidosPanel, canUseUsersPanel, publicPedidoTrackingId, isAuthOnlyRoute, isScopedAccessRoute, isPublicLandingRoute, isAnonymousNonPublicRoute, isPublicComercioRoute, isPublicTrackingRoute, publicComercioSlug, session?.role]);
 
   useEffect(() => {
     const isPanelSesion = Boolean(session && (session.role === "comercio" || session.role === "superadmin"));
@@ -6484,6 +6593,63 @@ export default function App() {
     setModal("deleteComercio");
   }
 
+  async function openSubscriptionPlansModal() {
+    const openWithPlans = (plans) => {
+      const normalized = mergeSubscriptionPlanDetails(plans);
+      setSubscriptionPlans(normalized);
+      setForm({
+        planPrices: {
+          pedidos: String(normalized.pedidos.amount),
+          pedidos_mesas: String(normalized.pedidos_mesas.amount),
+        },
+      });
+      setModal("subscriptionPlans");
+    };
+    openWithPlans(Object.values(subscriptionPlans));
+    if (!(dbEnabled && dbReady && panelAdminAuth)) return;
+    setSubscriptionPlansBusy(true);
+    const { data: result, error } = await getSubscriptionPlansSecure({ auth: panelAdminAuth });
+    setSubscriptionPlansBusy(false);
+    if (error) {
+      notify(error.message || "No se pudieron cargar los precios de los planes.", "error");
+      return;
+    }
+    if (Array.isArray(result?.plans)) openWithPlans(result.plans);
+  }
+
+  async function saveSubscriptionPlans() {
+    if (!(dbEnabled && dbReady && panelAdminAuth)) {
+      notify("Configura la conexion al backend para guardar los precios.", "error");
+      return;
+    }
+    const requestedPlans = Object.keys(SUBSCRIPTION_PLAN_DETAILS).map((id) => ({
+      id,
+      amount: Number(form?.planPrices?.[id]),
+      currency: "ARS",
+    }));
+    if (requestedPlans.some((plan) => !Number.isFinite(plan.amount) || plan.amount < 0)) {
+      notify("Ingresa un precio valido para cada plan.", "error");
+      return;
+    }
+    setSubscriptionPlansBusy(true);
+    const { data: result, error } = await updateSubscriptionPlansSecure({ auth: panelAdminAuth, plans: requestedPlans });
+    setSubscriptionPlansBusy(false);
+    if (error) {
+      notify(error.message || "No se pudieron guardar los precios.", "error");
+      return;
+    }
+    const updatedPlans = mergeSubscriptionPlanDetails(result?.plans || requestedPlans);
+    setSubscriptionPlans(updatedPlans);
+    setForm(prev => ({
+      ...prev,
+      planPrices: {
+        pedidos: String(updatedPlans.pedidos.amount),
+        pedidos_mesas: String(updatedPlans.pedidos_mesas.amount),
+      },
+    }));
+    notify("Precios actualizados en el registro y la landing.", "success");
+  }
+
   async function openSubscriptionModal(comercioId) {
     const comercioTarget = data.find(c => Number(c.id) === Number(comercioId));
     if (!comercioTarget) return;
@@ -6494,7 +6660,7 @@ export default function App() {
       trialEndsAt: comercioTarget.trialEndsAt ? String(comercioTarget.trialEndsAt).slice(0, 10) : "",
       paidUntil: comercioTarget.paidUntil ? String(comercioTarget.paidUntil).slice(0, 10) : "",
       planId: normalizeSubscriptionPlanId(comercioTarget.planId),
-      billingAmount: String(comercioTarget.billingAmount || getSubscriptionPlanDetails(comercioTarget.planId).amount),
+      billingAmount: String(comercioTarget.billingAmount || getSubscriptionPlanDetails(comercioTarget.planId, subscriptionPlans).amount),
       billingCurrency: comercioTarget.billingCurrency || "ARS",
       subscriptionNotes: comercioTarget.subscriptionNotes || "",
       paymentAmount: "",
@@ -6521,7 +6687,7 @@ export default function App() {
         trialEndsAt: updated.trialEndsAt ? String(updated.trialEndsAt).slice(0, 10) : "",
         paidUntil: updated.paidUntil ? String(updated.paidUntil).slice(0, 10) : "",
         planId: normalizeSubscriptionPlanId(updated.planId),
-        billingAmount: String(updated.billingAmount || getSubscriptionPlanDetails(updated.planId).amount),
+        billingAmount: String(updated.billingAmount || getSubscriptionPlanDetails(updated.planId, subscriptionPlans).amount),
         billingCurrency: updated.billingCurrency || "ARS",
         subscriptionNotes: updated.subscriptionNotes || "",
       }));
@@ -7023,11 +7189,11 @@ export default function App() {
   }
 
   if (isLandingRoute && !session) {
-    return <Suspense fallback={null}><LazyLanding /></Suspense>;
+    return <Suspense fallback={null}><LazyLanding subscriptionPlans={subscriptionPlans} /></Suspense>;
   }
 
   if (isSignupRoute && !session) {
-    return <PublicSignupScreen />;
+    return <PublicSignupScreen subscriptionPlans={subscriptionPlans} />;
   }
 
   if (isSubscriptionSuccessRoute) {
@@ -7044,25 +7210,43 @@ export default function App() {
     </div>);
   }
 
+  const scopedAccessComercio = scopedAccessSlug ? data.find(c => String(c.slug || "").toLowerCase() === String(scopedAccessSlug).toLowerCase()) : null;
+  if (isScopedAccessRoute && !dbReady) {
+    return withToasts(<div className="app-initial-loader" role="status" aria-live="polite" aria-label="Cargando acceso del comercio">
+      <div className="app-initial-loader__brand" aria-hidden="true">P</div>
+      <div className="app-initial-loader__spinner" aria-hidden="true" />
+      <div className="app-initial-loader__message">Cargando acceso del comercio...</div>
+    </div>);
+  }
+  if (isScopedAccessRoute && !scopedAccessComercio) {
+    return withToasts(<div style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: "28px 16px", background: "var(--color-background-secondary)" }}>
+      <div style={{ ...S.card, width: "min(440px, 100%)", padding: "28px 24px", display: "grid", gap: 12, textAlign: "center" }}>
+        <div style={{ fontSize: 20, fontWeight: 850 }}>Acceso no disponible</div>
+        <div style={{ fontSize: 14, lineHeight: 1.55, color: "var(--color-text-secondary)" }}>Revisá el enlace del comercio o pedile al administrador que te comparta uno nuevo.</div>
+        <a href="/login" style={{ minHeight: 42, display: "inline-flex", alignItems: "center", justifyContent: "center", borderRadius: 10, background: "#3157D6", color: "#fff", fontWeight: 800, textDecoration: "none" }}>Ir al acceso general</a>
+      </div>
+    </div>);
+  }
+
   if (!session || (isDeliveryRoute && session.role !== "delivery") || (isMozoRoute && session.role !== "mozo")) {
     if (isDeliveryRoute) {
-      const staffComercio = staffSlug ? data.find(c => c.slug === staffSlug) : null;
+      const staffComercio = staffSlug ? scopedAccessComercio : null;
       return withToasts(<DeliveryLoginScreen users={users} comercio={staffComercio} onLogin={user => { setSession(user); setCid(Number(user.comercioId ?? user.id)); setAppView("delivery"); }} />);
     }
     if (isMozoRoute) {
-      const staffComercio = staffSlug ? data.find(c => c.slug === staffSlug) : null;
+      const staffComercio = staffSlug ? scopedAccessComercio : null;
       return withToasts(<MozoLoginScreen users={users} comercio={staffComercio} onLogin={user => {
         setSession(user);
         setCid(Number(user.comercioId ?? getUserComercioId(user)));
         setAppView("mesas");
-        if (typeof window !== "undefined" && window.location.pathname !== "/mesas") {
+        if (!staffSlug && typeof window !== "undefined" && window.location.pathname !== "/mesas") {
           window.history.pushState({}, "", "/mesas");
         }
         setIsMozoRoute(false);
         setIsMesasRoute(true);
       }} />);
     }
-    return withToasts(<LoginScreen users={users.filter(u => u.role !== "delivery" && u.role !== "mozo")} onLogin={user => {
+    return withToasts(<LoginScreen comercio={comercioLoginSlug ? scopedAccessComercio : null} users={users.filter(u => u.role !== "delivery" && u.role !== "mozo")} onLogin={user => {
       setSession(user);
       if (user.role === "superadmin") {
         setCid(null);
@@ -7091,7 +7275,7 @@ export default function App() {
     ? pedidos.filter(p => p.comercioId === Number(session.comercioId ?? session.id) && !isPedidoFinalizado(p)).length
     : 0;
   const panelAdminAuth = session?.usuario && session?.authPassword
-    ? { usuario: String(session.usuario || ""), password: String(session.authPassword || "") }
+    ? { usuario: String(session.usuario || ""), password: String(session.authPassword || ""), role: String(session.role || ""), comercioId: Number(session.comercioId || 0) || null }
     : null;
 
   function Topbar() {
@@ -7140,6 +7324,9 @@ export default function App() {
 
   function logout() {
     const roleAtLogout = session?.role;
+    const logoutComercioId = Number(session?.comercioId ?? getUserComercioId(session) ?? (session?.role === "comercio" ? session?.id : 0));
+    const logoutComercio = data.find(entry => Number(entry?.id) === logoutComercioId);
+    const logoutSlug = String(logoutComercio?.slug || "").trim();
     clearPersistedSession();
     savePersistedSelectedComercioId(null);
     if (pushEndpoint) {
@@ -7158,11 +7345,30 @@ export default function App() {
     setEditId(null);
     setForm({});
     if (typeof window !== "undefined") {
-      const logoutTarget = roleAtLogout === "mozo" ? "/mozo" : "/login";
+      const logoutTarget = logoutSlug
+        ? roleAtLogout === "mozo"
+          ? `/${encodeURIComponent(logoutSlug)}/mozos`
+          : roleAtLogout === "delivery"
+            ? `/${encodeURIComponent(logoutSlug)}/delivery`
+            : roleAtLogout === "comercio"
+              ? `/${encodeURIComponent(logoutSlug)}`
+              : "/login"
+        : roleAtLogout === "mozo"
+          ? "/mozo"
+          : roleAtLogout === "delivery"
+            ? "/delivery"
+            : "/login";
       if (window.location.pathname !== logoutTarget) {
         window.history.pushState({}, "", logoutTarget);
       }
-      setIsMozoRoute(logoutTarget === "/mozo");
+      setStaffSlug(getStaffSlugFromPath(logoutTarget));
+      setComercioLoginSlug(getComercioLoginSlugFromPath(logoutTarget));
+      setIsDeliveryRoute(isDeliveryLoginPath(logoutTarget));
+      setIsMozoRoute(isMozoLoginPath(logoutTarget));
+      setIsLoginRoute(isAdminLoginPath(logoutTarget));
+      setIsLandingRoute(false);
+      setIsSignupRoute(false);
+      setIsMesasRoute(false);
       setPublicMenuSlug(null);
       setTrackingPedidoId(null);
       setMenuTrackingPedidoId(null);
@@ -7171,6 +7377,40 @@ export default function App() {
 
   function renderModal() {
     if (!modal) return null;
+
+    if (modal === "subscriptionPlans") {
+      return <Modal title="Precios de los planes" onClose={() => { setModal(null); setForm({}); }} size={620}>
+        <div style={{ display: "grid", gap: 16 }}>
+          <div style={{ padding: "11px 13px", borderRadius: 10, background: "var(--color-background-info)", color: "var(--color-text-secondary)", fontSize: 12.5, lineHeight: 1.5 }}>
+            Estos valores se muestran en la landing, en el registro y al elegir un plan para un comercio. Los importes personalizados que ya tenga un comercio no se modifican automáticamente.
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(2, minmax(0, 1fr))", gap: 12 }}>
+            {Object.values(subscriptionPlans).map((plan) => <div key={plan.id} style={{ display: "grid", gap: 10, padding: 15, border: "1px solid var(--color-border-secondary)", borderRadius: 13, background: "var(--color-background-primary)" }}>
+              <div>
+                <div style={{ fontSize: 14, fontWeight: 850 }}>{plan.name}</div>
+                <div style={{ marginTop: 4, fontSize: 12, lineHeight: 1.4, color: "var(--color-text-secondary)" }}>{plan.description}</div>
+              </div>
+              <Field label="Precio mensual (ARS)">
+                <input
+                  type="number"
+                  min="0"
+                  step="100"
+                  inputMode="numeric"
+                  aria-label={`Precio mensual de ${plan.name}`}
+                  value={form?.planPrices?.[plan.id] ?? ""}
+                  onChange={event => setForm(prev => ({ ...prev, planPrices: { ...(prev.planPrices || {}), [plan.id]: event.target.value } }))}
+                  style={{ width: "100%", boxSizing: "border-box" }}
+                />
+              </Field>
+            </div>)}
+          </div>
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, flexWrap: "wrap" }}>
+            <Btn onClick={() => { setModal(null); setForm({}); }}>Cancelar</Btn>
+            <Btn primary disabled={subscriptionPlansBusy} onClick={saveSubscriptionPlans}>{subscriptionPlansBusy ? "Guardando..." : "Guardar precios"}</Btn>
+          </div>
+        </div>
+      </Modal>;
+    }
 
     if (modal === "subscription") {
       const comercioSubscription = data.find(c => Number(c.id) === Number(editId));
@@ -7186,7 +7426,7 @@ export default function App() {
           <div style={{ display: "grid", gap: 10 }}>
             <div style={{ fontSize: 14, fontWeight: 800 }}>Plan y vigencia</div>
             <div role="radiogroup" aria-label="Plan de suscripción" style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(2, minmax(0, 1fr))", gap: 10 }}>
-              {Object.values(SUBSCRIPTION_PLAN_DETAILS).map(plan => {
+              {Object.values(subscriptionPlans).map(plan => {
                 const selected = normalizeSubscriptionPlanId(form.planId) === plan.id;
                 return <button
                   key={plan.id}
@@ -7206,7 +7446,7 @@ export default function App() {
               })}
             </div>
             <div style={{ padding: "9px 11px", borderRadius: 9, background: "var(--color-background-secondary)", color: "var(--color-text-secondary)", fontSize: 12, lineHeight: 1.4 }}>
-              {getSubscriptionPlanDetails(form.planId).mesasHabilitadas ? "Al guardar, el comercio tendrá habilitados el menú online y la gestión de mesas." : "Al guardar, el comercio tendrá el menú online y la gestión de mesas quedará deshabilitada."}
+              {getSubscriptionPlanDetails(form.planId, subscriptionPlans).mesasHabilitadas ? "Al guardar, el comercio tendrá habilitados el menú online y la gestión de mesas." : "Al guardar, el comercio tendrá el menú online y la gestión de mesas quedará deshabilitada."}
             </div>
             <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 10 }}>
               <Field label="Estado"><select value={form.subscriptionStatus || "active"} onChange={e => setForm(prev => ({ ...prev, subscriptionStatus: e.target.value }))} style={{ width: "100%" }}><option value="trial">Prueba</option><option value="active">Activa</option><option value="past_due">Vencida</option><option value="suspended">Suspendida</option><option value="cancelled">Cancelada</option></select></Field>
@@ -7256,7 +7496,7 @@ export default function App() {
       const usuarioNuevo = String(form.usuario || "").trim().toLowerCase();
       const passNuevo = String(form.password || "");
       const passConfirm = String(form.confirm || "");
-      const duplicateUsuario = !isEdit && Boolean(usuarioNuevo) && users.some(u => String(u.usuario || "").trim().toLowerCase() === usuarioNuevo);
+      const duplicateUsuario = false;
       const passShort = !isEdit && passNuevo.length > 0 && passNuevo.length < 6;
       const passMismatch = !isEdit && passConfirm.length > 0 && passNuevo !== passConfirm;
       const invalidNewUser = !isEdit && (!usuarioNuevo || !passNuevo || passShort || passMismatch || duplicateUsuario);
@@ -7265,7 +7505,7 @@ export default function App() {
         <Field label="Siglas" hint="2 letras"><input value={form.siglas || ""} onChange={e => setForm(f => ({ ...f, siglas: e.target.value.toUpperCase().slice(0, 2) }))} placeholder="PS" style={{ width: 72 }} /></Field>
         <Field label="Descripcion"><input value={form.descripcion || ""} onChange={e => setForm(f => ({ ...f, descripcion: e.target.value }))} placeholder="Breve descripcion" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
         {!isEdit && <>
-          <Field label="Usuario administrador" hint="Unico"><input value={form.usuario || ""} onChange={e => setForm(f => ({ ...f, usuario: e.target.value.toLowerCase() }))} placeholder="parrilla_centro" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
+          <Field label="Usuario administrador" hint="Único dentro del comercio"><input value={form.usuario || ""} onChange={e => setForm(f => ({ ...f, usuario: e.target.value.toLowerCase() }))} placeholder="parrilla_centro" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
           <Field label="Contrasena" hint="Minimo 6 caracteres"><input type="password" value={form.password || ""} onChange={e => setForm(f => ({ ...f, password: e.target.value }))} placeholder="Contrasena inicial" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
           <Field label="Repetir contrasena"><input type="password" value={form.confirm || ""} onChange={e => setForm(f => ({ ...f, confirm: e.target.value }))} placeholder="Repetir contrasena" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
           {duplicateUsuario && <div style={{ fontSize: 12, color: "var(--color-text-danger)" }}>Ese usuario ya existe. Elige otro.</div>}
@@ -7360,13 +7600,13 @@ export default function App() {
 
         <Btn primary full disabled={!form.nombre || !form.siglas || invalidNewUser} onClick={async () => {
           if (!form.nombre || !form.siglas) return;
-          const slug = form.nombre.toLowerCase().replace(/\s+/g, "-").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+          const slug = createSafeComercioSlug(form.nombre);
           if (isEdit) {
             upd(editId, c => ({ ...c, ...form }));
           } else {
             if (invalidNewUser) return;
             const trialEndsAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
-            const nuevoComercio = { nombre: form.nombre, siglas: form.siglas, slug, descripcion: form.descripcion || "", color: form.color || PALETA[0].color, textColor: form.textColor || PALETA[0].text, activo: true, menu: [], envios: [], pagos: [], subscriptionStatus: "trial", trialEndsAt, planId: "pedidos", billingAmount: 0, billingCurrency: "ARS", contacto: { instagram: "", telefono: "", direccion: "", banner: "", horarios: [], transferencia: { ...EMPTY_TRANSFERENCIA_INFO } } };
+            const nuevoComercio = { nombre: form.nombre, siglas: form.siglas, slug, descripcion: form.descripcion || "", color: form.color || PALETA[0].color, textColor: form.textColor || PALETA[0].text, activo: true, menu: [], envios: [], pagos: [], subscriptionStatus: "trial", trialEndsAt, planId: "pedidos", billingAmount: getSubscriptionPlanDetails("pedidos", subscriptionPlans).amount, billingCurrency: "ARS", contacto: { instagram: "", telefono: "", direccion: "", banner: "", horarios: [], transferencia: { ...EMPTY_TRANSFERENCIA_INFO } } };
             let creds = await createPasswordCredentials(passNuevo);
             let createdWithEdge = false;
             let id = null;
@@ -7378,7 +7618,9 @@ export default function App() {
                 adminUser: { usuario: usuarioNuevo, nombre: form.nombre, password: passNuevo },
               });
               if (error) {
-                console.warn("No se pudo crear comercio por Edge Function. Se usa fallback.", error.message || error);
+                console.error("No se pudo crear el comercio en el servidor.", error.message || error);
+                notify(error.message || "No se pudo crear el comercio.", "error");
+                return;
               } else {
                 createdWithEdge = true;
                 id = Number(data?.comercioId || 0) || null;
@@ -8485,7 +8727,7 @@ export default function App() {
           El sistema de mesas esta desactivado para {comercio?.nombre || "este comercio"}.
         </div>
         <Btn onClick={() => {
-          const backTo = session?.role === "superadmin" ? "admin-sa" : session?.role === "mozo" ? "home" : "admin-c";
+          const backTo = session?.role === "superadmin" ? "admin-sa" : session?.role === "mozo" ? "mesas" : "admin-c";
           setAppView(backTo);
           if (typeof window !== "undefined" && window.location.pathname !== "/panel") {
             window.history.pushState({}, "", "/panel");
@@ -8563,54 +8805,16 @@ export default function App() {
       onLogout={logout}
     />);
   }
-  //  HOME
-  if (appView === "home" && session?.role === "comercio") { setCid(Number(session.comercioId ?? session.id)); setTab("pedidos"); setEditTab("menu"); setMenuEditMode(false); setAppView("admin-c"); }
-  if (appView === "home") return withToasts(<div style={{ padding: isMobile ? "18px 0" : "32px 0", width: "100%", maxWidth: "100%", boxSizing: "border-box" }}>
-    <div style={{ marginBottom: 6, fontSize: 11, fontWeight: 600, letterSpacing: 1.2, color: "var(--color-text-secondary)", textTransform: "uppercase" }}>Plataforma de delivery</div>
-    <SectionHeader title="Bienvenido" subtitle="Explora el menu de nuestros comercios o entra al panel de administracion." sx={{ mb: 2.5 }} />
-    <div onClick={() => {
-      if (session?.role === "superadmin") {
-        setAppView("admin-sa");
-      } else if (session?.role === "comercio") {
-        setCid(Number(session.comercioId ?? session.id));
-        setTab("pedidos");
-        setEditTab("menu");
-        setMenuEditMode(false);
-        setAppView("admin-c");
-      } else if (session?.role === "mozo") {
-        setCid(Number(session.comercioId ?? getUserComercioId(session)));
-        const comercioMozo = data.find(c => Number(c.id) === Number(session.comercioId ?? getUserComercioId(session)));
-        if (!isMesasFeatureEnabled(comercioMozo)) {
-          notify("El sistema de mesas no esta habilitado para este comercio.", "warning");
-          setAppView("home");
-          return;
-        }
-        setAppView("mesas");
-        if (typeof window !== "undefined" && window.location.pathname !== "/mesas") {
-          window.history.pushState({}, "", "/mesas");
-        }
-        setIsMozoRoute(false);
-        setIsMesasRoute(true);
-      } else {
-        setSession(null);
-      }
-    }} style={{ ...S.card, cursor: "pointer", padding: "18px 20px", display: "flex", alignItems: "center", gap: 16, marginBottom: 24 }}>
-      <div style={{ width: 44, height: 44, borderRadius: 12, background: "#EEEDFE", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><rect x="3" y="11" width="18" height="11" rx="2" stroke="#3C3489" strokeWidth="1.8" /><path d="M7 11V7a5 5 0 0110 0v4" stroke="#3C3489" strokeWidth="1.8" strokeLinecap="round" /></svg></div>
-      <div style={{ flex: 1 }}><div style={{ fontWeight: 500, fontSize: 16 }}>{session ? "Ir al panel" : "Acceso administradores"}</div><div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3 }}>{session ? `Sesion: ${session.nombre}` : "Ingresa con tu usuario y contrasena"}</div></div>
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M6 4l4 4-4 4" stroke="var(--color-text-tertiary)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
-    </div>
-    <div style={{ fontSize: 11, fontWeight: 500, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: 1, marginBottom: 12 }}>Elegi un comercio</div>
-    <div style={{ display: "grid", gap: 10 }}>{comerciosVisibles.filter(c => c.activo).map(c => <div key={c.id} onClick={() => { setCid(c.id); setAppView("cliente"); }} style={{ ...S.card, cursor: "pointer", padding: "16px", display: "flex", alignItems: "center", gap: 14 }}>
-      <Avatar siglas={c.siglas} color={c.color} textColor={c.textColor} size={46} />
-      <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 500, fontSize: 15 }}>{c.nombre}</div><div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{c.descripcion}</div><div style={{ display: "flex", gap: 6, marginTop: 6, flexWrap: "wrap" }}><Chip c="gray" small>{c.menu.filter(i => i.on).length} productos</Chip>{c.contacto?.horarios?.length > 0 && <HorarioStatus horarios={c.contacto.horarios} />}</div></div>
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M6 4l4 4-4 4" stroke="var(--color-text-tertiary)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
-    </div>)}</div>
+  if (appView === "home") return withToasts(<div className="app-initial-loader" role="status" aria-live="polite" aria-label="Abriendo panel">
+    <div className="app-initial-loader__brand" aria-hidden="true">P</div>
+    <div className="app-initial-loader__spinner" aria-hidden="true" />
+    <div className="app-initial-loader__message">Abriendo tu panel...</div>
   </div>);
 
   if (appView === "cliente") return withToasts(<Suspense fallback={<div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "28px 16px", color: "var(--color-text-secondary)" }}>Cargando vista cliente...</div>}>
     <LazyVistaCliente
       comercio={data.find(c => c.id === cid)}
-      onBack={() => session?.role === "comercio" ? setAppView("admin-c") : session?.role === "mozo" ? setAppView("mesas") : setAppView("home")}
+      onBack={() => session?.role === "comercio" ? setAppView("admin-c") : session?.role === "mozo" ? setAppView("mesas") : setAppView("admin-sa")}
       backLabel={session ? "Panel" : "Inicio"}
       onNuevoPedido={onNuevoPedido}
       onRatePedido={onRatePedido}
@@ -8637,7 +8841,7 @@ export default function App() {
     }
     return withToasts(<div style={{ padding: isMobile ? "16px 0" : "24px", width: "100%", maxWidth: "100%", boxSizing: "border-box" }}>
     {renderModal()}{renderMenuQrModal()}{renderConfirmActionModal()}<Topbar />
-    <SectionHeader title="Comercios" subtitle={`${comerciosVisibles.length} comercios registrados, ${pedidosVisibles.length} pedidos totales`} sx={{ mb: 2.25 }} actions={<PrimaryButton small onClick={() => { setForm({ nombre: "", siglas: "", descripcion: "", color: PALETA[0].color, textColor: PALETA[0].text }); setModal("addComercio"); }}>+ Nuevo comercio</PrimaryButton>} />
+    <SectionHeader title="Comercios" subtitle={`${comerciosVisibles.length} comercios registrados, ${pedidosVisibles.length} pedidos totales`} sx={{ mb: 2.25 }} actions={<div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><SecondaryButton small onClick={openSubscriptionPlansModal}>Precios de planes</SecondaryButton><PrimaryButton small onClick={() => { setForm({ nombre: "", siglas: "", descripcion: "", color: PALETA[0].color, textColor: PALETA[0].text }); setModal("addComercio"); }}>+ Nuevo comercio</PrimaryButton></div>} />
     <AppCard sx={{ p: isMobile ? "15px" : "18px", mb: 2.25, borderColor: "rgba(49, 93, 153, .22)", background: "linear-gradient(135deg, #f8fbff 0%, #ffffff 72%)" }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "flex-start", flexWrap: "wrap", marginBottom: 13 }}>
         <div>
@@ -8687,7 +8891,7 @@ export default function App() {
     </AppCard>
     <div style={{ display: "grid", gap: 10, marginBottom: 24 }}>{comerciosVisibles.map(c => <AppCard key={c.id} sx={{ p: "16px 18px", display: "flex", alignItems: isMobile ? "flex-start" : "center", flexWrap: isMobile ? "wrap" : "nowrap", gap: 1.75 }}>
       <Avatar siglas={c.siglas} color={c.color} textColor={c.textColor} />
-      <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 500, fontSize: 15, marginBottom: 5 }}>{c.nombre}</div><div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}><Chip c="gray" small>{c.menu.length} productos</Chip><Chip c="gray" small>{pedidosVisibles.filter(p => p.comercioId === c.id && !isPedidoFinalizado(p)).length} pedidos activos</Chip><Chip c={c.activo ? "green" : "red"} small>{c.activo ? "Activo" : "Inactivo"}</Chip>{MESAS_FEATURE_ENABLED && <Chip c={getSubscriptionPlanDetails(c.planId || c.subscription?.planId).mesasHabilitadas ? "blue" : "gray"} small>{getSubscriptionPlanDetails(c.planId || c.subscription?.planId).name}</Chip>}<Chip c={(c.subscription?.status || c.subscriptionStatus) === "active" ? "green" : (c.subscription?.status || c.subscriptionStatus) === "trial" ? "blue" : "red"} small>{{ trial: "Prueba", active: "Suscripcion activa", past_due: "Suscripcion vencida", suspended: "Suspendida", cancelled: "Cancelada" }[c.subscription?.status || c.subscriptionStatus] || "Suscripcion activa"}</Chip></div></div>
+      <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 500, fontSize: 15, marginBottom: 5 }}>{c.nombre}</div><div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}><Chip c="gray" small>{c.menu.length} productos</Chip><Chip c="gray" small>{pedidosVisibles.filter(p => p.comercioId === c.id && !isPedidoFinalizado(p)).length} pedidos activos</Chip><Chip c={c.activo ? "green" : "red"} small>{c.activo ? "Activo" : "Inactivo"}</Chip>{MESAS_FEATURE_ENABLED && <Chip c={getSubscriptionPlanDetails(c.planId || c.subscription?.planId, subscriptionPlans).mesasHabilitadas ? "blue" : "gray"} small>{getSubscriptionPlanDetails(c.planId || c.subscription?.planId, subscriptionPlans).name}</Chip>}<Chip c={(c.subscription?.status || c.subscriptionStatus) === "active" ? "green" : (c.subscription?.status || c.subscriptionStatus) === "trial" ? "blue" : "red"} small>{{ trial: "Prueba", active: "Suscripcion activa", past_due: "Suscripcion vencida", suspended: "Suspendida", cancelled: "Cancelada" }[c.subscription?.status || c.subscriptionStatus] || "Suscripcion activa"}</Chip></div></div>
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0, flexWrap: "wrap", width: isMobile ? "100%" : "auto", justifyContent: "flex-start" }}>
         <Toggle val={c.activo} onChange={v => upd(c.id, x => ({ ...x, activo: v }))} />
         {c.contacto?.telefono && <a href={getWhatsAppUrl(c.contacto.telefono, `Hola ${c.nombre}, te escribo desde PedidoSimple.`)} target="_blank" rel="noreferrer" aria-label={`Contactar a ${c.nombre} por WhatsApp`} style={{ minHeight: 34, display: "inline-flex", alignItems: "center", gap: 6, padding: "5px 10px", borderRadius: 999, border: "1px solid #8bd9ad", background: "#e9f9f0", color: "#137a42", fontSize: 12, fontWeight: 750, textDecoration: "none" }}><PhoneRoundedIcon sx={{ fontSize: 16 }} />WhatsApp · {c.contacto.telefono}</a>}
@@ -9143,7 +9347,7 @@ export default function App() {
       const accountStatusLabel = { trial: "Prueba gratuita", active: "Plan activo", past_due: "Plan vencido", suspended: "Plan suspendido", cancelled: "Plan cancelado" }[accountStatus] || "Plan activo";
       const accountStatusColor = accountStatus === "active" ? "#17744C" : accountStatus === "trial" ? "#244F91" : "#9F2D24";
       const accountStatusBg = accountStatus === "active" ? "#F0FBF5" : accountStatus === "trial" ? "#EEF5FF" : "#FFF1F0";
-      const accountPlan = getSubscriptionPlanDetails(accountComercio?.planId);
+      const accountPlan = getSubscriptionPlanDetails(accountComercio?.planId, subscriptionPlans);
       const activeUntil = accountStatus === "trial" ? accountComercio?.trialEndsAt : accountComercio?.paidUntil;
       const activeUntilLabel = activeUntil && !Number.isNaN(new Date(activeUntil).getTime()) ? new Date(activeUntil).toLocaleDateString("es-AR", { day: "2-digit", month: "long", year: "numeric" }) : "Sin fecha informada";
       const planAmount = Number(accountComercio?.billingAmount || 0);
@@ -9760,9 +9964,9 @@ export default function App() {
         </div>
       </AppCard>
       {MESAS_FEATURE_ENABLED && (isMesasFeatureEnabled(comercio)
-        ? <MozoUserCard comercioId={cid} users={users} setUsers={setUsers} notify={notify} />
+        ? <MozoUserCard comercioId={cid} comercioSlug={comercio?.slug} users={users} setUsers={setUsers} notify={notify} />
         : <AppCard sx={{ p: "15px 17px", borderColor: "#D7E2F5", background: "#F7FAFF" }}><div style={{ fontSize: 14, fontWeight: 850, color: "#244F91" }}>Usuarios de salón</div><div style={{ marginTop: 4, fontSize: 12.5, lineHeight: 1.5, color: "var(--color-text-secondary)" }}>Los accesos para mozos están disponibles con el plan Menú online + mesas.</div></AppCard>)}
-      <DeliveryUserCard comercioId={cid} users={users} setUsers={setUsers} notify={notify} />
+      <DeliveryUserCard comercioId={cid} comercioSlug={comercio?.slug} users={users} setUsers={setUsers} notify={notify} />
     </div>}
 
     {tab === "edicion" && editTab === "ajustes" && <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>

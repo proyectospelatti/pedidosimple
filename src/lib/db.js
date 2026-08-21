@@ -7,7 +7,14 @@ function normalizePanelAuth(auth) {
   const usuario = String(auth?.usuario || "").trim().toLowerCase();
   const password = String(auth?.password || "");
   if (!usuario || !password) return null;
-  return { usuario, password };
+  const role = String(auth?.role || "").trim().toLowerCase();
+  const comercioId = toNumber(auth?.comercioId, 0);
+  return {
+    usuario,
+    password,
+    ...(role ? { role } : {}),
+    ...(comercioId > 0 ? { comercioId } : {}),
+  };
 }
 
 function toNumber(value, fallback = 0) {
@@ -20,6 +27,8 @@ function getScopedHeaders(extraHeaders = {}) {
   if (panelRequestAuth?.usuario && panelRequestAuth?.password) {
     headers["x-panel-user"] = panelRequestAuth.usuario;
     headers["x-panel-password"] = panelRequestAuth.password;
+    if (panelRequestAuth.role) headers["x-panel-role"] = panelRequestAuth.role;
+    if (panelRequestAuth.comercioId) headers["x-panel-comercio-id"] = String(panelRequestAuth.comercioId);
   }
   if (!panelRequestAuth && publicTrackingPedidoId) {
     headers["x-tracking-pedido-token"] = publicTrackingPedidoId;
@@ -88,6 +97,14 @@ export async function fetchPublicComercioBySlug(slug) {
   return requestDbHttp(`/api/public/comercios/${encodeURIComponent(normalizedSlug)}`);
 }
 
+export async function fetchPublicComercioAccessBySlug(slug) {
+  const normalizedSlug = String(slug || "").trim();
+  if (!normalizedSlug) {
+    return { data: null, error: new Error("Slug de comercio invalido.") };
+  }
+  return requestDbHttp(`/api/public/comercios/${encodeURIComponent(normalizedSlug)}/acceso`);
+}
+
 export async function fetchPublicComercioById(comercioId) {
   const id = toNumber(comercioId, 0);
   if (!Number.isFinite(id) || id <= 0) {
@@ -98,6 +115,10 @@ export async function fetchPublicComercioById(comercioId) {
 
 export async function fetchPublicGlobalAnnouncements() {
   return requestDbHttp("/api/public/announcements");
+}
+
+export async function fetchPublicSubscriptionPlans() {
+  return requestDbHttp("/api/public/subscription-plans");
 }
 
 export async function validatePublicCuponBySlug(slug, payload) {

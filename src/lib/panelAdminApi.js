@@ -9,6 +9,8 @@ async function invokePanelAdmin(action, payload, auth) {
       auth: {
         usuario: String(auth?.usuario || "").trim().toLowerCase(),
         password: String(auth?.password || ""),
+        role: String(auth?.role || "").trim().toLowerCase(),
+        comercioId: Number(auth?.comercioId || 0) || null,
       },
     },
   });
@@ -65,6 +67,14 @@ export async function updateGlobalAnnouncementSecure({ auth, announcementId, ann
 
 export async function deleteGlobalAnnouncementSecure({ auth, announcementId }) {
   return invokePanelAdmin("delete_global_announcement", { announcementId }, auth);
+}
+
+export async function getSubscriptionPlansSecure({ auth }) {
+  return invokePanelAdmin("get_subscription_plans", {}, auth);
+}
+
+export async function updateSubscriptionPlansSecure({ auth, plans }) {
+  return invokePanelAdmin("update_subscription_plans", { plans }, auth);
 }
 
 export async function getMercadoPagoConfigSecure({ auth, comercioId }) {

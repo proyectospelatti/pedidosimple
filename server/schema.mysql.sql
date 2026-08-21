@@ -81,12 +81,29 @@ CREATE TABLE IF NOT EXISTS panel_users (
   password_hash VARCHAR(255) NOT NULL,
   password_salt VARCHAR(255) NOT NULL,
   activo TINYINT(1) NOT NULL DEFAULT 1,
+  -- Se guarda explicitamente para mantener compatibilidad con MariaDB de Hostinger.
+  -- 0 identifica el ambito global de los superadministradores.
+  auth_scope_id BIGINT NOT NULL DEFAULT 0,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   CONSTRAINT fk_panel_users_comercio FOREIGN KEY (comercio_id) REFERENCES comercios(id) ON DELETE SET NULL,
   CONSTRAINT chk_panel_users_role CHECK (role IN ('superadmin', 'comercio', 'delivery', 'mozo')),
-  UNIQUE KEY uq_panel_users_usuario_role (usuario, role)
+  UNIQUE KEY uq_panel_users_scope_usuario_role (auth_scope_id, usuario, role)
 );
+
+CREATE TABLE IF NOT EXISTS subscription_plan_settings (
+  plan_id VARCHAR(64) PRIMARY KEY,
+  amount DECIMAL(12,2) NOT NULL,
+  currency CHAR(3) NOT NULL DEFAULT 'ARS',
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT chk_subscription_plan_settings_id CHECK (plan_id IN ('pedidos', 'pedidos_mesas')),
+  CONSTRAINT chk_subscription_plan_settings_amount CHECK (amount >= 0)
+);
+
+INSERT INTO subscription_plan_settings (plan_id, amount, currency) VALUES
+  ('pedidos', 25000, 'ARS'),
+  ('pedidos_mesas', 50000, 'ARS')
+ON DUPLICATE KEY UPDATE plan_id = VALUES(plan_id);
 
 CREATE TABLE IF NOT EXISTS delivery_users (
   id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -216,6 +233,7 @@ CREATE INDEX idx_pedidos_comercio_id ON pedidos(comercio_id);
 CREATE INDEX idx_pedidos_estado ON pedidos(estado);
 CREATE INDEX idx_pedidos_hora ON pedidos(hora);
 CREATE INDEX idx_pedidos_comercio_estado ON pedidos(comercio_id, estado);
+CREATE INDEX idx_pedidos_comercio_created_at ON pedidos(comercio_id, created_at);
 CREATE UNIQUE INDEX uq_pedidos_tracking_token ON pedidos(tracking_token);
 CREATE INDEX idx_panel_users_comercio_id ON panel_users(comercio_id);
 CREATE INDEX idx_panel_users_usuario ON panel_users(usuario);

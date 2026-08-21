@@ -91,7 +91,7 @@ const MESAS_HELP_TOPICS = [
   ["Auditoría", "La actividad de cada cuenta registra quién agregó, eliminó o modificó productos y movimientos."],
   ["Trabajo simultáneo", "Una mesa queda bloqueada mientras otro usuario la edita, evitando que dos equipos pisen la misma cuenta."],
   ["Modo offline", "Sin internet podés seguir trabajando. Los cambios quedan guardados en el dispositivo y se sincronizan al volver la conexión."],
-  ["Accesos de mozos", "Cada mozo entra desde /mozo. El administrador configura usuarios desde Equipo y puede pausar su acceso."],
+  ["Accesos de mozos", "Cada mozo entra desde el enlace propio del comercio: /nombre-del-comercio/mozos. El administrador configura usuarios desde Equipo y puede pausar su acceso."],
 ];
 
 function normalizeReservaEstado(value) {
