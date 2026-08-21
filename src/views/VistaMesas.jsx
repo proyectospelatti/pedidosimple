@@ -1543,7 +1543,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   // Wheel zoom para vista mapa (passive: false para bloquear scroll de pagina)
   useEffect(() => {
     const el = mapaContainerRef.current;
-    if (!el) return;
+    if (!el || mesasDisplayMode !== "plano") return;
     const handleWheel = (e) => {
       e.preventDefault();
       const delta = e.deltaY > 0 ? -0.1 : 0.1;
@@ -1551,7 +1551,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     };
     el.addEventListener('wheel', handleWheel, { passive: false });
     return () => el.removeEventListener('wheel', handleWheel);
-  }, [vista]); // re-bind cuando cambia de vista
+  }, [vista, mesasDisplayMode]); // re-bind cuando el plano vuelve a montarse
 
   const resetMapaZoom = () => {
     setMapaZoom(1);
@@ -3727,7 +3727,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   const mapaPlanoHeight = mapaPlano.height;
   useEffect(() => {
     const previousSector = mapaActiveSectorRef.current;
-    if (previousSector && previousSector !== mapaSectorId) {
+    if (previousSector) {
       persistSectorViewport("mapa", previousSector, mapaZoomRef.current, mapaPanRef.current);
     }
     const savedViewport = viewportPreferencesRef.current?.mapa?.[mapaSectorId];
@@ -3738,10 +3738,10 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     mapaPanRef.current = { ...nextPan };
     setMapaZoom(nextZoom);
     setViewportRevision((value) => value + 1);
-  }, [mapaSectorId, cId, persistSectorViewport]);
+  }, [mapaSectorId, cId, mesasDisplayMode, persistSectorViewport]);
 
   useEffect(() => {
-    if (!isDesktop || vista !== "mapa" || !mapaContainerRef.current) return undefined;
+    if (!isDesktop || vista !== "mapa" || mesasDisplayMode !== "plano" || !mapaContainerRef.current) return undefined;
     const container = mapaContainerRef.current;
     const updateFitScale = () => {
       const rect = container.getBoundingClientRect();
@@ -3757,7 +3757,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       observer?.disconnect();
       window.removeEventListener("resize", updateFitScale);
     };
-  }, [isDesktop, vista, mapaPlanoWidth, mapaPlanoHeight]);
+  }, [isDesktop, vista, mesasDisplayMode, mapaPlanoWidth, mapaPlanoHeight]);
   const historialHoy = historial.filter(h => {
     if (isHistorialCancelado(h)) return false;
     const d = new Date(h.cerradaEn);

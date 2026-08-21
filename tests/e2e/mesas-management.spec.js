@@ -92,6 +92,16 @@ test('gestión de mesas cubre ayuda, reservas y productos de punta a punta', asy
     return saved?.pan || null
   })).toEqual(salonViewport.pan)
 
+  const planoTransformBeforeModeChange = await planoViewport.locator(':scope > div').evaluate((element) => element.style.transform)
+  await page.getByRole('button', { name: 'Compacta', exact: true }).click()
+  await expect(page.getByTestId('mesas-vista-compacta')).toBeVisible()
+  await page.getByRole('button', { name: 'Plano', exact: true }).click()
+  await expect(planoViewport).toBeVisible()
+  await expect(page.getByText('125%', { exact: true })).toBeVisible()
+  await expect.poll(async () => planoViewport.locator(':scope > div').evaluate((element) => element.style.transform)).toBe(planoTransformBeforeModeChange)
+  await planoViewport.dispatchEvent('wheel', { deltaY: -100 })
+  await expect(page.getByText('135%', { exact: true })).toBeVisible()
+
   await page.getByRole('button', { name: 'Ayuda', exact: true }).click()
   const ayuda = page.getByRole('dialog', { name: 'Ayuda del sistema de mesas' })
   await expect(ayuda).toBeVisible()
