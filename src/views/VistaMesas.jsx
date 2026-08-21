@@ -624,6 +624,46 @@ function getMesasLocalKeys(comercioId) {
   };
 }
 
+function normalizeSectorViewport(entry, minZoom = 0.25) {
+  const zoom = Number(entry?.zoom);
+  const x = Number(entry?.pan?.x);
+  const y = Number(entry?.pan?.y);
+  if (!Number.isFinite(zoom) || !Number.isFinite(x) || !Number.isFinite(y)) return null;
+  return {
+    zoom: clamp(zoom, minZoom, 3),
+    pan: { x: clamp(x, -5000, 5000), y: clamp(y, -5000, 5000) },
+  };
+}
+
+function readMesasViewportPreferences(comercioId) {
+  const empty = { mapa: {}, editor: {} };
+  if (typeof window === "undefined" || !comercioId) return empty;
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(`mesas_viewports_${comercioId}`) || "null");
+    if (!parsed || typeof parsed !== "object") return empty;
+    const normalizeMode = (mode, minZoom) => Object.fromEntries(
+      Object.entries(mode && typeof mode === "object" ? mode : {})
+        .map(([sectorId, entry]) => [sectorId, normalizeSectorViewport(entry, minZoom)])
+        .filter(([, entry]) => Boolean(entry)),
+    );
+    return {
+      mapa: normalizeMode(parsed.mapa, 0.5),
+      editor: normalizeMode(parsed.editor, 0.25),
+    };
+  } catch {
+    return empty;
+  }
+}
+
+function writeMesasViewportPreferences(comercioId, preferences) {
+  if (typeof window === "undefined" || !comercioId) return;
+  try {
+    window.localStorage.setItem(`mesas_viewports_${comercioId}`, JSON.stringify(preferences));
+  } catch {
+    // La vista sigue funcionando aunque el navegador no permita persistir preferencias.
+  }
+}
+
 function isMesasConnectionError(error) {
   const status = Number(error?.status || 0);
   const message = String(error?.message || "").toLowerCase();
@@ -779,6 +819,9 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   const { Btn, Chip, Divider, Field, Modal, notify, S, R } = ui;
   const { normalizeText } = utils;
   const cId = comercio?.id;
+  const viewportPreferencesRef = useRef(readMesasViewportPreferences(cId));
+  const editorActiveSectorRef = useRef(null);
+  const mapaActiveSectorRef = useRef(null);
   const notifyRef = useRef(notify);
   notifyRef.current = notify;
   const planoRef = useRef(null);
@@ -1110,6 +1153,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   const [moverItemIds, setMoverItemIds] = useState([]);
   const [moverSoloItems, setMoverSoloItems] = useState(false);
   const [clockTick, setTick] = useState(0);
+  const [viewportRevision, setViewportRevision] = useState(0);
 
 
   // Zoom del editor
@@ -1155,18 +1199,6 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     }
   }, [isDesktop, sectorSalonFiltro, sectoresSalon]);
 
-  useEffect(() => {
-    setMesaEditando(null);
-    setObjetoEditando(null);
-    setObjetosSeleccionados([]);
-    setContextMenu(null);
-    const nextPlano = getSectorPlanoConfig(sectoresSalon, sectorEditorId, { width: planoWidth, height: planoHeight });
-    setPlanoWidth(nextPlano.width);
-    setPlanoHeight(nextPlano.height);
-    setEditorZoom(getEditorInitialZoom(nextPlano.width, nextPlano.height));
-    editorPanRef.current = { x: 0, y: 0 };
-  }, [sectorEditorId, isDesktop]);
-
   // Grid visible al arrastrar
   const [showGrid, setShowGrid] = useState(false);
 
@@ -1186,10 +1218,66 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
 
   // Zoom y pan para vista mapa
   const [mapaZoom, setMapaZoom] = useState(1);
+  const mapaZoomRef = useRef(1);
   const [mapaFitScale, setMapaFitScale] = useState(1);
   const mapaPanRef = useRef({ x: 0, y: 0 });
   const [isMapaPanning, setIsMapaPanning] = useState(false);
   const [mapaPanStart, setMapaPanStart] = useState({ x: 0, y: 0 });
+
+  const persistSectorViewport = useCallback((mode, sectorId, zoom, pan) => {
+    if (!cId || !sectorId || (mode !== "mapa" && mode !== "editor")) return;
+    const normalized = normalizeSectorViewport({ zoom, pan }, mode === "mapa" ? 0.5 : 0.25);
+    if (!normalized) return;
+    const current = viewportPreferencesRef.current || { mapa: {}, editor: {} };
+    const next = {
+      ...current,
+      [mode]: { ...(current[mode] || {}), [sectorId]: normalized },
+    };
+    viewportPreferencesRef.current = next;
+    writeMesasViewportPreferences(cId, next);
+  }, [cId]);
+
+  useEffect(() => {
+    viewportPreferencesRef.current = readMesasViewportPreferences(cId);
+    editorActiveSectorRef.current = null;
+    mapaActiveSectorRef.current = null;
+  }, [cId]);
+
+  useEffect(() => {
+    editorZoomRef.current = editorZoom;
+    const activeSector = editorActiveSectorRef.current;
+    if (activeSector) persistSectorViewport("editor", activeSector, editorZoom, editorPanRef.current);
+  }, [editorZoom, persistSectorViewport]);
+
+  useEffect(() => {
+    mapaZoomRef.current = mapaZoom;
+    const activeSector = mapaActiveSectorRef.current;
+    if (activeSector) persistSectorViewport("mapa", activeSector, mapaZoom, mapaPanRef.current);
+  }, [mapaZoom, persistSectorViewport]);
+
+  useEffect(() => {
+    setMesaEditando(null);
+    setObjetoEditando(null);
+    setObjetosSeleccionados([]);
+    setContextMenu(null);
+
+    const previousSector = editorActiveSectorRef.current;
+    if (previousSector && previousSector !== sectorEditorId) {
+      persistSectorViewport("editor", previousSector, editorZoomRef.current, editorPanRef.current);
+    }
+
+    const nextPlano = getSectorPlanoConfig(sectoresSalon, sectorEditorId, { width: planoWidth, height: planoHeight });
+    const savedViewport = viewportPreferencesRef.current?.editor?.[sectorEditorId];
+    const nextZoom = savedViewport?.zoom ?? getEditorInitialZoom(nextPlano.width, nextPlano.height);
+    const nextPan = savedViewport?.pan ?? { x: 0, y: 0 };
+    setPlanoWidth(nextPlano.width);
+    setPlanoHeight(nextPlano.height);
+    editorZoomRef.current = nextZoom;
+    editorPanRef.current = { ...nextPan };
+    editorActiveSectorRef.current = sectorEditorId;
+    setEditorZoom(nextZoom);
+    setViewportRevision((value) => value + 1);
+  }, [sectorEditorId, cId, persistSectorViewport]);
 
   useEffect(() => {
     mesaActivaRef.current = mesaActiva;
@@ -1278,9 +1366,6 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     return () => window.removeEventListener("resize", onResize);
   }, []);
 
-  // Sincronizar refs de zoom
-  useEffect(() => { editorZoomRef.current = editorZoom; }, [editorZoom]);
-
   // Persistir objetos y tamano del plano junto al estado de mesas (DB + cache local)
   useEffect(() => {
     if (!cId) return;
@@ -1365,8 +1450,16 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   const handleEditorPanMove = (e) => {
     if (!isPanning) return;
     editorPanRef.current = { x: e.clientX - panStart.x, y: e.clientY - panStart.y };
+    if (planoRef.current) {
+      planoRef.current.style.transform = `translate(-50%, -50%) translate(${editorPanRef.current.x}px, ${editorPanRef.current.y}px) scale(${editorZoomRef.current})`;
+    }
   };
-  const handleEditorPanEnd = () => { setIsPanning(false); };
+  const handleEditorPanEnd = () => {
+    if (isPanning && editorActiveSectorRef.current) {
+      persistSectorViewport("editor", editorActiveSectorRef.current, editorZoomRef.current, editorPanRef.current);
+    }
+    setIsPanning(false);
+  };
   useEffect(() => {
     window.addEventListener('mousemove', handleEditorPanMove);
     window.addEventListener('mouseup', handleEditorPanEnd);
@@ -1392,7 +1485,12 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       mapaPlanoRef.current.style.transform = `translate(-50%, -50%) translate(${mapaPanRef.current.x}px, ${mapaPanRef.current.y}px) scale(${mapaFitScale * mapaZoom})`;
     }
   }, [isMapaPanning, mapaPanStart, mapaZoom, mapaFitScale]);
-  const handleMapaPanEnd = useCallback(() => { setIsMapaPanning(false); }, []);
+  const handleMapaPanEnd = useCallback(() => {
+    if (isMapaPanning && mapaActiveSectorRef.current) {
+      persistSectorViewport("mapa", mapaActiveSectorRef.current, mapaZoomRef.current, mapaPanRef.current);
+    }
+    setIsMapaPanning(false);
+  }, [isMapaPanning, persistSectorViewport]);
   useEffect(() => {
     window.addEventListener('mousemove', handleMapaPanMove);
     window.addEventListener('mouseup', handleMapaPanEnd);
@@ -1416,7 +1514,12 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
 
   const resetMapaZoom = () => {
     setMapaZoom(1);
+    mapaZoomRef.current = 1;
     mapaPanRef.current = { x: 0, y: 0 };
+    if (mapaActiveSectorRef.current) {
+      persistSectorViewport("mapa", mapaActiveSectorRef.current, 1, mapaPanRef.current);
+    }
+    setViewportRevision((value) => value + 1);
   };
 
   const clearAlignGuides = useCallback(() => {
@@ -2480,8 +2583,12 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     setSectoresSalon((prev) => prev.map((sector) => sector.id === sectorEditorId ? { ...sector, plano: nextPlano } : sector));
     setPlanoWidth(nextPlano.width);
     setPlanoHeight(nextPlano.height);
-    setEditorZoom(getEditorInitialZoom(nextPlano.width, nextPlano.height));
+    const nextZoom = getEditorInitialZoom(nextPlano.width, nextPlano.height);
+    setEditorZoom(nextZoom);
+    editorZoomRef.current = nextZoom;
     editorPanRef.current = { x: 0, y: 0 };
+    persistSectorViewport("editor", sectorEditorId, nextZoom, editorPanRef.current);
+    setViewportRevision((value) => value + 1);
   };
 
   const ajustarPlanoAlContenido = () => {
@@ -3529,6 +3636,21 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   const mapaPlanoWidth = mapaPlano.width;
   const mapaPlanoHeight = mapaPlano.height;
   useEffect(() => {
+    const previousSector = mapaActiveSectorRef.current;
+    if (previousSector && previousSector !== mapaSectorId) {
+      persistSectorViewport("mapa", previousSector, mapaZoomRef.current, mapaPanRef.current);
+    }
+    const savedViewport = viewportPreferencesRef.current?.mapa?.[mapaSectorId];
+    const nextZoom = savedViewport?.zoom ?? 1;
+    const nextPan = savedViewport?.pan ?? { x: 0, y: 0 };
+    mapaActiveSectorRef.current = mapaSectorId;
+    mapaZoomRef.current = nextZoom;
+    mapaPanRef.current = { ...nextPan };
+    setMapaZoom(nextZoom);
+    setViewportRevision((value) => value + 1);
+  }, [mapaSectorId, cId, persistSectorViewport]);
+
+  useEffect(() => {
     if (!isDesktop || vista !== "mapa" || !mapaContainerRef.current) return undefined;
     const container = mapaContainerRef.current;
     const updateFitScale = () => {
@@ -4127,8 +4249,14 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       handleEditorPanStart(e);
     };
     const resetZoom = () => {
-      setEditorZoom(getEditorInitialZoom());
+      const nextZoom = getEditorInitialZoom();
+      setEditorZoom(nextZoom);
+      editorZoomRef.current = nextZoom;
       editorPanRef.current = { x: 0, y: 0 };
+      if (editorActiveSectorRef.current) {
+        persistSectorViewport("editor", editorActiveSectorRef.current, nextZoom, editorPanRef.current);
+      }
+      setViewportRevision((value) => value + 1);
     };
     const agregarObjeto = (tipo) => {
       const def = OBJETOS_PLANO_TIPOS.find(t => t.id === tipo);
@@ -4398,7 +4526,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
             background: "linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%)",
           }}
         >
-          <div ref={planoRef} style={{
+          <div ref={planoRef} data-viewport-revision={viewportRevision} style={{
             position: "absolute",
             width: planoWidth,
             height: planoHeight,
@@ -5202,8 +5330,8 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
             <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
               {mapaZoom !== 1 && <Btn small onClick={resetMapaZoom}>Reset zoom</Btn>}
               <span style={{ fontSize: 11, color: "var(--color-text-secondary)" }}>{Math.round(mapaZoom * 100)}%</span>
-              <Btn small onClick={() => setMapaZoom(z => Math.min(z + 0.25, 3))}>+</Btn>
-              <Btn small onClick={() => setMapaZoom(z => Math.max(z - 0.25, 0.5))}>-</Btn>
+              <Btn small aria-label="Acercar plano" onClick={() => setMapaZoom(z => Math.min(z + 0.25, 3))}>+</Btn>
+              <Btn small aria-label="Alejar plano" onClick={() => setMapaZoom(z => Math.max(z - 0.25, 0.5))}>-</Btn>
               {canEditLayout && <Btn small onClick={() => setVista("editar")}>Editar layout</Btn>}
             </div>
           </div>
@@ -5225,6 +5353,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
           >
             <div
               ref={mapaPlanoRef}
+              data-viewport-revision={viewportRevision}
               style={{
                 position: "absolute",
                 width: mapaPlanoWidth,

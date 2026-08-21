@@ -67,6 +67,31 @@ test('gestión de mesas cubre ayuda, reservas y productos de punta a punta', asy
     return Math.ceil(rect.bottom) <= window.innerHeight && window.scrollY === 0
   })).toBe(true)
 
+  await page.getByRole('button', { name: 'Acercar plano' }).click()
+  await expect(page.getByText('125%', { exact: true })).toBeVisible()
+  const viewportBox = await planoViewport.boundingBox()
+  expect(viewportBox).not.toBeNull()
+  await page.keyboard.down('Control')
+  await page.mouse.move(viewportBox.x + viewportBox.width / 2, viewportBox.y + viewportBox.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(viewportBox.x + viewportBox.width / 2 + 46, viewportBox.y + viewportBox.height / 2 + 28)
+  await page.mouse.up()
+  await page.keyboard.up('Control')
+
+  const salonViewport = await page.evaluate(() => JSON.parse(localStorage.getItem('mesas_viewports_1') || '{}')?.mapa?.salon)
+  expect(salonViewport?.zoom).toBe(1.25)
+  expect(Math.abs(salonViewport?.pan?.x || 0)).toBeGreaterThan(20)
+
+  const sectoresVisibles = page.getByLabel('Sector visible')
+  await sectoresVisibles.getByRole('button', { name: 'Patio', exact: true }).click()
+  await expect(page.getByText('100%', { exact: true })).toBeVisible()
+  await sectoresVisibles.getByRole('button').first().click()
+  await expect(page.getByText('125%', { exact: true })).toBeVisible()
+  await expect.poll(async () => page.evaluate(() => {
+    const saved = JSON.parse(localStorage.getItem('mesas_viewports_1') || '{}')?.mapa?.salon
+    return saved?.pan || null
+  })).toEqual(salonViewport.pan)
+
   await page.getByRole('button', { name: 'Ayuda', exact: true }).click()
   const ayuda = page.getByRole('dialog', { name: 'Ayuda del sistema de mesas' })
   await expect(ayuda).toBeVisible()
@@ -104,6 +129,16 @@ test('cada sector conserva un layout independiente y los números son únicos', 
 
   await expect(page.getByRole('combobox', { name: 'Layout a editar' })).toHaveValue('terraza')
   await expect(page.getByText('Este sector todavía está vacío', { exact: true })).toBeVisible()
+  const editorZoomLabel = page.locator('span').filter({ hasText: /^\d+%$/ }).first()
+  await page.getByRole('button', { name: 'Acercar plano' }).click()
+  const terrazaZoom = await editorZoomLabel.textContent()
+  await page.getByRole('combobox', { name: 'Layout a editar' }).selectOption('salon')
+  await page.getByRole('button', { name: 'Acercar plano' }).click()
+  await page.getByRole('button', { name: 'Acercar plano' }).click()
+  const salonZoom = await editorZoomLabel.textContent()
+  expect(salonZoom).not.toBe(terrazaZoom)
+  await page.getByRole('combobox', { name: 'Layout a editar' }).selectOption('terraza')
+  await expect(editorZoomLabel).toHaveText(terrazaZoom)
   await page.getByRole('button', { name: 'Tamaño', exact: true }).click()
   await page.getByRole('button', { name: 'Compacto', exact: true }).click()
   await expect(page.getByText('720 × 420', { exact: true })).toBeVisible()

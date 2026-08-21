@@ -2289,11 +2289,11 @@ function IconBtn({ onClick, children, danger, title }) {
     }}
   >{icon}{danger && <span style={{ fontSize: 12, fontWeight: 700 }}>Eliminar</span>}</button>;
 }
-function Btn({ onClick, children, small, danger, ghost, primary, full, disabled }) {
-  if (primary) return <PrimaryButton onClick={onClick} small={small} full={full} disabled={disabled}>{children}</PrimaryButton>;
-  if (danger) return <DangerButton onClick={onClick} small={small} full={full} disabled={disabled} ghost={ghost}>{children}</DangerButton>;
-  if (ghost) return <SecondaryButton onClick={onClick} small={small} full={full} disabled={disabled} sx={{ borderColor: "transparent", backgroundColor: "transparent", borderRadius: "6px" }}>{children}</SecondaryButton>;
-  return <SecondaryButton onClick={onClick} small={small} full={full} disabled={disabled}>{children}</SecondaryButton>;
+function Btn({ onClick, children, small, danger, ghost, primary, full, disabled, ...buttonProps }) {
+  if (primary) return <PrimaryButton {...buttonProps} onClick={onClick} small={small} full={full} disabled={disabled}>{children}</PrimaryButton>;
+  if (danger) return <DangerButton {...buttonProps} onClick={onClick} small={small} full={full} disabled={disabled} ghost={ghost}>{children}</DangerButton>;
+  if (ghost) return <SecondaryButton {...buttonProps} onClick={onClick} small={small} full={full} disabled={disabled} sx={{ borderColor: "transparent", backgroundColor: "transparent", borderRadius: "6px", ...(buttonProps.sx || {}) }}>{children}</SecondaryButton>;
+  return <SecondaryButton {...buttonProps} onClick={onClick} small={small} full={full} disabled={disabled}>{children}</SecondaryButton>;
 }
 function Field({ label, hint, children }) { return <div><div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6, alignItems: "baseline", flexWrap: "wrap", gap: 6 }}><span style={{ fontSize: 13, fontWeight: 600, color: "var(--color-text-secondary)" }}>{label}</span>{hint && <span style={{ fontSize: 12, color: "var(--color-text-tertiary)" }}>{hint}</span>}</div>{children}</div>; }
 
