@@ -983,16 +983,17 @@ function sanitizeExistingPedidoPayloadForPersist(payload = {}) {
 function parseLayoutJson(value) {
   const parsed = parseJsonSafe(value, []);
   if (Array.isArray(parsed)) {
-    return { mesas: parsed, objetos: [], plano: null };
+    return { mesas: parsed, objetos: [], plano: null, sectores: null };
   }
   if (parsed && typeof parsed === "object") {
     return {
       mesas: Array.isArray(parsed.mesas) ? parsed.mesas : [],
       objetos: Array.isArray(parsed.objetos) ? parsed.objetos : [],
       plano: parsed.plano && typeof parsed.plano === "object" ? parsed.plano : null,
+      sectores: Array.isArray(parsed.sectores) ? parsed.sectores : null,
     };
   }
-  return { mesas: [], objetos: [], plano: null };
+  return { mesas: [], objetos: [], plano: null, sectores: null };
 }
 
 function serializeLayoutJson(state) {
@@ -1000,7 +1001,44 @@ function serializeLayoutJson(state) {
     mesas: Array.isArray(state?.mesas) ? state.mesas : [],
     objetos: Array.isArray(state?.objetos) ? state.objetos : [],
     plano: state?.plano && typeof state.plano === "object" ? state.plano : normalizePlanoConfig(),
+    sectores: Array.isArray(state?.sectores) ? state.sectores : [],
   });
+}
+
+function normalizeMesaSectorId(value, fallback = "sector") {
+  const id = String(value || "").trim().toLowerCase().replace(/[^a-z0-9_]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40);
+  return id || fallback;
+}
+
+function normalizeMesaSectores(input, mesas = [], objetos = []) {
+  const defaults = [
+    { id: "salon", label: "Salón" },
+    { id: "vereda", label: "Vereda" },
+    { id: "patio", label: "Patio" },
+    { id: "planta_alta", label: "Planta alta" },
+  ];
+  const source = Array.isArray(input) ? input : defaults;
+  const result = [];
+  const used = new Set();
+  const append = (entry, index = 0) => {
+    const label = String(typeof entry === "string" ? entry : entry?.label || `Sector ${index + 1}`).trim().slice(0, 48);
+    if (!label) return;
+    const baseId = normalizeMesaSectorId(typeof entry === "string" ? entry : entry?.id || label, `sector_${index + 1}`);
+    let id = baseId;
+    let suffix = 2;
+    while (used.has(id)) id = `${baseId}_${suffix++}`.slice(0, 40);
+    used.add(id);
+    result.push({ id, label });
+  };
+  source.slice(0, 30).forEach(append);
+  [...mesas, ...objetos].forEach((entry) => {
+    const id = normalizeMesaSectorId(entry?.sectorSalon || "salon", "salon");
+    if (used.has(id) || result.length >= 30) return;
+    const known = defaults.find((sector) => sector.id === id);
+    append({ id, label: known?.label || String(entry?.sectorSalon || id).replace(/_/g, " ") }, result.length);
+  });
+  if (!result.length) append(defaults[0]);
+  return result;
 }
 
 function normalizePlanoConfig(input = {}) {
@@ -1123,9 +1161,6 @@ function normalizeMesaItem(item, idx = 0) {
   const sourceItemId = toNumber(item?.sourceItemId, 0);
   const cargadoPor = String(item?.cargadoPor || item?.mozo || "").trim();
   const cargadoPorUsuario = String(item?.cargadoPorUsuario || item?.mozoUsuario || "").trim().toLowerCase();
-  const estadoCocina = ["pendiente", "en_preparacion", "listo", "entregado"].includes(String(item?.estadoCocina || ""))
-    ? String(item.estadoCocina)
-    : "pendiente";
   return {
     id: Number.isFinite(itemId) && itemId > 0 ? itemId : idx + 1,
     sourceItemId: Number.isFinite(sourceItemId) && sourceItemId > 0 ? sourceItemId : null,
@@ -1139,10 +1174,6 @@ function normalizeMesaItem(item, idx = 0) {
     cargadoPor,
     cargadoPorUsuario,
     sector: String(item?.sector || (item?.esTemporario ? "otros" : "cocina")).trim().slice(0, 32),
-    estadoCocina,
-    enviadoCocinaAt: String(item?.enviadoCocinaAt || ""),
-    listoCocinaAt: String(item?.listoCocinaAt || ""),
-    entregadoAt: String(item?.entregadoAt || ""),
     ingredientes,
     ingredientesQuitados,
   };
@@ -1161,11 +1192,18 @@ function normalizeMesaPagos(input = {}) {
 function normalizeMesasStatePayload(input = {}) {
   const plano = normalizePlanoConfig(input?.plano);
   const mesasInput = Array.isArray(input?.mesas) ? input.mesas : [];
+  const usedMesaNumbers = new Set();
   const mesas = mesasInput
     .map((mesa, idx) => {
       const id = toNumber(mesa?.id, idx + 1);
       if (!Number.isFinite(id) || id <= 0) return null;
-      const numero = String(mesa?.numero || id).trim() || String(id);
+      let numero = String(mesa?.numero || id).trim() || String(id);
+      if (usedMesaNumbers.has(numero.toLowerCase())) {
+        let candidate = 1;
+        while (usedMesaNumbers.has(String(candidate))) candidate += 1;
+        numero = String(candidate);
+      }
+      usedMesaNumbers.add(numero.toLowerCase());
       const forma = ALLOWED_MESA_FORMAS.has(String(mesa?.forma || ""))
         ? String(mesa.forma)
         : "cuadrada";
@@ -1236,12 +1274,17 @@ function normalizeMesasStatePayload(input = {}) {
       const x = Math.min(maxX, Math.max(PLANO_PADDING, Math.floor(toNumber(objeto?.x, PLANO_PADDING))));
       const y = Math.min(maxY, Math.max(PLANO_PADDING, Math.floor(toNumber(objeto?.y, PLANO_PADDING))));
       const label = String(objeto?.label || "").trim().slice(0, 80);
-      return { id, tipo, label, x, y, width, height, rotacion };
+      return { id, tipo, label, x, y, width, height, rotacion, sectorSalon: String(objeto?.sectorSalon || "salon").trim().slice(0, 40) };
     })
     .filter(Boolean)
     .slice(0, 120);
 
-  const mesasIdSet = new Set(mesas.map((mesa) => String(mesa.id)));
+  const sectores = normalizeMesaSectores(input?.sectores, mesas, objetos);
+  const sectorIds = new Set(sectores.map((sector) => sector.id));
+  const fallbackSectorId = sectores[0]?.id || "salon";
+  const mesasConSector = mesas.map((mesa) => ({ ...mesa, sectorSalon: sectorIds.has(mesa.sectorSalon) ? mesa.sectorSalon : fallbackSectorId }));
+  const objetosConSector = objetos.map((objeto) => ({ ...objeto, sectorSalon: sectorIds.has(objeto.sectorSalon) ? objeto.sectorSalon : fallbackSectorId }));
+  const mesasIdSet = new Set(mesasConSector.map((mesa) => String(mesa.id)));
 
   const cuentasInput = input?.cuentas && typeof input.cuentas === "object" ? input.cuentas : {};
   const cuentas = {};
@@ -1313,7 +1356,7 @@ function normalizeMesasStatePayload(input = {}) {
     .sort((a, b) => new Date(b.cerradaEn).getTime() - new Date(a.cerradaEn).getTime())
     .map(({ order, ...entry }) => entry);
 
-  return { mesas, cuentas, historial, objetos, plano };
+  return { mesas: mesasConSector, cuentas, historial, objetos: objetosConSector, plano, sectores };
 }
 
 function mergeMesasLocks(nextState, currentState) {
@@ -1379,7 +1422,8 @@ function mergeMesasStateForMozo(nextState, currentState) {
   const plano = currentState?.plano && typeof currentState.plano === "object"
     ? normalizePlanoConfig(currentState.plano)
     : normalizePlanoConfig();
-  return { mesas, cuentas, historial, objetos, plano };
+  const sectores = Array.isArray(currentState?.sectores) ? currentState.sectores : normalizeMesaSectores(null, mesas, objetos);
+  return { mesas, cuentas, historial, objetos, plano, sectores };
 }
 
 function cleanupMesasPresence(comercioId, nowMs = Date.now()) {
@@ -2186,6 +2230,7 @@ app.get("/api/mesas/:comercioId", async (req, res) => {
       mesas: layout.mesas,
       objetos: layout.objetos,
       plano: layout.plano,
+      sectores: layout.sectores,
       cuentas: parseJsonSafe(row?.cuentas_json, {}),
       historial: parseJsonSafe(row?.historial_json, []),
     });
@@ -2288,6 +2333,8 @@ app.put("/api/mesas/:comercioId", async (req, res) => {
     const currentState = normalizeMesasStatePayload({
       mesas: currentLayout.mesas,
       objetos: currentLayout.objetos,
+      plano: currentLayout.plano,
+      sectores: currentLayout.sectores,
       cuentas: parseJsonSafe(currentRow?.cuentas_json, {}),
       historial: parseJsonSafe(currentRow?.historial_json, []),
     });
@@ -2344,6 +2391,8 @@ app.post("/api/mesas/:comercioId/lock", async (req, res) => {
     const state = normalizeMesasStatePayload({
       mesas: layout.mesas,
       objetos: layout.objetos,
+      plano: layout.plano,
+      sectores: layout.sectores,
       cuentas: parseJsonSafe(row?.cuentas_json, {}),
       historial: parseJsonSafe(row?.historial_json, []),
     });
@@ -2402,6 +2451,8 @@ app.post("/api/mesas/:comercioId/unlock", async (req, res) => {
     const state = normalizeMesasStatePayload({
       mesas: layout.mesas,
       objetos: layout.objetos,
+      plano: layout.plano,
+      sectores: layout.sectores,
       cuentas: parseJsonSafe(row?.cuentas_json, {}),
       historial: parseJsonSafe(row?.historial_json, []),
     });

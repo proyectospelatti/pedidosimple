@@ -67,7 +67,7 @@ const MENU_SECTOR_ENTRIES = [
   { id: "otros", label: "Otros" },
 ];
 const MENU_SECTOR_IDS = new Set(MENU_SECTOR_ENTRIES.map((entry) => entry.id));
-const SALON_SECTORES = [
+const DEFAULT_SALON_SECTORES = [
   { id: "salon", label: "Salón" },
   { id: "vereda", label: "Vereda" },
   { id: "patio", label: "Patio" },
@@ -79,22 +79,16 @@ const RESERVA_ESTADOS = [
   { id: "presente", label: "Cliente presente", color: "#15803D", bg: "#F0FDF4" },
   { id: "cancelada", label: "Cancelada", color: "#B91C1C", bg: "#FEF2F2" },
 ];
-const COCINA_ESTADOS = [
-  { id: "pendiente", label: "Sin enviar", color: "#64748B", bg: "#F1F5F9" },
-  { id: "en_preparacion", label: "En preparación", color: "#B45309", bg: "#FFF7E6" },
-  { id: "listo", label: "Listo", color: "#15803D", bg: "#F0FDF4" },
-  { id: "entregado", label: "Entregado", color: "#2563EB", bg: "#EFF6FF" },
-];
 const MESAS_HELP_TOPICS = [
-  ["Plano y sectores", "Editá el salón, arrastrá mesas, elegí forma, tamaño y sector. Sirve para copiar la distribución real del local."],
+  ["Plano y sectores", "Cada sector tiene su propio plano. Desde Editar podés crear, renombrar o eliminar sectores y acomodar sus mesas sin mezclar los layouts. Los números de mesa son únicos en todo el comercio."],
   ["Abrir una mesa", "Seleccioná una mesa libre y abrila para comenzar una cuenta. Podés guardar cliente, mozo y notas."],
-  ["Productos y cocina", "Agregá productos y avanzalos por Sin enviar, En preparación, Listo y Entregado. Así salón y cocina comparten el mismo estado."],
+  ["Productos", "Agregá productos del menú, cantidades, variantes, ingredientes y observaciones directamente en la cuenta."],
   ["Reservas", "Guardá cliente, teléfono, fecha, hora, personas y estado. El listado permite buscar, confirmar, marcar presencia o cancelar."],
   ["Mover o unir cuentas", "Mové toda la cuenta a otra mesa. Si la mesa destino ya tiene productos, ambas cuentas se fusionan."],
   ["Dividir y cobrar", "Calculá cuánto corresponde por persona y registrá pagos combinados en efectivo, transferencia, tarjeta u otro medio."],
   ["Propina y descuentos", "Al cobrar podés registrar descuento y propina por separado para que el cierre de turno sea claro."],
   ["Historial y cierre", "Consultá ventas, medios de pago, descuentos, propinas y desempeño por mozo. También podés reimprimir o reabrir una mesa."],
-  ["Auditoría", "La actividad de cada cuenta registra quién agregó, eliminó o cambió productos y estados de cocina."],
+  ["Auditoría", "La actividad de cada cuenta registra quién agregó, eliminó o modificó productos y movimientos."],
   ["Trabajo simultáneo", "Una mesa queda bloqueada mientras otro usuario la edita, evitando que dos equipos pisen la misma cuenta."],
   ["Modo offline", "Sin internet podés seguir trabajando. Los cambios quedan guardados en el dispositivo y se sincronizan al volver la conexión."],
   ["Accesos de mozos", "Cada mozo entra desde /mozo. El administrador configura usuarios desde Equipo y puede pausar su acceso."],
@@ -104,16 +98,46 @@ function normalizeReservaEstado(value) {
   return RESERVA_ESTADOS.some((entry) => entry.id === value) ? value : "pendiente";
 }
 
-function normalizeCocinaEstado(value) {
-  return COCINA_ESTADOS.some((entry) => entry.id === value) ? value : "pendiente";
-}
-
-function getCocinaEstado(value) {
-  return COCINA_ESTADOS.find((entry) => entry.id === normalizeCocinaEstado(value)) || COCINA_ESTADOS[0];
-}
-
 function createActividad(tipo, detalle, usuario) {
   return { id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, tipo, detalle, usuario, fecha: new Date().toISOString() };
+}
+
+function createSectorId(value, fallback = "sector") {
+  const normalized = String(value || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 36);
+  return normalized || fallback;
+}
+
+function normalizeSectoresSalon(input, mesas = [], objetos = []) {
+  const hasExplicitSectors = Array.isArray(input);
+  const source = hasExplicitSectors ? input : DEFAULT_SALON_SECTORES;
+  const sectors = [];
+  const usedIds = new Set();
+  const append = (entry, index = 0) => {
+    const rawLabel = typeof entry === "string" ? entry : entry?.label;
+    const label = String(rawLabel || `Sector ${index + 1}`).trim().slice(0, 48);
+    if (!label) return;
+    const baseId = createSectorId(typeof entry === "string" ? entry : entry?.id || label, `sector_${index + 1}`);
+    let id = baseId;
+    let suffix = 2;
+    while (usedIds.has(id)) id = `${baseId}_${suffix++}`.slice(0, 40);
+    usedIds.add(id);
+    sectors.push({ id, label });
+  };
+  source.forEach(append);
+  [...(Array.isArray(mesas) ? mesas : []), ...(Array.isArray(objetos) ? objetos : [])].forEach((entry) => {
+    const id = createSectorId(entry?.sectorSalon || "salon", "salon");
+    if (usedIds.has(id)) return;
+    const defaultSector = DEFAULT_SALON_SECTORES.find((sector) => sector.id === id);
+    append({ id, label: defaultSector?.label || String(entry?.sectorSalon || id).replace(/_/g, " ") }, sectors.length);
+  });
+  if (sectors.length === 0) append(DEFAULT_SALON_SECTORES[0], 0);
+  return sectors.slice(0, 30);
 }
 
 function snapToGrid(value) {
@@ -169,6 +193,46 @@ function getMesaVisualSize(mesa) {
   }
   const size = sillas >= 8 ? 108 : sillas >= 6 ? 96 : 88;
   return { width: size, height: size, borderRadius: 22 };
+}
+
+function MesaPlanoSvg({ mesa, stroke = "#16A34A", fill = "#F0FDF4", textColor = stroke, selected = false, showNumber = true }) {
+  const forma = String(mesa?.forma || "cuadrada");
+  const sillas = Math.max(1, Math.min(12, Number(mesa?.sillas || 1)));
+  const isChair = forma === "silla";
+  const isBench = forma === "banqueta";
+  const isRound = forma === "redonda" || (!isBench && !isChair && sillas === 1);
+  const isRect = forma === "rectangular";
+  const chairPositions = [
+    { x: 42, y: 2, w: 16, h: 11, rx: 4 },
+    { x: 42, y: 87, w: 16, h: 11, rx: 4 },
+    { x: 2, y: 42, w: 11, h: 16, rx: 4 },
+    { x: 87, y: 42, w: 11, h: 16, rx: 4 },
+    { x: 20, y: 2, w: 16, h: 11, rx: 4 },
+    { x: 64, y: 87, w: 16, h: 11, rx: 4 },
+    { x: 2, y: 20, w: 11, h: 16, rx: 4 },
+    { x: 87, y: 64, w: 11, h: 16, rx: 4 },
+    { x: 64, y: 2, w: 16, h: 11, rx: 4 },
+    { x: 20, y: 87, w: 16, h: 11, rx: 4 },
+    { x: 2, y: 64, w: 11, h: 16, rx: 4 },
+    { x: 87, y: 20, w: 11, h: 16, rx: 4 },
+  ];
+  return <svg viewBox="0 0 100 100" width="100%" height="100%" preserveAspectRatio="none" aria-hidden="true" focusable="false" style={{ display: "block", overflow: "visible", filter: selected ? "drop-shadow(0 5px 8px rgba(37,99,235,.24))" : "drop-shadow(0 3px 5px rgba(15,23,42,.14))" }}>
+    {isChair ? <>
+      <rect x="22" y="14" width="56" height="22" rx="10" fill={fill} stroke={stroke} strokeWidth="4" vectorEffect="non-scaling-stroke" />
+      <rect x="18" y="31" width="64" height="52" rx="16" fill={fill} stroke={stroke} strokeWidth="4" vectorEffect="non-scaling-stroke" />
+      <path d="M29 81v12M71 81v12" stroke={stroke} strokeWidth="5" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+    </> : isBench ? <>
+      <rect x="8" y="20" width="84" height="24" rx="11" fill={fill} stroke={stroke} strokeWidth="4" vectorEffect="non-scaling-stroke" />
+      <rect x="8" y="40" width="84" height="39" rx="13" fill={fill} stroke={stroke} strokeWidth="4" vectorEffect="non-scaling-stroke" />
+      <path d="M20 78v13M80 78v13" stroke={stroke} strokeWidth="5" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+    </> : <>
+      {chairPositions.slice(0, sillas).map((chair, index) => <rect key={index} {...chair} fill="#fff" stroke={stroke} strokeWidth="3" vectorEffect="non-scaling-stroke" />)}
+      {isRound
+        ? <circle cx="50" cy="50" r="32" fill={fill} stroke={stroke} strokeWidth="4" vectorEffect="non-scaling-stroke" />
+        : <rect x={isRect ? 12 : 20} y={isRect ? 24 : 20} width={isRect ? 76 : 60} height={isRect ? 52 : 60} rx={isRect ? 14 : 17} fill={fill} stroke={stroke} strokeWidth="4" vectorEffect="non-scaling-stroke" />}
+    </>}
+    {showNumber && <text x="50" y={isBench ? "64" : isChair ? "67" : "57"} textAnchor="middle" fill={textColor} fontSize={String(mesa?.numero || "").length > 2 ? "23" : "29"} fontWeight="900" fontFamily="system-ui, sans-serif" style={{ paintOrder: "stroke", stroke: "rgba(255,255,255,.55)", strokeWidth: 1.5 }}>{mesa?.numero}</text>}
+  </svg>;
 }
 
 function isMesaFormaCircular(forma) {
@@ -378,7 +442,6 @@ function getItemMergeKey(item) {
     cargadoPorUsuario: String(item?.cargadoPorUsuario || ""),
     cargadoPor: String(item?.cargadoPor || ""),
     sector: normalizeMesaItemSector(item?.sector, item?.esTemporario ? "otros" : "cocina"),
-    estadoCocina: normalizeCocinaEstado(item?.estadoCocina),
     ingredientes: (item?.ingredientes || []).map((ingrediente) => `${ingrediente?.id || ingrediente?.nombre}:${ingrediente?.nombre}:${Number(ingrediente?.extra || 0)}`),
     ingredientesQuitados: (item?.ingredientesQuitados || []).map((ingrediente) => `${ingrediente?.id || ingrediente?.nombre}:${ingrediente?.nombre}`),
   });
@@ -534,13 +597,14 @@ function isMesaLockActive(lock) {
 }
 
 function getMesasLocalKeys(comercioId) {
-  if (!comercioId) return { layoutKey: null, cuentasKey: null, historialKey: null, objetosKey: null, planoKey: null, pendingKey: null };
+  if (!comercioId) return { layoutKey: null, cuentasKey: null, historialKey: null, objetosKey: null, planoKey: null, sectoresKey: null, pendingKey: null };
   return {
     layoutKey: `mesas_layout_${comercioId}`,
     cuentasKey: `mesas_cuentas_${comercioId}`,
     historialKey: `mesas_historial_${comercioId}`,
     objetosKey: `mesas_objetos_${comercioId}`,
     planoKey: `mesas_plano_${comercioId}`,
+    sectoresKey: `mesas_sectores_${comercioId}`,
     pendingKey: `mesas_pending_sync_${comercioId}`,
   };
 }
@@ -586,9 +650,17 @@ function normalizeMesasStatePayload(input = {}) {
   });
   const cuentas = input?.cuentas && typeof input.cuentas === "object" ? input.cuentas : {};
   const historial = Array.isArray(input?.historial) ? input.historial : [];
-  const objetos = Array.isArray(input?.objetos) ? input.objetos : [];
+  const objetos = (Array.isArray(input?.objetos) ? input.objetos : []).map((objeto) => ({
+    ...objeto,
+    sectorSalon: String(objeto?.sectorSalon || "salon"),
+  }));
+  const sectores = normalizeSectoresSalon(input?.sectores, mesas, objetos);
+  const sectorIds = new Set(sectores.map((sector) => sector.id));
+  const fallbackSectorId = sectores[0]?.id || "salon";
+  const mesasConSector = mesas.map((mesa) => ({ ...mesa, sectorSalon: sectorIds.has(mesa.sectorSalon) ? mesa.sectorSalon : fallbackSectorId }));
+  const objetosConSector = objetos.map((objeto) => ({ ...objeto, sectorSalon: sectorIds.has(objeto.sectorSalon) ? objeto.sectorSalon : fallbackSectorId }));
   const plano = input?.plano && typeof input.plano === "object" ? input.plano : null;
-  return { mesas, cuentas, historial, objetos, plano };
+  return { mesas: mesasConSector, cuentas, historial, objetos: objetosConSector, plano, sectores };
 }
 
 function preserveMesaSpecialForms(nextState = {}, fallbackState = {}) {
@@ -607,23 +679,24 @@ function preserveMesaSpecialForms(nextState = {}, fallbackState = {}) {
 }
 
 function readMesasLocalState(comercioId) {
-  if (typeof window === "undefined" || !comercioId) return { mesas: [], cuentas: {}, historial: [], objetos: [], plano: null };
-  const { layoutKey, cuentasKey, historialKey, objetosKey, planoKey } = getMesasLocalKeys(comercioId);
+  if (typeof window === "undefined" || !comercioId) return normalizeMesasStatePayload({});
+  const { layoutKey, cuentasKey, historialKey, objetosKey, planoKey, sectoresKey } = getMesasLocalKeys(comercioId);
   try {
     const mesas = layoutKey ? JSON.parse(window.localStorage.getItem(layoutKey) || "[]") : [];
     const cuentas = cuentasKey ? JSON.parse(window.localStorage.getItem(cuentasKey) || "{}") : {};
     const historial = historialKey ? JSON.parse(window.localStorage.getItem(historialKey) || "[]") : [];
     const objetos = objetosKey ? JSON.parse(window.localStorage.getItem(objetosKey) || "[]") : [];
     const plano = planoKey ? JSON.parse(window.localStorage.getItem(planoKey) || "null") : null;
-    return normalizeMesasStatePayload({ mesas, cuentas, historial, objetos, plano });
+    const sectores = sectoresKey ? JSON.parse(window.localStorage.getItem(sectoresKey) || "null") : null;
+    return normalizeMesasStatePayload({ mesas, cuentas, historial, objetos, plano, sectores });
   } catch {
-    return { mesas: [], cuentas: {}, historial: [], objetos: [], plano: null };
+    return normalizeMesasStatePayload({});
   }
 }
 
 function writeMesasLocalState(comercioId, state) {
   if (typeof window === "undefined" || !comercioId) return;
-  const { layoutKey, cuentasKey, historialKey, objetosKey, planoKey } = getMesasLocalKeys(comercioId);
+  const { layoutKey, cuentasKey, historialKey, objetosKey, planoKey, sectoresKey } = getMesasLocalKeys(comercioId);
   const normalized = normalizeMesasStatePayload(state);
   try {
     if (layoutKey) window.localStorage.setItem(layoutKey, JSON.stringify(normalized.mesas));
@@ -631,6 +704,7 @@ function writeMesasLocalState(comercioId, state) {
     if (historialKey) window.localStorage.setItem(historialKey, JSON.stringify(normalized.historial));
     if (objetosKey) window.localStorage.setItem(objetosKey, JSON.stringify(normalized.objetos || []));
     if (planoKey) window.localStorage.setItem(planoKey, JSON.stringify(normalized.plano || null));
+    if (sectoresKey) window.localStorage.setItem(sectoresKey, JSON.stringify(normalized.sectores || []));
   } catch {
     // ignore
   }
@@ -739,6 +813,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   const [mesas, setMesas] = useState(() => readMesasLocalState(cId).mesas);
   const [cuentas, setCuentas] = useState(() => readMesasLocalState(cId).cuentas);
   const [historial, setHistorial] = useState(() => readMesasLocalState(cId).historial);
+  const [sectoresSalon, setSectoresSalon] = useState(() => readMesasLocalState(cId).sectores);
   const [mesasHydrated, setMesasHydrated] = useState(false);
   const [mesasPresence, setMesasPresence] = useState([]);
   const [isOnline, setIsOnline] = useState(isOnlineRef.current);
@@ -805,6 +880,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       setMesas([]);
       setCuentas({});
       setHistorial([]);
+      setSectoresSalon(normalizeSectoresSalon());
       setObjetosPlano([]);
       setPlanoWidth(PLANO_DEFAULT_WIDTH);
       setPlanoHeight(PLANO_DEFAULT_HEIGHT);
@@ -829,6 +905,8 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     setMesas(localState.mesas);
     setCuentas(localState.cuentas);
     setHistorial(localState.historial);
+    setSectoresSalon(localState.sectores);
+    setSectorEditorId(localState.sectores?.[0]?.id || "salon");
     setObjetosPlano(Array.isArray(localState.objetos) ? localState.objetos : []);
     setPlanoWidth(clamp(Number(localState?.plano?.width) || PLANO_DEFAULT_WIDTH, PLANO_MIN_WIDTH, PLANO_MAX_WIDTH));
     setPlanoHeight(clamp(Number(localState?.plano?.height) || PLANO_DEFAULT_HEIGHT, PLANO_MIN_HEIGHT, PLANO_MAX_HEIGHT));
@@ -856,6 +934,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
           setMesas(syncedState.mesas);
           setCuentas(syncedState.cuentas);
           setHistorial(syncedState.historial);
+          setSectoresSalon(syncedState.sectores);
           setObjetosPlano(Array.isArray(syncedState.objetos) ? syncedState.objetos : []);
           setPlanoWidth(clamp(Number(syncedState?.plano?.width) || PLANO_DEFAULT_WIDTH, PLANO_MIN_WIDTH, PLANO_MAX_WIDTH));
           setPlanoHeight(clamp(Number(syncedState?.plano?.height) || PLANO_DEFAULT_HEIGHT, PLANO_MIN_HEIGHT, PLANO_MAX_HEIGHT));
@@ -899,6 +978,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       setMesas(nextState.mesas);
       setCuentas(nextState.cuentas);
       setHistorial(nextState.historial);
+      setSectoresSalon(nextState.sectores);
       setObjetosPlano(Array.isArray(nextState.objetos) ? nextState.objetos : []);
       setPlanoWidth(clamp(Number(nextState?.plano?.width) || PLANO_DEFAULT_WIDTH, PLANO_MIN_WIDTH, PLANO_MAX_WIDTH));
       setPlanoHeight(clamp(Number(nextState?.plano?.height) || PLANO_DEFAULT_HEIGHT, PLANO_MIN_HEIGHT, PLANO_MAX_HEIGHT));
@@ -930,6 +1010,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       mesas,
       cuentas,
       historial,
+      sectores: sectoresSalon,
       objetos: Array.isArray(mesasStateRef.current?.objetos) ? mesasStateRef.current.objetos : [],
       plano: mesasStateRef.current?.plano && typeof mesasStateRef.current.plano === "object"
         ? mesasStateRef.current.plano
@@ -970,7 +1051,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         saveTimerRef.current = null;
       }
     };
-  }, [mesas, cuentas, historial, cId, mesasHydrated]);
+  }, [mesas, cuentas, historial, sectoresSalon, cId, mesasHydrated]);
 
   // UI State
   const [vista, setVista] = useState("mapa");
@@ -997,6 +1078,9 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   const [reservaBusqueda, setReservaBusqueda] = useState("");
   const [reservaEstadoFiltro, setReservaEstadoFiltro] = useState("activas");
   const [sectorSalonFiltro, setSectorSalonFiltro] = useState("todos");
+  const [sectorEditorId, setSectorEditorId] = useState(() => readMesasLocalState(cId).sectores?.[0]?.id || "salon");
+  const [sectoresManagerOpen, setSectoresManagerOpen] = useState(false);
+  const [nuevoSectorNombre, setNuevoSectorNombre] = useState("");
   const [reservaModalMesaId, setReservaModalMesaId] = useState(null);
   const [reservaDraft, setReservaDraft] = useState({ nombre: "", telefono: "", fecha: "", hora: "", personas: "2", notas: "", estado: "pendiente" });
   const [personalizandoMesaId, setPersonalizandoMesaId] = useState(null);
@@ -1023,6 +1107,10 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   // Tamano del plano (configurable)
   const [planoWidth, setPlanoWidth] = useState(PLANO_DEFAULT_WIDTH);
   const [planoHeight, setPlanoHeight] = useState(PLANO_DEFAULT_HEIGHT);
+  const getEditorInitialZoom = () => {
+    if (isDesktop || typeof window === "undefined") return 1;
+    return clamp((window.innerWidth - 24) / Math.max(planoWidth, 1), 0.25, 0.65);
+  };
 
   // Objetos del plano
   const [objetosPlano, setObjetosPlano] = useState([]);
@@ -1030,6 +1118,33 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   const [objetosSeleccionados, setObjetosSeleccionados] = useState([]);
   const [dragObjeto, setDragObjeto] = useState(null);
   const [resizeObjeto, setResizeObjeto] = useState(null); // { id, startX, startY, startW, startH }
+  const mesasEditor = useMemo(() => mesas.filter((mesa) => String(mesa.sectorSalon || "salon") === sectorEditorId), [mesas, sectorEditorId]);
+  const objetosEditor = useMemo(() => objetosPlano.filter((objeto) => String(objeto.sectorSalon || "salon") === sectorEditorId), [objetosPlano, sectorEditorId]);
+
+  useEffect(() => {
+    const firstSectorId = sectoresSalon[0]?.id || "salon";
+    if (!sectoresSalon.some((sector) => sector.id === sectorEditorId)) {
+      setSectorEditorId(firstSectorId);
+    }
+    if (sectorSalonFiltro !== "todos" && !sectoresSalon.some((sector) => sector.id === sectorSalonFiltro)) {
+      setSectorSalonFiltro("todos");
+    }
+  }, [sectoresSalon, sectorEditorId, sectorSalonFiltro]);
+
+  useEffect(() => {
+    if (isDesktop && sectorSalonFiltro === "todos" && sectoresSalon[0]?.id) {
+      setSectorSalonFiltro(sectoresSalon[0].id);
+    }
+  }, [isDesktop, sectorSalonFiltro, sectoresSalon]);
+
+  useEffect(() => {
+    setMesaEditando(null);
+    setObjetoEditando(null);
+    setObjetosSeleccionados([]);
+    setContextMenu(null);
+    setEditorZoom(getEditorInitialZoom());
+    editorPanRef.current = { x: 0, y: 0 };
+  }, [sectorEditorId, isDesktop]);
 
   // Grid visible al arrastrar
   const [showGrid, setShowGrid] = useState(false);
@@ -1083,6 +1198,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       mesas,
       cuentas,
       historial,
+      sectores: sectoresSalon,
       objetos: Array.isArray(objetosPlano) ? objetosPlano : [],
       plano: {
         width: clamp(Number(planoWidth) || PLANO_DEFAULT_WIDTH, PLANO_MIN_WIDTH, PLANO_MAX_WIDTH),
@@ -1147,6 +1263,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     if (!cId) return;
     const nextState = normalizeMesasStatePayload({
       ...(mesasStateRef.current || {}),
+      sectores: sectoresSalon,
       objetos: Array.isArray(objetosPlano) ? objetosPlano : [],
       plano: {
         width: clamp(Number(planoWidth) || PLANO_DEFAULT_WIDTH, PLANO_MIN_WIDTH, PLANO_MAX_WIDTH),
@@ -1186,7 +1303,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         saveTimerRef.current = null;
       }
     };
-  }, [objetosPlano, planoWidth, planoHeight, cId, mesasHydrated]);
+  }, [objetosPlano, planoWidth, planoHeight, sectoresSalon, cId, mesasHydrated]);
 
   // Zoom del editor en puntero (mas natural)
   useEffect(() => {
@@ -1397,8 +1514,8 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
               width,
               height,
               movingObjetoId: obj.id,
-              mesasSource: mesas,
-              objetosSource: prev,
+              mesasSource: mesasEditor,
+              objetosSource: prev.filter((entry) => String(entry.sectorSalon || "salon") === sectorEditorId),
             });
             x = clamp(aligned.x, PLANO_PADDING, maxX);
             y = clamp(aligned.y, PLANO_PADDING, maxY);
@@ -1423,7 +1540,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       window.removeEventListener('mousemove', handleObjMove);
       window.removeEventListener('mouseup', stopDrag);
     };
-  }, [dragObjeto, resizeObjeto, planoWidth, planoHeight, snapEnabled, mesas, applyCenterAlignmentGuides, clearAlignGuides]);
+  }, [dragObjeto, resizeObjeto, planoWidth, planoHeight, snapEnabled, mesasEditor, sectorEditorId, applyCenterAlignmentGuides, clearAlignGuides]);
 
   // Menu del comercio
   const menuActivos = (comercio?.menu || []).filter((i) => isMenuItemAvailableNow(i, { requireOnline: false }));
@@ -1435,7 +1552,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   });
   const objetosColisionando = useMemo(() => {
     const ids = new Set();
-    const objs = Array.isArray(objetosPlano) ? objetosPlano : [];
+    const objs = objetosEditor;
     for (let i = 0; i < objs.length; i += 1) {
       const a = objs[i];
       const ax = Number(a?.x || 0);
@@ -1462,7 +1579,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       }
     }
     return ids;
-  }, [objetosPlano]);
+  }, [objetosEditor]);
 
   // Helpers
   const getMesaEstado = (mesa) => mesa.estado || "libre";
@@ -1500,6 +1617,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     setMesas(normalized.mesas);
     setCuentas(normalized.cuentas);
     setHistorial(normalized.historial);
+    setSectoresSalon(normalized.sectores);
     setObjetosPlano(Array.isArray(normalized.objetos) ? normalized.objetos : []);
     setPlanoWidth(clamp(Number(normalized?.plano?.width) || PLANO_DEFAULT_WIDTH, PLANO_MIN_WIDTH, PLANO_MAX_WIDTH));
     setPlanoHeight(clamp(Number(normalized?.plano?.height) || PLANO_DEFAULT_HEIGHT, PLANO_MIN_HEIGHT, PLANO_MAX_HEIGHT));
@@ -1628,6 +1746,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     const baseState = mesasStateRef.current || {};
     const normalized = normalizeMesasStatePayload({
       ...(nextState || {}),
+      sectores: Array.isArray(nextState?.sectores) ? nextState.sectores : (baseState.sectores || sectoresSalon),
       objetos: Array.isArray(nextState?.objetos)
         ? nextState.objetos
         : (Array.isArray(baseState.objetos) ? baseState.objetos : []),
@@ -1907,6 +2026,12 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   };
 
   const nextId = () => Math.max(0, ...mesas.map(m => m.id)) + 1;
+  const nextMesaNumber = () => {
+    const used = new Set(mesas.map((mesa) => String(mesa.numero || "").trim()).filter(Boolean));
+    let candidate = 1;
+    while (used.has(String(candidate))) candidate += 1;
+    return String(candidate);
+  };
   const nextItemId = (mesaId) => {
     const items = getCuentaItems(mesaId);
     return Math.max(0, ...items.map(i => i.id || 0)) + 1;
@@ -1953,8 +2078,8 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
           width: size.width,
           height: size.height,
           movingMesaId: mesa.id,
-          mesasSource: prev,
-          objetosSource: objetosPlano,
+          mesasSource: prev.filter((entry) => String(entry.sectorSalon || "salon") === sectorEditorId),
+          objetosSource: objetosEditor,
         });
         x = clamp(aligned.x, PLANO_PADDING, maxX);
         y = clamp(aligned.y, PLANO_PADDING, maxY);
@@ -1977,7 +2102,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       window.removeEventListener("pointerup", stopDragging);
       window.removeEventListener("pointercancel", stopDragging);
     };
-  }, [snapEnabled, objetosPlano, applyCenterAlignmentGuides, clearAlignGuides]);
+  }, [snapEnabled, objetosEditor, sectorEditorId, applyCenterAlignmentGuides, clearAlignGuides]);
 
   // Acciones mesas
   const agregarMesa = (formaNueva = "cuadrada") => {
@@ -1993,7 +2118,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       const stepY = 120;
       const cols = Math.max(1, Math.floor((planoWidth - PLANO_PADDING * 2) / stepX));
       const usedPositions = new Set(
-        mesas.map((m) => {
+        mesasEditor.map((m) => {
           const pos = getMesaPlanoPosition(m, planoWidth, planoHeight);
           return `${Math.round(pos.x / stepX)},${Math.round(pos.y / stepY)}`;
         })
@@ -2010,14 +2135,14 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       }
     } else {
       const cols = 4;
-      const usedPositions = new Set(mesas.map(m => `${m.x},${m.y}`));
+      const usedPositions = new Set(mesasEditor.map(m => `${m.x},${m.y}`));
       for (let row = 0; row < 20; row++) {
         for (let col = 0; col < cols; col++) {
           if (!usedPositions.has(`${col},${row}`)) { x = col; y = row; row = 20; break; }
         }
       }
     }
-    setMesas(prev => [...prev, { id, numero: String(id), x, y, sillas: sillasDefault, forma, estado: "libre", rotacion: 0, largoFactor: 1 }]);
+    setMesas(prev => [...prev, { id, numero: nextMesaNumber(), x, y, sillas: sillasDefault, forma, estado: "libre", rotacion: 0, largoFactor: 1, sectorSalon: sectorEditorId }]);
     setMesaEditando(id);
   };
 
@@ -2039,7 +2164,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     const x = clamp(snapToGrid(srcPos.x + SNAP_SIZE), PLANO_PADDING, maxX);
     const y = clamp(snapToGrid(srcPos.y + SNAP_SIZE), PLANO_PADDING, maxY);
     const idNuevo = nextId();
-    setMesas((prev) => [...prev, { ...src, id: idNuevo, numero: String(idNuevo), x, y, estado: "libre" }]);
+    setMesas((prev) => [...prev, { ...src, id: idNuevo, numero: nextMesaNumber(), x, y, estado: "libre" }]);
     setMesaEditando(idNuevo);
   };
 
@@ -2178,10 +2303,6 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         cargadoPor: String(item.cargadoPor || actorOwnerLabel || "").trim(),
         cargadoPorUsuario: String(item.cargadoPorUsuario || actorUsuarioKey || String(actor?.usuario || "").trim().toLowerCase()).trim().toLowerCase(),
         sector: normalizeMesaItemSector(item.sector, fallbackSector),
-        estadoCocina: normalizeCocinaEstado(item.estadoCocina),
-        enviadoCocinaAt: item.enviadoCocinaAt || "",
-        listoCocinaAt: item.listoCocinaAt || "",
-        entregadoAt: item.entregadoAt || "",
         ingredientes: Array.isArray(item.ingredientes) ? item.ingredientes : [],
         ingredientesQuitados: Array.isArray(item.ingredientesQuitados) ? item.ingredientesQuitados : [],
       };
@@ -2215,28 +2336,76 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       return { ...prev, [mesaId]: { ...cuenta, items: cuenta.items.filter(i => i.id !== itemId), actividad: [...(cuenta.actividad || []), createActividad("producto", `${removed?.nombre || "Producto"} eliminado`, actorOwnerLabel)].slice(-300) } };
     });
   };
-
-  const avanzarEstadoCocina = (mesaId, itemId) => {
-    if (!ensureMesaPermission(mesaId, "actualizar cocina")) return;
-    markLocalMesasMutation();
-    setCuentas((prev) => {
-      const cuenta = prev[mesaId];
-      if (!cuenta) return prev;
-      const item = cuenta.items.find((entry) => entry.id === itemId);
-      if (!item) return prev;
-      const currentIndex = COCINA_ESTADOS.findIndex((entry) => entry.id === normalizeCocinaEstado(item.estadoCocina));
-      const nextStatus = COCINA_ESTADOS[Math.min(currentIndex + 1, COCINA_ESTADOS.length - 1)].id;
-      const now = new Date().toISOString();
-      const items = cuenta.items.map((entry) => entry.id === itemId ? {
-        ...entry,
-        estadoCocina: nextStatus,
-        ...(nextStatus === "en_preparacion" ? { enviadoCocinaAt: now } : {}),
-        ...(nextStatus === "listo" ? { listoCocinaAt: now } : {}),
-        ...(nextStatus === "entregado" ? { entregadoAt: now } : {}),
-      } : entry);
-      const label = getCocinaEstado(nextStatus).label;
-      return { ...prev, [mesaId]: { ...cuenta, items, actividad: [...(cuenta.actividad || []), createActividad("cocina", `${item.nombre}: ${label}`, actorOwnerLabel)].slice(-300) } };
-    });
+  const updateMesaNumero = (id, rawNumero) => {
+    const numero = String(rawNumero || "").trim();
+    if (!numero) {
+      if (typeof notify === "function") notify("El número de mesa no puede quedar vacío.", "warning");
+      return false;
+    }
+    const duplicate = mesas.some((mesa) => mesa.id !== id && String(mesa.numero || "").trim().toLowerCase() === numero.toLowerCase());
+    if (duplicate) {
+      if (typeof notify === "function") notify(`Ya existe la mesa ${numero} en otro sector.`, "warning");
+      return false;
+    }
+    updateMesaLayout(id, { numero });
+    return true;
+  };
+  const agregarSectorSalon = () => {
+    const label = String(nuevoSectorNombre || "").trim().slice(0, 48);
+    if (!label) {
+      if (typeof notify === "function") notify("Escribí un nombre para el sector.", "warning");
+      return;
+    }
+    if (sectoresSalon.some((sector) => sector.label.toLowerCase() === label.toLowerCase())) {
+      if (typeof notify === "function") notify("Ya existe un sector con ese nombre.", "warning");
+      return;
+    }
+    const usedIds = new Set(sectoresSalon.map((sector) => sector.id));
+    const baseId = createSectorId(label, "sector");
+    let id = baseId;
+    let suffix = 2;
+    while (usedIds.has(id)) id = `${baseId}_${suffix++}`.slice(0, 40);
+    setSectoresSalon((prev) => [...prev, { id, label }]);
+    setSectorEditorId(id);
+    setNuevoSectorNombre("");
+    if (typeof notify === "function") notify(`Sector ${label} creado.`, "success");
+  };
+  const renombrarSectorSalon = (id, rawLabel) => {
+    const label = String(rawLabel || "").trim().slice(0, 48);
+    const current = sectoresSalon.find((sector) => sector.id === id);
+    if (!current) return false;
+    if (!label) {
+      if (typeof notify === "function") notify("El sector debe tener un nombre.", "warning");
+      return false;
+    }
+    if (current.label === label) return true;
+    if (sectoresSalon.some((sector) => sector.id !== id && sector.label.toLowerCase() === label.toLowerCase())) {
+      if (typeof notify === "function") notify("Ya existe un sector con ese nombre.", "warning");
+      return false;
+    }
+    setSectoresSalon((prev) => prev.map((sector) => sector.id === id ? { ...sector, label } : sector));
+    return true;
+  };
+  const eliminarSectorSalon = (id) => {
+    if (sectoresSalon.length <= 1) {
+      if (typeof notify === "function") notify("Debe quedar al menos un sector.", "warning");
+      return;
+    }
+    const current = sectoresSalon.find((sector) => sector.id === id);
+    const destination = sectoresSalon.find((sector) => sector.id !== id);
+    if (!current || !destination) return;
+    const tableCount = mesas.filter((mesa) => String(mesa.sectorSalon || "salon") === id).length;
+    const objectCount = objetosPlano.filter((objeto) => String(objeto.sectorSalon || "salon") === id).length;
+    const detail = tableCount || objectCount
+      ? ` Sus ${tableCount} mesa${tableCount === 1 ? "" : "s"} y ${objectCount} objeto${objectCount === 1 ? "" : "s"} pasarán a ${destination.label}.`
+      : "";
+    if (!window.confirm(`¿Eliminar el sector ${current.label}?${detail}`)) return;
+    setMesas((prev) => prev.map((mesa) => String(mesa.sectorSalon || "salon") === id ? { ...mesa, sectorSalon: destination.id } : mesa));
+    setObjetosPlano((prev) => prev.map((objeto) => String(objeto.sectorSalon || "salon") === id ? { ...objeto, sectorSalon: destination.id } : objeto));
+    setSectoresSalon((prev) => prev.filter((sector) => sector.id !== id));
+    if (sectorEditorId === id) setSectorEditorId(destination.id);
+    if (sectorSalonFiltro === id) setSectorSalonFiltro(destination.id);
+    if (typeof notify === "function") notify(`Sector ${current.label} eliminado.`, "success");
   };
 
   const updateObservacionItem = (mesaId, itemId, observacion) => {
@@ -2314,6 +2483,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       historial: nextHistorial,
       objetos: currentState.objetos || [],
       plano: currentState.plano || { width: planoWidth, height: planoHeight },
+      sectores: currentState.sectores || sectoresSalon,
     });
     markLocalMesasMutation();
     setMesas(nextMesas);
@@ -2383,6 +2553,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       historial: nextHistorial,
       objetos: currentState.objetos || [],
       plano: currentState.plano || { width: planoWidth, height: planoHeight },
+      sectores: currentState.sectores || sectoresSalon,
     });
     markLocalMesasMutation();
     setMesas(nextMesas);
@@ -3221,11 +3392,6 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   const mesasOcupadas = mesas.filter(m => getMesaEstado(m) === "ocupada").length;
   const mesasLibres = mesas.filter(m => getMesaEstado(m) === "libre").length;
   const mesasSucias = mesas.filter(m => getMesaEstado(m) === "sucia").length;
-  const cocinaResumen = useMemo(() => Object.values(cuentas).flatMap((cuenta) => cuenta?.items || []).reduce((acc, item) => {
-    const estado = normalizeCocinaEstado(item?.estadoCocina);
-    acc[estado] = (acc[estado] || 0) + Number(item?.qty || 0);
-    return acc;
-  }, { pendiente: 0, en_preparacion: 0, listo: 0, entregado: 0 }), [cuentas]);
   const mesasDemoradas = useMemo(() => Object.entries(cuentas).filter(([, cuenta]) => {
     const openedAt = new Date(cuenta?.abiertaEn || 0).getTime();
     return Number.isFinite(openedAt) && Date.now() - openedAt >= 75 * 60 * 1000;
@@ -3256,6 +3422,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     return Number.isFinite(time) && time >= Date.now() && time - Date.now() <= 2 * 60 * 60 * 1000;
   }), [mesasReservadas]);
   const mesasVisibles = useMemo(() => sectorSalonFiltro === "todos" ? mesas : mesas.filter((mesa) => String(mesa.sectorSalon || "salon") === sectorSalonFiltro), [mesas, sectorSalonFiltro]);
+  const objetosVisibles = useMemo(() => sectorSalonFiltro === "todos" ? objetosPlano : objetosPlano.filter((objeto) => String(objeto.sectorSalon || "salon") === sectorSalonFiltro), [objetosPlano, sectorSalonFiltro]);
   const historialHoy = historial.filter(h => {
     if (isHistorialCancelado(h)) return false;
     const d = new Date(h.cerradaEn);
@@ -3310,11 +3477,6 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   const mesaEditandoObj = mesas.find(m => m.id === mesaEditando) || null;
   const cuentaActiva = mesaActiva ? cuentas[mesaActiva] : null;
   const formatMoney = (v) => Number(v || 0).toLocaleString("es-AR");
-  const renderCocinaControl = (item) => {
-    const estado = getCocinaEstado(item?.estadoCocina);
-    const finalizado = estado.id === "entregado";
-    return <button type="button" onClick={() => avanzarEstadoCocina(mesaActiva, item.id)} disabled={finalizado} title={finalizado ? "Producto entregado" : "Avanzar estado de cocina"} style={{ marginTop: 6, minHeight: 30, padding: "4px 9px", borderRadius: 999, border: `1px solid ${estado.color}55`, background: estado.bg, color: estado.color, fontSize: 10.5, fontWeight: 850, cursor: finalizado ? "default" : "pointer" }}>{estado.label}{finalizado ? "" : " →"}</button>;
-  };
   const personalizacionLimite = parsePositiveInt(personalizandoItem?.maxIngredientes);
   const personalizacionMinimo = parsePositiveInt(personalizandoItem?.minIngredientes);
   const seleccionadosPersonalizacion = personalizandoItem
@@ -3474,6 +3636,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       historial: nextHistorial,
       objetos: currentState.objetos || [],
       plano: currentState.plano || { width: planoWidth, height: planoHeight },
+      sectores: currentState.sectores || sectoresSalon,
     });
     markLocalMesasMutation();
     setHistorial(nextHistorial);
@@ -3531,6 +3694,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       historial: nextHistorial,
       objetos: currentState.objetos || [],
       plano: currentState.plano || { width: planoWidth, height: planoHeight },
+      sectores: currentState.sectores || sectoresSalon,
     });
     markLocalMesasMutation();
     setMesas(nextMesas);
@@ -3637,8 +3801,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   >
     Modo offline: podes seguir trabajando. {hasPendingOfflineSync ? "Los cambios se sincronizaran automaticamente cuando vuelva la conexion." : "Se esta usando la informacion guardada en este dispositivo."}
   </div> : null;
-  const serviceAlerts = (cocinaResumen.listo > 0 || mesasDemoradas.length > 0 || reservasProximas.length > 0) ? <div role="status" style={{ padding: "10px 12px", borderRadius: 11, border: "1px solid #C9DCF8", background: "#F3F8FF", color: "#244F91", fontSize: 12, fontWeight: 750, display: "flex", gap: 12, flexWrap: "wrap" }}>
-    {cocinaResumen.listo > 0 && <span>{cocinaResumen.listo} producto{cocinaResumen.listo === 1 ? "" : "s"} listo{cocinaResumen.listo === 1 ? "" : "s"} para entregar</span>}
+  const serviceAlerts = (mesasDemoradas.length > 0 || reservasProximas.length > 0) ? <div role="status" style={{ padding: "10px 12px", borderRadius: 11, border: "1px solid #C9DCF8", background: "#F3F8FF", color: "#244F91", fontSize: 12, fontWeight: 750, display: "flex", gap: 12, flexWrap: "wrap" }}>
     {mesasDemoradas.length > 0 && <span>{mesasDemoradas.length} mesa{mesasDemoradas.length === 1 ? "" : "s"} con más de 75 minutos</span>}
     {reservasProximas.length > 0 && <span>{reservasProximas.length} reserva{reservasProximas.length === 1 ? "" : "s"} en las próximas 2 horas</span>}
   </div> : null;
@@ -3841,7 +4004,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       handleEditorPanStart(e);
     };
     const resetZoom = () => {
-      setEditorZoom(1);
+      setEditorZoom(getEditorInitialZoom());
       editorPanRef.current = { x: 0, y: 0 };
     };
     const agregarObjeto = (tipo) => {
@@ -3849,7 +4012,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       if (!def) return;
       const id = `obj_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
       const base = String(def.label || "Objeto").trim();
-      const nextNumber = (objetosPlano || []).reduce((max, obj) => {
+      const nextNumber = objetosEditor.reduce((max, obj) => {
         if (String(obj?.tipo || "") !== tipo) return max;
         const label = String(obj?.label || "").trim();
         const re = new RegExp(`^${base}\\s+(\\d+)$`, "i");
@@ -3861,7 +4024,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         id, tipo, label: `${base} ${nextNumber}`,
         x: snapToGrid(planoWidth / 2 - def.defaultW / 2),
         y: snapToGrid(planoHeight / 2 - def.defaultH / 2),
-        width: def.defaultW, height: def.defaultH,
+        width: def.defaultW, height: def.defaultH, sectorSalon: sectorEditorId,
       }]);
       setObjetosSeleccionados([id]);
       setObjetoEditando(id);
@@ -3872,6 +4035,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       mesas,
       cuentas,
       historial,
+      sectores: sectoresSalon,
       objetos: Array.isArray(objetosPlano) ? objetosPlano : [],
       plano: {
         width: clamp(Number(planoWidth) || PLANO_DEFAULT_WIDTH, PLANO_MIN_WIDTH, PLANO_MAX_WIDTH),
@@ -3923,6 +4087,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       layoutEditBaseRef.current = serverState;
       // Aplicar posiciones ajustadas por el servidor (clamping al plano)
       setMesas(serverState.mesas);
+      setSectoresSalon(serverState.sectores);
       setObjetosPlano(serverState.objetos);
       if (serverState.plano) {
         setPlanoWidth(serverState.plano.width);
@@ -3959,51 +4124,46 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       ? clamp(contextMenu.y, 8, Math.max(8, viewportHeight - contextMenuHeight - 8))
       : 8;
     return <>{overlays}
+      {sectoresManagerOpen && <div role="dialog" aria-modal="true" aria-labelledby="sectores-manager-title" style={{ position: "fixed", inset: 0, zIndex: 4200, background: "rgba(15,23,42,.58)", display: "flex", alignItems: isDesktop ? "center" : "flex-end", justifyContent: "center", padding: isDesktop ? 20 : 0 }}>
+        <div style={{ ...S.card, width: isDesktop ? "min(620px, 100%)" : "100%", maxHeight: isDesktop ? "85vh" : "90vh", padding: 0, borderRadius: isDesktop ? 20 : "20px 20px 0 0", overflow: "hidden", display: "flex", flexDirection: "column" }}>
+          <div style={{ padding: "17px 18px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, borderBottom: "1px solid var(--color-border-tertiary)" }}>
+            <div><div id="sectores-manager-title" style={{ fontSize: 18, fontWeight: 850 }}>Administrar sectores</div><div style={{ marginTop: 3, fontSize: 12, color: "var(--color-text-secondary)" }}>Cada sector tiene su propio layout. Los números de mesa son únicos en todo el comercio.</div></div>
+            <button type="button" aria-label="Cerrar sectores" onClick={() => setSectoresManagerOpen(false)} style={{ width: 38, height: 38, border: 0, borderRadius: 11, background: "var(--color-background-secondary)", color: "var(--color-text-primary)", cursor: "pointer", fontSize: 20 }}>×</button>
+          </div>
+          <div style={{ padding: 16, overflowY: "auto", display: "grid", gap: 10 }}>
+            {sectoresSalon.map((sector) => {
+              const tableCount = mesas.filter((mesa) => String(mesa.sectorSalon || "salon") === sector.id).length;
+              const isActive = sector.id === sectorEditorId;
+              return <div key={sector.id} style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", padding: "10px 11px", border: `1px solid ${isActive ? "#93C5FD" : "var(--color-border-tertiary)"}`, background: isActive ? "#EFF6FF" : "var(--color-background-primary)", borderRadius: 12 }}>
+                <input key={`${sector.id}-${sector.label}`} defaultValue={sector.label} aria-label={`Nombre del sector ${sector.label}`} onBlur={(event) => { if (!renombrarSectorSalon(sector.id, event.target.value)) event.target.value = sector.label; }} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} style={{ minWidth: 170, flex: "1 1 220px", fontWeight: 750 }} />
+                <span style={{ fontSize: 11.5, color: "var(--color-text-secondary)", whiteSpace: "nowrap" }}>{tableCount} mesa{tableCount === 1 ? "" : "s"}{isActive ? " · editando" : ""}</span>
+                <Btn small danger ghost disabled={sectoresSalon.length <= 1} onClick={() => eliminarSectorSalon(sector.id)}>Eliminar</Btn>
+              </div>;
+            })}
+            <div style={{ display: "grid", gridTemplateColumns: isDesktop ? "minmax(0, 1fr) auto" : "1fr", gap: 8, padding: 12, marginTop: 2, borderRadius: 12, background: "var(--color-background-secondary)" }}>
+              <input value={nuevoSectorNombre} onChange={(event) => setNuevoSectorNombre(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") agregarSectorSalon(); }} placeholder="Ej: Terraza" aria-label="Nombre del nuevo sector" />
+              <Btn small primary onClick={agregarSectorSalon}>Crear sector</Btn>
+            </div>
+            <Btn small onClick={() => setSectoresManagerOpen(false)} style={{ justifySelf: "end", marginTop: 4 }}>Listo</Btn>
+          </div>
+        </div>
+      </div>}
       <div style={{ display: "flex", flexDirection: "column", height: "100vh", overflow: "hidden", position: "relative" }}>
         {connectionBanner && <div style={{ padding: "8px 12px 0", flexShrink: 0 }}>{connectionBanner}</div>}
-        {/* Toolbar */}
-        <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 16px", borderBottom: "1px solid var(--color-border-tertiary)", background: "var(--color-background-secondary)", flexShrink: 0, flexWrap: "wrap" }}>
-          <Btn small onClick={volverDesdeEditor}>Volver</Btn>
-          <div style={{ fontWeight: 600, fontSize: 16 }}>Layout</div>
-          <div style={{ width: 1, height: 20, background: "var(--color-border-tertiary)" }} />
-          <Btn small onClick={resetZoom} title="Resetear zoom">Reset</Btn>
-          <span style={{ fontSize: 12, color: "var(--color-text-secondary)", minWidth: 45 }}>{Math.round(editorZoom * 100)}%</span>
-          <Btn small onClick={() => setEditorZoom(z => Math.min(z + 0.25, 3))}>+</Btn>
-          <Btn small onClick={() => setEditorZoom(z => Math.max(z - 0.25, 0.25))}>-</Btn>
-          <div style={{ width: 1, height: 20, background: "var(--color-border-tertiary)" }} />
-          <Btn small onClick={() => setShowSizePanel(p => !p)} title="Cambiar tamano del plano">Tamano</Btn>
-          <span style={{ fontSize: 11, color: "var(--color-text-secondary)" }}>{planoWidth}x{planoHeight}</span>
-          <Btn small onClick={() => setSnapEnabled((v) => !v)} title="Activar o desactivar snap de grilla">
-            Snap: {snapEnabled ? "ON" : "OFF"}
-          </Btn>
-          <Btn small onClick={descartarCambiosLayout} disabled={!layoutHasUnsavedChanges || layoutSaveState === "saving"}>
-            Descartar
-          </Btn>
-          <Btn small primary onClick={guardarCambiosLayout} disabled={!layoutHasUnsavedChanges || layoutSaveState === "saving"}>
-            {layoutSaveState === "saving"
-              ? <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                  <span style={{ width: 14, height: 14, border: "2px solid rgba(255,255,255,0.3)", borderTopColor: "#fff", borderRadius: "50%", animation: "spin 0.7s linear infinite", flexShrink: 0 }} />
-                  Guardando...
-                </span>
-              : "Guardar cambios"}
-          </Btn>
-          <div style={{ width: 1, height: 20, background: "var(--color-border-tertiary)" }} />
-          <div style={{ position: "relative" }}>
-            <Btn small onClick={() => setShowObjetosMenu(p => !p)}>+ Objeto</Btn>
-            {showObjetosMenu && <div style={{ position: "absolute", top: "100%", left: 0, marginTop: 4, background: "#fff", borderRadius: 10, boxShadow: "0 8px 32px rgba(0,0,0,0.18)", border: "1px solid #e2e8f0", padding: 6, zIndex: 200, minWidth: 160 }}>
-              {OBJETOS_PLANO_TIPOS.map(t => (
-                <button key={t.id} onClick={() => agregarObjeto(t.id)} style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", padding: "7px 10px", border: "none", background: "none", cursor: "pointer", borderRadius: 6, fontSize: 13, color: "#1e293b", textAlign: "left" }}
-                  onMouseEnter={e => e.currentTarget.style.background = "#f1f5f9"}
-                  onMouseLeave={e => e.currentTarget.style.background = "none"}
-                >
-                  <span style={{ width: 22, height: 22, borderRadius: 5, background: t.bg, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, color: "#fff" }}>{t.icon}</span>
-                  {t.label}
-                </button>
-              ))}
-            </div>}
-          </div>
-          <div style={{ flex: 1 }} />
-          <div style={{
+        {/* Toolbar: navegación y guardado arriba, herramientas abajo. */}
+        <div style={{ borderBottom: "1px solid var(--color-border-tertiary)", background: "var(--color-background-secondary)", flexShrink: 0 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, padding: isDesktop ? "10px 16px 8px" : "8px 10px", flexWrap: "wrap" }}>
+            <Btn small onClick={volverDesdeEditor}>Volver</Btn>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontWeight: 850, fontSize: 15, lineHeight: 1.15 }}>Editar salón</div>
+              <div style={{ fontSize: 10.5, color: "var(--color-text-secondary)", marginTop: 2 }}>{mesasEditor.length} mesa{mesasEditor.length === 1 ? "" : "s"} en este sector</div>
+            </div>
+            <select value={sectorEditorId} onChange={(event) => setSectorEditorId(event.target.value)} aria-label="Layout a editar" style={{ minHeight: 38, minWidth: isDesktop ? 170 : 135, flex: isDesktop ? "0 0 auto" : "1 1 135px", fontWeight: 800 }}>
+              {sectoresSalon.map((sector) => <option key={sector.id} value={sector.id}>{sector.label}</option>)}
+            </select>
+            <Btn small onClick={() => setSectoresManagerOpen(true)}>Administrar sectores</Btn>
+            <div style={{ flex: "1 1 12px" }} />
+            <div style={{
             fontSize: 11,
             padding: "4px 8px",
             borderRadius: 999,
@@ -4023,26 +4183,54 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
                 : layoutSaveState === "error" ? "#FEF2F2"
                   : layoutSaveState === "retrying" ? "#FFFBEB"
                     : "#F8FAFC",
-          }}>
+            whiteSpace: "nowrap",
+          }} aria-live="polite">
             {layoutSaveState === "saved" ? `Guardado${layoutSavedAt ? ` ${formatHoraCorta(layoutSavedAt)}` : ""}` :
               layoutSaveState === "saving" ? "Guardando..." :
-                layoutSaveState === "retrying" ? "Error de red, reintentando..." :
-                  layoutSaveState === "error" ? "Error al guardar" :
+              layoutSaveState === "retrying" ? "Error de red, reintentando..." :
+              layoutSaveState === "error" ? "Error al guardar" :
                     layoutHasUnsavedChanges ? "Cambios sin guardar" : "Sin cambios"}
+            </div>
+            <Btn small onClick={descartarCambiosLayout} disabled={!layoutHasUnsavedChanges || layoutSaveState === "saving"}>Descartar</Btn>
+            <Btn small primary onClick={guardarCambiosLayout} disabled={!layoutHasUnsavedChanges || layoutSaveState === "saving"}>
+              {layoutSaveState === "saving"
+                ? <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                    <span style={{ width: 14, height: 14, border: "2px solid rgba(255,255,255,0.3)", borderTopColor: "#fff", borderRadius: "50%", animation: "spin 0.7s linear infinite", flexShrink: 0 }} />
+                    Guardando...
+                  </span>
+                : "Guardar"}
+            </Btn>
           </div>
-          {objetosSeleccionados.length > 1 && (
-            <div style={{ fontSize: 11, color: "#1e3a8a", background: "#dbeafe", border: "1px solid #93c5fd", borderRadius: 999, padding: "4px 8px" }}>
-              {objetosSeleccionados.length} objetos seleccionados
+          <div style={{ display: "flex", alignItems: "center", gap: 7, padding: isDesktop ? "0 16px 10px" : "0 10px 9px", overflowX: "auto", scrollbarWidth: "thin" }}>
+            <Btn small primary onClick={() => agregarMesa("cuadrada")}>+ Mesa</Btn>
+            <Btn small onClick={() => agregarMesa("banqueta")}>+ Banqueta</Btn>
+            <Btn small onClick={() => agregarMesa("silla")}>+ Silla</Btn>
+            <div style={{ position: "relative" }}>
+              <Btn small onClick={() => setShowObjetosMenu(p => !p)}>+ Objeto</Btn>
+              {showObjetosMenu && <div style={{ position: "fixed", top: isDesktop ? 102 : 138, left: isDesktop ? 270 : 10, background: "#fff", borderRadius: 12, boxShadow: "0 12px 32px rgba(15,23,42,.2)", border: "1px solid #dbe2ea", padding: 6, zIndex: 4300, minWidth: 180 }}>
+                {OBJETOS_PLANO_TIPOS.map(t => (
+                  <button key={t.id} onClick={() => agregarObjeto(t.id)} style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", minHeight: 38, padding: "7px 10px", border: "none", background: "none", cursor: "pointer", borderRadius: 8, fontSize: 13, color: "#1e293b", textAlign: "left" }}
+                    onMouseEnter={e => e.currentTarget.style.background = "#f1f5f9"}
+                    onMouseLeave={e => e.currentTarget.style.background = "none"}
+                  >
+                    <span style={{ width: 22, height: 22, borderRadius: 5, background: t.bg, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, color: "#fff" }}>{t.icon}</span>
+                    {t.label}
+                  </button>
+                ))}
+              </div>}
             </div>
-          )}
-          {objetosColisionando.size > 0 && (
-            <div style={{ fontSize: 11, color: "#991b1b", background: "#fef2f2", border: "1px solid #fecaca", borderRadius: 999, padding: "4px 8px" }}>
-              Colision: {objetosColisionando.size} objeto(s)
-            </div>
-          )}
-          <Btn small primary onClick={() => agregarMesa("cuadrada")}>+ Mesa</Btn>
-          <Btn small onClick={() => agregarMesa("banqueta")}>+ Banqueta</Btn>
-          <Btn small onClick={() => agregarMesa("silla")}>+ Silla</Btn>
+            <div aria-hidden="true" style={{ width: 1, height: 24, background: "var(--color-border-tertiary)", flexShrink: 0 }} />
+            <span style={{ fontSize: 11, fontWeight: 800, color: "var(--color-text-secondary)", whiteSpace: "nowrap" }}>Vista</span>
+            <Btn small onClick={() => setEditorZoom(z => Math.max(z - 0.25, 0.25))} aria-label="Alejar plano">−</Btn>
+            <span style={{ fontSize: 12, color: "var(--color-text-secondary)", minWidth: 42, textAlign: "center" }}>{Math.round(editorZoom * 100)}%</span>
+            <Btn small onClick={() => setEditorZoom(z => Math.min(z + 0.25, 3))} aria-label="Acercar plano">+</Btn>
+            <Btn small onClick={resetZoom} title="Centrar y restablecer zoom">Centrar</Btn>
+            <Btn small onClick={() => setShowSizePanel(p => !p)} title="Cambiar tamaño del plano">Tamaño</Btn>
+            <span style={{ fontSize: 11, color: "var(--color-text-secondary)", whiteSpace: "nowrap" }}>{planoWidth} × {planoHeight}</span>
+            <Btn small onClick={() => setSnapEnabled((v) => !v)} title="Alinear elementos a la grilla">Grilla: {snapEnabled ? "Sí" : "No"}</Btn>
+            {objetosSeleccionados.length > 1 && <span style={{ fontSize: 11, color: "#1e3a8a", background: "#dbeafe", border: "1px solid #93c5fd", borderRadius: 999, padding: "4px 8px", whiteSpace: "nowrap" }}>{objetosSeleccionados.length} seleccionados</span>}
+            {objetosColisionando.size > 0 && <span style={{ fontSize: 11, color: "#991b1b", background: "#fef2f2", border: "1px solid #fecaca", borderRadius: 999, padding: "4px 8px", whiteSpace: "nowrap" }}>Superposición: {objetosColisionando.size}</span>}
+          </div>
         </div>
         {/* Size panel */}
         {showSizePanel && <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 16px", borderBottom: "1px solid var(--color-border-tertiary)", background: "#f8fafc", flexShrink: 0, flexWrap: "wrap" }}>
@@ -4092,8 +4280,17 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
             {alignGuides.y != null && (
               <div style={{ position: "absolute", left: 0, top: alignGuides.y, width: "100%", height: 1, background: "#ef4444", opacity: 0.85, pointerEvents: "none" }} />
             )}
+            {mesasEditor.length === 0 && objetosEditor.length === 0 && (
+              <div style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", pointerEvents: "none", zIndex: 2 }}>
+                <div style={{ width: "min(340px, calc(100% - 32px))", padding: "22px 20px", border: "1px dashed #93C5FD", borderRadius: 16, background: "rgba(239,246,255,.94)", textAlign: "center", boxShadow: "0 12px 28px rgba(37,99,235,.08)" }}>
+                  <div style={{ width: 42, height: 42, margin: "0 auto 10px", borderRadius: 13, display: "grid", placeItems: "center", background: "#DBEAFE", color: "#1D4ED8", fontWeight: 900 }}>+</div>
+                  <div style={{ fontWeight: 850, color: "#172554" }}>Este sector todavía está vacío</div>
+                  <div style={{ marginTop: 5, fontSize: 12, lineHeight: 1.5, color: "#475569" }}>Usá “+ Mesa” o “+ Objeto” para armar el plano de {sectoresSalon.find((sector) => sector.id === sectorEditorId)?.label || "este sector"}.</div>
+                </div>
+              </div>
+            )}
             {/* Objetos del plano */}
-            {objetosPlano.map((obj) => {
+            {objetosEditor.map((obj) => {
               const isObjEditing = objetoEditando === obj.id;
               const isObjSelected = objetosSeleccionados.includes(obj.id);
               const isObjColisionando = objetosColisionando.has(obj.id);
@@ -4147,7 +4344,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
                     const selectedIds = objetosSeleccionados.includes(obj.id)
                       ? objetosSeleccionados
                       : [obj.id];
-                    const startPositions = (objetosPlano || [])
+                    const startPositions = objetosEditor
                       .filter((item) => selectedIds.includes(item.id))
                       .map((item) => ({
                         id: item.id,
@@ -4199,26 +4396,26 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
               );
             })}
             {/* Mesas */}
-            {mesas.map((mesa) => {
+            {mesasEditor.map((mesa) => {
               const pos = getMesaPlanoPosition(mesa, planoWidth, planoHeight);
               const size = getMesaVisualSize(mesa);
               const isEditing = mesaEditando === mesa.id;
               const isDragging = dragMesaRef.current?.id === mesa.id;
               return (
-                <div key={mesa.id} style={{
+                <div key={mesa.id} role="button" tabIndex={0} aria-label={`Editar mesa ${mesa.numero} del sector ${sectoresSalon.find((sector) => sector.id === sectorEditorId)?.label || "actual"}`} style={{
                   position: "absolute",
                   left: pos.x,
                   top: pos.y,
                   width: size.width,
                   height: size.height,
-                  background: isEditing ? "#DBEAFE" : "#E8F5E9",
-                  border: `2px solid ${isEditing ? "#3B82F6" : ESTADOS_MESA.libre.color}`,
-                  borderRadius: size.borderRadius,
+                  background: "transparent",
+                  border: 0,
+                  borderRadius: 0,
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
                   cursor: "move",
-                  boxShadow: isEditing ? "0 0 0 3px rgba(59,130,246,0.3)" : isDragging ? "0 4px 12px rgba(0,0,0,0.15)" : "0 2px 4px rgba(0,0,0,0.08)",
+                  boxShadow: "none",
                   fontWeight: 700,
                   fontSize: size.width > 90 ? 18 : 14,
                   color: isEditing ? "#1D4ED8" : ESTADOS_MESA.libre.color,
@@ -4244,22 +4441,29 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
                     }
                     setMesaEditando(mesa.id);
                   }}
+                  onKeyDown={(e) => {
+                    if (e.key !== "Enter" && e.key !== " ") return;
+                    e.preventDefault();
+                    setObjetoEditando(null);
+                    setObjetosSeleccionados([]);
+                    setMesaEditando(mesa.id);
+                  }}
                   onContextMenu={(e) => abrirMenuContextual(e, { type: "mesa", id: mesa.id })}
                 >
-                  {mesa.numero}
+                  <MesaPlanoSvg mesa={mesa} stroke={isEditing ? "#2563EB" : ESTADOS_MESA.libre.color} fill={isEditing ? "#DBEAFE" : "#F0FDF4"} textColor={isEditing ? "#1D4ED8" : ESTADOS_MESA.libre.color} selected={isEditing || isDragging} />
                 </div>
               );
             })}
           </div>
           {/* Instrucciones */}
-          <div style={{ position: "absolute", bottom: 12, left: 12, fontSize: 11, color: "#64748b", background: "rgba(255,255,255,0.9)", padding: "6px 10px", borderRadius: 6 }}>
+          {isDesktop && <div style={{ position: "absolute", bottom: 12, left: 12, fontSize: 11, color: "#64748b", background: "rgba(255,255,255,0.92)", padding: "6px 10px", borderRadius: 8, border: "1px solid #e2e8f0" }}>
             Zoom al puntero con rueda | Shift+click multi-seleccion | Ctrl+drag para mover vista | Snap {snapEnabled ? "ON" : "OFF"} | Guias rojas al alinear
-          </div>
+          </div>}
           {/* Minimapa */}
-          <div style={{ position: "absolute", bottom: 12, right: 12, width: 160, height: 100, background: "#fff", borderRadius: 8, border: "1px solid #e2e8f0", boxShadow: "0 2px 8px rgba(0,0,0,0.1)", overflow: "hidden", padding: 4 }}>
+          {isDesktop && <div style={{ position: "absolute", bottom: 12, right: 12, width: 160, height: 100, background: "#fff", borderRadius: 8, border: "1px solid #e2e8f0", boxShadow: "0 2px 8px rgba(0,0,0,0.1)", overflow: "hidden", padding: 4 }}>
             <div style={{ fontSize: 9, color: "#64748b", marginBottom: 2, fontWeight: 600 }}>MINIMAPA</div>
             <div style={{ position: "relative", width: "100%", height: "calc(100% - 12px)", background: "#f8fafc", borderRadius: 4 }}>
-              {mesas.map((mesa) => {
+              {mesasEditor.map((mesa) => {
                 const pos = getMesaPlanoPosition(mesa, planoWidth, planoHeight);
                 const size = getMesaVisualSize(mesa);
                 return (
@@ -4274,7 +4478,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
                   }} />
                 );
               })}
-              {objetosPlano.map((obj) => (
+              {objetosEditor.map((obj) => (
                 <div key={obj.id} style={{
                   position: "absolute",
                   left: (obj.x / planoWidth) * 100 + "%",
@@ -4296,7 +4500,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
                 pointerEvents: "none",
               }} />
             </div>
-          </div>
+          </div>}
           {contextMenu && (
             <div
               style={{
@@ -4452,22 +4656,27 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
           return (
             <div style={{
               position: "absolute",
-              right: 12,
-              top: showSizePanel ? 120 : 70,
-              width: 240,
+              right: isDesktop ? 12 : 0,
+              left: isDesktop ? "auto" : 0,
+              top: isDesktop ? (showSizePanel ? 132 : 112) : "auto",
+              bottom: isDesktop ? "auto" : 0,
+              width: isDesktop ? 260 : "auto",
               background: "#fff",
-              borderRadius: 12,
-              boxShadow: "0 4px 24px rgba(0,0,0,0.15)",
+              borderRadius: isDesktop ? 14 : "18px 18px 0 0",
+              boxShadow: "0 8px 30px rgba(15,23,42,0.2)",
               padding: 16,
               zIndex: 100,
-              maxHeight: "calc(100vh - 160px)",
+              maxHeight: isDesktop ? "calc(100vh - 150px)" : "min(62vh, 520px)",
               overflowY: "auto",
             }}>
-              <div style={{ fontWeight: 600, marginBottom: 12 }}>Editar Mesa {mesaObj.numero}</div>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 12 }}>
+                <div><div style={{ fontWeight: 850 }}>Editar mesa {mesaObj.numero}</div><div style={{ marginTop: 2, fontSize: 10.5, color: "#64748b" }}>{sectoresSalon.find((sector) => sector.id === mesaObj.sectorSalon)?.label || "Sector"}</div></div>
+                <button type="button" aria-label="Cerrar edición de mesa" onClick={() => setMesaEditando(null)} style={{ width: 38, height: 38, border: 0, borderRadius: 10, background: "#f1f5f9", color: "#334155", cursor: "pointer", fontSize: 20 }}>×</button>
+              </div>
               <div style={{ display: "grid", gap: 10 }}>
                 <div>
-                  <label style={{ fontSize: 11, color: "#64748b" }}>Numero</label>
-                  <input value={mesaObj.numero} onChange={e => updateMesaLayout(mesaObj.id, { numero: e.target.value })} style={{ width: "100%", padding: "6px 8px", border: "1px solid #e2e8f0", borderRadius: 6, boxSizing: "border-box" }} />
+                  <label style={{ fontSize: 11, color: "#64748b" }}>Número</label>
+                  <input aria-label="Número de mesa" key={`${mesaObj.id}-${mesaObj.numero}`} defaultValue={mesaObj.numero} onBlur={e => { if (!updateMesaNumero(mesaObj.id, e.target.value)) e.target.value = mesaObj.numero; }} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} style={{ width: "100%", padding: "6px 8px", border: "1px solid #e2e8f0", borderRadius: 6, boxSizing: "border-box" }} />
                 </div>
                 <div>
                   <label style={{ fontSize: 11, color: "#64748b" }}>Sillas</label>
@@ -4478,21 +4687,21 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
                       style={{ width: "100%", padding: "6px 8px", border: "1px solid #e2e8f0", borderRadius: 6, boxSizing: "border-box", background: "#f8fafc", color: "#64748b" }}
                     />
                   ) : (
-                    <select value={mesaObj.sillas} onChange={e => updateMesaLayout(mesaObj.id, { sillas: Number(e.target.value) })} style={{ width: "100%", padding: "6px 8px", border: "1px solid #e2e8f0", borderRadius: 6 }}>
+                    <select aria-label="Cantidad de sillas" value={mesaObj.sillas} onChange={e => updateMesaLayout(mesaObj.id, { sillas: Number(e.target.value) })} style={{ width: "100%", padding: "6px 8px", border: "1px solid #e2e8f0", borderRadius: 6 }}>
                       {[1,2,3,4,5,6,7,8,10,12].map(n => <option key={n} value={n}>{n} sillas</option>)}
                     </select>
                   )}
                 </div>
                 <div>
                   <label style={{ fontSize: 11, color: "#64748b" }}>Forma</label>
-                  <select value={mesaObj.forma} onChange={e => updateMesaLayout(mesaObj.id, { forma: e.target.value })} style={{ width: "100%", padding: "6px 8px", border: "1px solid #e2e8f0", borderRadius: 6 }}>
+                  <select aria-label="Forma de mesa" value={mesaObj.forma} onChange={e => updateMesaLayout(mesaObj.id, { forma: e.target.value })} style={{ width: "100%", padding: "6px 8px", border: "1px solid #e2e8f0", borderRadius: 6 }}>
                     {FORMAS.map(f => <option key={f.id} value={f.id}>{f.label}</option>)}
                   </select>
                 </div>
                 <div>
                   <label style={{ fontSize: 11, color: "#64748b" }}>Sector</label>
-                  <select value={mesaObj.sectorSalon || "salon"} onChange={e => updateMesaLayout(mesaObj.id, { sectorSalon: e.target.value })} style={{ width: "100%", padding: "6px 8px", border: "1px solid #e2e8f0", borderRadius: 6 }}>
-                    {SALON_SECTORES.map((sector) => <option key={sector.id} value={sector.id}>{sector.label}</option>)}
+                  <select aria-label="Sector de la mesa" value={mesaObj.sectorSalon || "salon"} onChange={e => { const nextSector = e.target.value; updateMesaLayout(mesaObj.id, { sectorSalon: nextSector }); setMesaEditando(null); if (typeof notify === "function") notify(`Mesa ${mesaObj.numero} movida a ${sectoresSalon.find((sector) => sector.id === nextSector)?.label || "otro sector"}.`, "success"); }} style={{ width: "100%", padding: "6px 8px", border: "1px solid #e2e8f0", borderRadius: 6 }}>
+                    {sectoresSalon.map((sector) => <option key={sector.id} value={sector.id}>{sector.label}</option>)}
                   </select>
                 </div>
                 {mesaObj.forma === "rectangular" && (
@@ -4552,18 +4761,23 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
           return (
             <div style={{
               position: "absolute",
-              right: 12,
-              top: showSizePanel ? 120 : 70,
-              width: 240,
+              right: isDesktop ? 12 : 0,
+              left: isDesktop ? "auto" : 0,
+              top: isDesktop ? (showSizePanel ? 132 : 112) : "auto",
+              bottom: isDesktop ? "auto" : 0,
+              width: isDesktop ? 260 : "auto",
               background: "#fff",
-              borderRadius: 12,
-              boxShadow: "0 4px 24px rgba(0,0,0,0.15)",
+              borderRadius: isDesktop ? 14 : "18px 18px 0 0",
+              boxShadow: "0 8px 30px rgba(15,23,42,0.2)",
               padding: 16,
               zIndex: 100,
+              maxHeight: isDesktop ? "calc(100vh - 150px)" : "min(62vh, 520px)",
+              overflowY: "auto",
             }}>
               <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
                 {tipoDef && <span style={{ width: 24, height: 24, borderRadius: 5, background: tipoDef.bg, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, color: "#fff" }}>{tipoDef.icon}</span>}
-                <div style={{ fontWeight: 600 }}>Editar {obj.label || obj.tipo}</div>
+                <div style={{ fontWeight: 850, flex: 1 }}>Editar {obj.label || obj.tipo}</div>
+                <button type="button" aria-label="Cerrar edición de objeto" onClick={() => { setObjetoEditando(null); setObjetosSeleccionados([]); }} style={{ width: 38, height: 38, border: 0, borderRadius: 10, background: "#f1f5f9", color: "#334155", cursor: "pointer", fontSize: 20 }}>×</button>
               </div>
               <div style={{ display: "grid", gap: 10 }}>
                 <div>
@@ -4583,8 +4797,14 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
                     {OBJETOS_PLANO_TIPOS.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
                   </select>
                 </div>
+                <div>
+                  <label style={{ fontSize: 11, color: "#64748b" }}>Sector</label>
+                  <select value={obj.sectorSalon || sectorEditorId} onChange={e => { const nextSector = e.target.value; setObjetosPlano(prev => prev.map(o => o.id === obj.id ? { ...o, sectorSalon: nextSector } : o)); setObjetoEditando(null); setObjetosSeleccionados([]); if (typeof notify === "function") notify(`${obj.label || "Objeto"} movido a ${sectoresSalon.find((sector) => sector.id === nextSector)?.label || "otro sector"}.`, "success"); }} style={{ width: "100%", padding: "6px 8px", border: "1px solid #e2e8f0", borderRadius: 6 }}>
+                    {sectoresSalon.map((sector) => <option key={sector.id} value={sector.id}>{sector.label}</option>)}
+                  </select>
+                </div>
                 <div style={{ fontSize: 11, color: "#64748b" }}>
-                  Tamano libre: ancho {PLANO_OBJETO_MIN}-{objMaxW}px, alto {PLANO_OBJETO_MIN}-{objMaxH}px.
+                  Tamaño libre: ancho {PLANO_OBJETO_MIN}-{objMaxW}px, alto {PLANO_OBJETO_MIN}-{objMaxH}px.
                 </div>
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
                   <div>
@@ -4803,7 +5023,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       <Btn small onClick={() => setVista("historial")}>Historial</Btn>
       {canEditLayout && <Btn small onClick={() => setVista("editar")}>Editar</Btn>}
     </div>
-    <div style={{ display: "flex", gap: 7, marginBottom: 12, flexWrap: "wrap" }}><Btn small primary={sectorSalonFiltro === "todos"} onClick={() => setSectorSalonFiltro("todos")}>Todos los sectores</Btn>{SALON_SECTORES.map((sector) => <Btn key={sector.id} small primary={sectorSalonFiltro === sector.id} onClick={() => setSectorSalonFiltro(sector.id)}>{sector.label}</Btn>)}</div>
+    <div style={{ display: "flex", gap: 7, marginBottom: 12, flexWrap: "wrap" }} aria-label="Sector visible">{sectoresSalon.map((sector) => <Btn key={sector.id} small primary={sectorSalonFiltro === sector.id} onClick={() => setSectorSalonFiltro(sector.id)}>{sector.label}</Btn>)}</div>
     <div style={{ display: "flex", gap: 8, marginBottom: 16, flexWrap: "wrap" }}>
       <div style={{ ...S.card, padding: "10px 14px", flex: 1, minWidth: 70, textAlign: "center" }}>
         <div style={{ fontSize: 20, fontWeight: 700, color: "#16A34A" }}>{mesasLibres}</div>
@@ -4832,7 +5052,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       : <div style={{ ...S.card, padding: 16, marginBottom: 16 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12, gap: 10, flexWrap: "wrap" }}>
             <div>
-              <div style={{ fontWeight: 600, fontSize: 15 }}>Plano del salon</div>
+              <div style={{ fontWeight: 750, fontSize: 15 }}>Plano · {sectoresSalon.find((sector) => sector.id === sectorSalonFiltro)?.label || "Salón"}</div>
               <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Scroll para zoom, Ctrl+click para mover.</div>
             </div>
             <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
@@ -4878,7 +5098,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
               }}
             >
               {/* Objetos del plano en vista mapa */}
-              {objetosPlano.map((obj) => {
+              {objetosVisibles.map((obj) => {
                 const tipoDef = OBJETOS_PLANO_TIPOS.find(t => t.id === obj.tipo);
                 const isPared = obj.tipo === "pared" || obj.tipo === "ventana";
                 return <div key={obj.id} style={{
@@ -4943,10 +5163,10 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
                     top: `${(pos.y / planoHeight) * 100}%`,
                     width: `${(size.width / planoWidth) * 100}%`,
                     height: `${(size.height / planoHeight) * 100}%`,
-                    borderRadius: size.borderRadius,
-                    border: `2px solid ${selected ? "#F59E0B" : est.color}`,
-                    background: `linear-gradient(180deg, ${est.bg}, rgba(255,255,255,0.96))`,
-                    boxShadow: selected ? "0 18px 34px rgba(0,0,0,0.24)" : hovered ? "0 14px 28px rgba(0,0,0,0.2)" : "0 10px 24px rgba(0,0,0,0.16)",
+                    borderRadius: 0,
+                    border: 0,
+                    background: "transparent",
+                    boxShadow: "none",
                     color: est.color,
                     display: "flex",
                     flexDirection: "column",
@@ -4962,8 +5182,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
                   }}
                 >
                   {pideCuenta && <div style={{ position: "absolute", top: -4, right: -4, width: 10, height: 10, borderRadius: "50%", background: "#DC2626", border: "2px solid white", zIndex: 2 }} />}
-                  {/* Numero siempre visible */}
-                  <div style={{ fontSize: "clamp(11px, 2vw, 22px)", fontWeight: 800, lineHeight: 1 }}>{m.numero}</div>
+                  <MesaPlanoSvg mesa={m} stroke={selected ? "#F59E0B" : est.color} fill={est.bg} textColor={selected ? "#B45309" : est.color} selected={selected || hovered} />
                   {/* Tooltip hover */}
                   {hovered && <div style={{
                     position: "absolute",
@@ -5010,7 +5229,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         <div style={{ background: "var(--color-background-primary)", width: "min(1180px, calc(100vw - 48px))", maxHeight: "90vh", display: "flex", flexDirection: "column", borderRadius: 24, overflow: "hidden", boxShadow: "0 24px 60px rgba(0,0,0,0.35)" }}>
           <div style={{ padding: "18px 24px", borderBottom: "1px solid var(--color-border-tertiary)" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 10 }}>
-              <div style={{ width: 42, height: 42, borderRadius: isMesaCircularVisual(mesaActivaObj) ? "50%" : 8, background: estActual.bg, border: `2px solid ${estActual.color}`, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700, fontSize: 16, color: estActual.color }}>{mesaActivaObj.numero}</div>
+              <div style={{ width: 48, height: 48, flexShrink: 0 }}><MesaPlanoSvg mesa={mesaActivaObj} stroke={estActual.color} fill={estActual.bg} textColor={estActual.color} /></div>
               <div style={{ flex: 1 }}>
                 <div style={{ fontWeight: 700, fontSize: 17 }}>Mesa {mesaActivaObj.numero}</div>
                 {cuentaActiva?.abiertaEn
@@ -5126,7 +5345,6 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
                                 {item.ingredientes?.length > 0 && <div style={{ fontSize: 11, color: "var(--color-text-secondary)", marginTop: 4, lineHeight: 1.45 }}>{getIngredientesResumen(item.ingredientes)}</div>}
                                 {item.ingredientesQuitados?.length > 0 && <div style={{ fontSize: 11, color: "#B45309", marginTop: 4, lineHeight: 1.45 }}>Sin: {getIngredientesQuitadosResumen(item.ingredientesQuitados)}</div>}
                                 {getItemCargadoPor(item, cuentaActiva) && <div style={{ fontSize: 11, color: "var(--color-text-secondary)", marginTop: 4 }}>Agrego: {getItemCargadoPor(item, cuentaActiva)}</div>}
-                                {renderCocinaControl(item)}
                                 <input
                                   value={item.observacion || ""}
                                   onChange={(e) => updateObservacionItem(mesaActiva, item.id, e.target.value)}
@@ -5281,7 +5499,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         {canEditLayout && <Btn small full onClick={() => setVista("editar")}>Editar</Btn>}
       </div>
     </div>
-    <div style={{ display: "flex", gap: 6, marginBottom: 12, overflowX: "auto", paddingBottom: 2 }}><Btn small primary={sectorSalonFiltro === "todos"} onClick={() => setSectorSalonFiltro("todos")}>Todos</Btn>{SALON_SECTORES.map((sector) => <Btn key={sector.id} small primary={sectorSalonFiltro === sector.id} onClick={() => setSectorSalonFiltro(sector.id)}>{sector.label}</Btn>)}</div>
+    <div style={{ display: "flex", gap: 6, marginBottom: 12, overflowX: "auto", paddingBottom: 2 }}><Btn small primary={sectorSalonFiltro === "todos"} onClick={() => setSectorSalonFiltro("todos")}>Todos</Btn>{sectoresSalon.map((sector) => <Btn key={sector.id} small primary={sectorSalonFiltro === sector.id} onClick={() => setSectorSalonFiltro(sector.id)}>{sector.label}</Btn>)}</div>
 
     {/* Stats */}
     <div style={mobileStatGridStyle}>
@@ -5335,15 +5553,15 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
               style={{
                 ...mobileSectionCardStyle, padding: "16px 14px", cursor: "pointer", textAlign: "center",
                 borderLeft: `4px solid ${est.color}`, background: `linear-gradient(180deg, ${est.bg}, var(--color-background-primary))`,
-                borderRadius: isMesaCircularVisual(m) ? 999 : undefined,
-                minHeight: isMesaCircularVisual(m) ? 130 : undefined,
+                borderRadius: 18,
+                minHeight: 156,
                 display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 4,
                 transition: "transform 0.1s", position: "relative", boxShadow: "0 14px 28px rgba(0,0,0,0.12)",
               }}
             >
               {pideCuenta && <div style={{ position: "absolute", top: 6, right: 6, width: 10, height: 10, borderRadius: "50%", background: "#DC2626", border: "2px solid white" }} />}
               {bloqueadaPorOtro && <div style={{ position: "absolute", top: 6, left: 6, maxWidth: "75%", fontSize: 9, padding: "2px 6px", borderRadius: 999, background: "rgba(17,24,39,0.86)", color: "#fff", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{bloqueo.ownerLabel}</div>}
-              <div style={{ fontSize: 24, fontWeight: 800, color: est.color, lineHeight: 1 }}>{m.numero}</div>
+              <div style={{ width: 68, height: 68, marginBottom: 2 }}><MesaPlanoSvg mesa={m} stroke={est.color} fill={est.bg} textColor={est.color} /></div>
               <div style={{ fontSize: 11, fontWeight: 700, color: est.color, textTransform: "uppercase", letterSpacing: 0.6 }}>{est.label}</div>
               <div style={{ fontSize: 11, color: "var(--color-text-tertiary)" }}>{m.sillas} sillas</div>
               {estado === "ocupada" && <>
@@ -5374,7 +5592,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
           {/* Header */}
           <div style={{ padding: "14px 16px 12px", borderBottom: "1px solid var(--color-border-tertiary)", background: "linear-gradient(180deg, rgba(255,255,255,0.03), transparent)" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 12 }}>
-              <div style={{ width: 46, height: 46, borderRadius: isMesaCircularVisual(mesaActivaObj) ? "50%" : 12, background: estActual.bg, border: `2px solid ${estActual.color}`, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, fontSize: 17, color: estActual.color, flexShrink: 0 }}>{mesaActivaObj.numero}</div>
+              <div style={{ width: 52, height: 52, flexShrink: 0 }}><MesaPlanoSvg mesa={mesaActivaObj} stroke={estActual.color} fill={estActual.bg} textColor={estActual.color} /></div>
               <div style={{ flex: 1 }}>
                 <div style={{ fontWeight: 700, fontSize: 17 }}>Mesa {mesaActivaObj.numero}</div>
                 <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 2 }}>
@@ -5545,7 +5763,6 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
                                 {item.ingredientes?.length > 0 && <div style={{ fontSize: 11, color: "var(--color-text-secondary)", lineHeight: 1.45 }}>{getIngredientesResumen(item.ingredientes)}</div>}
                                 {item.ingredientesQuitados?.length > 0 && <div style={{ fontSize: 11, color: "#B45309", marginTop: 4, lineHeight: 1.45 }}>Sin: {getIngredientesQuitadosResumen(item.ingredientesQuitados)}</div>}
                                 {getItemCargadoPor(item, cuentaActiva) && <div style={{ fontSize: 11, color: "var(--color-text-secondary)", marginTop: 4 }}>Agrego: {getItemCargadoPor(item, cuentaActiva)}</div>}
-                                {renderCocinaControl(item)}
                               </div>
                               <input value={item.observacion || ""} onChange={(e) => updateObservacionItem(mesaActiva, item.id, e.target.value)} placeholder="Observacion" style={{ width: "100%", boxSizing: "border-box", fontSize: 13 }} />
                               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>

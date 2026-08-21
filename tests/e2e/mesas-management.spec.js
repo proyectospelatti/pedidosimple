@@ -33,13 +33,17 @@ async function seedMesas(page) {
         abiertaEn: new Date(now.getTime() - 20 * 60 * 1000).toISOString(),
         cliente: 'Cliente E2E',
         mozo: 'Prueba',
-        items: [{ id: 1, sourceItemId: 1, nombre: 'Empanadas x6', precio: 2800, qty: 1, estadoCocina: 'pendiente', sector: 'cocina' }],
+        items: [{ id: 1, sourceItemId: 1, nombre: 'Empanadas x6', precio: 2800, qty: 1, sector: 'cocina' }],
         pagos: { efectivo: 0, transferencia: 0, tarjeta: 0, otro: 0 },
         actividad: [],
       },
     }))
     localStorage.setItem('mesas_historial_1', JSON.stringify([]))
     localStorage.setItem('mesas_objetos_1', JSON.stringify([]))
+    localStorage.setItem('mesas_sectores_1', JSON.stringify([
+      { id: 'salon', label: 'Salón' },
+      { id: 'patio', label: 'Patio' },
+    ]))
   })
 }
 
@@ -52,7 +56,7 @@ async function openMesasFromFirstCommerce(page) {
   await expect(page.getByText('Mesas', { exact: true }).first()).toBeVisible()
 }
 
-test('gestión de mesas cubre ayuda, reservas y cocina de punta a punta', async ({ page }) => {
+test('gestión de mesas cubre ayuda, reservas y productos de punta a punta', async ({ page }) => {
   await seedMesas(page)
   await openMesasFromFirstCommerce(page)
 
@@ -60,7 +64,7 @@ test('gestión de mesas cubre ayuda, reservas y cocina de punta a punta', async 
   const ayuda = page.getByRole('dialog', { name: 'Ayuda del sistema de mesas' })
   await expect(ayuda).toBeVisible()
   await expect(ayuda.getByText('Modo offline', { exact: true })).toBeVisible()
-  await expect(ayuda.getByText('Productos y cocina', { exact: true })).toBeVisible()
+  await expect(ayuda.getByText('Productos', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Cerrar ayuda' }).click()
 
   await page.getByRole('button', { name: /Reservadas \(1\)/ }).click()
@@ -70,10 +74,40 @@ test('gestión de mesas cubre ayuda, reservas y cocina de punta a punta', async 
   await expect(reservas.getByRole('article').getByText('Confirmada', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Cerrar reservas' }).click()
 
+  await page.getByRole('button', { name: 'Patio', exact: true }).click()
   await page.getByRole('button', { name: /Mesa 2, Ocupada/ }).click()
   await expect(page.getByText('Empanadas x6', { exact: true }).first()).toBeVisible()
-  await page.getByRole('button', { name: /Sin enviar/ }).click()
-  await expect(page.getByRole('button', { name: /En preparación/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Sin enviar/ })).toHaveCount(0)
+})
+
+test('cada sector conserva un layout independiente y los números son únicos', async ({ page }) => {
+  await seedMesas(page)
+  await openMesasFromFirstCommerce(page)
+
+  await page.getByRole('button', { name: 'Editar layout', exact: true }).click()
+  await expect(page.getByRole('combobox', { name: 'Layout a editar' })).toHaveValue('salon')
+  await expect(page.getByRole('button', { name: /Editar mesa 1 del sector Salón/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Editar mesa 2 del sector/ })).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Administrar sectores' }).click()
+  const sectores = page.getByRole('dialog', { name: 'Administrar sectores' })
+  await sectores.getByRole('textbox', { name: 'Nombre del nuevo sector' }).fill('Terraza')
+  await sectores.getByRole('button', { name: 'Crear sector' }).click()
+  await sectores.getByRole('button', { name: 'Listo' }).click()
+
+  await expect(page.getByRole('combobox', { name: 'Layout a editar' })).toHaveValue('terraza')
+  await expect(page.getByText('Este sector todavía está vacío', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '+ Mesa', exact: true }).click()
+  await expect(page.getByText('Editar mesa 3', { exact: true })).toBeVisible()
+
+  const numberInput = page.getByRole('textbox', { name: 'Número de mesa' })
+  await numberInput.fill('1')
+  await numberInput.press('Enter')
+  await expect(numberInput).toHaveValue('3')
+
+  await page.getByRole('combobox', { name: 'Layout a editar' }).selectOption('salon')
+  await expect(page.getByRole('button', { name: /Editar mesa 1 del sector Salón/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Editar mesa 3 del sector/ })).toHaveCount(0)
 })
 
 test('mesas y ayuda son accesibles desde celular', async ({ page }) => {
@@ -89,4 +123,10 @@ test('mesas y ayuda son accesibles desde celular', async ({ page }) => {
   await page.getByRole('button', { name: 'Ayuda', exact: true }).click()
   await expect(page.getByRole('dialog', { name: 'Ayuda del sistema de mesas' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Cerrar ayuda' })).toBeVisible()
+  await page.getByRole('button', { name: 'Cerrar ayuda' }).click()
+  await page.getByRole('button', { name: 'Editar', exact: true }).click()
+  await expect(page.getByRole('combobox', { name: 'Layout a editar' })).toBeVisible()
+  await expect(page.getByText('MINIMAPA', { exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: /Editar mesa 1 del sector/ }).click()
+  await expect(page.getByRole('button', { name: 'Cerrar edición de mesa' })).toBeVisible()
 })
