@@ -1186,6 +1186,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
 
   // Zoom y pan para vista mapa
   const [mapaZoom, setMapaZoom] = useState(1);
+  const [mapaFitScale, setMapaFitScale] = useState(1);
   const mapaPanRef = useRef({ x: 0, y: 0 });
   const [isMapaPanning, setIsMapaPanning] = useState(false);
   const [mapaPanStart, setMapaPanStart] = useState({ x: 0, y: 0 });
@@ -1388,9 +1389,9 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     if (!isMapaPanning) return;
     mapaPanRef.current = { x: e.clientX - mapaPanStart.x, y: e.clientY - mapaPanStart.y };
     if (mapaPlanoRef.current) {
-      mapaPlanoRef.current.style.transform = `translate(${mapaPanRef.current.x}px, ${mapaPanRef.current.y}px) scale(${mapaZoom})`;
+      mapaPlanoRef.current.style.transform = `translate(-50%, -50%) translate(${mapaPanRef.current.x}px, ${mapaPanRef.current.y}px) scale(${mapaFitScale * mapaZoom})`;
     }
-  }, [isMapaPanning, mapaPanStart, mapaZoom]);
+  }, [isMapaPanning, mapaPanStart, mapaZoom, mapaFitScale]);
   const handleMapaPanEnd = useCallback(() => { setIsMapaPanning(false); }, []);
   useEffect(() => {
     window.addEventListener('mousemove', handleMapaPanMove);
@@ -3527,6 +3528,24 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   const mapaPlano = getSectorPlanoConfig(sectoresSalon, mapaSectorId, { width: planoWidth, height: planoHeight });
   const mapaPlanoWidth = mapaPlano.width;
   const mapaPlanoHeight = mapaPlano.height;
+  useEffect(() => {
+    if (!isDesktop || vista !== "mapa" || !mapaContainerRef.current) return undefined;
+    const container = mapaContainerRef.current;
+    const updateFitScale = () => {
+      const rect = container.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const nextScale = Math.min(rect.width / mapaPlanoWidth, rect.height / mapaPlanoHeight);
+      setMapaFitScale(clamp(nextScale, 0.1, 2));
+    };
+    updateFitScale();
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(updateFitScale) : null;
+    observer?.observe(container);
+    window.addEventListener("resize", updateFitScale);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", updateFitScale);
+    };
+  }, [isDesktop, vista, mapaPlanoWidth, mapaPlanoHeight]);
   const historialHoy = historial.filter(h => {
     if (isHistorialCancelado(h)) return false;
     const d = new Date(h.cerradaEn);
@@ -5134,7 +5153,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   </div></>;
 
   // VISTA MAPA (principal)
-  if (isDesktop) return <>{overlays}<div style={{ maxWidth: pageWidth, margin: "0 auto", padding: "16px" }}>
+  if (isDesktop) return <>{overlays}<div style={{ width: "100%", maxWidth: pageWidth, height: "100dvh", margin: "0 auto", padding: 16, boxSizing: "border-box", display: "flex", flexDirection: "column", overflow: "hidden" }}>
     {connectionBanner && <div style={{ marginBottom: 12 }}>{connectionBanner}</div>}
     {serviceAlerts && <div style={{ marginBottom: 12 }}>{serviceAlerts}</div>}
     <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 16 }}>
@@ -5174,7 +5193,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
           <div style={{ fontSize: 12, marginTop: 4, marginBottom: 12 }}>{canEditLayout ? "Configura el layout de tu local para empezar." : "El administrador debe configurar el layout para que los mozos puedan trabajar."}</div>
           {canEditLayout && <Btn small primary onClick={() => setVista("editar")}>Configurar mesas</Btn>}
         </div>
-      : <div style={{ ...S.card, padding: 16, marginBottom: 16 }}>
+      : <div style={{ ...S.card, padding: 16, marginBottom: 0, flex: "1 1 auto", minHeight: 0, display: "flex", flexDirection: "column", overflow: "hidden" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12, gap: 10, flexWrap: "wrap" }}>
             <div>
               <div style={{ fontWeight: 750, fontSize: 15 }}>Plano · {sectoresSalon.find((sector) => sector.id === sectorSalonFiltro)?.label || "Salón"}</div>
@@ -5190,11 +5209,13 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
           </div>
           <div
             ref={mapaContainerRef}
+            data-testid="mesas-plano-viewport"
             onMouseDown={handleMapaPanStart}
             style={{
               position: "relative",
               width: "100%",
-              aspectRatio: `${mapaPlanoWidth} / ${mapaPlanoHeight}`,
+              flex: "1 1 auto",
+              minHeight: 220,
               overflow: "hidden",
               borderRadius: 26,
               border: "1px solid var(--color-border-tertiary)",
@@ -5206,11 +5227,11 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
               ref={mapaPlanoRef}
               style={{
                 position: "absolute",
-                width: "100%",
-                height: "100%",
-                left: 0,
-                top: 0,
-                transform: `translate(${mapaPanRef.current.x}px, ${mapaPanRef.current.y}px) scale(${mapaZoom})`,
+                width: mapaPlanoWidth,
+                height: mapaPlanoHeight,
+                left: "50%",
+                top: "50%",
+                transform: `translate(-50%, -50%) translate(${mapaPanRef.current.x}px, ${mapaPanRef.current.y}px) scale(${mapaFitScale * mapaZoom})`,
                 transformOrigin: "center center",
                 background: [
                   "radial-gradient(circle at 16% 18%, rgba(255,255,255,0.05), transparent 18%)",
@@ -5228,10 +5249,10 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
                 const isPared = obj.tipo === "pared" || obj.tipo === "ventana";
                 return <div key={obj.id} style={{
                   position: "absolute",
-                  left: `${(obj.x / mapaPlanoWidth) * 100}%`,
-                  top: `${(obj.y / mapaPlanoHeight) * 100}%`,
-                  width: `${((obj.width || 60) / mapaPlanoWidth) * 100}%`,
-                  height: `${((obj.height || 60) / mapaPlanoHeight) * 100}%`,
+                  left: Number(obj.x || 0),
+                  top: Number(obj.y || 0),
+                  width: Number(obj.width || 60),
+                  height: Number(obj.height || 60),
                   background: tipoDef?.bg || "linear-gradient(135deg, #94a3b8, #64748b)",
                   borderRadius: isPared ? 3 : 8,
                   display: "flex",
@@ -5284,10 +5305,10 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
                   onMouseLeave={() => setMesaHover(null)}
                   style={{
                     position: "absolute",
-                    left: `${(pos.x / mapaPlanoWidth) * 100}%`,
-                    top: `${(pos.y / mapaPlanoHeight) * 100}%`,
-                    width: `${(size.width / mapaPlanoWidth) * 100}%`,
-                    height: `${(size.height / mapaPlanoHeight) * 100}%`,
+                    left: pos.x,
+                    top: pos.y,
+                    width: size.width,
+                    height: size.height,
                     borderRadius: 0,
                     border: 0,
                     background: "transparent",

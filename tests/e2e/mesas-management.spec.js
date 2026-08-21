@@ -60,6 +60,13 @@ test('gestión de mesas cubre ayuda, reservas y productos de punta a punta', asy
   await seedMesas(page)
   await openMesasFromFirstCommerce(page)
 
+  const planoViewport = page.getByTestId('mesas-plano-viewport')
+  await expect(planoViewport).toBeVisible()
+  await expect.poll(async () => planoViewport.evaluate((element) => {
+    const rect = element.getBoundingClientRect()
+    return Math.ceil(rect.bottom) <= window.innerHeight && window.scrollY === 0
+  })).toBe(true)
+
   await page.getByRole('button', { name: 'Ayuda', exact: true }).click()
   const ayuda = page.getByRole('dialog', { name: 'Ayuda del sistema de mesas' })
   await expect(ayuda).toBeVisible()
