@@ -282,6 +282,69 @@ body {
   justify-content: flex-start;
 }
 
+.merchant-signup-plan-field {
+  display: grid;
+  gap: 8px;
+}
+
+.merchant-signup-plan-label {
+  color: #66708d;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.merchant-signup-plan-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.merchant-signup-plan-option {
+  min-width: 0;
+  min-height: 72px;
+  padding: 12px 13px;
+  border: 1px solid #d9e2f2;
+  border-radius: 13px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 5px;
+  color: #17233d;
+  background: #fff;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
+}
+
+.merchant-signup-plan-option strong {
+  font-size: 12.5px;
+  line-height: 1.25;
+}
+
+.merchant-signup-plan-option span {
+  color: #66708d;
+  font-size: 11px;
+  line-height: 1.25;
+}
+
+.merchant-signup-plan-option:hover {
+  border-color: #9eb4e8;
+  background: #f8faff;
+}
+
+.merchant-signup-plan-option.is-active {
+  border-color: #3157d6;
+  background: #f2f6ff;
+  box-shadow: 0 0 0 1px #3157d6, 0 8px 20px rgba(49, 87, 214, 0.1);
+}
+
+.merchant-signup-plan-option:focus-visible {
+  outline: 3px solid rgba(49, 87, 214, 0.28);
+  outline-offset: 2px;
+}
+
 .merchant-login-role-selector {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -361,6 +424,52 @@ body {
 .merchant-auth-footer-copy {
   color: #66708d;
   font-size: 12.5px;
+}
+
+.merchant-auth-footer-links {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+}
+
+.merchant-auth-status-card {
+  padding: 15px 16px;
+  border: 1px solid #d7e2f5;
+  border-radius: 13px;
+  color: #42506a;
+  background: #f5f8ff;
+  font-size: 13px;
+  line-height: 1.55;
+  text-align: center;
+}
+
+.merchant-auth-status-card--success {
+  border-color: #bce8d6;
+  color: #176247;
+  background: #f1fbf6;
+}
+
+.merchant-auth-status-card--error {
+  border-color: #efc1c1;
+  color: #9b2c2c;
+  background: #fff5f5;
+}
+
+.merchant-auth-secondary-action {
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 13px;
+  border: 1px solid #b9c9e8;
+  border-radius: 12px;
+  color: #3157b7;
+  background: #f7f9ff;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.merchant-auth-secondary-action:focus-visible {
+  outline: 3px solid rgba(49, 87, 214, 0.28);
+  outline-offset: 2px;
 }
 
 .merchant-auth-footer-copy a,
@@ -510,6 +619,14 @@ body {
   .merchant-login-other-access {
     margin-top: 24px;
     padding-top: 19px;
+  }
+
+  .merchant-signup-plan-options {
+    grid-template-columns: 1fr;
+  }
+
+  .merchant-signup-plan-option {
+    min-height: 64px;
   }
 
   .merchant-login-mobile-signup {

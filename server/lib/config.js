@@ -23,6 +23,17 @@ export const config = {
     privateKey: String(process.env.WEB_PUSH_VAPID_PRIVATE_KEY || "").trim(),
     subject: String(process.env.WEB_PUSH_VAPID_SUBJECT || "mailto:admin@pedidosimple.online").trim(),
   },
+  mail: {
+    host: String(process.env.SMTP_HOST || "smtp.hostinger.com").trim(),
+    port: Number(process.env.SMTP_PORT || 465),
+    secure: String(process.env.SMTP_SECURE || "true").trim().toLowerCase() !== "false",
+    user: String(process.env.SMTP_USER || "noreply@pedidosimple.online").trim(),
+    password: String(process.env.SMTP_PASSWORD || "").trim(),
+    from: String(process.env.MAIL_FROM || "PedidoSimple <noreply@pedidosimple.online>").trim(),
+    adminRecoveryEmail: String(process.env.ADMIN_RECOVERY_EMAIL || process.env.SMTP_USER || "").trim().toLowerCase(),
+    resetTtlMinutes: Math.min(120, Math.max(10, Number(process.env.PASSWORD_RESET_TTL_MINUTES || 30))),
+    verificationTtlMinutes: Math.min(10080, Math.max(30, Number(process.env.EMAIL_VERIFICATION_TTL_MINUTES || 1440))),
+  },
 };
 
 export function hasMysqlConfig() {

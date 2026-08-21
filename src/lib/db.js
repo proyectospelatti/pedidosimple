@@ -97,6 +97,41 @@ export async function fetchPublicComercioBySlug(slug) {
   return requestDbHttp(`/api/public/comercios/${encodeURIComponent(normalizedSlug)}`);
 }
 
+export async function requestPasswordRecovery(email) {
+  return requestDbHttp("/api/auth/password/forgot", {
+    method: "POST",
+    body: { email },
+  });
+}
+
+export async function resetAccountPassword(token, password) {
+  return requestDbHttp("/api/auth/password/reset", {
+    method: "POST",
+    body: { token, password },
+  });
+}
+
+export async function verifyAccountEmail(token) {
+  return requestDbHttp("/api/auth/email/verify", {
+    method: "POST",
+    body: { token },
+  });
+}
+
+export async function resendAccountVerification(email) {
+  return requestDbHttp("/api/auth/email/resend", {
+    method: "POST",
+    body: { email },
+  });
+}
+
+export async function changeOwnPassword(currentPassword, newPassword) {
+  return requestDbHttp("/api/account/password", {
+    method: "POST",
+    body: { currentPassword, newPassword },
+  });
+}
+
 export async function fetchPublicComercioAccessBySlug(slug) {
   const normalizedSlug = String(slug || "").trim();
   if (!normalizedSlug) {

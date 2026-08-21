@@ -8,6 +8,9 @@ Disallow: /mozo
 Disallow: /panel
 Disallow: /mesas
 Disallow: /suscripcion-exitosa
+Disallow: /recuperar-cuenta
+Disallow: /restablecer-contrasena
+Disallow: /verificar-email
 Disallow: /menu/
 Disallow: /seguimiento/
 

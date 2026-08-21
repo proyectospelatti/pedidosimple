@@ -6,6 +6,7 @@ import cors from "cors";
 import webpush from "web-push";
 import { fileURLToPath } from "node:url";
 import { config, hasMysqlConfig } from "./lib/config.js";
+import { sendPasswordResetEmail, sendVerificationEmail } from "./lib/mailer.js";
 import { query, queryOne, transaction } from "./lib/mysql.js";
 import {
   formatMoney,
@@ -34,6 +35,8 @@ const __dirname = path.dirname(__filename);
 const distDir = path.resolve(__dirname, "..", "dist");
 const app = express();
 const publicRegistrationAttempts = new Map();
+const accountEmailAttempts = new Map();
+let accountSecurityTableReadyPromise = null;
 // Feature global de salon; cada comercio conserva ademas su propio interruptor.
 const MESAS_FEATURE_ENABLED = true;
 const DEFAULT_SUBSCRIPTION_PLANS = Object.freeze({
@@ -41,7 +44,7 @@ const DEFAULT_SUBSCRIPTION_PLANS = Object.freeze({
   pedidos_mesas: { id: "pedidos_mesas", amount: 50000, mesasHabilitadas: true },
 });
 const RESERVED_COMERCIO_SLUGS = new Set([
-  "api", "crear-comercio", "delivery", "login", "menu", "menu-digital", "menu-online", "mesas", "mozo", "mozos", "panel", "seguimiento", "suscripcion-exitosa",
+  "api", "crear-comercio", "delivery", "login", "menu", "menu-digital", "menu-online", "mesas", "mozo", "mozos", "panel", "recuperar-cuenta", "restablecer-contrasena", "seguimiento", "suscripcion-exitosa", "verificar-email",
 ]);
 
 function normalizeSubscriptionPlanId(value) {
@@ -129,6 +132,9 @@ function sanitizePublicComercioForResponse(comercio) {
   // campañas pausadas quedan del lado del servidor.
   contacto.cuponesHabilitados = cupones.some((cupon) => cupon?.activo !== false && isValidCuponCode(cupon?.codigo));
   delete contacto.cupones;
+  delete contacto.registroEmail;
+  delete contacto.emailVerificationRequired;
+  delete contacto.emailVerifiedAt;
   return { ...safeComercio, contacto };
 }
 
@@ -1018,6 +1024,125 @@ function parseLayoutJson(value) {
     };
   }
   return { mesas: [], objetos: [], plano: null, sectores: null };
+}
+
+function canAttemptAccountEmail(ip, email, purpose) {
+  const now = Date.now();
+  const windowMs = 60 * 60 * 1000;
+  const normalizedEmail = toLowerTrim(email);
+  const keys = [`ip:${String(ip || "unknown")}:${purpose}`, `email:${sha256Hex(normalizedEmail)}:${purpose}`];
+  const limits = [8, 4];
+  for (let index = 0; index < keys.length; index += 1) {
+    const attempts = (accountEmailAttempts.get(keys[index]) || []).filter((at) => now - at < windowMs);
+    if (attempts.length >= limits[index]) {
+      accountEmailAttempts.set(keys[index], attempts);
+      return false;
+    }
+  }
+  keys.forEach((key) => {
+    const attempts = (accountEmailAttempts.get(key) || []).filter((at) => now - at < windowMs);
+    attempts.push(now);
+    accountEmailAttempts.set(key, attempts);
+  });
+  return true;
+}
+
+function isValidAccountEmail(value) {
+  const email = toLowerTrim(value);
+  return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
+async function ensureAccountSecurityTokensTable() {
+  if (!accountSecurityTableReadyPromise) {
+    accountSecurityTableReadyPromise = query(`CREATE TABLE IF NOT EXISTS account_security_tokens (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      purpose VARCHAR(32) NOT NULL,
+      user_id VARCHAR(100) NOT NULL,
+      email VARCHAR(254) NOT NULL,
+      token_hash CHAR(64) NOT NULL,
+      expires_at DATETIME NOT NULL,
+      used_at DATETIME NULL,
+      created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      UNIQUE KEY uq_account_security_tokens_hash (token_hash),
+      KEY idx_account_security_tokens_user_purpose (user_id, purpose, used_at),
+      KEY idx_account_security_tokens_expiry (expires_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`).catch((error) => {
+      accountSecurityTableReadyPromise = null;
+      throw error;
+    });
+  }
+  return accountSecurityTableReadyPromise;
+}
+
+async function findRecoverablePanelAccountByEmail(email) {
+  const normalizedEmail = toLowerTrim(email);
+  if (config.mail.adminRecoveryEmail && normalizedEmail === config.mail.adminRecoveryEmail) {
+    const admin = await queryOne("SELECT user_id,role,comercio_id,nombre,usuario FROM panel_users WHERE role = 'superadmin' AND activo = 1 ORDER BY created_at ASC LIMIT 1");
+    if (admin) return { ...admin, email: normalizedEmail, slug: "" };
+  }
+  return queryOne(
+    `SELECT pu.user_id,pu.role,pu.comercio_id,pu.nombre,pu.usuario,c.slug,LOWER(JSON_UNQUOTE(JSON_EXTRACT(c.contacto_json, '$.registroEmail'))) AS email
+     FROM panel_users pu
+     INNER JOIN comercios c ON c.id = pu.comercio_id
+     WHERE pu.role = 'comercio' AND pu.activo = 1 AND c.soft_deleted = 0
+       AND JSON_VALID(c.contacto_json)
+       AND LOWER(JSON_UNQUOTE(JSON_EXTRACT(c.contacto_json, '$.registroEmail'))) = ?
+     LIMIT 1`,
+    [normalizedEmail],
+  );
+}
+
+async function createAccountSecurityToken({ purpose, userId, email, ttlMinutes }) {
+  await ensureAccountSecurityTokensTable();
+  const token = randomHex(32);
+  const tokenHash = sha256Hex(token);
+  const expiresAt = new Date(Date.now() + ttlMinutes * 60 * 1000);
+  await transaction(async (execute) => {
+    await execute("UPDATE account_security_tokens SET used_at = CURRENT_TIMESTAMP WHERE user_id = ? AND purpose = ? AND used_at IS NULL", [userId, purpose]);
+    await execute(
+      "INSERT INTO account_security_tokens (purpose,user_id,email,token_hash,expires_at) VALUES (?,?,?,?,?)",
+      [purpose, userId, toLowerTrim(email), tokenHash, formatMysqlDate(expiresAt)],
+    );
+    await execute("DELETE FROM account_security_tokens WHERE expires_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 7 DAY)");
+  });
+  return token;
+}
+
+function getPublicAppBaseUrl() {
+  return normalizeBaseUrl(config.appBaseUrl || "https://pedidosimple.online");
+}
+
+async function queuePasswordResetEmail(account) {
+  const token = await createAccountSecurityToken({
+    purpose: "password_reset",
+    userId: account.user_id,
+    email: account.email,
+    ttlMinutes: config.mail.resetTtlMinutes,
+  });
+  const resetUrl = `${getPublicAppBaseUrl()}/restablecer-contrasena?token=${encodeURIComponent(token)}`;
+  await sendPasswordResetEmail({
+    to: account.email,
+    displayName: account.nombre,
+    resetUrl,
+    expiresMinutes: config.mail.resetTtlMinutes,
+  });
+}
+
+async function queueVerificationEmail(account) {
+  const token = await createAccountSecurityToken({
+    purpose: "email_verification",
+    userId: account.user_id,
+    email: account.email,
+    ttlMinutes: config.mail.verificationTtlMinutes,
+  });
+  const verificationUrl = `${getPublicAppBaseUrl()}/verificar-email?token=${encodeURIComponent(token)}`;
+  await sendVerificationEmail({
+    to: account.email,
+    displayName: account.nombre,
+    verificationUrl,
+    expiresMinutes: config.mail.verificationTtlMinutes,
+  });
 }
 
 function serializeLayoutJson(state) {
@@ -2127,6 +2252,121 @@ app.get("/api/public/comercios/:slug/acceso", async (req, res) => {
   }
 });
 
+app.post("/api/auth/password/forgot", async (req, res) => {
+  const genericResponse = { message: "Si el correo pertenece a una cuenta, te enviaremos un enlace para recuperar el acceso." };
+  try {
+    const email = toLowerTrim(req.body?.email);
+    if (!isValidAccountEmail(email)) return ok(res, genericResponse);
+    if (!canAttemptAccountEmail(req.ip, email, "password_reset")) return ok(res, genericResponse);
+    const account = await findRecoverablePanelAccountByEmail(email);
+    if (account) await queuePasswordResetEmail(account);
+    return ok(res, genericResponse);
+  } catch (error) {
+    console.error("No se pudo enviar la recuperacion de cuenta:", error?.message || error);
+    return ok(res, genericResponse);
+  }
+});
+
+app.post("/api/auth/password/reset", async (req, res) => {
+  try {
+    await ensureAccountSecurityTokensTable();
+    const token = String(req.body?.token || "").trim();
+    const password = String(req.body?.password || "");
+    if (!/^[a-f0-9]{64}$/i.test(token)) return fail(res, 400, "El enlace de recuperacion no es valido.");
+    if (password.length < 10 || password.length > 128) return fail(res, 400, "La nueva contrasena debe tener entre 10 y 128 caracteres.");
+    const tokenHash = sha256Hex(token);
+    const passwordSalt = randomHex(16);
+    const passwordHash = sha256Hex(`${passwordSalt}:${password}`);
+    await transaction(async (execute) => {
+      const rows = await execute(
+        "SELECT * FROM account_security_tokens WHERE token_hash = ? AND purpose = 'password_reset' AND used_at IS NULL AND expires_at > CURRENT_TIMESTAMP LIMIT 1 FOR UPDATE",
+        [tokenHash],
+      );
+      const securityToken = Array.isArray(rows) ? rows[0] : null;
+      if (!securityToken) {
+        const error = new Error("El enlace vencio o ya fue utilizado.");
+        error.code = "INVALID_ACCOUNT_TOKEN";
+        throw error;
+      }
+      const users = await execute("SELECT user_id,role,comercio_id FROM panel_users WHERE user_id = ? AND activo = 1 LIMIT 1 FOR UPDATE", [securityToken.user_id]);
+      const user = Array.isArray(users) ? users[0] : null;
+      if (!user) {
+        const error = new Error("La cuenta ya no esta disponible.");
+        error.code = "INVALID_ACCOUNT_TOKEN";
+        throw error;
+      }
+      await execute("UPDATE panel_users SET password_hash = ?, password_salt = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?", [passwordHash, passwordSalt, user.user_id]);
+      if (user.role === "comercio" && Number(user.comercio_id) > 0) {
+        await execute(
+          "UPDATE comercios SET contacto_json = JSON_SET(COALESCE(contacto_json, JSON_OBJECT()), '$.adminAuth.passwordHash', ?, '$.adminAuth.passwordSalt', ?), updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+          [passwordHash, passwordSalt, Number(user.comercio_id)],
+        );
+      }
+      await execute("UPDATE account_security_tokens SET used_at = CURRENT_TIMESTAMP WHERE id = ?", [securityToken.id]);
+    });
+    return ok(res, { changed: true });
+  } catch (error) {
+    if (error?.code === "INVALID_ACCOUNT_TOKEN") return fail(res, 400, error.message);
+    return fail(res, 500, "No se pudo cambiar la contrasena.", error?.message || error);
+  }
+});
+
+app.post("/api/auth/email/resend", async (req, res) => {
+  const genericResponse = { message: "Si la cuenta necesita verificacion, enviaremos un nuevo enlace." };
+  try {
+    const email = toLowerTrim(req.body?.email);
+    if (!isValidAccountEmail(email)) return ok(res, genericResponse);
+    if (!canAttemptAccountEmail(req.ip, email, "email_verification")) return ok(res, genericResponse);
+    const account = await findRecoverablePanelAccountByEmail(email);
+    if (account?.role === "comercio" && Number(account.comercio_id) > 0) {
+      const comercio = await queryOne("SELECT contacto_json FROM comercios WHERE id = ? LIMIT 1", [Number(account.comercio_id)]);
+      const contacto = parseJsonSafe(comercio?.contacto_json, {});
+      if (contacto?.emailVerificationRequired === true && !contacto?.emailVerifiedAt) await queueVerificationEmail(account);
+    }
+    return ok(res, genericResponse);
+  } catch (error) {
+    console.error("No se pudo reenviar la verificacion:", error?.message || error);
+    return ok(res, genericResponse);
+  }
+});
+
+app.post("/api/auth/email/verify", async (req, res) => {
+  try {
+    await ensureAccountSecurityTokensTable();
+    const token = String(req.body?.token || "").trim();
+    if (!/^[a-f0-9]{64}$/i.test(token)) return fail(res, 400, "El enlace de verificacion no es valido.");
+    const tokenHash = sha256Hex(token);
+    await transaction(async (execute) => {
+      const rows = await execute(
+        "SELECT * FROM account_security_tokens WHERE token_hash = ? AND purpose = 'email_verification' AND used_at IS NULL AND expires_at > CURRENT_TIMESTAMP LIMIT 1 FOR UPDATE",
+        [tokenHash],
+      );
+      const securityToken = Array.isArray(rows) ? rows[0] : null;
+      if (!securityToken) {
+        const error = new Error("El enlace vencio o ya fue utilizado.");
+        error.code = "INVALID_ACCOUNT_TOKEN";
+        throw error;
+      }
+      const users = await execute("SELECT role,comercio_id FROM panel_users WHERE user_id = ? AND activo = 1 LIMIT 1 FOR UPDATE", [securityToken.user_id]);
+      const user = Array.isArray(users) ? users[0] : null;
+      if (!user || user.role !== "comercio" || Number(user.comercio_id) <= 0) {
+        const error = new Error("La cuenta ya no esta disponible.");
+        error.code = "INVALID_ACCOUNT_TOKEN";
+        throw error;
+      }
+      await execute(
+        "UPDATE comercios SET contacto_json = JSON_SET(COALESCE(contacto_json, JSON_OBJECT()), '$.emailVerificationRequired', true, '$.emailVerifiedAt', ?), updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+        [new Date().toISOString(), Number(user.comercio_id)],
+      );
+      await execute("UPDATE account_security_tokens SET used_at = CURRENT_TIMESTAMP WHERE id = ?", [securityToken.id]);
+    });
+    return ok(res, { verified: true });
+  } catch (error) {
+    if (error?.code === "INVALID_ACCOUNT_TOKEN") return fail(res, 400, error.message);
+    return fail(res, 500, "No se pudo verificar el correo.", error?.message || error);
+  }
+});
+
 app.get("/api/public/comercios/id/:id", async (req, res) => {
   if (!dbReady()) return fail(res, 500, "Falta configurar MySQL.");
   try {
@@ -2203,6 +2443,13 @@ app.post("/api/auth/login", async (req, res) => {
     const result = await resolveActor(auth, { allowMozo: false, comercioId });
     if (result.error) {
       return fail(res, result.status || 401, result.error);
+    }
+    if (result.actor?.role === "comercio" && Number(result.actor?.comercioId) > 0) {
+      const comercio = await queryOne("SELECT contacto_json FROM comercios WHERE id = ? LIMIT 1", [Number(result.actor.comercioId)]);
+      const contacto = parseJsonSafe(comercio?.contacto_json, {});
+      if (contacto?.emailVerificationRequired === true && !contacto?.emailVerifiedAt) {
+        return fail(res, 403, "Verifica tu correo antes de ingresar.", { code: "EMAIL_NOT_VERIFIED", email: contacto?.registroEmail || "" });
+      }
     }
     return ok(res, sanitizeUserForResponse(result.actor));
   } catch (error) {
@@ -2291,6 +2538,34 @@ app.get("/api/users", async (req, res) => {
 app.use("/api/mesas", (req, res, next) => {
   if (!MESAS_FEATURE_ENABLED) return fail(res, 503, "El sistema de mesas esta temporalmente deshabilitado.");
   return next();
+});
+
+app.post("/api/account/password", async (req, res) => {
+  try {
+    const actor = await requireActor(req, res, null, { enforceSubscription: false });
+    if (!actor) return;
+    if (!['superadmin', 'comercio'].includes(actor.role)) return fail(res, 403, "No autorizado.");
+    const currentPassword = String(req.body?.currentPassword || "");
+    const newPassword = String(req.body?.newPassword || "");
+    if (newPassword.length < 10 || newPassword.length > 128) return fail(res, 400, "La nueva contrasena debe tener entre 10 y 128 caracteres.");
+    if (currentPassword === newPassword) return fail(res, 400, "La nueva contrasena debe ser diferente a la actual.");
+    const row = await queryOne("SELECT user_id,role,comercio_id,password_hash,password_salt FROM panel_users WHERE user_id = ? AND activo = 1 LIMIT 1", [actor.id]);
+    if (!row || sha256Hex(`${row.password_salt}:${currentPassword}`) !== row.password_hash) return fail(res, 401, "La contrasena actual no es correcta.");
+    const passwordSalt = randomHex(16);
+    const passwordHash = sha256Hex(`${passwordSalt}:${newPassword}`);
+    await transaction(async (execute) => {
+      await execute("UPDATE panel_users SET password_hash = ?, password_salt = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?", [passwordHash, passwordSalt, row.user_id]);
+      if (row.role === "comercio" && Number(row.comercio_id) > 0) {
+        await execute(
+          "UPDATE comercios SET contacto_json = JSON_SET(COALESCE(contacto_json, JSON_OBJECT()), '$.adminAuth.passwordHash', ?, '$.adminAuth.passwordSalt', ?), updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+          [passwordHash, passwordSalt, Number(row.comercio_id)],
+        );
+      }
+    });
+    return ok(res, { changed: true });
+  } catch (error) {
+    return fail(res, 500, "No se pudo cambiar la contrasena.", error?.message || error);
+  }
 });
 
 app.get("/api/public/subscription-plans", async (_req, res) => {
@@ -3234,11 +3509,21 @@ app.post("/api/public-register", async (req, res) => {
           horarios: [],
           transferencia: {},
           mesasHabilitadas: selectedPlan.mesasHabilitadas,
+          registroEmail: email,
+          emailVerificationRequired: true,
+          emailVerifiedAt: null,
           adminAuth: { usuario, passwordHash, passwordSalt, activo: true },
         },
       };
       const row = mapComercioModelToDbRow(comercio);
-      row.contacto_json = JSON.stringify({ ...JSON.parse(row.contacto_json), registroEmail: email, telefono, mesasHabilitadas: selectedPlan.mesasHabilitadas });
+      row.contacto_json = JSON.stringify({
+        ...JSON.parse(row.contacto_json),
+        registroEmail: email,
+        telefono,
+        mesasHabilitadas: selectedPlan.mesasHabilitadas,
+        emailVerificationRequired: true,
+        emailVerifiedAt: null,
+      });
       const trialEndsAt = addDaysIso(7);
       const insertResult = await execute(
         "INSERT INTO comercios (nombre,siglas,slug,color,text_color,activo,descripcion,soft_deleted,soft_deleted_at,mitad_item_requerido,forzar_cierre,tiempo_cancelacion,contacto_json,menu_json,envios_json,pagos_json,menu_tema,menu_fuente,banner_estilo,logo_url,color_primario,color_texto,color_fondo,color_card,color_texto_general,color_borde_btn,subscription_status,trial_ends_at,paid_until,plan_id,billing_amount,billing_currency,subscription_notes) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -3256,9 +3541,25 @@ app.post("/api/public-register", async (req, res) => {
         "INSERT INTO panel_users (user_id,role,comercio_id,nombre,usuario,password_hash,password_salt,activo,auth_scope_id) VALUES (?,?,?,?,?,?,?,1,?)",
         [`comercio:${comercioId}`, "comercio", comercioId, nombre, usuario, passwordHash, passwordSalt, comercioId],
       );
-      return { comercioId, nombre, usuario, telefono, trialEndsAt, menuUrl: `/menu/${slug}`, accessUrl: `/${slug}`, planId: selectedPlan.id };
+      return { comercioId, nombre, usuario, telefono, email, userId: `comercio:${comercioId}`, trialEndsAt, menuUrl: `/menu/${slug}`, accessUrl: `/${slug}`, planId: selectedPlan.id, emailVerificationRequired: true };
     });
-    return ok(res, registration);
+    let verificationEmailSent = false;
+    if (registration.emailVerificationRequired && registration.userId) {
+      try {
+        await queueVerificationEmail({
+          user_id: registration.userId,
+          role: "comercio",
+          comercio_id: registration.comercioId,
+          nombre: registration.nombre,
+          email: registration.email,
+        });
+        verificationEmailSent = true;
+      } catch (mailError) {
+        console.error("El comercio fue creado, pero no se pudo enviar la verificacion:", mailError?.message || mailError);
+      }
+    }
+    const { userId: _userId, ...safeRegistration } = registration;
+    return ok(res, { ...safeRegistration, verificationEmailSent });
   } catch (error) {
     if (error?.code === "PUBLIC_REGISTER_DUPLICATE") return fail(res, 409, error.message);
     if (error?.code === "ER_DUP_ENTRY") return fail(res, 409, "Ese nombre de comercio o usuario ya esta en uso.");
@@ -3695,7 +3996,7 @@ app.post("/api/push-dispatch", async (req, res) => {
 });
 
 if (fs.existsSync(distDir)) {
-  const noIndexPaths = ["/login", "/crear-comercio", "/delivery", "/mozo", "/panel", "/mesas", "/suscripcion-exitosa", "/menu", "/seguimiento"];
+  const noIndexPaths = ["/login", "/crear-comercio", "/delivery", "/mozo", "/panel", "/mesas", "/suscripcion-exitosa", "/recuperar-cuenta", "/restablecer-contrasena", "/verificar-email", "/menu", "/seguimiento"];
   app.use((req, res, next) => {
     const requestPath = String(req.path || "").replace(/\/+$/, "") || "/";
     const isStaffAccessPath = /^\/[^/]+\/(delivery|mozo)$/i.test(requestPath);

@@ -4,6 +4,7 @@ import {
   canUseDb,
   authenticatePanelUser,
   authenticateMozoUser,
+  changeOwnPassword,
   deleteComercioById,
   deletePedidoById,
   deletePanelUserByComercio,
@@ -17,6 +18,9 @@ import {
   fetchPublicComercioBySlug,
   fetchPanelUsers,
   fetchPedidos,
+  requestPasswordRecovery,
+  resendAccountVerification,
+  resetAccountPassword,
   setPanelRequestAuth,
   setPublicTrackingPedidoId,
   createPedido,
@@ -29,6 +33,7 @@ import {
   upsertComercio,
   upsertPanelUser,
   upsertPushSubscription,
+  verifyAccountEmail,
 } from "./lib/db";
 import {
   createComercioSecure,
@@ -695,6 +700,9 @@ function normalizeComercioContacto(contacto) {
     pedidoDemoradoHabilitado: base.pedidoDemoradoHabilitado === true,
     pedidoDemoradoUmbralMinutos: normalizePedidoDemoradoUmbralMinutos(base.pedidoDemoradoUmbralMinutos, 45),
     onboardingDismissed: base.onboardingDismissed === true,
+    ...(String(base.registroEmail || "").trim() ? { registroEmail: String(base.registroEmail).trim().toLowerCase() } : {}),
+    ...(Object.prototype.hasOwnProperty.call(base, "emailVerificationRequired") ? { emailVerificationRequired: base.emailVerificationRequired === true } : {}),
+    ...(base.emailVerifiedAt ? { emailVerifiedAt: String(base.emailVerifiedAt) } : {}),
     ...(base._deleted ? { _deleted: true } : {}),
     ...(base._deletedAt ? { _deletedAt: base._deletedAt } : {}),
     ...(base.adminAuth ? { adminAuth: base.adminAuth } : {}),
@@ -1697,7 +1705,7 @@ function validateHorarioRows(rows) {
   return { horarios, errors };
 }
 const RESERVED_COMMERCE_ACCESS_SLUGS = new Set([
-  "api", "crear-comercio", "delivery", "login", "menu", "menu-digital", "menu-online", "mesas", "mozo", "mozos", "panel", "seguimiento", "suscripcion-exitosa",
+  "api", "crear-comercio", "delivery", "login", "menu", "menu-digital", "menu-online", "mesas", "mozo", "mozos", "panel", "recuperar-cuenta", "restablecer-contrasena", "seguimiento", "suscripcion-exitosa", "verificar-email",
 ]);
 function createSafeComercioSlug(value) {
   const slug = String(value || "")
@@ -2348,6 +2356,21 @@ function Btn({ onClick, children, small, danger, ghost, primary, full, disabled,
   if (danger) return <DangerButton {...buttonProps} onClick={onClick} small={small} full={full} disabled={disabled} ghost={ghost}>{children}</DangerButton>;
   if (ghost) return <SecondaryButton {...buttonProps} onClick={onClick} small={small} full={full} disabled={disabled} sx={{ borderColor: "transparent", backgroundColor: "transparent", borderRadius: "6px", ...(buttonProps.sx || {}) }}>{children}</SecondaryButton>;
   return <SecondaryButton {...buttonProps} onClick={onClick} small={small} full={full} disabled={disabled}>{children}</SecondaryButton>;
+}
+function isPasswordRecoveryPath(pathname) {
+  const raw = String(pathname || "/");
+  const clean = raw.length > 1 ? raw.replace(/\/+$/, "") : raw;
+  return /^\/recuperar-cuenta$/i.test(clean);
+}
+function isPasswordResetPath(pathname) {
+  const raw = String(pathname || "/");
+  const clean = raw.length > 1 ? raw.replace(/\/+$/, "") : raw;
+  return /^\/restablecer-contrasena$/i.test(clean);
+}
+function isEmailVerificationPath(pathname) {
+  const raw = String(pathname || "/");
+  const clean = raw.length > 1 ? raw.replace(/\/+$/, "") : raw;
+  return /^\/verificar-email$/i.test(clean);
 }
 function Field({ label, hint, children }) { return <div><div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6, alignItems: "baseline", flexWrap: "wrap", gap: 6 }}><span style={{ fontSize: 13, fontWeight: 600, color: "var(--color-text-secondary)" }}>{label}</span>{hint && <span style={{ fontSize: 12, color: "var(--color-text-tertiary)" }}>{hint}</span>}</div>{children}</div>; }
 
@@ -3485,6 +3508,8 @@ function LoginScreen({ onLogin, users, comercios = [], comercio = null }) {
   const [accessRole, setAccessRole] = useState("comercio");
   const [accessComercio, setAccessComercio] = useState("");
   const [u, setU] = useState(""); const [p, setP] = useState(""); const [err, setErr] = useState(""); const [show, setShow] = useState(false); const [loading, setLoading] = useState(false);
+  const [unverifiedEmail, setUnverifiedEmail] = useState("");
+  const [resendingVerification, setResendingVerification] = useState(false);
   const selectedRole = comercioSlug ? "comercio" : accessRole;
   const requiresComercio = !comercioSlug && (selectedRole === "delivery" || selectedRole === "mozo");
   const selectedRoleLabel = selectedRole === "mozo" ? "mozo" : selectedRole === "delivery" ? "delivery" : "comercio";
@@ -3492,6 +3517,7 @@ function LoginScreen({ onLogin, users, comercios = [], comercio = null }) {
     if (loading) return;
     setAccessRole(role);
     setErr("");
+    setUnverifiedEmail("");
   }
   async function go() {
     if (loading) return;
@@ -3509,6 +3535,7 @@ function LoginScreen({ onLogin, users, comercios = [], comercio = null }) {
       return;
     }
     setLoading(true);
+    setUnverifiedEmail("");
     try {
       const requestedRole = selectedRole === "comercio" && !comercioSlug ? undefined : selectedRole;
       const loginRequest = { usuario: inputUser, password: p, comercioSlug: requestedComercioSlug || undefined, role: requestedRole };
@@ -3525,6 +3552,9 @@ function LoginScreen({ onLogin, users, comercios = [], comercio = null }) {
         if (error.status === 402) {
           setErr(error.message || "El plan de este comercio está vencido.");
           return;
+        }
+        if (error.status === 403 && error?.details?.code === "EMAIL_NOT_VERIFIED") {
+          setUnverifiedEmail(String(error?.details?.email || ""));
         }
       }
       if (canUseDb()) {
@@ -3560,7 +3590,7 @@ function LoginScreen({ onLogin, users, comercios = [], comercio = null }) {
     title="Bienvenido"
     commerceName={comercio?.nombre}
     subtitle={comercio?.nombre ? "Ingresá con tus datos para continuar." : <>Elegí tu función e ingresá como <strong>{selectedRoleLabel}</strong>.</>}
-    footer={<div className="merchant-auth-footer-copy">¿No tenés cuenta? <a href="/crear-comercio">Creá tu comercio</a></div>}
+    footer={<div className="merchant-auth-footer-copy merchant-auth-footer-links"><a href="/recuperar-cuenta">¿Olvidaste tu contraseña?</a><span>¿No tenés cuenta? <a href="/crear-comercio">Creá tu comercio</a></span></div>}
   >
     {!comercioSlug && <div className="merchant-login-role-selector" role="group" aria-label="Tipo de acceso">
       <button type="button" className={selectedRole === "comercio" ? "is-active" : ""} aria-pressed={selectedRole === "comercio"} onClick={() => selectRole("comercio")}><StorefrontRoundedIcon sx={{ fontSize: 18 }} /> Comercio</button>
@@ -3578,6 +3608,12 @@ function LoginScreen({ onLogin, users, comercios = [], comercio = null }) {
     </AuthField>
     <AuthPasswordField themeName="admin" value={p} onChange={e => setP(e.target.value)} onKeyDown={e => e.key === "Enter" && go()} show={show} onToggle={() => setShow(s => !s)} />
     {err && <AuthError themeName="admin">{err}</AuthError>}
+    {unverifiedEmail && <button type="button" className="merchant-auth-secondary-action" disabled={resendingVerification} onClick={async () => {
+      setResendingVerification(true);
+      const { error } = await resendAccountVerification(unverifiedEmail);
+      setResendingVerification(false);
+      setErr(error?.message || "Si la cuenta necesita verificación, enviamos un enlace nuevo. Revisá tu correo.");
+    }}>{resendingVerification ? "Enviando..." : "Reenviar correo de verificación"}</button>}
     <AuthButton themeName="admin" onClick={go} loading={loading}>{loading ? "Ingresando..." : selectedRole === "comercio" ? "Ingresar al panel" : `Ingresar como ${selectedRoleLabel}`}</AuthButton>
     {comercioSlug && <nav className="merchant-login-other-access" aria-label="Otros accesos">
       <span>Otros accesos</span>
@@ -3643,15 +3679,16 @@ function PublicSignupScreen({ subscriptionPlans = SUBSCRIPTION_PLAN_DETAILS }) {
     return <UnifiedAuthShell
       kind="signup"
       compact
-      title="Tu comercio ya esta listo"
-      subtitle={`Creamos ${success.nombre || nombre.trim()} con 7 dias de prueba gratuita.`}
+      title="Revisá tu correo"
+      subtitle={`Creamos ${success.nombre || nombre.trim()} con 7 días de prueba gratuita.`}
       footer={<a className="merchant-auth-inline-link" href="/">Volver al inicio</a>}
     >
       <div style={{ display: "grid", gap: 10, textAlign: "center", color: AUTH_THEMES.admin.muted, fontSize: 14, lineHeight: 1.5 }}>
-        <div>Ya podes entrar con el usuario <strong style={{ color: AUTH_THEMES.admin.title }}>{success.usuario}</strong> y la contrasena que elegiste.</div>
-        {success.menuUrl && <div style={{ fontSize: 12 }}>Tu menu publico quedo disponible en <strong style={{ color: AUTH_THEMES.admin.title }}>{success.menuUrl}</strong>.</div>}
+        <div>Enviamos un enlace a <strong style={{ color: AUTH_THEMES.admin.title }}>{email.trim().toLowerCase()}</strong>. Confirmalo para habilitar el ingreso.</div>
+        {!success.verificationEmailSent && <div style={{ color: "#9a5a00" }}>No pudimos enviar el primer mensaje. Podés solicitar uno nuevo desde la pantalla de acceso.</div>}
+        {success.menuUrl && <div style={{ fontSize: 12 }}>Tu menú público quedó disponible en <strong style={{ color: AUTH_THEMES.admin.title }}>{success.menuUrl}</strong>.</div>}
       </div>
-      <AuthButton themeName="admin" onClick={() => { if (typeof window !== "undefined") window.location.href = success.accessUrl || "/login"; }}>Ir a mi panel</AuthButton>
+      <AuthButton themeName="admin" onClick={() => { if (typeof window !== "undefined") window.location.href = success.accessUrl || "/login"; }}>Ir a verificar mi acceso</AuthButton>
     </UnifiedAuthShell>;
   }
 
@@ -3661,14 +3698,18 @@ function PublicSignupScreen({ subscriptionPlans = SUBSCRIPTION_PLAN_DETAILS }) {
     subtitle="Creá tu comercio en minutos. Tenés 7 días gratis y no pedimos tarjeta."
     footer={<a className="merchant-auth-inline-link" href="/login">Ya tengo cuenta</a>}
   >
-    <AuthField themeName="admin" label="Plan elegido" icon={<RestaurantRoundedIcon sx={{ fontSize: 20 }} />}>
-      <div role="radiogroup" aria-label="Plan elegido" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+    <div className="merchant-signup-plan-field">
+      <span className="merchant-signup-plan-label">Plan elegido</span>
+      <div className="merchant-signup-plan-options" role="radiogroup" aria-label="Plan elegido">
         {Object.values(subscriptionPlans).map(plan => {
           const selected = planId === plan.id;
-          return <button key={plan.id} type="button" role="radio" aria-checked={selected} onClick={() => setPlanId(plan.id)} style={{ minHeight: 70, padding: "10px", textAlign: "left", borderRadius: 11, border: `2px solid ${selected ? AUTH_THEMES.admin.accent : AUTH_THEMES.admin.border}`, color: AUTH_THEMES.admin.title, background: selected ? AUTH_THEMES.admin.soft : "#fff", cursor: "pointer" }}><strong style={{ display: "block", fontSize: 12.5 }}>{plan.name}</strong><span style={{ display: "block", marginTop: 4, color: AUTH_THEMES.admin.muted, fontSize: 11 }}>$ {plan.amount.toLocaleString("es-AR")} por mes</span></button>;
+          return <button key={plan.id} type="button" role="radio" aria-checked={selected} className={`merchant-signup-plan-option${selected ? " is-active" : ""}`} onClick={() => setPlanId(plan.id)}>
+            <strong>{plan.name}</strong>
+            <span>$ {plan.amount.toLocaleString("es-AR")} por mes</span>
+          </button>;
         })}
       </div>
-    </AuthField>
+    </div>
     <AuthField themeName="admin" label="Nombre del comercio" icon={<StorefrontRoundedIcon sx={{ fontSize: 20 }} />}>
       <input value={nombre} onChange={e => setNombre(e.target.value)} placeholder="Ej: La Parrilla del Sur" style={authInputStyle("admin")} autoFocus />
     </AuthField>
@@ -3688,6 +3729,103 @@ function PublicSignupScreen({ subscriptionPlans = SUBSCRIPTION_PLAN_DETAILS }) {
     {error && <AuthError themeName="admin">{error}</AuthError>}
     <AuthButton themeName="admin" onClick={submit} loading={loading}>{loading ? "Creando comercio..." : "Crear mi comercio"}</AuthButton>
     <div style={{ textAlign: "center", color: AUTH_THEMES.admin.muted, fontSize: 12, lineHeight: 1.45 }}>Al continuar, tu comercio queda activo durante los primeros 7 días de prueba con {getSubscriptionPlanDetails(planId, subscriptionPlans).name}. El correo se registra una sola vez por comercio.</div>
+  </UnifiedAuthShell>;
+}
+
+function PasswordRecoveryScreen() {
+  const [email, setEmail] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [error, setError] = useState("");
+  async function submit() {
+    if (loading) return;
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) return setError("Ingresá un correo electrónico válido.");
+    setLoading(true);
+    setError("");
+    try {
+      const { error: requestError } = await requestPasswordRecovery(normalizedEmail);
+      if (requestError) return setError(requestError.message || "No se pudo procesar la solicitud.");
+      setSent(true);
+    } finally {
+      setLoading(false);
+    }
+  }
+  return <UnifiedAuthShell kind="login" compact title={sent ? "Revisá tu correo" : "Recuperá tu cuenta"} subtitle={sent ? "Si encontramos una cuenta, vas a recibir un enlace válido por 30 minutos." : "Ingresá el correo registrado en tu comercio."} footer={<a className="merchant-auth-inline-link" href="/login">Volver al inicio de sesión</a>}>
+    {!sent && <>
+      <AuthField themeName="admin" label="Correo electrónico" icon={<EmailRoundedIcon sx={{ fontSize: 20 }} />}>
+        <input type="email" value={email} onChange={event => setEmail(event.target.value)} onKeyDown={event => event.key === "Enter" && submit()} placeholder="nombre@comercio.com" style={authInputStyle("admin")} autoComplete="email" autoFocus />
+      </AuthField>
+      {error && <AuthError themeName="admin">{error}</AuthError>}
+      <AuthButton themeName="admin" onClick={submit} loading={loading}>{loading ? "Enviando..." : "Enviar enlace"}</AuthButton>
+    </>}
+    {sent && <div className="merchant-auth-status-card">Por seguridad mostramos el mismo resultado aunque el correo no esté registrado. Revisá también la carpeta de correo no deseado.</div>}
+  </UnifiedAuthShell>;
+}
+
+function PasswordResetScreen() {
+  const token = typeof window !== "undefined" ? String(new URLSearchParams(window.location.search).get("token") || "") : "";
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [show, setShow] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [success, setSuccess] = useState(false);
+  const [error, setError] = useState("");
+  async function submit() {
+    if (loading) return;
+    if (!token) return setError("El enlace no contiene un código válido.");
+    if (password.length < 10) return setError("La contraseña debe tener al menos 10 caracteres.");
+    if (password !== confirm) return setError("Las contraseñas no coinciden.");
+    setLoading(true);
+    setError("");
+    try {
+      const { error: requestError } = await resetAccountPassword(token, password);
+      if (requestError) return setError(requestError.message || "No se pudo cambiar la contraseña.");
+      setSuccess(true);
+    } finally {
+      setLoading(false);
+    }
+  }
+  return <UnifiedAuthShell kind="login" compact title={success ? "Contraseña actualizada" : "Creá una nueva contraseña"} subtitle={success ? "Ya podés volver a ingresar a PedidoSimple." : "Usá al menos 10 caracteres y guardala en un lugar seguro."} footer={<a className="merchant-auth-inline-link" href="/login">Volver al inicio de sesión</a>}>
+    {!success && <>
+      <AuthPasswordField themeName="admin" value={password} onChange={event => setPassword(event.target.value)} show={show} onToggle={() => setShow(value => !value)} />
+      <AuthField themeName="admin" label="Repetir contraseña" icon={<LockRoundedIcon sx={{ fontSize: 20 }} />}>
+        <input type={show ? "text" : "password"} value={confirm} onChange={event => setConfirm(event.target.value)} onKeyDown={event => event.key === "Enter" && submit()} placeholder="Repetí la nueva contraseña" style={authInputStyle("admin", { password: true })} autoComplete="new-password" />
+      </AuthField>
+      {error && <AuthError themeName="admin">{error}</AuthError>}
+      <AuthButton themeName="admin" onClick={submit} loading={loading}>{loading ? "Guardando..." : "Cambiar contraseña"}</AuthButton>
+    </>}
+    {success && <div className="merchant-auth-status-card merchant-auth-status-card--success">El enlace quedó invalidado y tu nueva contraseña ya está activa.</div>}
+  </UnifiedAuthShell>;
+}
+
+function EmailVerificationScreen() {
+  const token = typeof window !== "undefined" ? String(new URLSearchParams(window.location.search).get("token") || "") : "";
+  const [status, setStatus] = useState("loading");
+  const [message, setMessage] = useState("Estamos confirmando tu correo...");
+  useEffect(() => {
+    let active = true;
+    async function verify() {
+      if (!token) {
+        setStatus("error");
+        setMessage("El enlace no contiene un código válido.");
+        return;
+      }
+      const { error } = await verifyAccountEmail(token);
+      if (!active) return;
+      if (error) {
+        setStatus("error");
+        setMessage(error.message || "No se pudo verificar el correo.");
+      } else {
+        setStatus("success");
+        setMessage("Tu correo quedó verificado. Ya podés ingresar a tu panel.");
+      }
+    }
+    verify();
+    return () => { active = false; };
+  }, [token]);
+  return <UnifiedAuthShell kind="signup" compact title={status === "success" ? "Correo verificado" : status === "error" ? "No pudimos verificarlo" : "Verificando correo"} subtitle={message} footer={<a className="merchant-auth-inline-link" href="/login">Ir al inicio de sesión</a>}>
+    <div className={`merchant-auth-status-card${status === "success" ? " merchant-auth-status-card--success" : status === "error" ? " merchant-auth-status-card--error" : ""}`}>{status === "loading" ? "Esto puede tardar unos segundos." : status === "success" ? "La cuenta está lista para usar." : "Solicitá un enlace nuevo desde el inicio de sesión."}</div>
   </UnifiedAuthShell>;
 }
 
@@ -4349,6 +4487,9 @@ export default function App() {
   const [isMozoRoute, setIsMozoRoute] = useState(() => typeof window !== "undefined" ? isMozoLoginPath(window.location.pathname) : false);
   const [isLoginRoute, setIsLoginRoute] = useState(() => typeof window !== "undefined" ? isAdminLoginPath(window.location.pathname) : false);
   const [isSignupRoute, setIsSignupRoute] = useState(() => typeof window !== "undefined" ? isSignupPath(window.location.pathname) : false);
+  const [isPasswordRecoveryRoute, setIsPasswordRecoveryRoute] = useState(() => typeof window !== "undefined" ? isPasswordRecoveryPath(window.location.pathname) : false);
+  const [isPasswordResetRoute, setIsPasswordResetRoute] = useState(() => typeof window !== "undefined" ? isPasswordResetPath(window.location.pathname) : false);
+  const [isEmailVerificationRoute, setIsEmailVerificationRoute] = useState(() => typeof window !== "undefined" ? isEmailVerificationPath(window.location.pathname) : false);
   const [isSubscriptionSuccessRoute, setIsSubscriptionSuccessRoute] = useState(() => typeof window !== "undefined" ? isSubscriptionSuccessPath(window.location.pathname) : false);
   const [isMesasRoute, setIsMesasRoute] = useState(() => typeof window !== "undefined" ? isMesasPath(window.location.pathname) : false);
   const [isLandingRoute, setIsLandingRoute] = useState(() => typeof window !== "undefined" ? isLandingPath(window.location.pathname) : false);
@@ -4371,7 +4512,8 @@ export default function App() {
   const canUseUsersPanel = hasPanelAuth && session?.role !== "mozo";
   const scopedAccessSlug = comercioLoginSlug || staffSlug;
   const isScopedAccessRoute = !session && Boolean(scopedAccessSlug);
-  const isAuthOnlyRoute = !session && (isLoginRoute || isSignupRoute || ((isDeliveryRoute || isMozoRoute) && !staffSlug));
+  const isAccountEmailRoute = isPasswordRecoveryRoute || isPasswordResetRoute || isEmailVerificationRoute;
+  const isAuthOnlyRoute = !session && (isLoginRoute || isSignupRoute || isAccountEmailRoute || ((isDeliveryRoute || isMozoRoute) && !staffSlug));
   const isPublicLandingRoute = !session && isLandingRoute;
   const isPublicSignupRoute = !session && isSignupRoute;
   const publicComercioSlug = publicMenuSlug;
@@ -5089,6 +5231,9 @@ export default function App() {
       setIsMozoRoute(isMozoLoginPath(path));
       setIsLoginRoute(isAdminLoginPath(path));
       setIsSignupRoute(isSignupPath(path));
+      setIsPasswordRecoveryRoute(isPasswordRecoveryPath(path));
+      setIsPasswordResetRoute(isPasswordResetPath(path));
+      setIsEmailVerificationRoute(isEmailVerificationPath(path));
       setIsSubscriptionSuccessRoute(isSubscriptionSuccessPath(path));
       setIsMesasRoute(isMesasPath(path));
       setIsLandingRoute(isLandingPath(path));
@@ -5116,7 +5261,8 @@ export default function App() {
       setIsMesasRoute(false);
       return;
     }
-    if (!session && path !== "/" && path !== "/login" && path !== "/crear-comercio" && path !== "/delivery" && path !== "/mozo" && !isPublicPath && !isScopedAccess) {
+    const isAccountEmailPath = isPasswordRecoveryPath(path) || isPasswordResetPath(path) || isEmailVerificationPath(path);
+    if (!session && path !== "/" && path !== "/login" && path !== "/crear-comercio" && path !== "/delivery" && path !== "/mozo" && !isAccountEmailPath && !isPublicPath && !isScopedAccess) {
       window.history.pushState({}, "", "/login");
       setIsLoginRoute(true);
       setIsDeliveryRoute(false);
@@ -7290,6 +7436,18 @@ export default function App() {
     return <PublicSignupScreen subscriptionPlans={subscriptionPlans} />;
   }
 
+  if (isPasswordRecoveryRoute && !session) {
+    return <PasswordRecoveryScreen />;
+  }
+
+  if (isPasswordResetRoute && !session) {
+    return <PasswordResetScreen />;
+  }
+
+  if (isEmailVerificationRoute && !session) {
+    return <EmailVerificationScreen />;
+  }
+
   if (isSubscriptionSuccessRoute) {
     return <SubscriptionPaymentSuccessScreen />;
   }
@@ -7477,6 +7635,39 @@ export default function App() {
 
   function renderModal() {
     if (!modal) return null;
+
+    if (modal === "ownPassword") {
+      const busy = form?.passwordBusy === true;
+      const saveOwnPassword = async () => {
+        const currentPassword = String(form?.currentPassword || "");
+        const newPassword = String(form?.newPassword || "");
+        const confirmPassword = String(form?.confirmPassword || "");
+        if (!currentPassword) return notify("Ingresá tu contraseña actual.", "warning");
+        if (newPassword.length < 10) return notify("La nueva contraseña debe tener al menos 10 caracteres.", "warning");
+        if (newPassword !== confirmPassword) return notify("Las contraseñas nuevas no coinciden.", "warning");
+        setForm(previous => ({ ...previous, passwordBusy: true }));
+        const { error } = await changeOwnPassword(currentPassword, newPassword);
+        if (error) {
+          notify(error.message || "No se pudo cambiar la contraseña.", "error");
+          setForm(previous => ({ ...previous, passwordBusy: false }));
+          return;
+        }
+        setSession(previous => previous ? { ...previous, authPassword: newPassword } : previous);
+        setPanelRequestAuth({ ...session, password: newPassword });
+        setModal(null);
+        setForm({});
+        notify("Contraseña actualizada correctamente.", "success");
+      };
+      return <Modal title="Mi cuenta · Cambiar contraseña" onClose={() => { if (!busy) { setModal(null); setForm({}); } }} size={480}>
+        <div style={{ display: "grid", gap: 13 }}>
+          <Field label="Contraseña actual"><input type="password" autoComplete="current-password" value={form?.currentPassword || ""} onChange={event => setForm(previous => ({ ...previous, currentPassword: event.target.value }))} style={{ width: "100%", boxSizing: "border-box" }} /></Field>
+          <Field label="Nueva contraseña" hint="Mínimo 10 caracteres"><input type="password" autoComplete="new-password" value={form?.newPassword || ""} onChange={event => setForm(previous => ({ ...previous, newPassword: event.target.value }))} style={{ width: "100%", boxSizing: "border-box" }} /></Field>
+          <Field label="Repetir nueva contraseña"><input type="password" autoComplete="new-password" value={form?.confirmPassword || ""} onChange={event => setForm(previous => ({ ...previous, confirmPassword: event.target.value }))} onKeyDown={event => event.key === "Enter" && saveOwnPassword()} style={{ width: "100%", boxSizing: "border-box" }} /></Field>
+          <div style={{ padding: "10px 12px", borderRadius: 9, background: "var(--color-background-info)", color: "var(--color-text-secondary)", fontSize: 12.5, lineHeight: 1.45 }}>Cuando la guardes, esta sesión seguirá activa con la contraseña nueva.</div>
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, flexWrap: "wrap" }}><Btn disabled={busy} onClick={() => { setModal(null); setForm({}); }}>Cancelar</Btn><Btn primary disabled={busy} onClick={saveOwnPassword}>{busy ? "Guardando..." : "Cambiar contraseña"}</Btn></div>
+        </div>
+      </Modal>;
+    }
 
     if (modal === "subscriptionPlans") {
       return <Modal title="Precios de los planes" onClose={() => { setModal(null); setForm({}); }} size={620}>
@@ -8941,7 +9132,7 @@ export default function App() {
     }
     return withToasts(<div style={{ padding: isMobile ? "16px 0" : "24px", width: "100%", maxWidth: "100%", boxSizing: "border-box" }}>
     {renderModal()}{renderMenuQrModal()}{renderConfirmActionModal()}<Topbar />
-    <SectionHeader title="Comercios" subtitle={`${comerciosVisibles.length} comercios registrados, ${pedidosVisibles.length} pedidos totales`} sx={{ mb: 2.25 }} actions={<div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><SecondaryButton small onClick={openSubscriptionPlansModal}>Precios de planes</SecondaryButton><PrimaryButton small onClick={() => { setForm({ nombre: "", siglas: "", descripcion: "", color: PALETA[0].color, textColor: PALETA[0].text }); setModal("addComercio"); }}>+ Nuevo comercio</PrimaryButton></div>} />
+    <SectionHeader title="Comercios" subtitle={`${comerciosVisibles.length} comercios registrados, ${pedidosVisibles.length} pedidos totales`} sx={{ mb: 2.25 }} actions={<div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><SecondaryButton small onClick={() => { setForm({ currentPassword: "", newPassword: "", confirmPassword: "" }); setModal("ownPassword"); }}>Mi cuenta</SecondaryButton><SecondaryButton small onClick={openSubscriptionPlansModal}>Precios de planes</SecondaryButton><PrimaryButton small onClick={() => { setForm({ nombre: "", siglas: "", descripcion: "", color: PALETA[0].color, textColor: PALETA[0].text }); setModal("addComercio"); }}>+ Nuevo comercio</PrimaryButton></div>} />
     <AppCard sx={{ p: isMobile ? "15px" : "18px", mb: 2.25, borderColor: "rgba(49, 93, 153, .22)", background: "linear-gradient(135deg, #f8fbff 0%, #ffffff 72%)" }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "flex-start", flexWrap: "wrap", marginBottom: 13 }}>
         <div>
@@ -9472,6 +9663,7 @@ export default function App() {
           </div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 15 }}>
             <a href={getSubscriptionTransferUrl(accountComercio)} target="_blank" rel="noreferrer" style={{ minHeight: 42, padding: "0 13px", display: "inline-flex", alignItems: "center", justifyContent: "center", borderRadius: 9, border: 0, color: "#fff", background: "#3157D6", textDecoration: "none", fontSize: 13, fontWeight: 850 }}>{accountStatus === "active" ? "Renovar por transferencia" : "Pagar por transferencia"}</a>
+            <Btn small onClick={() => { setForm({ currentPassword: "", newPassword: "", confirmPassword: "" }); setModal("ownPassword"); }}>Cambiar contraseña</Btn>
           </div>
         </AppCard>
 
@@ -10070,6 +10262,22 @@ export default function App() {
     </div>}
 
     {tab === "edicion" && editTab === "ajustes" && <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      {MESAS_FEATURE_ENABLED && getSubscriptionPlanDetails(comercio?.planId || comercio?.subscription?.planId, subscriptionPlans).mesasHabilitadas && <AppCard sx={{ p: "15px 17px", borderColor: isMesasFeatureEnabled(comercio) ? "#BCE8D6" : "var(--color-border-secondary)", background: isMesasFeatureEnabled(comercio) ? "#F3FCF7" : "var(--color-background-primary)" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 14 }}>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}><span style={{ fontSize: 14, fontWeight: 850 }}>Sistema de mesas</span><Chip c={isMesasFeatureEnabled(comercio) ? "green" : "gray"} small>{isMesasFeatureEnabled(comercio) ? "Activo" : "Desactivado"}</Chip></div>
+            <div style={{ marginTop: 3, color: "var(--color-text-secondary)", fontSize: 12.5, lineHeight: 1.45 }}>Activá o pausá manualmente el salón, el acceso de mozos y la gestión de mesas.</div>
+          </div>
+          <Toggle val={isMesasFeatureEnabled(comercio)} onChange={value => {
+            if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
+            upd(cid, current => ({
+              ...current,
+              mesasHabilitadas: value,
+              contacto: { ...normalizeComercioContacto(current.contacto), mesasHabilitadas: value },
+            }));
+          }} />
+        </div>
+      </AppCard>}
       <AppCard sx={{ overflow: "hidden" }}>
         <button
           type="button"

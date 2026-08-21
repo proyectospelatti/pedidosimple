@@ -91,6 +91,21 @@ CREATE TABLE IF NOT EXISTS panel_users (
   UNIQUE KEY uq_panel_users_scope_usuario_role (auth_scope_id, usuario, role)
 );
 
+CREATE TABLE IF NOT EXISTS account_security_tokens (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  purpose VARCHAR(32) NOT NULL,
+  user_id VARCHAR(255) NOT NULL,
+  email VARCHAR(254) NOT NULL,
+  token_hash CHAR(64) NOT NULL,
+  expires_at DATETIME NOT NULL,
+  used_at DATETIME NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_account_security_tokens_hash (token_hash),
+  KEY idx_account_security_tokens_user_purpose (user_id, purpose, created_at),
+  KEY idx_account_security_tokens_expiry (expires_at, used_at),
+  CONSTRAINT chk_account_security_tokens_purpose CHECK (purpose IN ('password_reset', 'email_verification'))
+);
+
 CREATE TABLE IF NOT EXISTS subscription_plan_settings (
   plan_id VARCHAR(64) PRIMARY KEY,
   amount DECIMAL(12,2) NOT NULL,

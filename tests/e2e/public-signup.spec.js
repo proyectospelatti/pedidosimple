@@ -9,6 +9,11 @@ test('el registro exige WhatsApp y permite elegir uno de los dos planes', async 
   await expect(phone).toBeVisible()
   await expect(phone).toHaveAttribute('required', '')
   const signupPlans = page.getByRole('radiogroup', { name: 'Plan elegido' }).getByRole('radio')
+  const firstPlanBox = await signupPlans.first().boundingBox()
+  const secondPlanBox = await signupPlans.nth(1).boundingBox()
+  expect(firstPlanBox).not.toBeNull()
+  expect(secondPlanBox).not.toBeNull()
+  expect(secondPlanBox.y).toBeGreaterThanOrEqual(firstPlanBox.y + firstPlanBox.height)
   await expect(signupPlans.first()).toBeChecked()
   await signupPlans.nth(1).click()
   await expect(signupPlans.nth(1)).toBeChecked()
@@ -22,6 +27,21 @@ test('el registro exige WhatsApp y permite elegir uno de los dos planes', async 
   await page.getByRole('button', { name: 'Crear mi comercio' }).click()
 
   await expect(page.getByRole('alert')).toContainText('WhatsApp válido')
+})
+
+test('recuperación y verificación de cuenta tienen pantallas móviles accesibles', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/recuperar-cuenta')
+  await expect(page.getByRole('heading', { name: 'Recuperá tu cuenta' })).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Correo electrónico' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Enviar enlace' })).toBeVisible()
+
+  await page.goto('/restablecer-contrasena?token=invalido')
+  await expect(page.getByRole('heading', { name: 'Creá una nueva contraseña' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Cambiar contraseña' })).toBeVisible()
+
+  await page.goto('/verificar-email')
+  await expect(page.getByRole('heading', { name: 'No pudimos verificarlo' })).toBeVisible()
 })
 
 test('administración muestra los planes como opciones claras', async ({ page }) => {
