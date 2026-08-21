@@ -3510,7 +3510,8 @@ function LoginScreen({ onLogin, users, comercios = [], comercio = null }) {
     }
     setLoading(true);
     try {
-      const loginRequest = { usuario: inputUser, password: p, comercioSlug: requestedComercioSlug || undefined, role: selectedRole };
+      const requestedRole = selectedRole === "comercio" && !comercioSlug ? undefined : selectedRole;
+      const loginRequest = { usuario: inputUser, password: p, comercioSlug: requestedComercioSlug || undefined, role: requestedRole };
       const { data, error } = selectedRole === "mozo"
         ? await authenticateMozoUser(loginRequest)
         : await authenticatePanelUser(loginRequest);
