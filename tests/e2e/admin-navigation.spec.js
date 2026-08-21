@@ -15,6 +15,7 @@ test('superadmin puede navegar admin y cerrar sesion', async ({ page }) => {
 
   await page.getByRole('button', { name: 'Más', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Salir', exact: true }).click()
+  await expect(page).toHaveURL(/\/login$/)
   await expect(page.getByRole('button', { name: 'Ingresar' })).toBeVisible()
 })
 
@@ -26,10 +27,28 @@ test('login del comercio es claro y usable en celular', async ({ page }) => {
   await expect(page.getByPlaceholder('Ej: parrilla')).toBeVisible()
   await expect(page.getByPlaceholder('Tu contrasena', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Ingresar al panel' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Repartidor' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Mozo' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Comercio' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Mozo' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Delivery' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Creá tu comercio' })).toBeVisible()
 
   const dimensions = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth }))
   expect(dimensions.scrollWidth).toBeLessThanOrEqual(dimensions.clientWidth)
+})
+
+test('el acceso general permite elegir mozo o delivery sin mezclar comercios', async ({ page }) => {
+  await page.goto('/login')
+
+  await page.getByRole('button', { name: 'Mozo' }).click()
+  await expect(page.getByPlaceholder('Ej: roma-empanadas')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Ingresar como mozo' })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Delivery' }).click()
+  await expect(page.getByPlaceholder('Ej: roma-empanadas')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Ingresar como delivery' })).toBeVisible()
+
+  await page.getByPlaceholder('Ej: repartidor').fill('repartidor')
+  await page.getByPlaceholder('Tu contrasena', { exact: true }).fill('secreto')
+  await page.getByRole('button', { name: 'Ingresar como delivery' }).click()
+  await expect(page.getByText('Ingresá el nombre que aparece en el enlace de tu comercio.')).toBeVisible()
 })

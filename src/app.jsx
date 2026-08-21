@@ -1720,6 +1720,20 @@ function getComercioLoginSlugFromPath(pathname) {
   const slug = String(decodePathSegment(match[1]) || "").trim().toLowerCase();
   return slug && !RESERVED_COMMERCE_ACCESS_SLUGS.has(slug) ? slug : null;
 }
+function normalizeComercioAccessInput(value) {
+  let candidate = String(value || "").trim();
+  if (!candidate) return "";
+  try {
+    if (/^https?:\/\//i.test(candidate)) candidate = new URL(candidate).pathname;
+  } catch {
+    return "";
+  }
+  candidate = candidate.split(/[?#]/, 1)[0];
+  const segments = candidate.split("/").map((part) => part.trim()).filter(Boolean);
+  if (segments[0]?.toLowerCase() === "menu") segments.shift();
+  if (["delivery", "mozo", "mozos"].includes(String(segments.at(-1) || "").toLowerCase())) segments.pop();
+  return createSafeComercioSlug(segments[0] || candidate);
+}
 function isDeliveryLoginPath(pathname) {
   const raw = String(pathname || "/");
   const clean = raw.length > 1 ? raw.replace(/\/+$/, "") : raw;
@@ -2417,6 +2431,67 @@ function AuthShell({ themeName = "admin", icon, title, subtitle, commerceName, c
       {footer && <div style={{ display: "grid", gap: 8, justifyItems: "center", marginTop: 17 }}>{footer}</div>}
     </div>
   </div>;
+}
+
+const UNIFIED_AUTH_COPY = {
+  login: {
+    kicker: "Acceso a PedidoSimple",
+    headline: "Todo tu local, en un solo lugar.",
+    description: "Pedidos, menú, delivery y salón organizados para que puedas enfocarte en vender.",
+    benefits: ["Pedidos en tiempo real", "Menú siempre actualizado", "Operación desde cualquier dispositivo"],
+  },
+  signup: {
+    kicker: "Empezá hoy",
+    headline: "Tu comercio online en minutos.",
+    description: "Configurá el menú, recibí pedidos y organizá tu operación desde un panel simple.",
+    benefits: ["7 días de prueba gratuita", "Sin tarjeta para comenzar", "Soporte directo por WhatsApp"],
+  },
+  delivery: {
+    kicker: "Acceso delivery",
+    headline: "Cada entrega, clara y a tiempo.",
+    description: "Consultá tus pedidos asignados y actualizá el recorrido desde cualquier celular.",
+    benefits: ["Entregas asignadas", "Datos del cliente a mano", "Estados sincronizados al instante"],
+  },
+  mozo: {
+    kicker: "Acceso salón",
+    headline: "Las mesas, siempre bajo control.",
+    description: "Abrí mesas, cargá comandas y gestioná cobros desde una experiencia rápida y simple.",
+    benefits: ["Plano y mesas en tiempo real", "Comandas organizadas", "Bloqueo para trabajo simultáneo"],
+  },
+};
+
+function UnifiedAuthShell({ kind = "login", title, subtitle, commerceName, children, footer, compact = false }) {
+  const copy = UNIFIED_AUTH_COPY[kind] || UNIFIED_AUTH_COPY.login;
+  return <main className={`merchant-login-page merchant-login-page--${kind}`}>
+    <div className={`merchant-login-shell${compact ? " merchant-login-shell--compact" : ""}`}>
+      <section className="merchant-login-intro" aria-label="PedidoSimple">
+        <a href="/" className="merchant-login-brand" aria-label="Volver a PedidoSimple">
+          <span className="merchant-login-brand-mark"><StorefrontRoundedIcon sx={{ fontSize: 21 }} /></span>
+          <span>PedidoSimple</span>
+        </a>
+        <div className="merchant-login-pitch">
+          <span className="merchant-login-kicker">{copy.kicker}</span>
+          <h1>{copy.headline}</h1>
+          <p>{copy.description}</p>
+        </div>
+        <div className="merchant-login-benefits" aria-label="Funciones principales">
+          {copy.benefits.map((benefit, index) => <span key={benefit}><strong>{String(index + 1).padStart(2, "0")}</strong> {benefit}</span>)}
+        </div>
+      </section>
+
+      <section className="merchant-login-form" aria-labelledby={`${kind}-access-title`}>
+        <div className="merchant-login-mobile-brand"><span className="merchant-login-brand-mark"><StorefrontRoundedIcon sx={{ fontSize: 19 }} /></span>PedidoSimple</div>
+        <div className="merchant-login-heading">
+          <span className="merchant-login-secure"><i /> Acceso seguro</span>
+          <h2 id={`${kind}-access-title`}>{title}</h2>
+          {commerceName && <div className="merchant-login-commerce-name">{commerceName}</div>}
+          <p>{subtitle}</p>
+        </div>
+        <div className="merchant-login-fields">{children}</div>
+        {footer && <div className="merchant-login-form-footer">{footer}</div>}
+      </section>
+    </div>
+  </main>;
 }
 
 function AuthField({ themeName = "admin", label, icon, prefix, children }) {
@@ -3397,7 +3472,7 @@ function VistaDelivery({ comercio, pedidos, repartidorNombre, onMarcarEntregado,
   </div>;
 }
 //  LOGIN
-function LoginScreen({ onLogin, users, comercio = null }) {
+function LoginScreen({ onLogin, users, comercios = [], comercio = null }) {
   const comercioId = Number(comercio?.id || 0);
   const adminUsers = users.filter(x => {
     if (x.role === "delivery" || x.role === "mozo") return false;
@@ -3407,18 +3482,39 @@ function LoginScreen({ onLogin, users, comercio = null }) {
   const comercioSlug = String(comercio?.slug || "").trim();
   const deliveryAccessUrl = comercioSlug ? `/${encodeURIComponent(comercioSlug)}/delivery` : "/delivery";
   const mozoAccessUrl = comercioSlug ? `/${encodeURIComponent(comercioSlug)}/mozos` : "/mozo";
+  const [accessRole, setAccessRole] = useState("comercio");
+  const [accessComercio, setAccessComercio] = useState("");
   const [u, setU] = useState(""); const [p, setP] = useState(""); const [err, setErr] = useState(""); const [show, setShow] = useState(false); const [loading, setLoading] = useState(false);
+  const selectedRole = comercioSlug ? "comercio" : accessRole;
+  const requiresComercio = !comercioSlug && (selectedRole === "delivery" || selectedRole === "mozo");
+  const selectedRoleLabel = selectedRole === "mozo" ? "mozo" : selectedRole === "delivery" ? "delivery" : "comercio";
+  function selectRole(role) {
+    if (loading) return;
+    setAccessRole(role);
+    setErr("");
+  }
   async function go() {
     if (loading) return;
-    const inputUser = u.trim().toLowerCase();
-    if (!inputUser || !p) {
+    const rawInputUser = u.trim().toLowerCase();
+    const inputUser = selectedRole === "delivery"
+      ? `d.${rawInputUser.replace(/^d\./, "")}`
+      : rawInputUser;
+    if (!rawInputUser || !p) {
       setErr("Usuario o contrasena incorrectos.");
+      return;
+    }
+    const requestedComercioSlug = comercioSlug || (requiresComercio ? normalizeComercioAccessInput(accessComercio) : "");
+    if (requiresComercio && !requestedComercioSlug) {
+      setErr("Ingresá el nombre que aparece en el enlace de tu comercio.");
       return;
     }
     setLoading(true);
     try {
-      const { data, error } = await authenticatePanelUser({ usuario: inputUser, password: p, comercioSlug: comercioSlug || undefined, role: comercioSlug ? "comercio" : undefined });
-      if (data?.role && data.role !== "delivery" && data.role !== "mozo" && (!comercioSlug || data.role === "comercio")) {
+      const loginRequest = { usuario: inputUser, password: p, comercioSlug: requestedComercioSlug || undefined, role: selectedRole };
+      const { data, error } = selectedRole === "mozo"
+        ? await authenticateMozoUser(loginRequest)
+        : await authenticatePanelUser(loginRequest);
+      if (data?.role === selectedRole || (selectedRole === "comercio" && data?.role === "superadmin" && !comercioSlug)) {
         setErr("");
         onLogin(toSessionUser(data, p));
         return;
@@ -3434,7 +3530,15 @@ function LoginScreen({ onLogin, users, comercio = null }) {
         setErr(error?.message || "Usuario o contrasena incorrectos.");
         return;
       }
-      const user = adminUsers.find(x => x.usuario === inputUser && x.activo !== false);
+      const requestedComercioId = requiresComercio
+        ? Number(comercios.find((entry) => createSafeComercioSlug(entry?.slug || entry?.nombre) === requestedComercioSlug)?.id || 0)
+        : Number(comercio?.id || 0);
+      const user = selectedRole === "comercio"
+        ? adminUsers.find(x => x.usuario === inputUser && x.activo !== false)
+        : users.find(x => normalizePanelRole(x?.role) === selectedRole
+          && x.usuario === inputUser
+          && Number(x.comercioId) === requestedComercioId
+          && x.activo !== false);
       if (!user) {
         setErr("Usuario o contrasena incorrectos.");
         return;
@@ -3450,52 +3554,36 @@ function LoginScreen({ onLogin, users, comercio = null }) {
       setLoading(false);
     }
   }
-  return <main className="merchant-login-page">
-    <div className="merchant-login-shell">
-      <section className="merchant-login-intro" aria-label="PedidoSimple">
-        <a href="/" className="merchant-login-brand" aria-label="Volver a PedidoSimple">
-          <span className="merchant-login-brand-mark"><StorefrontRoundedIcon sx={{ fontSize: 21 }} /></span>
-          <span>PedidoSimple</span>
-        </a>
-        <div className="merchant-login-pitch">
-          <span className="merchant-login-kicker">Panel del comercio</span>
-          <h1>Todo tu local, en un solo lugar.</h1>
-          <p>Pedidos, menú, delivery y salón organizados para que puedas enfocarte en vender.</p>
-        </div>
-        <div className="merchant-login-benefits" aria-label="Funciones principales">
-          <span><strong>01</strong> Pedidos en tiempo real</span>
-          <span><strong>02</strong> Menú siempre actualizado</span>
-          <span><strong>03</strong> Operación desde cualquier dispositivo</span>
-        </div>
-        <div className="merchant-login-signup">¿Todavía no tenés cuenta? <a href="/crear-comercio">Creá tu comercio</a></div>
-      </section>
-
-      <section className="merchant-login-form" aria-labelledby="merchant-login-title">
-        <div className="merchant-login-mobile-brand"><span className="merchant-login-brand-mark"><StorefrontRoundedIcon sx={{ fontSize: 19 }} /></span>PedidoSimple</div>
-        <div className="merchant-login-heading">
-          <span className="merchant-login-secure"><i /> Acceso seguro</span>
-          <h2 id="merchant-login-title">Bienvenido</h2>
-          <p>{comercio?.nombre ? <>Ingresá al panel de <strong>{comercio.nombre}</strong>.</> : "Ingresá con los datos de tu comercio."}</p>
-        </div>
-        <div className="merchant-login-fields">
-          <AuthField themeName="admin" label="Usuario" icon={<PersonRoundedIcon sx={{ fontSize: 20 }} />}>
-            <input value={u} onChange={e => setU(e.target.value)} onKeyDown={e => e.key === "Enter" && go()} placeholder="Ej: parrilla" style={authInputStyle("admin")} autoComplete="username" autoFocus />
-          </AuthField>
-          <AuthPasswordField themeName="admin" value={p} onChange={e => setP(e.target.value)} onKeyDown={e => e.key === "Enter" && go()} show={show} onToggle={() => setShow(s => !s)} />
-          {err && <AuthError themeName="admin">{err}</AuthError>}
-          <AuthButton themeName="admin" onClick={go} loading={loading}>{loading ? "Ingresando..." : "Ingresar al panel"}</AuthButton>
-        </div>
-        <nav className="merchant-login-other-access" aria-label="Otros accesos">
-          <span>Otros accesos</span>
-          <div>
-            <a href={deliveryAccessUrl}><LocalShippingRoundedIcon sx={{ fontSize: 18 }} /> Repartidor</a>
-            {MESAS_FEATURE_ENABLED && <a href={mozoAccessUrl}><RestaurantRoundedIcon sx={{ fontSize: 18 }} /> Mozo</a>}
-          </div>
-        </nav>
-        <div className="merchant-login-mobile-signup">¿No tenés cuenta? <a href="/crear-comercio">Creá tu comercio</a></div>
-      </section>
-    </div>
-  </main>;
+  return <UnifiedAuthShell
+    kind="login"
+    title="Bienvenido"
+    commerceName={comercio?.nombre}
+    subtitle={comercio?.nombre ? "Ingresá con tus datos para continuar." : <>Elegí tu función e ingresá como <strong>{selectedRoleLabel}</strong>.</>}
+    footer={<div className="merchant-auth-footer-copy">¿No tenés cuenta? <a href="/crear-comercio">Creá tu comercio</a></div>}
+  >
+    {!comercioSlug && <div className="merchant-login-role-selector" role="group" aria-label="Tipo de acceso">
+      <button type="button" className={selectedRole === "comercio" ? "is-active" : ""} aria-pressed={selectedRole === "comercio"} onClick={() => selectRole("comercio")}><StorefrontRoundedIcon sx={{ fontSize: 18 }} /> Comercio</button>
+      <button type="button" className={selectedRole === "mozo" ? "is-active" : ""} aria-pressed={selectedRole === "mozo"} onClick={() => selectRole("mozo")}><RestaurantRoundedIcon sx={{ fontSize: 18 }} /> Mozo</button>
+      <button type="button" className={selectedRole === "delivery" ? "is-active" : ""} aria-pressed={selectedRole === "delivery"} onClick={() => selectRole("delivery")}><LocalShippingRoundedIcon sx={{ fontSize: 18 }} /> Delivery</button>
+    </div>}
+    {requiresComercio && <AuthField themeName="admin" label="Comercio" icon={<StorefrontRoundedIcon sx={{ fontSize: 20 }} />}>
+      <input value={accessComercio} onChange={e => { setAccessComercio(e.target.value); setErr(""); }} onKeyDown={e => e.key === "Enter" && go()} placeholder="Ej: roma-empanadas" style={authInputStyle("admin")} autoComplete="organization" autoFocus />
+      <small className="merchant-login-commerce-help">Es el nombre que aparece en tu enlace: pedidosimple.online/<strong>roma-empanadas</strong></small>
+    </AuthField>}
+    <AuthField themeName="admin" label="Usuario" icon={<PersonRoundedIcon sx={{ fontSize: 20 }} />}>
+      <input value={u} onChange={e => setU(e.target.value)} onKeyDown={e => e.key === "Enter" && go()} placeholder={selectedRole === "delivery" ? "Ej: repartidor" : selectedRole === "mozo" ? "Ej: juan" : "Ej: parrilla"} style={authInputStyle("admin")} autoComplete="username" autoFocus={!requiresComercio} />
+    </AuthField>
+    <AuthPasswordField themeName="admin" value={p} onChange={e => setP(e.target.value)} onKeyDown={e => e.key === "Enter" && go()} show={show} onToggle={() => setShow(s => !s)} />
+    {err && <AuthError themeName="admin">{err}</AuthError>}
+    <AuthButton themeName="admin" onClick={go} loading={loading}>{loading ? "Ingresando..." : selectedRole === "comercio" ? "Ingresar al panel" : `Ingresar como ${selectedRoleLabel}`}</AuthButton>
+    {comercioSlug && <nav className="merchant-login-other-access" aria-label="Otros accesos">
+      <span>Otros accesos</span>
+      <div>
+        <a href={deliveryAccessUrl}><LocalShippingRoundedIcon sx={{ fontSize: 18 }} /> Repartidor</a>
+        {MESAS_FEATURE_ENABLED && <a href={mozoAccessUrl}><RestaurantRoundedIcon sx={{ fontSize: 18 }} /> Mozo</a>}
+      </div>
+    </nav>}
+  </UnifiedAuthShell>;
 }
 
 function PublicSignupScreen({ subscriptionPlans = SUBSCRIPTION_PLAN_DETAILS }) {
@@ -3549,27 +3637,26 @@ function PublicSignupScreen({ subscriptionPlans = SUBSCRIPTION_PLAN_DETAILS }) {
   }
 
   if (success) {
-    return <AuthShell
-      themeName="admin"
-      icon={<StorefrontRoundedIcon sx={{ fontSize: 32 }} />}
+    return <UnifiedAuthShell
+      kind="signup"
+      compact
       title="Tu comercio ya esta listo"
       subtitle={`Creamos ${success.nombre || nombre.trim()} con 7 dias de prueba gratuita.`}
-      footer={<AuthLinkButton themeName="admin" onClick={() => { if (typeof window !== "undefined") window.location.href = "/"; }}>Volver al inicio</AuthLinkButton>}
+      footer={<a className="merchant-auth-inline-link" href="/">Volver al inicio</a>}
     >
       <div style={{ display: "grid", gap: 10, textAlign: "center", color: AUTH_THEMES.admin.muted, fontSize: 14, lineHeight: 1.5 }}>
         <div>Ya podes entrar con el usuario <strong style={{ color: AUTH_THEMES.admin.title }}>{success.usuario}</strong> y la contrasena que elegiste.</div>
         {success.menuUrl && <div style={{ fontSize: 12 }}>Tu menu publico quedo disponible en <strong style={{ color: AUTH_THEMES.admin.title }}>{success.menuUrl}</strong>.</div>}
       </div>
       <AuthButton themeName="admin" onClick={() => { if (typeof window !== "undefined") window.location.href = success.accessUrl || "/login"; }}>Ir a mi panel</AuthButton>
-    </AuthShell>;
+    </UnifiedAuthShell>;
   }
 
-  return <AuthShell
-    themeName="admin"
-    icon={<StorefrontRoundedIcon sx={{ fontSize: 32 }} />}
+  return <UnifiedAuthShell
+    kind="signup"
     title="Empezá a vender hoy"
     subtitle="Creá tu comercio en minutos. Tenés 7 días gratis y no pedimos tarjeta."
-    footer={<AuthLinkButton themeName="admin" onClick={() => { if (typeof window !== "undefined") window.location.href = "/login"; }}>Ya tengo cuenta</AuthLinkButton>}
+    footer={<a className="merchant-auth-inline-link" href="/login">Ya tengo cuenta</a>}
   >
     <AuthField themeName="admin" label="Plan elegido" icon={<RestaurantRoundedIcon sx={{ fontSize: 20 }} />}>
       <div role="radiogroup" aria-label="Plan elegido" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
@@ -3598,7 +3685,7 @@ function PublicSignupScreen({ subscriptionPlans = SUBSCRIPTION_PLAN_DETAILS }) {
     {error && <AuthError themeName="admin">{error}</AuthError>}
     <AuthButton themeName="admin" onClick={submit} loading={loading}>{loading ? "Creando comercio..." : "Crear mi comercio"}</AuthButton>
     <div style={{ textAlign: "center", color: AUTH_THEMES.admin.muted, fontSize: 12, lineHeight: 1.45 }}>Al continuar, tu comercio queda activo durante los primeros 7 días de prueba con {getSubscriptionPlanDetails(planId, subscriptionPlans).name}. El correo se registra una sola vez por comercio.</div>
-  </AuthShell>;
+  </UnifiedAuthShell>;
 }
 
 function SubscriptionPaymentSuccessScreen() {
@@ -3676,21 +3763,21 @@ function DeliveryLoginScreen({ onLogin, users, comercio }) {
       setLoading(false);
     }
   }
-  return <AuthShell
-    themeName="delivery"
-    icon={<LocalShippingRoundedIcon sx={{ fontSize: 34 }} />}
+  return <UnifiedAuthShell
+    kind="delivery"
+    compact
     title="Panel Repartidor"
     commerceName={comercio?.nombre}
-    subtitle="Ingresa con tu usuario de delivery para ver tus entregas."
-    footer={<AuthLinkButton themeName="delivery" onClick={() => { if (typeof window !== "undefined") window.location.href = comercioAccessUrl; }}>Entrar como comerciante</AuthLinkButton>}
+    subtitle="Ingresá con tu usuario de delivery para ver tus entregas."
+    footer={<a className="merchant-auth-inline-link" href={comercioAccessUrl}>Entrar como comerciante</a>}
   >
-    <AuthField themeName="delivery" label="Usuario" icon={<PersonRoundedIcon sx={{ fontSize: 20 }} />} prefix="d.">
-      <input value={u} onChange={e => setU(e.target.value.toLowerCase().replace(/^d\./, ""))} onKeyDown={e => e.key === "Enter" && go()} placeholder="tu usuario" style={authInputStyle("delivery", { prefix: true })} autoFocus />
+    <AuthField themeName="admin" label="Usuario" icon={<PersonRoundedIcon sx={{ fontSize: 20 }} />} prefix="d.">
+      <input value={u} onChange={e => setU(e.target.value.toLowerCase().replace(/^d\./, ""))} onKeyDown={e => e.key === "Enter" && go()} placeholder="tu usuario" style={authInputStyle("admin", { prefix: true })} autoFocus />
     </AuthField>
-    <AuthPasswordField themeName="delivery" value={p} onChange={e => setP(e.target.value)} onKeyDown={e => e.key === "Enter" && go()} show={show} onToggle={() => setShow(s => !s)} />
-    {err && <AuthError themeName="delivery">{err}</AuthError>}
-    <AuthButton themeName="delivery" onClick={go} loading={loading}>{loading ? "Ingresando..." : "Ingresar"}</AuthButton>
-  </AuthShell>;
+    <AuthPasswordField themeName="admin" value={p} onChange={e => setP(e.target.value)} onKeyDown={e => e.key === "Enter" && go()} show={show} onToggle={() => setShow(s => !s)} />
+    {err && <AuthError themeName="admin">{err}</AuthError>}
+    <AuthButton themeName="admin" onClick={go} loading={loading}>{loading ? "Ingresando..." : "Ingresar como delivery"}</AuthButton>
+  </UnifiedAuthShell>;
   return <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "32px 16px", background: "linear-gradient(145deg, #0f172a 0%, #1e293b 100%)" }}>
     <div style={{ width: "100%", maxWidth: 380 }}>
       <div style={{ textAlign: "center", marginBottom: 28 }}>
@@ -3765,21 +3852,21 @@ function MozoLoginScreen({ onLogin, users, comercio }) {
     }
   }
 
-  return <AuthShell
-    themeName="mozo"
-    icon={<RestaurantRoundedIcon sx={{ fontSize: 34 }} />}
+  return <UnifiedAuthShell
+    kind="mozo"
+    compact
     title="Panel Mozo"
     commerceName={comercio?.nombre}
-    subtitle="Ingresa con tu usuario de salon para tomar mesas."
-    footer={<AuthLinkButton themeName="mozo" onClick={() => { if (typeof window !== "undefined") window.location.href = comercioAccessUrl; }}>Entrar como comerciante</AuthLinkButton>}
+    subtitle="Ingresá con tu usuario de salón para tomar mesas."
+    footer={<a className="merchant-auth-inline-link" href={comercioAccessUrl}>Entrar como comerciante</a>}
   >
-    <AuthField themeName="mozo" label="Usuario" icon={<PersonRoundedIcon sx={{ fontSize: 20 }} />}>
-      <input value={u} onChange={e => setU(e.target.value.toLowerCase().replace(/\s+/g, ""))} onKeyDown={e => e.key === "Enter" && go()} placeholder="juan" style={authInputStyle("mozo")} autoFocus />
+    <AuthField themeName="admin" label="Usuario" icon={<PersonRoundedIcon sx={{ fontSize: 20 }} />}>
+      <input value={u} onChange={e => setU(e.target.value.toLowerCase().replace(/\s+/g, ""))} onKeyDown={e => e.key === "Enter" && go()} placeholder="juan" style={authInputStyle("admin")} autoFocus />
     </AuthField>
-    <AuthPasswordField themeName="mozo" value={p} onChange={e => setP(e.target.value)} onKeyDown={e => e.key === "Enter" && go()} show={show} onToggle={() => setShow(s => !s)} />
-    {err && <AuthError themeName="mozo">{err}</AuthError>}
-    <AuthButton themeName="mozo" onClick={go} loading={loading}>{loading ? "Ingresando..." : "Ingresar"}</AuthButton>
-  </AuthShell>;
+    <AuthPasswordField themeName="admin" value={p} onChange={e => setP(e.target.value)} onKeyDown={e => e.key === "Enter" && go()} show={show} onToggle={() => setShow(s => !s)} />
+    {err && <AuthError themeName="admin">{err}</AuthError>}
+    <AuthButton themeName="admin" onClick={go} loading={loading}>{loading ? "Ingresando..." : "Ingresar como mozo"}</AuthButton>
+  </UnifiedAuthShell>;
 
   return <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "32px 16px", background: "linear-gradient(145deg, #1b1305 0%, #35260d 100%)" }}>
     <div style={{ width: "100%", maxWidth: 380 }}>
@@ -4247,6 +4334,7 @@ export default function App() {
   const [pendingPedidoIds, setPendingPedidoIds] = useState(() => new Set());
   const [dbEnabled, setDbEnabled] = useState(false);
   const [dbReady, setDbReady] = useState(false);
+  const [panelHydrating, setPanelHydrating] = useState(false);
   const [isMobile, setIsMobile] = useState(() => typeof window !== "undefined" ? window.innerWidth <= 760 : false);
   const [publicMenuSlug, setPublicMenuSlug] = useState(() => typeof window !== "undefined" ? getMenuSlugFromPath(window.location.pathname) : null);
   const [publicMenuUnavailable, setPublicMenuUnavailable] = useState(null);
@@ -4946,7 +5034,10 @@ export default function App() {
       } catch (error) {
         console.error("Error durante la inicializacion de datos:", error?.message || error);
       } finally {
-        if (!cancelled) setDbReady(true);
+        if (!cancelled) {
+          setDbReady(true);
+          if (session) setPanelHydrating(false);
+        }
       }
     }
 
@@ -7127,7 +7218,7 @@ export default function App() {
     </Suspense>);
   }
 
-  const appIsBooting = !routeReady || !usersReady || !sessionRestoreDone;
+  const appIsBooting = !routeReady || !usersReady || !sessionRestoreDone || panelHydrating;
 
   if (appIsBooting) {
     const loadingMessage = !routeReady
@@ -7231,11 +7322,12 @@ export default function App() {
   if (!session || (isDeliveryRoute && session.role !== "delivery") || (isMozoRoute && session.role !== "mozo")) {
     if (isDeliveryRoute) {
       const staffComercio = staffSlug ? scopedAccessComercio : null;
-      return withToasts(<DeliveryLoginScreen users={users} comercio={staffComercio} onLogin={user => { setSession(user); setCid(Number(user.comercioId ?? user.id)); setAppView("delivery"); }} />);
+      return withToasts(<DeliveryLoginScreen users={users} comercio={staffComercio} onLogin={user => { setPanelHydrating(true); setSession(user); setCid(Number(user.comercioId ?? user.id)); setAppView("delivery"); }} />);
     }
     if (isMozoRoute) {
       const staffComercio = staffSlug ? scopedAccessComercio : null;
       return withToasts(<MozoLoginScreen users={users} comercio={staffComercio} onLogin={user => {
+        setPanelHydrating(true);
         setSession(user);
         setCid(Number(user.comercioId ?? getUserComercioId(user)));
         setAppView("mesas");
@@ -7246,11 +7338,16 @@ export default function App() {
         setIsMesasRoute(true);
       }} />);
     }
-    return withToasts(<LoginScreen comercio={comercioLoginSlug ? scopedAccessComercio : null} users={users.filter(u => u.role !== "delivery" && u.role !== "mozo")} onLogin={user => {
+    return withToasts(<LoginScreen comercio={comercioLoginSlug ? scopedAccessComercio : null} comercios={data} users={users} onLogin={user => {
+      setPanelHydrating(true);
       setSession(user);
       if (user.role === "superadmin") {
         setCid(null);
         setAppView("admin-sa");
+        if (typeof window !== "undefined") window.history.replaceState({}, "", "/panel");
+        setComercioLoginSlug(null);
+        setStaffSlug(null);
+        setIsLoginRoute(false);
         return;
       }
       if (user.role === "mozo") {
@@ -7263,11 +7360,26 @@ export default function App() {
         setIsMesasRoute(true);
         return;
       }
+      if (user.role === "delivery") {
+        setCid(Number(user.comercioId ?? getUserComercioId(user)));
+        setAppView("delivery");
+        if (typeof window !== "undefined") window.history.replaceState({}, "", "/delivery");
+        setComercioLoginSlug(null);
+        setStaffSlug(null);
+        setIsLoginRoute(false);
+        setIsDeliveryRoute(true);
+        setIsMozoRoute(false);
+        return;
+      }
       setCid(Number(user.comercioId ?? user.id));
       setTab("pedidos");
       setEditTab("menu");
       setMenuEditMode(false);
       setAppView("admin-c");
+      if (typeof window !== "undefined") window.history.replaceState({}, "", "/panel");
+      setComercioLoginSlug(null);
+      setStaffSlug(null);
+      setIsLoginRoute(false);
     }} />);
   }
 
@@ -7323,10 +7435,6 @@ export default function App() {
   }
 
   function logout() {
-    const roleAtLogout = session?.role;
-    const logoutComercioId = Number(session?.comercioId ?? getUserComercioId(session) ?? (session?.role === "comercio" ? session?.id : 0));
-    const logoutComercio = data.find(entry => Number(entry?.id) === logoutComercioId);
-    const logoutSlug = String(logoutComercio?.slug || "").trim();
     clearPersistedSession();
     savePersistedSelectedComercioId(null);
     if (pushEndpoint) {
@@ -7335,6 +7443,7 @@ export default function App() {
       });
     }
     setPushEndpoint("");
+    setPanelHydrating(false);
     setSession(null);
     setCid(null);
     setAppView("home");
@@ -7345,19 +7454,7 @@ export default function App() {
     setEditId(null);
     setForm({});
     if (typeof window !== "undefined") {
-      const logoutTarget = logoutSlug
-        ? roleAtLogout === "mozo"
-          ? `/${encodeURIComponent(logoutSlug)}/mozos`
-          : roleAtLogout === "delivery"
-            ? `/${encodeURIComponent(logoutSlug)}/delivery`
-            : roleAtLogout === "comercio"
-              ? `/${encodeURIComponent(logoutSlug)}`
-              : "/login"
-        : roleAtLogout === "mozo"
-          ? "/mozo"
-          : roleAtLogout === "delivery"
-            ? "/delivery"
-            : "/login";
+      const logoutTarget = "/login";
       if (window.location.pathname !== logoutTarget) {
         window.history.pushState({}, "", logoutTarget);
       }

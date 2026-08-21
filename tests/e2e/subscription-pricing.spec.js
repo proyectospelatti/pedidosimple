@@ -11,6 +11,19 @@ test('la landing y el registro muestran los precios vigentes por defecto', async
   await expect(page.getByText('$ 50.000 por mes', { exact: true })).toBeVisible()
 })
 
+test('la landing explica las funciones completas y se adapta a celular', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+
+  await expect(page.getByRole('heading', { name: 'Creá tu menú digital y recibí pedidos desde un solo lugar.' })).toBeVisible()
+  await page.getByRole('button', { name: 'Abrir menú' }).click()
+  await page.getByRole('link', { name: 'Funciones', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Un sistema para atender, vender y organizar tu comercio.' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Salón y mesas' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Reportes para decidir' })).toBeVisible()
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+})
+
 test('superadmin puede abrir la edición global de precios en escritorio y celular', async ({ page }) => {
   await loginAsSuperAdmin(page)
   await page.getByRole('button', { name: 'Precios de planes' }).click()

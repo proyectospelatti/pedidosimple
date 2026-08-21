@@ -16,6 +16,17 @@ const FAQS = [
   ["¿Cómo funciona la prueba?", "Tenés 7 días gratis para probar el sistema. Luego podés continuar el plan pagando por transferencia."],
 ];
 
+const FEATURE_GROUPS = [
+  { icon: "menu", title: "Menú y productos", text: "Armá una carta con categorías, fotos, variantes, ingredientes, promociones, horarios y disponibilidad.", items: ["Edición desde celular", "Precios y variantes", "QR y enlace propio"] },
+  { icon: "orders", title: "Pedidos y cocina", text: "Recibí pedidos online o cargalos manualmente. Organizá su preparación y mantené informado al cliente.", items: ["Estados en tiempo real", "Comandas y pre-cuentas", "Tickets personalizables"] },
+  { icon: "delivery", title: "Delivery y retiro", text: "Configurá zonas, costos y tiempos. Asigná repartidores y seguí cada entrega sin mezclar comercios.", items: ["Acceso para delivery", "Recargos configurables", "Seguimiento del pedido"] },
+  { icon: "tables", title: "Salón y mesas", text: "Diseñá sectores y planos, abrí mesas, cargá consumos y administrá reservas desde cualquier dispositivo.", items: ["Mozos independientes", "Reservas y sectores", "Modo offline"] },
+  { icon: "payments", title: "Pagos y promociones", text: "Ofrecé efectivo o transferencia, registrá pagos y creá cupones con límites, fechas y condiciones.", items: ["Historial de pagos", "Cupones controlados", "Recargo por transferencia"] },
+  { icon: "team", title: "Equipo y accesos", text: "Creá usuarios para administración, mozos y delivery con accesos separados y seguros para cada comercio.", items: ["Usuarios por comercio", "Roles y permisos", "Trabajo simultáneo"] },
+  { icon: "reports", title: "Reportes para decidir", text: "Consultá ventas, productos más y menos vendidos, medios de pago e información útil de cada jornada.", items: ["Ventas del día", "Productos rentables", "Historial por fechas"] },
+  { icon: "settings", title: "Tu marca y operación", text: "Personalizá colores, logo, ticket, horarios y mensajes. Pausá temporalmente el comercio cuando lo necesites.", items: ["Temas personalizados", "Avisos programados", "Soporte por WhatsApp"] },
+];
+
 function useReveal() {
   useEffect(() => {
     const nodes = [...document.querySelectorAll("[data-reveal]")];
@@ -36,6 +47,20 @@ function Arrow() {
   return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 }
 
+function FeatureIcon({ name }) {
+  const paths = {
+    menu: <><path d="M5 4h14v16H5z" /><path d="M8 8h8M8 12h8M8 16h5" /></>,
+    orders: <><path d="M7 4h10l2 3v13H5V7z" /><path d="M9 4v4h6V4M9 12h6M9 16h4" /></>,
+    delivery: <><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7z" /><circle cx="7" cy="18" r="2" /><circle cx="18" cy="18" r="2" /></>,
+    tables: <><rect x="4" y="5" width="16" height="10" rx="2" /><path d="M8 15v5M16 15v5M4 10H2M22 10h-2" /></>,
+    payments: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 10h18M7 15h3" /></>,
+    team: <><circle cx="9" cy="8" r="3" /><circle cx="17" cy="10" r="2" /><path d="M3 20c0-4 2-6 6-6s6 2 6 6M15 15c3 0 5 2 5 5" /></>,
+    reports: <><path d="M4 20V9M10 20V4M16 20v-7M22 20H2" /></>,
+    settings: <><circle cx="12" cy="12" r="3" /><path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.4-2.4 1A8 8 0 0 0 15 6l-.3-2.6h-4L10.4 6a8 8 0 0 0-1.5.9l-2.4-1-2 3.4 2 1.5a7 7 0 0 0 0 2.2l-2 1.5 2 3.4 2.4-1a8 8 0 0 0 1.5.9l.3 2.6h4l.3-2.6a8 8 0 0 0 1.5-.9l2.4 1 2-3.4-2-1.5a7 7 0 0 0 .1-1z" /></>,
+  };
+  return <span className="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{paths[name]}</svg></span>;
+}
+
 function Logo() {
   return <span className="ps-logo" aria-label="PedidoSimple"><img src="/pedidosimple-icon.png" alt="" /><img src="/pedidosimple-wordmark.png" alt="" /></span>;
 }
@@ -46,11 +71,11 @@ function Header() {
   return <header className="ps-header">
     <div className="ps-shell header-inner">
       <a href="/" onClick={close}><Logo /></a>
-      <nav className="desktop-nav" aria-label="Principal"><a href="#como-funciona">Cómo funciona</a><a href="#menu-digital">Menú digital</a><a href="/menu-digital/">Guías</a><a href="#plan">Plan</a></nav>
+      <nav className="desktop-nav" aria-label="Principal"><a href="#como-funciona">Cómo funciona</a><a href="#funciones">Funciones</a><a href="/menu-digital/">Guías</a><a href="#plan">Planes</a></nav>
       <div className="header-actions"><a className="login-link" href="/login">Ingresar</a><a className="header-cta" href="/crear-comercio">Probar gratis <Arrow /></a></div>
       <button type="button" className="menu-toggle" aria-label="Abrir menú" aria-expanded={open} onClick={() => setOpen((value) => !value)}><span /><span /></button>
     </div>
-    {open && <nav className="mobile-nav ps-shell" aria-label="Navegación móvil"><a href="#como-funciona" onClick={close}>Cómo funciona</a><a href="#menu-digital" onClick={close}>Menú digital</a><a href="/menu-digital/" onClick={close}>Guías</a><a href="#plan" onClick={close}>Plan</a><a href="/login" onClick={close}>Ingresar</a><a className="mobile-cta" href="/crear-comercio" onClick={close}>Empezar 7 días gratis</a></nav>}
+    {open && <nav className="mobile-nav ps-shell" aria-label="Navegación móvil"><a href="#como-funciona" onClick={close}>Cómo funciona</a><a href="#funciones" onClick={close}>Funciones</a><a href="/menu-digital/" onClick={close}>Guías</a><a href="#plan" onClick={close}>Planes</a><a href="/login" onClick={close}>Ingresar</a><a className="mobile-cta" href="/crear-comercio" onClick={close}>Empezar 7 días gratis</a></nav>}
   </header>;
 }
 
@@ -91,7 +116,14 @@ function Intro() {
 function MenuDigital() {
   return <section id="menu-digital" className="menu-section"><div className="ps-shell menu-grid">
     <div className="menu-image" data-reveal><img src="/landing-kitchen-premium.jpg" alt="Cocina recibiendo pedidos de un menú online" loading="lazy" /><div className="menu-image-label"><span>Pedidos claros</span><strong>Sin mensajes cruzados</strong></div></div>
-    <div className="menu-copy" data-reveal><span className="eyebrow">Menú digital, online o virtual</span><h2>Elegí cómo lo llama tu comercio. Tus clientes solo tienen que pedir.</h2><p>PedidoSimple transforma el link de tu menú en una experiencia de compra simple y en una operación ordenada para el local.</p><ul><li><b>Compartí</b> tu menú por QR, redes o WhatsApp.</li><li><b>Actualizá</b> productos, precios, horarios y promociones.</li><li><b>Asigná</b> cada pedido de delivery a un repartidor y seguí su entrega.</li></ul><p className="seo-guides">Conocé las guías: <a href="/menu-digital/">menú digital</a>, <a href="/menu-online/">menú online</a> y <a href="/menu-virtual/">menú virtual</a>.</p></div>
+    <div className="menu-copy" data-reveal><span className="eyebrow">Menú digital, online o virtual</span><h2>Creá tu menú digital y recibí pedidos desde un solo lugar.</h2><p>Compartí tu carta por QR, WhatsApp o redes. Tus clientes ven los productos, eligen y envían el pedido; tu equipo lo recibe ordenado en el panel.</p><ul><li><b>Compartí</b> tu menú por QR, redes o WhatsApp.</li><li><b>Actualizá</b> productos, precios, horarios y promociones.</li><li><b>Asigná</b> cada pedido de delivery a un repartidor y seguí su entrega.</li></ul><p className="seo-guides">Conocé las guías: <a href="/menu-digital/">menú digital</a>, <a href="/menu-online/">menú online</a> y <a href="/menu-virtual/">menú virtual</a>.</p></div>
+  </div></section>;
+}
+
+function FeatureCatalog() {
+  return <section id="funciones" className="features-section"><div className="ps-shell">
+    <div className="features-heading" data-reveal><div><span className="eyebrow dark">Todo en PedidoSimple</span><h2>Un sistema para atender, vender y organizar tu comercio.</h2></div><p>Empezá con el menú online y sumá la operación que necesites. Todo queda conectado en el mismo panel y funciona también desde el celular.</p></div>
+    <div className="features-grid">{FEATURE_GROUPS.map((feature) => <article key={feature.title} data-reveal><FeatureIcon name={feature.icon} /><div><h3>{feature.title}</h3><p>{feature.text}</p><ul>{feature.items.map((item) => <li key={item}>{item}</li>)}</ul></div></article>)}</div>
   </div></section>;
 }
 
@@ -123,12 +155,12 @@ function Closing() {
 }
 
 function Footer() {
-  return <footer className="ps-footer"><div className="ps-shell footer-inner"><Logo /><div className="footer-links"><a href="/login">Comercio</a><a href="/delivery">Delivery</a><a href={SUPPORT_URL} target="_blank" rel="noreferrer">Soporte</a></div><small>© {new Date().getFullYear()} PedidoSimple</small></div></footer>;
+  return <footer className="ps-footer"><div className="ps-shell footer-inner"><Logo /><div className="footer-links"><a href="/menu-digital/">Menú digital</a><a href="/menu-online/">Menú online</a><a href="/menu-virtual/">Menú virtual</a><a href="/login">Ingresar</a><a href={SUPPORT_URL} target="_blank" rel="noreferrer">Soporte</a></div><small>© {new Date().getFullYear()} PedidoSimple</small></div></footer>;
 }
 
 export default function Landing({ subscriptionPlans }) {
   useReveal();
-  useEffect(() => { document.title = "Menú digital y menú online para restaurantes | PedidoSimple"; }, []);
+  useEffect(() => { document.title = "Menú digital para restaurantes y pedidos online | PedidoSimple"; }, []);
   useEffect(() => {
     const script = document.getElementById("pedidosimple-structured-data");
     if (!script) return;
@@ -160,9 +192,12 @@ export default function Landing({ subscriptionPlans }) {
       .closing-section{padding:76px 0;background:#fff}.closing-card{display:flex;align-items:center;justify-content:space-between;gap:36px;padding:48px 52px;border-radius:26px;color:#fff;background:linear-gradient(115deg,#2459d7,#153b94)}.closing-card h2{max-width:720px;color:#fff;font-size:clamp(2.3rem,4.2vw,4.35rem)}.button-light{min-width:210px;min-height:52px;color:var(--ps-navy);background:#fff;box-shadow:none}.ps-footer{padding:35px 0;background:#fff;border-top:1px solid #e5e8ed}.footer-inner{display:flex;align-items:center;justify-content:space-between;gap:24px}.footer-links{display:flex;align-items:center;flex-wrap:wrap;justify-content:center;gap:18px}.footer-inner small{color:#8893a3;font-size:.78rem}
       @media(max-width:900px){.desktop-nav,.header-actions{display:none}.menu-toggle{display:grid;place-items:center;width:42px;height:42px;border:1px solid var(--ps-line);border-radius:10px;color:var(--ps-navy);background:#fff;gap:5px}.menu-toggle span{width:18px;height:2px;border-radius:4px;background:currentColor}.mobile-nav{display:grid;gap:4px;padding:12px 0 16px}.mobile-nav a{padding:10px 4px;color:var(--ps-navy);text-decoration:none;font-weight:800}.mobile-nav .mobile-cta{margin-top:6px;padding:12px;border-radius:10px;color:#fff;background:var(--ps-blue);text-align:center}.hero-grid,.menu-grid,.plan-layout,.faq-grid{grid-template-columns:1fr}.hero-preview{justify-self:start;max-width:500px;margin-top:10px}.menu-image{min-height:390px;max-width:620px}.plan-cards{max-width:760px}.faq-grid{gap:34px}}
       @media(max-width:640px){.ps-shell{width:min(100% - 28px,1160px)}.header-inner{min-height:66px}.ps-logo img:first-child{width:29px;height:29px}.ps-logo img:last-child{width:115px}.hero-section,.intro-section,.menu-section,.plan-section,.faq-section{padding:66px 0}.hero-section{padding-top:55px}.hero-copy h1{font-size:clamp(2.65rem,13vw,4rem)}.hero-copy p{font-size:1rem}.hero-buttons{align-items:stretch;flex-direction:column;gap:15px}.button-primary{width:100%}.button-text{text-align:center}.hero-proof{display:grid;gap:8px}.hero-proof span+span{padding-left:0;border-left:0}.preview-window{transform:none}.order-toast{left:10px;bottom:-18px;transform:none}.benefit-grid{grid-template-columns:1fr;margin-top:32px}.benefit-grid article{min-height:0;padding:22px}.benefit-grid h3{margin-top:23px}.menu-image{min-height:315px}.menu-grid,.plan-layout{gap:44px}.plan-cards{grid-template-columns:1fr}.plan-card{padding:22px}.plan-price strong{font-size:3.15rem}.closing-section{padding:56px 0}.closing-card{align-items:flex-start;flex-direction:column;padding:30px 25px}.button-light{width:100%}.footer-inner{align-items:flex-start;flex-direction:column}.footer-links{justify-content:flex-start}}
+      .features-section{padding:104px 0;background:#f3f6fb}.features-heading{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(280px,.55fr);align-items:end;gap:56px}.features-heading h2{max-width:780px;margin:18px 0 0;color:var(--ps-navy);font-size:clamp(2.3rem,4.2vw,4.2rem);line-height:1.02;letter-spacing:-.055em}.features-heading>p{margin:0;color:var(--ps-muted);font-size:1.02rem;line-height:1.65}.features-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:46px}.features-grid article{display:grid;grid-template-columns:auto 1fr;gap:18px;padding:23px;border:1px solid #dce4ef;border-radius:18px;background:rgba(255,255,255,.86);box-shadow:0 8px 24px rgba(16,39,74,.045)}.feature-icon{width:48px;height:48px;display:grid;place-items:center;border-radius:14px;color:var(--ps-blue);background:#e7efff}.feature-icon svg{width:24px;height:24px}.features-grid h3{margin:1px 0 0;color:var(--ps-navy);font-size:1.08rem}.features-grid p{margin:8px 0 0;color:var(--ps-muted);font-size:.91rem;line-height:1.55}.features-grid ul{display:flex;flex-wrap:wrap;gap:6px;padding:0;margin:14px 0 0;list-style:none}.features-grid li{padding:5px 8px;border-radius:999px;color:#41526b;background:#eef2f7;font-size:.7rem;font-weight:800}
+      @media(max-width:900px){.features-heading{grid-template-columns:1fr;gap:22px}}
+      @media(max-width:640px){.features-section{padding:66px 0}.features-grid{grid-template-columns:1fr;margin-top:32px}.features-grid article{padding:18px;gap:14px}.feature-icon{width:42px;height:42px}}
     `}</style>
     <Header />
-    <main><Hero /><Intro /><MenuDigital /><Plan subscriptionPlans={subscriptionPlans} /><Faq /><Closing /></main>
+    <main><Hero /><Intro /><MenuDigital /><FeatureCatalog /><Plan subscriptionPlans={subscriptionPlans} /><Faq /><Closing /></main>
     <Footer />
   </div>;
 }
