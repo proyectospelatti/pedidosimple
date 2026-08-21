@@ -164,6 +164,34 @@ test('cada sector conserva un layout independiente y los números son únicos', 
   })).toEqual({ width: 720, height: 420 })
 })
 
+test('la vista compacta permite buscar, filtrar y recuerda la preferencia', async ({ page }) => {
+  await seedMesas(page)
+  await openMesasFromFirstCommerce(page)
+
+  await page.getByRole('button', { name: 'Compacta', exact: true }).click()
+  await expect(page.getByTestId('mesas-vista-compacta')).toBeVisible()
+  await expect.poll(async () => page.evaluate(() => localStorage.getItem('mesas_display_mode_1'))).toBe('compacta')
+
+  await page.getByLabel('Sector visible').getByRole('button', { name: 'Todos', exact: true }).click()
+  const search = page.getByRole('textbox', { name: 'Buscar mesas' })
+  await search.fill('Ana Reserva')
+  await expect(page.getByRole('button', { name: /Mesa 1, Reservada/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Mesa 2, Ocupada/ })).toHaveCount(0)
+
+  await search.clear()
+  await page.getByLabel('Filtrar mesas por estado').getByRole('button', { name: /Ocupadas \(1\)/ }).click()
+  await expect(page.getByRole('button', { name: /Mesa 2, Ocupada/ })).toBeVisible()
+  await page.getByRole('button', { name: 'Ver pedido', exact: true }).click()
+  await expect(page.getByText('Empanadas x6', { exact: true }).first()).toBeVisible()
+  await page.keyboard.press('Escape')
+
+  await page.reload()
+  await expect(page.getByTestId('mesas-vista-compacta')).toBeVisible()
+  await page.getByRole('button', { name: 'Plano', exact: true }).click()
+  await expect(page.getByTestId('mesas-plano-viewport')).toBeVisible()
+  await expect.poll(async () => page.evaluate(() => localStorage.getItem('mesas_display_mode_1'))).toBe('plano')
+})
+
 test('mesas y ayuda son accesibles desde celular', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await seedMesas(page)

@@ -664,6 +664,25 @@ function writeMesasViewportPreferences(comercioId, preferences) {
   }
 }
 
+function readMesasDisplayMode(comercioId, fallback = "plano") {
+  if (typeof window === "undefined" || !comercioId) return fallback;
+  try {
+    const saved = window.localStorage.getItem(`mesas_display_mode_${comercioId}`);
+    return saved === "compacta" || saved === "plano" ? saved : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeMesasDisplayMode(comercioId, mode) {
+  if (typeof window === "undefined" || !comercioId) return;
+  try {
+    window.localStorage.setItem(`mesas_display_mode_${comercioId}`, mode === "compacta" ? "compacta" : "plano");
+  } catch {
+    // La preferencia visual no debe bloquear la operación de mesas.
+  }
+}
+
 function isMesasConnectionError(error) {
   const status = Number(error?.status || 0);
   const message = String(error?.message || "").toLowerCase();
@@ -822,6 +841,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   const viewportPreferencesRef = useRef(readMesasViewportPreferences(cId));
   const editorActiveSectorRef = useRef(null);
   const mapaActiveSectorRef = useRef(null);
+  const displayModeSkipPersistRef = useRef(false);
   const notifyRef = useRef(notify);
   notifyRef.current = notify;
   const planoRef = useRef(null);
@@ -1127,6 +1147,13 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   const [mobileSections, setMobileSections] = useState(() => createMobileMesaSections(actor?.role === "mozo"));
   const [nPersonas, setNPersonas] = useState(2);
   const [isDesktop, setIsDesktop] = useState(() => typeof window !== "undefined" ? window.innerWidth >= 980 : false);
+  const [mesasDisplayMode, setMesasDisplayMode] = useState(() => readMesasDisplayMode(
+    cId,
+    typeof window !== "undefined" && window.innerWidth < 980 ? "compacta" : "plano",
+  ));
+  const [mesasCompactQuery, setMesasCompactQuery] = useState("");
+  const [mesasCompactStatus, setMesasCompactStatus] = useState("todas");
+  const [mesasCompactOrder, setMesasCompactOrder] = useState("numero");
   const [mesaEditando, setMesaEditando] = useState(null);
   const [historialDetalleId, setHistorialDetalleId] = useState(null);
   const [historialFechaFiltro, setHistorialFechaFiltro] = useState(() => formatDateInputValue(new Date()));
@@ -1194,10 +1221,24 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   }, [sectoresSalon, sectorEditorId, sectorSalonFiltro]);
 
   useEffect(() => {
-    if (isDesktop && sectorSalonFiltro === "todos" && sectoresSalon[0]?.id) {
+    if (isDesktop && mesasDisplayMode === "plano" && sectorSalonFiltro === "todos" && sectoresSalon[0]?.id) {
       setSectorSalonFiltro(sectoresSalon[0].id);
     }
-  }, [isDesktop, sectorSalonFiltro, sectoresSalon]);
+  }, [isDesktop, mesasDisplayMode, sectorSalonFiltro, sectoresSalon]);
+
+  useEffect(() => {
+    const fallback = typeof window !== "undefined" && window.innerWidth < 980 ? "compacta" : "plano";
+    displayModeSkipPersistRef.current = true;
+    setMesasDisplayMode(readMesasDisplayMode(cId, fallback));
+  }, [cId]);
+
+  useEffect(() => {
+    if (displayModeSkipPersistRef.current) {
+      displayModeSkipPersistRef.current = false;
+      return;
+    }
+    writeMesasDisplayMode(cId, mesasDisplayMode);
+  }, [cId, mesasDisplayMode]);
 
   // Grid visible al arrastrar
   const [showGrid, setShowGrid] = useState(false);
@@ -3631,6 +3672,55 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   }), [mesasReservadas]);
   const mesasVisibles = useMemo(() => sectorSalonFiltro === "todos" ? mesas : mesas.filter((mesa) => String(mesa.sectorSalon || "salon") === sectorSalonFiltro), [mesas, sectorSalonFiltro]);
   const objetosVisibles = useMemo(() => sectorSalonFiltro === "todos" ? objetosPlano : objetosPlano.filter((objeto) => String(objeto.sectorSalon || "salon") === sectorSalonFiltro), [objetosPlano, sectorSalonFiltro]);
+  const mesasCompactCounts = useMemo(() => {
+    const counts = { todas: mesasVisibles.length, libre: 0, ocupada: 0, reservada: 0, sucia: 0, demoradas: 0 };
+    const delayedIds = new Set(mesasDemoradas);
+    mesasVisibles.forEach((mesa) => {
+      const estado = getMesaEstado(mesa);
+      if (Object.prototype.hasOwnProperty.call(counts, estado)) counts[estado] += 1;
+      if (delayedIds.has(Number(mesa.id))) counts.demoradas += 1;
+    });
+    return counts;
+  }, [mesasVisibles, mesasDemoradas]);
+  const mesasCompactas = useMemo(() => {
+    const query = String(mesasCompactQuery || "").trim().toLocaleLowerCase("es");
+    const delayedIds = new Set(mesasDemoradas);
+    const sectorLabels = new Map(sectoresSalon.map((sector) => [sector.id, sector.label]));
+    const filtered = mesasVisibles.filter((mesa) => {
+      const estado = getMesaEstado(mesa);
+      const matchesStatus = mesasCompactStatus === "todas"
+        || (mesasCompactStatus === "demoradas" ? delayedIds.has(Number(mesa.id)) : estado === mesasCompactStatus);
+      if (!matchesStatus) return false;
+      if (!query) return true;
+      const cuenta = cuentas[mesa.id] || {};
+      const reserva = mesa.reserva || {};
+      const haystack = [
+        mesa.numero,
+        sectorLabels.get(String(mesa.sectorSalon || "salon")),
+        estado,
+        cuenta.cliente,
+        cuenta.mozo,
+        reserva.nombre,
+        reserva.telefono,
+      ].filter(Boolean).join(" ").toLocaleLowerCase("es");
+      return haystack.includes(query);
+    });
+    const numberCompare = (a, b) => String(a?.numero ?? a?.id).localeCompare(String(b?.numero ?? b?.id), "es", { numeric: true });
+    return filtered.slice().sort((a, b) => {
+      if (mesasCompactOrder === "demora") {
+        const timeA = getMesaEstado(a) === "ocupada" ? new Date(cuentas[a.id]?.abiertaEn || 0).getTime() : Number.POSITIVE_INFINITY;
+        const timeB = getMesaEstado(b) === "ocupada" ? new Date(cuentas[b.id]?.abiertaEn || 0).getTime() : Number.POSITIVE_INFINITY;
+        const safeA = Number.isFinite(timeA) && timeA > 0 ? timeA : Number.POSITIVE_INFINITY;
+        const safeB = Number.isFinite(timeB) && timeB > 0 ? timeB : Number.POSITIVE_INFINITY;
+        return safeA - safeB || numberCompare(a, b);
+      }
+      if (mesasCompactOrder === "estado") {
+        const priority = { ocupada: 0, reservada: 1, sucia: 2, libre: 3 };
+        return (priority[getMesaEstado(a)] ?? 9) - (priority[getMesaEstado(b)] ?? 9) || numberCompare(a, b);
+      }
+      return numberCompare(a, b);
+    });
+  }, [mesasVisibles, mesasCompactQuery, mesasCompactStatus, mesasCompactOrder, mesasDemoradas, sectoresSalon, cuentas]);
   const mapaSectorId = sectorSalonFiltro === "todos" ? (sectoresSalon[0]?.id || "salon") : sectorSalonFiltro;
   const mapaPlano = getSectorPlanoConfig(sectoresSalon, mapaSectorId, { width: planoWidth, height: planoHeight });
   const mapaPlanoWidth = mapaPlano.width;
@@ -3954,14 +4044,14 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     if (typeof notify === "function") notify(`Mesa ${entry.numero || mesaId} reabierta.`, "success");
   };
   const openMesaPanel = async (mesaId) => {
-    if (!mesaId) return;
-    if (!ensureMesaPermission(mesaId, "abrir esta mesa")) return;
+    if (!mesaId) return false;
+    if (!ensureMesaPermission(mesaId, "abrir esta mesa")) return false;
     if (mesaActiva && mesaActiva !== mesaId) {
       setMesaActiva(null);
       await unlockMesa(mesaActiva);
     }
     const locked = await refreshMesaLock(mesaId);
-    if (!locked) return;
+    if (!locked) return false;
     setMesaActiva(mesaId);
     setShowMenu(false);
     setShowResumen(false);
@@ -3975,6 +4065,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     setMobileActionsOpen(false);
     resetMobileSections();
     if (!isDesktop) setShowMenu(false);
+    return true;
   };
 
   useEffect(() => {
@@ -5280,6 +5371,97 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     </div>
   </div></>;
 
+  const renderMesasCompactas = (mobile = false) => {
+    const statusOptions = [
+      ["todas", "Todas"],
+      ["libre", "Libres"],
+      ["ocupada", "Ocupadas"],
+      ["reservada", "Reservadas"],
+      ["sucia", "Sucias"],
+      ["demoradas", "Demoradas"],
+    ];
+    return <div data-testid="mesas-vista-compacta" style={{ ...S.card, padding: mobile ? 12 : 16, marginBottom: mobile ? 16 : 0, flex: mobile ? undefined : "1 1 auto", minHeight: 0, display: "flex", flexDirection: "column", gap: 12, overflow: "hidden" }}>
+      <div style={{ display: "grid", gridTemplateColumns: mobile ? "1fr" : "minmax(220px, 1fr) auto", gap: 10, alignItems: "center" }}>
+        <label style={{ position: "relative", display: "block" }}>
+          <span style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", color: "var(--color-text-tertiary)", fontSize: 15, pointerEvents: "none" }}>⌕</span>
+          <input
+            aria-label="Buscar mesas"
+            value={mesasCompactQuery}
+            onChange={(event) => setMesasCompactQuery(event.target.value)}
+            placeholder="Buscar mesa, cliente, reserva o mozo..."
+            style={{ width: "100%", minHeight: 42, paddingLeft: 36, boxSizing: "border-box" }}
+          />
+        </label>
+        <select aria-label="Ordenar mesas" value={mesasCompactOrder} onChange={(event) => setMesasCompactOrder(event.target.value)} style={{ minHeight: 42, minWidth: mobile ? 0 : 180, width: mobile ? "100%" : "auto" }}>
+          <option value="numero">Ordenar por número</option>
+          <option value="demora">Mayor demora primero</option>
+          <option value="estado">Prioridad por estado</option>
+        </select>
+      </div>
+      <div aria-label="Filtrar mesas por estado" style={{ display: "flex", gap: 7, overflowX: "auto", paddingBottom: 2, scrollbarWidth: "thin" }}>
+        {statusOptions.map(([value, label]) => <Btn key={value} small primary={mesasCompactStatus === value} onClick={() => setMesasCompactStatus(value)}>{label} ({mesasCompactCounts[value] || 0})</Btn>)}
+      </div>
+      <div style={{ fontSize: 11.5, color: "var(--color-text-secondary)" }} aria-live="polite">
+        {mesasCompactas.length} de {mesasVisibles.length} mesa{mesasVisibles.length === 1 ? "" : "s"}
+      </div>
+      {mesasCompactas.length === 0
+        ? <div style={{ flex: 1, minHeight: 150, display: "grid", placeItems: "center", padding: 20, textAlign: "center", border: "1px dashed var(--color-border-secondary)", borderRadius: 16, color: "var(--color-text-secondary)" }}>
+            <div><div style={{ fontWeight: 800, color: "var(--color-text-primary)" }}>No encontramos mesas</div><div style={{ marginTop: 5, fontSize: 12 }}>Probá con otra búsqueda o quitá algún filtro.</div></div>
+          </div>
+        : <div style={{ flex: 1, minHeight: 0, overflowY: mobile ? "visible" : "auto", padding: "2px 2px 8px", display: "grid", gridTemplateColumns: mobile ? "1fr" : "repeat(auto-fill, minmax(270px, 1fr))", alignContent: "start", gap: 10 }}>
+            {mesasCompactas.map((mesa) => {
+              const estado = getMesaEstado(mesa);
+              const est = ESTADOS_MESA[estado] || ESTADOS_MESA.libre;
+              const cuenta = cuentas[mesa.id] || null;
+              const reserva = mesa.reserva || null;
+              const itemCount = (cuenta?.items || []).reduce((total, item) => total + Number(item.qty || 0), 0);
+              const total = getCuentaTotal(mesa.id);
+              const sectorLabel = sectoresSalon.find((sector) => sector.id === String(mesa.sectorSalon || "salon"))?.label || "Salón";
+              const bloqueo = normalizeMesaLock(mesa.bloqueo);
+              const bloqueadaPorOtro = isMesaLockedByOther(bloqueo);
+              const isDelayed = mesasDemoradas.includes(Number(mesa.id));
+              const openAndRun = async (action) => {
+                const opened = await openMesaPanel(mesa.id);
+                if (opened && typeof action === "function") action();
+              };
+              const primaryLabel = estado === "libre" ? "Abrir mesa" : estado === "ocupada" ? "Ver pedido" : estado === "reservada" ? "Ver reserva" : "Revisar mesa";
+              const primaryAction = () => {
+                if (estado === "libre") void openAndRun(() => abrirMesa(mesa.id));
+                else void openMesaPanel(mesa.id);
+              };
+              return <article key={mesa.id} aria-label={`Mesa ${mesa.numero}, ${est.label}`} style={{ position: "relative", minWidth: 0, border: `1px solid ${isDelayed ? "#FCA5A5" : "var(--color-border-tertiary)"}`, borderLeft: `5px solid ${isDelayed ? "#DC2626" : est.color}`, borderRadius: 16, background: `linear-gradient(145deg, ${est.bg}, var(--color-background-primary) 56%)`, boxShadow: "0 8px 20px rgba(15,23,42,.07)", overflow: "hidden" }}>
+                <button type="button" aria-label={`Mesa ${mesa.numero}, ${est.label}${reserva?.nombre ? `, reserva de ${reserva.nombre}` : ""}`} onClick={() => void openMesaPanel(mesa.id)} style={{ width: "100%", padding: "13px 14px 10px", border: 0, background: "transparent", color: "var(--color-text-primary)", cursor: "pointer", textAlign: "left", display: "grid", gridTemplateColumns: "48px minmax(0, 1fr) auto", gap: 11, alignItems: "center" }}>
+                  <span style={{ width: 48, height: 48, display: "block" }}><MesaPlanoSvg mesa={mesa} stroke={est.color} fill={est.bg} textColor={est.color} /></span>
+                  <span style={{ minWidth: 0, display: "grid", gap: 3 }}>
+                    <span style={{ display: "flex", alignItems: "center", gap: 7, minWidth: 0 }}><strong style={{ fontSize: 15 }}>Mesa {mesa.numero}</strong><span style={{ fontSize: 10, color: est.color, fontWeight: 850, textTransform: "uppercase" }}>{est.label}</span></span>
+                    <span style={{ fontSize: 11.5, color: "var(--color-text-secondary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{sectorLabel} · {mesa.sillas || 0} sillas{cuenta?.mozo ? ` · ${cuenta.mozo}` : ""}</span>
+                    {estado === "ocupada" && <span style={{ fontSize: 11.5, color: isDelayed ? "#B91C1C" : "var(--color-text-secondary)", fontWeight: isDelayed ? 750 : 500 }}>{cuenta?.cliente || "Sin nombre"}{cuenta?.abiertaEn ? ` · ${tiempoDesde(cuenta.abiertaEn)}` : ""}</span>}
+                    {estado === "reservada" && <span style={{ fontSize: 11.5, color: "#475569", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{reserva?.nombre || "Reserva"}{reserva?.hora ? ` · ${reserva.hora}` : ""}{reserva?.personas ? ` · ${reserva.personas} personas` : ""}</span>}
+                    {estado === "sucia" && <span style={{ fontSize: 11.5, color: "#92400E" }}>Pendiente de limpieza</span>}
+                  </span>
+                  <span style={{ display: "grid", justifyItems: "end", gap: 3, whiteSpace: "nowrap" }}>
+                    {estado === "ocupada" && <strong style={{ fontSize: 14 }}>$ {formatMoney(total)}</strong>}
+                    {estado === "ocupada" && <span style={{ fontSize: 10.5, color: "var(--color-text-secondary)" }}>{itemCount} item{itemCount === 1 ? "" : "s"}</span>}
+                    {cuenta?.pideCuenta && <span style={{ fontSize: 10, fontWeight: 850, color: "#B91C1C", background: "#FEE2E2", padding: "3px 6px", borderRadius: 999 }}>Pide cuenta</span>}
+                  </span>
+                </button>
+                {bloqueadaPorOtro && <div style={{ margin: "0 14px 8px", fontSize: 10.5, color: "#991B1B", background: "#FEF2F2", borderRadius: 8, padding: "5px 7px" }}>En uso por {bloqueo.ownerLabel}</div>}
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 7, padding: "0 12px 12px" }}>
+                  <Btn small full primary disabled={bloqueadaPorOtro} onClick={primaryAction}>{primaryLabel}</Btn>
+                  {estado === "ocupada" && itemCount > 0
+                    ? <Btn small full danger disabled={bloqueadaPorOtro} onClick={() => void openAndRun(() => abrirCobroMesa(mesa.id))}>Cobrar</Btn>
+                    : estado === "libre"
+                      ? <Btn small full disabled={bloqueadaPorOtro} onClick={() => void openAndRun(() => abrirReservaModal(mesa.id))}>Reservar</Btn>
+                      : estado === "reservada"
+                        ? <Btn small full disabled={bloqueadaPorOtro} onClick={() => void openAndRun(() => abrirMesa(mesa.id))}>Abrir mesa</Btn>
+                        : <Btn small full disabled={bloqueadaPorOtro} onClick={() => handleCambiarEstado(mesa.id, "libre")}>Marcar limpia</Btn>}
+                </div>
+              </article>;
+            })}
+          </div>}
+    </div>;
+  };
+
   // VISTA MAPA (principal)
   if (isDesktop) return <>{overlays}<div style={{ width: "100%", maxWidth: pageWidth, height: "100dvh", margin: "0 auto", padding: 16, boxSizing: "border-box", display: "flex", flexDirection: "column", overflow: "hidden" }}>
     {connectionBanner && <div style={{ marginBottom: 12 }}>{connectionBanner}</div>}
@@ -5290,12 +5472,19 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         <div style={{ fontWeight: 600, fontSize: 18 }}>Mesas</div>
         <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>{comercio?.nombre}</div>
       </div>
+      <div aria-label="Modo de visualización de mesas" style={{ display: "flex", gap: 4, padding: 3, border: "1px solid var(--color-border-tertiary)", borderRadius: 12, background: "var(--color-background-secondary)" }}>
+        <Btn small primary={mesasDisplayMode === "plano"} aria-pressed={mesasDisplayMode === "plano"} onClick={() => setMesasDisplayMode("plano")}>Plano</Btn>
+        <Btn small primary={mesasDisplayMode === "compacta"} aria-pressed={mesasDisplayMode === "compacta"} onClick={() => setMesasDisplayMode("compacta")}>Compacta</Btn>
+      </div>
       <Btn small onClick={() => setReservasListaOpen(true)}>Reservadas ({mesasReservadas.length})</Btn>
       <Btn small onClick={() => setAyudaOpen(true)}>Ayuda</Btn>
       <Btn small onClick={() => setVista("historial")}>Historial</Btn>
       {canEditLayout && <Btn small onClick={() => setVista("editar")}>Editar</Btn>}
     </div>
-    <div style={{ display: "flex", gap: 7, marginBottom: 12, flexWrap: "wrap" }} aria-label="Sector visible">{sectoresSalon.map((sector) => <Btn key={sector.id} small primary={sectorSalonFiltro === sector.id} onClick={() => setSectorSalonFiltro(sector.id)}>{sector.label}</Btn>)}</div>
+    <div style={{ display: "flex", gap: 7, marginBottom: 12, flexWrap: "wrap" }} aria-label="Sector visible">
+      {mesasDisplayMode === "compacta" && <Btn small primary={sectorSalonFiltro === "todos"} onClick={() => setSectorSalonFiltro("todos")}>Todos</Btn>}
+      {sectoresSalon.map((sector) => <Btn key={sector.id} small primary={sectorSalonFiltro === sector.id} onClick={() => setSectorSalonFiltro(sector.id)}>{sector.label}</Btn>)}
+    </div>
     <div style={{ display: "flex", gap: 8, marginBottom: 16, flexWrap: "wrap" }}>
       <div style={{ ...S.card, padding: "10px 14px", flex: 1, minWidth: 70, textAlign: "center" }}>
         <div style={{ fontSize: 20, fontWeight: 700, color: "#16A34A" }}>{mesasLibres}</div>
@@ -5321,7 +5510,9 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
           <div style={{ fontSize: 12, marginTop: 4, marginBottom: 12 }}>{canEditLayout ? "Configura el layout de tu local para empezar." : "El administrador debe configurar el layout para que los mozos puedan trabajar."}</div>
           {canEditLayout && <Btn small primary onClick={() => setVista("editar")}>Configurar mesas</Btn>}
         </div>
-      : <div style={{ ...S.card, padding: 16, marginBottom: 0, flex: "1 1 auto", minHeight: 0, display: "flex", flexDirection: "column", overflow: "hidden" }}>
+      : mesasDisplayMode === "compacta"
+        ? renderMesasCompactas(false)
+        : <div style={{ ...S.card, padding: 16, marginBottom: 0, flex: "1 1 auto", minHeight: 0, display: "flex", flexDirection: "column", overflow: "hidden" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12, gap: 10, flexWrap: "wrap" }}>
             <div>
               <div style={{ fontWeight: 750, fontSize: 15 }}>Plano · {sectoresSalon.find((sector) => sector.id === sectorSalonFiltro)?.label || "Salón"}</div>
@@ -5805,47 +5996,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
           <div style={{ fontSize: 12, marginTop: 4, marginBottom: 12 }}>{canEditLayout ? "Configura el layout de tu local para empezar." : "El administrador debe configurar las mesas antes de que el mozo pueda usarlas."}</div>
           {canEditLayout && <Btn small primary onClick={() => setVista("editar")}>Configurar mesas</Btn>}
         </div>
-      : <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(148px, 1fr))", gap: 12, marginBottom: 16 }}>
-          {mesasVisibles.map(m => {
-            const estado = getMesaEstado(m);
-            const est = ESTADOS_MESA[estado] || ESTADOS_MESA.libre;
-            const cuenta = cuentas[m.id];
-            const total = getCuentaTotal(m.id);
-            const itemCount = (cuenta?.items || []).reduce((a, i) => a + i.qty, 0);
-            const pideCuenta = cuenta?.pideCuenta;
-            const bloqueo = normalizeMesaLock(m.bloqueo);
-            const bloqueadaPorOtro = isMesaLockedByOther(bloqueo);
-            return <div key={m.id}
-              role="button"
-              tabIndex={0}
-              aria-label={`Mesa ${m.numero}, ${est.label}${m?.reserva?.nombre ? `, reserva de ${m.reserva.nombre}` : ""}`}
-              onClick={() => openMesaPanel(m.id)}
-              onKeyDown={(event) => {
-                if (event.key !== "Enter" && event.key !== " ") return;
-                event.preventDefault();
-                openMesaPanel(m.id);
-              }}
-              style={{
-                ...mobileSectionCardStyle, padding: "16px 14px", cursor: "pointer", textAlign: "center",
-                borderLeft: `4px solid ${est.color}`, background: `linear-gradient(180deg, ${est.bg}, var(--color-background-primary))`,
-                borderRadius: 18,
-                minHeight: 156,
-                display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 4,
-                transition: "transform 0.1s", position: "relative", boxShadow: "0 14px 28px rgba(0,0,0,0.12)",
-              }}
-            >
-              {pideCuenta && <div style={{ position: "absolute", top: 6, right: 6, width: 10, height: 10, borderRadius: "50%", background: "#DC2626", border: "2px solid white" }} />}
-              {bloqueadaPorOtro && <div style={{ position: "absolute", top: 6, left: 6, maxWidth: "75%", fontSize: 9, padding: "2px 6px", borderRadius: 999, background: "rgba(17,24,39,0.86)", color: "#fff", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{bloqueo.ownerLabel}</div>}
-              <div style={{ width: 68, height: 68, marginBottom: 2 }}><MesaPlanoSvg mesa={m} stroke={est.color} fill={est.bg} textColor={est.color} /></div>
-              <div style={{ fontSize: 11, fontWeight: 700, color: est.color, textTransform: "uppercase", letterSpacing: 0.6 }}>{est.label}</div>
-              <div style={{ fontSize: 11, color: "var(--color-text-tertiary)" }}>{m.sillas} sillas</div>
-              {estado === "ocupada" && <>
-                {cuenta?.abiertaEn && <div style={{ fontSize: 10, color: "var(--color-text-tertiary)" }}>{tiempoDesde(cuenta.abiertaEn)}</div>}
-                {itemCount > 0 && <div style={{ marginTop: 4, padding: "4px 10px", borderRadius: 999, background: "rgba(255,255,255,0.9)", fontSize: 12, fontWeight: 700, color: est.color }}>$ {formatMoney(total)}</div>}
-              </>}
-            </div>;
-          })}
-        </div>
+      : renderMesasCompactas(true)
     }
 
     {/* Modal cuenta de mesa */}
