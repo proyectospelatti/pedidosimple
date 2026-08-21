@@ -75,6 +75,7 @@ import LocalShippingRoundedIcon from "@mui/icons-material/LocalShippingRounded";
 import RestaurantRoundedIcon from "@mui/icons-material/RestaurantRounded";
 import PersonRoundedIcon from "@mui/icons-material/PersonRounded";
 import EmailRoundedIcon from "@mui/icons-material/EmailRounded";
+import PhoneRoundedIcon from "@mui/icons-material/PhoneRounded";
 import LockRoundedIcon from "@mui/icons-material/LockRounded";
 import VisibilityRoundedIcon from "@mui/icons-material/VisibilityRounded";
 import VisibilityOffRoundedIcon from "@mui/icons-material/VisibilityOffRounded";
@@ -828,8 +829,8 @@ function isMesasFeatureEnabled(comercio) {
 }
 
 const SUBSCRIPTION_PLAN_DETAILS = Object.freeze({
-  pedidos: { id: "pedidos", name: "Plan Pedidos", amount: 25000, description: "Menú online, pedidos, delivery y retiro." },
-  pedidos_mesas: { id: "pedidos_mesas", name: "Plan Pedidos + Mesas", amount: 50000, description: "Todo el sistema de pedidos más salón, mesas y acceso para mozos." },
+  pedidos: { id: "pedidos", name: "Menú online", amount: 25000, description: "Menú digital, pedidos, delivery y retiro.", mesasHabilitadas: false },
+  pedidos_mesas: { id: "pedidos_mesas", name: "Menú online + mesas", amount: 50000, description: "Todo lo anterior más salón, planos, reservas y acceso para mozos.", mesasHabilitadas: true },
 });
 
 function normalizeSubscriptionPlanId(value) {
@@ -3397,43 +3398,52 @@ function LoginScreen({ onLogin, users }) {
       setLoading(false);
     }
   }
-  return <AuthShell
-    themeName="admin"
-    icon={<StorefrontRoundedIcon sx={{ fontSize: 32 }} />}
-    title="Tu comercio, en orden"
-    subtitle="Ingresá para gestionar pedidos, menú y equipo desde un solo lugar."
-    footer={<>
-      <AuthLinkButton themeName="admin" onClick={() => { if (typeof window !== "undefined") window.location.href = "/delivery"; }}>Soy repartidor</AuthLinkButton>
-      {MESAS_FEATURE_ENABLED && <AuthLinkButton themeName="admin" onClick={() => { if (typeof window !== "undefined") window.location.href = "/mozo"; }}>Soy mozo</AuthLinkButton>}
-    </>}
-  >
-    <AuthField themeName="admin" label="Usuario" icon={<PersonRoundedIcon sx={{ fontSize: 20 }} />}>
-      <input value={u} onChange={e => setU(e.target.value)} onKeyDown={e => e.key === "Enter" && go()} placeholder="Ej: parrilla" style={authInputStyle("admin")} autoFocus />
-    </AuthField>
-    <AuthPasswordField themeName="admin" value={p} onChange={e => setP(e.target.value)} onKeyDown={e => e.key === "Enter" && go()} show={show} onToggle={() => setShow(s => !s)} />
-    {err && <AuthError themeName="admin">{err}</AuthError>}
-    <AuthButton themeName="admin" onClick={go} loading={loading}>{loading ? "Ingresando..." : "Ingresar"}</AuthButton>
-  </AuthShell>;
-  return <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "32px 16px", background: "var(--color-background-secondary)" }}>
-    <div style={{ width: "100%", maxWidth: 380 }}>
-      <div style={{ textAlign: "center", marginBottom: 28 }}>
-        <div style={{ width: 52, height: 52, borderRadius: 14, background: "#EEEDFE", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 16px" }}><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><rect x="3" y="11" width="18" height="11" rx="2" stroke="#3C3489" strokeWidth="1.8" /><path d="M7 11V7a5 5 0 0110 0v4" stroke="#3C3489" strokeWidth="1.8" strokeLinecap="round" /></svg></div>
-        <div style={{ fontSize: 22, fontWeight: 500, marginBottom: 4 }}>Bienvenido</div>
-        <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Ingresa con tu cuenta para continuar</div>
-      </div>
-      <div style={{ background: "var(--color-background-primary)", borderRadius: R.xl, padding: "28px 24px", border: "0.5px solid var(--color-border-tertiary)", boxShadow: "0 4px 24px rgba(0,0,0,0.08), 0 1px 4px rgba(0,0,0,0.04)", display: "grid", gap: 14 }}>
-        <Field label="Usuario"><input value={u} onChange={e => setU(e.target.value)} onKeyDown={e => e.key === "Enter" && go()} placeholder="Ej: parrilla" style={{ width: "100%", boxSizing: "border-box" }} autoFocus /></Field>
-        <Field label="Contrasena"><div style={{ position: "relative" }}><input type={show ? "text" : "password"} value={p} onChange={e => setP(e.target.value)} onKeyDown={e => e.key === "Enter" && go()} placeholder="" style={{ width: "100%", boxSizing: "border-box", paddingRight: 50 }} /><button onClick={() => setShow(s => !s)} style={{ position: "absolute", right: 10, top: "50%", transform: "translateY(-50%)", background: "none", border: "none", cursor: "pointer", color: "var(--color-text-secondary)", fontSize: 12 }}>{show ? "Ocultar" : "Ver"}</button></div></Field>
-        {err && <div style={{ fontSize: 13, color: "var(--color-text-danger)", background: "var(--color-background-danger)", borderRadius: R.md, padding: "9px 12px" }}>{err}</div>}
-        <Btn primary full onClick={go} disabled={loading}>{loading ? "Ingresando..." : "Ingresar"}</Btn>
-      </div>
-      <div style={{ textAlign: "center", marginTop: 16 }}>
-        <button onClick={() => { if (typeof window !== "undefined") window.location.href = "/delivery"; }} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 12, color: "var(--color-text-secondary)", textDecoration: "underline" }}>¿Sos repartidor? Ingresá desde acá</button>
-        <div style={{ height: 6 }} />
-        {MESAS_FEATURE_ENABLED && <button onClick={() => { if (typeof window !== "undefined") window.location.href = "/mozo"; }} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 12, color: "var(--color-text-secondary)", textDecoration: "underline" }}>¿Sos mozo? Ingresá desde acá</button>}
-      </div>
+  return <main className="merchant-login-page">
+    <div className="merchant-login-shell">
+      <section className="merchant-login-intro" aria-label="PedidoSimple">
+        <a href="/" className="merchant-login-brand" aria-label="Volver a PedidoSimple">
+          <span className="merchant-login-brand-mark"><StorefrontRoundedIcon sx={{ fontSize: 21 }} /></span>
+          <span>PedidoSimple</span>
+        </a>
+        <div className="merchant-login-pitch">
+          <span className="merchant-login-kicker">Panel del comercio</span>
+          <h1>Todo tu local, en un solo lugar.</h1>
+          <p>Pedidos, menú, delivery y salón organizados para que puedas enfocarte en vender.</p>
+        </div>
+        <div className="merchant-login-benefits" aria-label="Funciones principales">
+          <span><strong>01</strong> Pedidos en tiempo real</span>
+          <span><strong>02</strong> Menú siempre actualizado</span>
+          <span><strong>03</strong> Operación desde cualquier dispositivo</span>
+        </div>
+        <div className="merchant-login-signup">¿Todavía no tenés cuenta? <a href="/crear-comercio">Creá tu comercio</a></div>
+      </section>
+
+      <section className="merchant-login-form" aria-labelledby="merchant-login-title">
+        <div className="merchant-login-mobile-brand"><span className="merchant-login-brand-mark"><StorefrontRoundedIcon sx={{ fontSize: 19 }} /></span>PedidoSimple</div>
+        <div className="merchant-login-heading">
+          <span className="merchant-login-secure"><i /> Acceso seguro</span>
+          <h2 id="merchant-login-title">Bienvenido</h2>
+          <p>Ingresá con los datos de tu comercio.</p>
+        </div>
+        <div className="merchant-login-fields">
+          <AuthField themeName="admin" label="Usuario" icon={<PersonRoundedIcon sx={{ fontSize: 20 }} />}>
+            <input value={u} onChange={e => setU(e.target.value)} onKeyDown={e => e.key === "Enter" && go()} placeholder="Ej: parrilla" style={authInputStyle("admin")} autoComplete="username" autoFocus />
+          </AuthField>
+          <AuthPasswordField themeName="admin" value={p} onChange={e => setP(e.target.value)} onKeyDown={e => e.key === "Enter" && go()} show={show} onToggle={() => setShow(s => !s)} />
+          {err && <AuthError themeName="admin">{err}</AuthError>}
+          <AuthButton themeName="admin" onClick={go} loading={loading}>{loading ? "Ingresando..." : "Ingresar al panel"}</AuthButton>
+        </div>
+        <nav className="merchant-login-other-access" aria-label="Otros accesos">
+          <span>Otros accesos</span>
+          <div>
+            <a href="/delivery"><LocalShippingRoundedIcon sx={{ fontSize: 18 }} /> Repartidor</a>
+            {MESAS_FEATURE_ENABLED && <a href="/mozo"><RestaurantRoundedIcon sx={{ fontSize: 18 }} /> Mozo</a>}
+          </div>
+        </nav>
+        <div className="merchant-login-mobile-signup">¿No tenés cuenta? <a href="/crear-comercio">Creá tu comercio</a></div>
+      </section>
     </div>
-  </div>;
+  </main>;
 }
 
 function PublicSignupScreen() {
@@ -3443,6 +3453,7 @@ function PublicSignupScreen() {
   });
   const [nombre, setNombre] = useState("");
   const [email, setEmail] = useState("");
+  const [telefono, setTelefono] = useState("");
   const [usuario, setUsuario] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -3455,9 +3466,12 @@ function PublicSignupScreen() {
     if (loading) return;
     const normalizedName = nombre.trim();
     const normalizedEmail = email.trim().toLowerCase();
+    const normalizedPhone = telefono.trim().replace(/\s+/g, " ");
+    const phoneDigits = normalizedPhone.replace(/\D/g, "");
     const normalizedUser = usuario.trim().toLowerCase();
     if (normalizedName.length < 2) return setError("Ingresa el nombre de tu comercio.");
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) return setError("Ingresa un correo electronico valido.");
+    if (!/^[+\d\s().-]+$/.test(normalizedPhone) || phoneDigits.length < 8 || phoneDigits.length > 15) return setError("Ingresá un número de WhatsApp válido, con código de área.");
     if (!/^[a-z0-9._-]{3,40}$/.test(normalizedUser)) return setError("El usuario debe tener entre 3 y 40 caracteres: letras, numeros, punto, guion o guion bajo.");
     if (password.length < 6) return setError("La contrasena debe tener al menos 6 caracteres.");
     if (password !== confirm) return setError("Las contrasenas no coinciden.");
@@ -3467,6 +3481,7 @@ function PublicSignupScreen() {
       const { data, error: requestError } = await registerPublicComercio({
         nombre: normalizedName,
         email: normalizedEmail,
+        telefono: normalizedPhone,
         usuario: normalizedUser,
         password,
         planId,
@@ -3517,6 +3532,9 @@ function PublicSignupScreen() {
     </AuthField>
     <AuthField themeName="admin" label="Correo electronico" icon={<EmailRoundedIcon sx={{ fontSize: 20 }} />}>
       <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="nombre@comercio.com" style={authInputStyle("admin")} autoComplete="email" />
+    </AuthField>
+    <AuthField themeName="admin" label="WhatsApp de contacto" icon={<PhoneRoundedIcon sx={{ fontSize: 20 }} />}>
+      <input type="tel" value={telefono} onChange={e => setTelefono(e.target.value)} placeholder="Ej: +54 9 11 1234-5678" style={authInputStyle("admin")} autoComplete="tel" inputMode="tel" required aria-required="true" />
     </AuthField>
     <AuthField themeName="admin" label="Usuario administrador" icon={<PersonRoundedIcon sx={{ fontSize: 20 }} />}>
       <input value={usuario} onChange={e => setUsuario(e.target.value.toLowerCase().replace(/\s+/g, ""))} placeholder="Ej: parrilla_sur" style={authInputStyle("admin")} />
@@ -4218,6 +4236,7 @@ export default function App() {
   const pedidosPanelOpenedAtRef = useRef(0);
   const pushSyncingRef = useRef(false);
   const webPushKeyWarnedRef = useRef(false);
+  const panelMoreRef = useRef(null);
   const isHttpBackendConfigured = Boolean(String(import.meta.env.VITE_API_BASE_URL || "").trim());
   function notify(message, tone = "info") {
     const text = String(message || "").trim();
@@ -4454,6 +4473,24 @@ export default function App() {
   useEffect(() => {
     clearLegacyLocalOrderStorage();
   }, []);
+
+  useEffect(() => {
+    if (!panelMoreOpen) return undefined;
+    const closeOnOutsideClick = (event) => {
+      if (!panelMoreRef.current?.contains(event.target)) setPanelMoreOpen(false);
+    };
+    const closeOnEscape = (event) => {
+      if (event.key !== "Escape") return;
+      setPanelMoreOpen(false);
+      panelMoreRef.current?.querySelector('[aria-haspopup="menu"]')?.focus();
+    };
+    document.addEventListener("pointerdown", closeOnOutsideClick);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutsideClick);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [panelMoreOpen]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setGlobalAnnouncementClock(Date.now()), 30 * 1000);
@@ -6631,7 +6668,7 @@ export default function App() {
 
   function openMesasFromPanel() {
     if (!isMesasFeatureEnabled(comercio)) {
-      notify("Tu plan actual no incluye Mesas. Podés solicitar el Plan Pedidos + Mesas desde Mi plan.", "warning");
+      notify("Tu plan actual no incluye Mesas. Podés solicitar el plan Menú online + mesas desde Mi plan.", "warning");
       openMerchantAccount();
       return;
     }
@@ -7148,9 +7185,31 @@ export default function App() {
           </div>
           <div style={{ display: "grid", gap: 10 }}>
             <div style={{ fontSize: 14, fontWeight: 800 }}>Plan y vigencia</div>
+            <div role="radiogroup" aria-label="Plan de suscripción" style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(2, minmax(0, 1fr))", gap: 10 }}>
+              {Object.values(SUBSCRIPTION_PLAN_DETAILS).map(plan => {
+                const selected = normalizeSubscriptionPlanId(form.planId) === plan.id;
+                return <button
+                  key={plan.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => setForm(prev => ({ ...prev, planId: plan.id, billingAmount: String(plan.amount) }))}
+                  style={{ minHeight: 118, padding: "14px 15px", textAlign: "left", borderRadius: 13, border: `2px solid ${selected ? "var(--color-text-info)" : "var(--color-border-secondary)"}`, background: selected ? "var(--color-background-info)" : "var(--color-background-primary)", color: "var(--color-text-primary)", cursor: "pointer", boxShadow: selected ? "0 8px 24px rgba(49, 93, 153, .12)" : "none" }}
+                >
+                  <span style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                    <strong style={{ fontSize: 14 }}>{plan.name}</strong>
+                    <span aria-hidden="true" style={{ width: 18, height: 18, borderRadius: "50%", border: `2px solid ${selected ? "var(--color-text-info)" : "var(--color-border-primary)"}`, background: selected ? "var(--color-text-info)" : "transparent", boxShadow: selected ? "inset 0 0 0 4px var(--color-background-primary)" : "none", flexShrink: 0 }} />
+                  </span>
+                  <span style={{ display: "block", marginTop: 7, fontSize: 18, fontWeight: 800 }}>$ {plan.amount.toLocaleString("es-AR")} <small style={{ fontSize: 11, fontWeight: 600, color: "var(--color-text-secondary)" }}>/ mes</small></span>
+                  <span style={{ display: "block", marginTop: 6, fontSize: 12, lineHeight: 1.4, color: "var(--color-text-secondary)" }}>{plan.description}</span>
+                </button>;
+              })}
+            </div>
+            <div style={{ padding: "9px 11px", borderRadius: 9, background: "var(--color-background-secondary)", color: "var(--color-text-secondary)", fontSize: 12, lineHeight: 1.4 }}>
+              {getSubscriptionPlanDetails(form.planId).mesasHabilitadas ? "Al guardar, el comercio tendrá habilitados el menú online y la gestión de mesas." : "Al guardar, el comercio tendrá el menú online y la gestión de mesas quedará deshabilitada."}
+            </div>
             <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 10 }}>
               <Field label="Estado"><select value={form.subscriptionStatus || "active"} onChange={e => setForm(prev => ({ ...prev, subscriptionStatus: e.target.value }))} style={{ width: "100%" }}><option value="trial">Prueba</option><option value="active">Activa</option><option value="past_due">Vencida</option><option value="suspended">Suspendida</option><option value="cancelled">Cancelada</option></select></Field>
-              <Field label="Plan"><select value={normalizeSubscriptionPlanId(form.planId)} onChange={e => { const plan = getSubscriptionPlanDetails(e.target.value); setForm(prev => ({ ...prev, planId: plan.id, billingAmount: String(plan.amount) })); }} style={{ width: "100%" }}><option value="pedidos">Pedidos · $25.000</option><option value="pedidos_mesas">Pedidos + Mesas · $50.000</option></select></Field>
               <Field label="Fin de prueba"><input type="date" value={form.trialEndsAt || ""} onChange={e => setForm(prev => ({ ...prev, trialEndsAt: e.target.value }))} style={{ width: "100%", boxSizing: "border-box" }} /></Field>
               <Field label="Servicio pago hasta"><input type="date" value={form.paidUntil || ""} onChange={e => setForm(prev => ({ ...prev, paidUntil: e.target.value }))} style={{ width: "100%", boxSizing: "border-box" }} /></Field>
               <Field label="Abono mensual"><input type="number" min="0" value={form.billingAmount || ""} onChange={e => setForm(prev => ({ ...prev, billingAmount: e.target.value }))} placeholder="0" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
@@ -8628,13 +8687,10 @@ export default function App() {
     </AppCard>
     <div style={{ display: "grid", gap: 10, marginBottom: 24 }}>{comerciosVisibles.map(c => <AppCard key={c.id} sx={{ p: "16px 18px", display: "flex", alignItems: isMobile ? "flex-start" : "center", flexWrap: isMobile ? "wrap" : "nowrap", gap: 1.75 }}>
       <Avatar siglas={c.siglas} color={c.color} textColor={c.textColor} />
-      <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 500, fontSize: 15, marginBottom: 5 }}>{c.nombre}</div><div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}><Chip c="gray" small>{c.menu.length} productos</Chip><Chip c="gray" small>{pedidosVisibles.filter(p => p.comercioId === c.id && !isPedidoFinalizado(p)).length} pedidos activos</Chip><Chip c={c.activo ? "green" : "red"} small>{c.activo ? "Activo" : "Inactivo"}</Chip>{MESAS_FEATURE_ENABLED && <Chip c={isMesasFeatureEnabled(c) ? "blue" : "gray"} small>{isMesasFeatureEnabled(c) ? "Mesas on" : "Mesas off"}</Chip>}<Chip c={(c.subscription?.status || c.subscriptionStatus) === "active" ? "green" : (c.subscription?.status || c.subscriptionStatus) === "trial" ? "blue" : "red"} small>{{ trial: "Prueba", active: "Suscripcion activa", past_due: "Suscripcion vencida", suspended: "Suspendida", cancelled: "Cancelada" }[c.subscription?.status || c.subscriptionStatus] || "Suscripcion activa"}</Chip></div></div>
+      <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 500, fontSize: 15, marginBottom: 5 }}>{c.nombre}</div><div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}><Chip c="gray" small>{c.menu.length} productos</Chip><Chip c="gray" small>{pedidosVisibles.filter(p => p.comercioId === c.id && !isPedidoFinalizado(p)).length} pedidos activos</Chip><Chip c={c.activo ? "green" : "red"} small>{c.activo ? "Activo" : "Inactivo"}</Chip>{MESAS_FEATURE_ENABLED && <Chip c={getSubscriptionPlanDetails(c.planId || c.subscription?.planId).mesasHabilitadas ? "blue" : "gray"} small>{getSubscriptionPlanDetails(c.planId || c.subscription?.planId).name}</Chip>}<Chip c={(c.subscription?.status || c.subscriptionStatus) === "active" ? "green" : (c.subscription?.status || c.subscriptionStatus) === "trial" ? "blue" : "red"} small>{{ trial: "Prueba", active: "Suscripcion activa", past_due: "Suscripcion vencida", suspended: "Suspendida", cancelled: "Cancelada" }[c.subscription?.status || c.subscriptionStatus] || "Suscripcion activa"}</Chip></div></div>
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0, flexWrap: "wrap", width: isMobile ? "100%" : "auto", justifyContent: "flex-start" }}>
         <Toggle val={c.activo} onChange={v => upd(c.id, x => ({ ...x, activo: v }))} />
-        {MESAS_FEATURE_ENABLED && <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "6px 10px", borderRadius: 999, border: "1px solid var(--color-border-secondary)", background: "var(--color-background-secondary)" }}>
-          <span style={{ fontSize: 12, color: "var(--color-text-secondary)", fontWeight: 600 }}>Mesas</span>
-          <Toggle val={isMesasFeatureEnabled(c)} onChange={v => upd(c.id, x => ({ ...x, mesasHabilitadas: v, contacto: { ...normalizeComercioContacto(x.contacto), mesasHabilitadas: v } }))} />
-        </div>}
+        {c.contacto?.telefono && <a href={getWhatsAppUrl(c.contacto.telefono, `Hola ${c.nombre}, te escribo desde PedidoSimple.`)} target="_blank" rel="noreferrer" aria-label={`Contactar a ${c.nombre} por WhatsApp`} style={{ minHeight: 34, display: "inline-flex", alignItems: "center", gap: 6, padding: "5px 10px", borderRadius: 999, border: "1px solid #8bd9ad", background: "#e9f9f0", color: "#137a42", fontSize: 12, fontWeight: 750, textDecoration: "none" }}><PhoneRoundedIcon sx={{ fontSize: 16 }} />WhatsApp · {c.contacto.telefono}</a>}
         <Btn small onClick={() => { setForm({ nombre: c.nombre, siglas: c.siglas, descripcion: c.descripcion || "", color: c.color, textColor: c.textColor, menuTema: c.menuTema || "clasico", menuFuente: c.menuFuente || "default", bannerEstilo: c.bannerEstilo || "completo", logoUrl: c.logoUrl || "", colorPrimario: c.colorPrimario || null, colorTexto: c.colorTexto || null, colorFondo: c.colorFondo || null, colorCard: c.colorCard || null, colorTextoGeneral: c.colorTextoGeneral || null, colorBordeBtn: c.colorBordeBtn || null }); setEditId(c.id); setModal("editComercio"); }}>Editar</Btn>
         <Btn small onClick={() => openSubscriptionModal(c.id)}>Suscripcion</Btn>
         <Btn small onClick={() => openPasswordModal(c.id)}>Contrasena</Btn>
@@ -8896,12 +8952,56 @@ export default function App() {
           {!isMobile && <>
             <Btn small primary={tab === "pedidos"} onClick={() => { setTab("pedidos"); setPanelMoreOpen(false); }}>Pedidos</Btn>
             <Btn small primary={tab === "reportes"} onClick={() => { setTab("reportes"); setPanelMoreOpen(false); }}>Reportes</Btn>
-            <Btn small onClick={openMesasFromPanel} title={isMesasFeatureEnabled(comercio) ? "Abrir gestión de mesas" : "Disponible con el Plan Pedidos + Mesas"}>Mesas</Btn>
+            <Btn small onClick={openMesasFromPanel} title={isMesasFeatureEnabled(comercio) ? "Abrir gestión de mesas" : "Disponible con el plan Menú online + mesas"}>Mesas</Btn>
             <Btn small primary={tab === "edicion" && editTab === "menu"} onClick={() => { setTab("edicion"); setEditTab("menu"); setPanelMoreOpen(false); }}>Menú</Btn>
             <Btn small onClick={() => { if (comercioMenuPublicUrl && typeof window !== "undefined") window.open(comercioMenuPublicUrl, "_blank", "noopener,noreferrer"); }} disabled={!comercioMenuPublicUrl}>Ver menú</Btn>
-            <Btn small primary={panelMoreOpen} onClick={() => setPanelMoreOpen(v => !v)}>Más</Btn>
+            <div ref={panelMoreRef} style={{ position: "relative", flexShrink: 0 }}>
+              <Btn
+                small
+                primary={panelMoreOpen}
+                aria-haspopup="menu"
+                aria-expanded={panelMoreOpen}
+                aria-controls={panelMoreOpen ? "merchant-more-menu" : undefined}
+                onClick={() => setPanelMoreOpen(v => !v)}
+              >
+                Más <span aria-hidden="true" style={{ display: "inline-block", marginLeft: 5, transform: panelMoreOpen ? "rotate(180deg)" : "none", transition: "transform .16s ease" }}>⌄</span>
+              </Btn>
+              {panelMoreOpen && <div
+                id="merchant-more-menu"
+                role="menu"
+                aria-label="Más opciones"
+                style={{
+                  position: "absolute",
+                  top: "calc(100% + 8px)",
+                  right: 0,
+                  zIndex: 120,
+                  width: 208,
+                  display: "grid",
+                  gap: 5,
+                  padding: 8,
+                  border: "1px solid rgba(63,111,181,0.2)",
+                  borderRadius: 12,
+                  background: "var(--color-background-primary)",
+                  boxShadow: "0 18px 42px rgba(31,63,110,0.18)",
+                }}
+              >
+                <Btn role="menuitem" small full sx={{ justifyContent: "flex-start", minHeight: 38 }} onClick={() => {
+                  if (!comercio?.slug) {
+                    notify("Este comercio no tiene slug para generar el QR.", "error");
+                    return;
+                  }
+                  setPanelMoreOpen(false);
+                  setShowMenuQrModal(true);
+                }}>QR del menú</Btn>
+                <Btn role="menuitem" small full primary={tab === "edicion" && editTab === "ajustes"} sx={{ justifyContent: "flex-start", minHeight: 38 }} onClick={() => { setTab("edicion"); setEditTab("ajustes"); setPanelMoreOpen(false); }}>Configuración</Btn>
+                {session.role === "comercio" && <Btn role="menuitem" small full primary={tab === "edicion" && editTab === "cuenta"} sx={{ justifyContent: "flex-start", minHeight: 38 }} onClick={openMerchantAccount}>Mi plan</Btn>}
+                <div style={{ borderTop: "1px solid var(--color-border-tertiary)", marginTop: 2, paddingTop: 5 }}>
+                  <Btn role="menuitem" ghost small full sx={{ justifyContent: "flex-start", minHeight: 38, color: "var(--color-text-danger)" }} onClick={() => { setPanelMoreOpen(false); logout(); }}>Salir</Btn>
+                </div>
+              </div>}
+            </div>
           </>}
-          {((!isMobile && panelMoreOpen) || (isMobile && mobileAdminMenuOpen)) && <>
+          {isMobile && mobileAdminMenuOpen && <>
           <Btn small full={isMobile} onClick={() => {
             if (!comercio?.slug) {
               notify("Este comercio no tiene slug para generar el QR.", "error");
@@ -8935,12 +9035,12 @@ export default function App() {
         { label: "En delivery", value: pedidosEnDelivery.length, detail: pedidosEnDelivery.length === 1 ? "pedido en ruta" : "pedidos en ruta", tone: "#087E8B" },
         { label: "Más antiguo", value: pedidoMasAntiguo ? `${minutosPedidoMasAntiguo} min` : "—", detail: pedidoMasAntiguo ? "pedido activo" : "sin pedidos activos", tone: minutosPedidoMasAntiguo >= 45 ? "#B5453D" : "#315D99", primary: true },
         { label: "Ventas hoy", value: `$ ${totalHoy.toLocaleString("es-AR")}`, detail: `${pedidosHoy.length} pedido${pedidosHoy.length === 1 ? "" : "s"}`, tone: "#17744C" },
-      ].map((metric, index) => <div key={metric.label} style={{ minWidth: 0, padding: isMobile ? "8px 9px" : "7px 12px", borderLeft: index % (isMobile ? 2 : 4) === 0 ? 0 : "1px solid var(--color-border-tertiary)", borderTop: isMobile && index >= 2 ? "1px solid var(--color-border-tertiary)" : 0 }}>
-        <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 7 }}>
-          <span style={{ fontSize: 10.5, textTransform: "uppercase", letterSpacing: .5, fontWeight: 850, color: "var(--color-text-secondary)" }}>{metric.label}</span>
-          <strong style={{ fontSize: isMobile ? 18 : 19, lineHeight: 1, color: metric.tone, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{metric.value}</strong>
+      ].map((metric, index) => <div key={metric.label} style={{ minWidth: 0, padding: isMobile ? "8px 9px" : "7px 12px", borderLeft: index % (isMobile ? 2 : 4) === 0 ? 0 : "1px solid var(--color-border-tertiary)", borderTop: isMobile && index >= 2 ? "1px solid var(--color-border-tertiary)" : 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "center", gap: 7 }}>
+        <div style={{ minWidth: 0 }}>
+          <span style={{ display: "block", fontSize: 10.5, textTransform: "uppercase", letterSpacing: .5, fontWeight: 850, color: "var(--color-text-secondary)" }}>{metric.label}</span>
+          <div style={{ marginTop: 3, fontSize: 10.5, color: "var(--color-text-secondary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{metric.detail}</div>
         </div>
-        <div style={{ marginTop: 3, fontSize: 10.5, color: "var(--color-text-secondary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{metric.detail}</div>
+        <strong style={{ alignSelf: "center", fontSize: isMobile ? 18 : 19, lineHeight: 1, color: metric.tone, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{metric.value}</strong>
       </div>)}
       </div>
     </AppCard>}
@@ -9661,7 +9761,7 @@ export default function App() {
       </AppCard>
       {MESAS_FEATURE_ENABLED && (isMesasFeatureEnabled(comercio)
         ? <MozoUserCard comercioId={cid} users={users} setUsers={setUsers} notify={notify} />
-        : <AppCard sx={{ p: "15px 17px", borderColor: "#D7E2F5", background: "#F7FAFF" }}><div style={{ fontSize: 14, fontWeight: 850, color: "#244F91" }}>Usuarios de salón</div><div style={{ marginTop: 4, fontSize: 12.5, lineHeight: 1.5, color: "var(--color-text-secondary)" }}>Los accesos para mozos están disponibles con el Plan Pedidos + Mesas.</div></AppCard>)}
+        : <AppCard sx={{ p: "15px 17px", borderColor: "#D7E2F5", background: "#F7FAFF" }}><div style={{ fontSize: 14, fontWeight: 850, color: "#244F91" }}>Usuarios de salón</div><div style={{ marginTop: 4, fontSize: 12.5, lineHeight: 1.5, color: "var(--color-text-secondary)" }}>Los accesos para mozos están disponibles con el plan Menú online + mesas.</div></AppCard>)}
       <DeliveryUserCard comercioId={cid} users={users} setUsers={setUsers} notify={notify} />
     </div>}
 

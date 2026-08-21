@@ -10,6 +10,16 @@ test('panel del comerciante prioriza operación y agrupa su configuración', asy
   await expect(page.getByText('Ventas hoy')).toBeVisible()
   await expect(page.getByText('Pedidos + mesas')).toHaveCount(0)
 
+  const resumenOperativo = page.getByRole('region', { name: 'Resumen operativo' })
+  const resumenAntes = await resumenOperativo.boundingBox()
+  await page.getByRole('button', { name: 'Más', exact: true }).click()
+  await expect(page.getByRole('menu', { name: 'Más opciones' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Configuración' })).toBeVisible()
+  const resumenDespues = await resumenOperativo.boundingBox()
+  expect(Math.abs((resumenDespues?.y || 0) - (resumenAntes?.y || 0))).toBeLessThan(1)
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('menu', { name: 'Más opciones' })).toBeHidden()
+
   await page.getByRole('button', { name: 'Menú', exact: true }).click()
   await expect(page.getByText('Estás viendo la configuración')).toBeVisible()
   await expect(page.getByRole('navigation', { name: 'Secciones de configuración' })).toBeVisible()

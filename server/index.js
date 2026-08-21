@@ -3052,6 +3052,8 @@ app.post("/api/public-register", async (req, res) => {
     if (!dbReady()) return fail(res, 503, "El registro online no esta disponible en este momento.");
     const nombre = String(req.body?.nombre || "").trim().replace(/\s+/g, " ");
     const email = toLowerTrim(req.body?.email);
+    const telefono = String(req.body?.telefono || "").trim().replace(/\s+/g, " ");
+    const telefonoDigits = telefono.replace(/\D/g, "");
     const usuario = toLowerTrim(req.body?.usuario);
     const password = String(req.body?.password || "");
     const selectedPlan = getSubscriptionPlan(req.body?.planId);
@@ -3059,6 +3061,7 @@ app.post("/api/public-register", async (req, res) => {
     if (nombre.length < 2 || nombre.length > 100) return fail(res, 400, "Ingresa un nombre de comercio valido.");
     if (!slug) return fail(res, 400, "No se pudo generar una direccion para el comercio.");
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return fail(res, 400, "Ingresa un correo electronico valido.");
+    if (!/^[+\d\s().-]+$/.test(telefono) || telefono.length > 32 || telefonoDigits.length < 8 || telefonoDigits.length > 15) return fail(res, 400, "Ingresa un numero de WhatsApp valido, con codigo de area.");
     if (!/^[a-z0-9._-]{3,40}$/.test(usuario)) return fail(res, 400, "El usuario no tiene un formato valido.");
     if (password.length < 6 || password.length > 128) return fail(res, 400, "La contrasena debe tener entre 6 y 128 caracteres.");
     if (!canAttemptPublicRegistration(req.ip)) return fail(res, 429, "Alcanzaste el limite de intentos. Intenta nuevamente mas tarde.");
@@ -3084,10 +3087,11 @@ app.post("/api/public-register", async (req, res) => {
       // completa el acceso del comercio en lugar de dejarlo creado sin poder entrar.
       if (existingSlug) {
         if (existingUser && Number(existingUser.comercio_id) === Number(existingSlug.id)) {
+          await execute("UPDATE comercios SET contacto_json = JSON_SET(COALESCE(contacto_json, JSON_OBJECT()), '$.registroEmail', ?, '$.telefono', ?) WHERE id = ?", [email, telefono, existingSlug.id]);
           return { comercioId: Number(existingSlug.id), nombre: existingSlug.nombre, usuario, trialEndsAt: existingSlug.trial_ends_at, menuUrl: `/menu/${existingSlug.slug}`, alreadyRegistered: true };
         }
         if (!existingUser) {
-          await execute("UPDATE comercios SET contacto_json = JSON_SET(contacto_json, '$.registroEmail', ?) WHERE id = ?", [email, existingSlug.id]);
+          await execute("UPDATE comercios SET contacto_json = JSON_SET(COALESCE(contacto_json, JSON_OBJECT()), '$.registroEmail', ?, '$.telefono', ?) WHERE id = ?", [email, telefono, existingSlug.id]);
           await execute(
             "INSERT INTO panel_users (user_id,role,comercio_id,nombre,usuario,password_hash,password_salt,activo) VALUES (?,?,?,?,?,?,?,1) ON DUPLICATE KEY UPDATE nombre=VALUES(nombre),usuario=VALUES(usuario),password_hash=VALUES(password_hash),password_salt=VALUES(password_salt),activo=1,updated_at=CURRENT_TIMESTAMP",
             [`comercio:${existingSlug.id}`, "comercio", existingSlug.id, existingSlug.nombre, usuario, passwordHash, passwordSalt],
@@ -3125,7 +3129,7 @@ app.post("/api/public-register", async (req, res) => {
         mesasHabilitadas: selectedPlan.mesasHabilitadas,
         contacto: {
           instagram: "",
-          telefono: "",
+          telefono,
           direccion: "",
           banner: "",
           horarios: [],
@@ -3135,7 +3139,7 @@ app.post("/api/public-register", async (req, res) => {
         },
       };
       const row = mapComercioModelToDbRow(comercio);
-      row.contacto_json = JSON.stringify({ ...JSON.parse(row.contacto_json), registroEmail: email, mesasHabilitadas: selectedPlan.mesasHabilitadas });
+      row.contacto_json = JSON.stringify({ ...JSON.parse(row.contacto_json), registroEmail: email, telefono, mesasHabilitadas: selectedPlan.mesasHabilitadas });
       const trialEndsAt = addDaysIso(7);
       await execute(
         "INSERT INTO comercios (id,nombre,siglas,slug,color,text_color,activo,descripcion,soft_deleted,soft_deleted_at,mitad_item_requerido,forzar_cierre,tiempo_cancelacion,contacto_json,menu_json,envios_json,pagos_json,menu_tema,menu_fuente,banner_estilo,logo_url,color_primario,color_texto,color_fondo,color_card,color_texto_general,color_borde_btn,subscription_status,trial_ends_at,paid_until,plan_id,billing_amount,billing_currency,subscription_notes) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -3151,7 +3155,7 @@ app.post("/api/public-register", async (req, res) => {
         "INSERT INTO panel_users (user_id,role,comercio_id,nombre,usuario,password_hash,password_salt,activo) VALUES (?,?,?,?,?,?,?,1)",
         [`comercio:${comercioId}`, "comercio", comercioId, nombre, usuario, passwordHash, passwordSalt],
       );
-      return { comercioId, nombre, usuario, trialEndsAt, menuUrl: `/menu/${slug}`, planId: selectedPlan.id };
+      return { comercioId, nombre, usuario, telefono, trialEndsAt, menuUrl: `/menu/${slug}`, planId: selectedPlan.id };
     });
     return ok(res, registration);
   } catch (error) {

@@ -102,9 +102,10 @@ export async function setupPizzeriaTestQA(page) {
     }
   }
 
-  const salir = page.getByRole('button', { name: /salir|cerrar sesi[oó]n/i })
-  if (!await salir.isVisible().catch(() => false)) {
+  const salirVisible = page.getByRole('button', { name: /salir|cerrar sesi[oó]n/i })
+  if (!await salirVisible.isVisible().catch(() => false)) {
     await page.getByRole('button', { name: 'Más', exact: true }).click()
   }
+  const salir = page.getByRole('button', { name: /salir|cerrar sesi[oó]n/i }).or(page.getByRole('menuitem', { name: /salir|cerrar sesi[oó]n/i }))
   await salir.click()
 }

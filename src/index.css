@@ -70,6 +70,332 @@ body {
   box-sizing: border-box;
 }
 
+.merchant-login-page {
+  width: 100vw;
+  min-height: 100svh;
+  margin: -10px 0 -24px calc(50% - 50vw);
+  padding: clamp(18px, 4vw, 48px);
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(circle at 10% 8%, rgba(89, 126, 232, 0.18), transparent 30rem),
+    radial-gradient(circle at 92% 90%, rgba(35, 168, 134, 0.13), transparent 28rem),
+    #f4f7fc;
+}
+
+.merchant-login-shell {
+  width: min(100%, 980px);
+  min-height: min(650px, calc(100svh - 64px));
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(390px, 0.92fr);
+  overflow: hidden;
+  border: 1px solid rgba(48, 73, 123, 0.13);
+  border-radius: 30px;
+  background: #fff;
+  box-shadow: 0 28px 80px rgba(31, 53, 94, 0.14);
+}
+
+.merchant-login-intro {
+  min-width: 0;
+  padding: clamp(34px, 5vw, 58px);
+  display: flex;
+  flex-direction: column;
+  color: #fff;
+  background:
+    radial-gradient(circle at 88% 12%, rgba(73, 216, 176, 0.25), transparent 18rem),
+    linear-gradient(145deg, #13245a 0%, #1e3d82 62%, #176d72 125%);
+}
+
+.merchant-login-brand,
+.merchant-login-mobile-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: inherit;
+  font-size: 16px;
+  font-weight: 850;
+  letter-spacing: -0.35px;
+  text-decoration: none;
+}
+
+.merchant-login-brand-mark {
+  width: 38px;
+  height: 38px;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.13);
+}
+
+.merchant-login-pitch {
+  margin: auto 0;
+  padding: 50px 0;
+}
+
+.merchant-login-kicker {
+  display: inline-block;
+  margin-bottom: 17px;
+  color: #a9f1dc;
+  font-size: 11px;
+  font-weight: 850;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+}
+
+.merchant-login-pitch h1 {
+  max-width: 500px;
+  margin: 0;
+  font-size: clamp(38px, 4.4vw, 58px);
+  line-height: 0.98;
+  letter-spacing: -2.2px;
+}
+
+.merchant-login-pitch p {
+  max-width: 440px;
+  margin: 22px 0 0;
+  color: rgba(255, 255, 255, 0.74);
+  font-size: 15px;
+  line-height: 1.65;
+}
+
+.merchant-login-benefits {
+  display: grid;
+  gap: 11px;
+  margin-bottom: 32px;
+}
+
+.merchant-login-benefits span {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: rgba(255, 255, 255, 0.86);
+  font-size: 12.5px;
+  font-weight: 650;
+}
+
+.merchant-login-benefits strong {
+  color: #8fe2ca;
+  font-size: 10px;
+  letter-spacing: 0.7px;
+}
+
+.merchant-login-signup {
+  padding-top: 22px;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  color: rgba(255, 255, 255, 0.66);
+  font-size: 12.5px;
+}
+
+.merchant-login-signup a,
+.merchant-login-mobile-signup a {
+  color: inherit;
+  font-weight: 850;
+  text-underline-offset: 3px;
+}
+
+.merchant-login-form {
+  min-width: 0;
+  padding: clamp(32px, 5vw, 56px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  background: #fff;
+}
+
+.merchant-login-mobile-brand,
+.merchant-login-mobile-signup {
+  display: none;
+}
+
+.merchant-login-heading {
+  margin-bottom: 28px;
+}
+
+.merchant-login-secure {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 18px;
+  color: #28775f;
+  font-size: 11px;
+  font-weight: 850;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+}
+
+.merchant-login-secure i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #24a77e;
+  box-shadow: 0 0 0 5px rgba(36, 167, 126, 0.12);
+}
+
+.merchant-login-heading h2 {
+  margin: 0;
+  color: #17233d;
+  font-size: 32px;
+  line-height: 1.1;
+  letter-spacing: -1px;
+}
+
+.merchant-login-heading p {
+  margin: 9px 0 0;
+  color: #66708d;
+  font-size: 14px;
+}
+
+.merchant-login-fields {
+  display: grid;
+  gap: 17px;
+}
+
+.merchant-login-other-access {
+  margin-top: 28px;
+  padding-top: 22px;
+  border-top: 1px solid #e5eaf3;
+}
+
+.merchant-login-other-access > span {
+  display: block;
+  margin-bottom: 10px;
+  color: #7a849b;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+}
+
+.merchant-login-other-access > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.merchant-login-other-access a {
+  min-height: 43px;
+  padding: 8px 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 1px solid #dce3f0;
+  border-radius: 12px;
+  color: #44516b;
+  background: #f8faff;
+  font-size: 12.5px;
+  font-weight: 800;
+  text-decoration: none;
+  transition: border-color 0.16s ease, background 0.16s ease, transform 0.16s ease;
+}
+
+.merchant-login-other-access a:hover {
+  border-color: #aebfe0;
+  background: #f0f5ff;
+  transform: translateY(-1px);
+}
+
+.merchant-login-brand:focus-visible,
+.merchant-login-signup a:focus-visible,
+.merchant-login-mobile-signup a:focus-visible,
+.merchant-login-other-access a:focus-visible {
+  outline: 3px solid rgba(49, 87, 214, 0.35);
+  outline-offset: 3px;
+}
+
+@media (max-width: 760px) {
+  .merchant-login-page {
+    min-height: 100svh;
+    padding: 0;
+    place-items: stretch;
+    background: #fff;
+  }
+
+  .merchant-login-shell {
+    min-height: 100svh;
+    grid-template-columns: 1fr;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .merchant-login-intro {
+    min-height: auto;
+    padding: 25px 22px 27px;
+    display: block;
+    border-radius: 0 0 26px 26px;
+  }
+
+  .merchant-login-intro > .merchant-login-brand,
+  .merchant-login-benefits,
+  .merchant-login-signup {
+    display: none;
+  }
+
+  .merchant-login-pitch {
+    padding: 0;
+  }
+
+  .merchant-login-kicker {
+    margin-bottom: 10px;
+  }
+
+  .merchant-login-pitch h1 {
+    max-width: 330px;
+    font-size: 29px;
+    line-height: 1.05;
+    letter-spacing: -1.2px;
+  }
+
+  .merchant-login-pitch p {
+    margin-top: 10px;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  .merchant-login-form {
+    padding: 25px 22px calc(26px + env(safe-area-inset-bottom));
+    justify-content: flex-start;
+  }
+
+  .merchant-login-mobile-brand {
+    display: inline-flex;
+    margin-bottom: 26px;
+    color: #17233d;
+  }
+
+  .merchant-login-mobile-brand .merchant-login-brand-mark {
+    width: 34px;
+    height: 34px;
+    border-color: #dbe4f4;
+    color: #3157d6;
+    background: #edf3ff;
+  }
+
+  .merchant-login-heading {
+    margin-bottom: 23px;
+  }
+
+  .merchant-login-heading h2 {
+    font-size: 27px;
+  }
+
+  .merchant-login-other-access {
+    margin-top: 24px;
+    padding-top: 19px;
+  }
+
+  .merchant-login-mobile-signup {
+    margin-top: 22px;
+    display: block;
+    color: #66708d;
+    text-align: center;
+    font-size: 12.5px;
+  }
+}
+
 #root {
   min-height: 100vh;
   padding: 10px 0 24px;
