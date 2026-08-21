@@ -1010,7 +1010,8 @@ function normalizeMesaSectorId(value, fallback = "sector") {
   return id || fallback;
 }
 
-function normalizeMesaSectores(input, mesas = [], objetos = []) {
+function normalizeMesaSectores(input, mesas = [], objetos = [], fallbackPlano = null) {
+  const legacyPlano = normalizePlanoConfig(fallbackPlano);
   const defaults = [
     { id: "salon", label: "Salón" },
     { id: "vereda", label: "Vereda" },
@@ -1028,7 +1029,7 @@ function normalizeMesaSectores(input, mesas = [], objetos = []) {
     let suffix = 2;
     while (used.has(id)) id = `${baseId}_${suffix++}`.slice(0, 40);
     used.add(id);
-    result.push({ id, label });
+    result.push({ id, label, plano: normalizePlanoConfig(typeof entry === "string" ? legacyPlano : (entry?.plano || legacyPlano)) });
   };
   source.slice(0, 30).forEach(append);
   [...mesas, ...objetos].forEach((entry) => {
@@ -1192,6 +1193,19 @@ function normalizeMesaPagos(input = {}) {
 function normalizeMesasStatePayload(input = {}) {
   const plano = normalizePlanoConfig(input?.plano);
   const mesasInput = Array.isArray(input?.mesas) ? input.mesas : [];
+  const objetosInput = Array.isArray(input?.objetos)
+    ? input.objetos
+    : Array.isArray(input?.objetosPlano)
+      ? input.objetosPlano
+      : [];
+  const sectores = normalizeMesaSectores(input?.sectores, mesasInput, objetosInput, plano);
+  const sectorIds = new Set(sectores.map((sector) => sector.id));
+  const fallbackSectorId = sectores[0]?.id || "salon";
+  const sectorPlanoById = new Map(sectores.map((sector) => [sector.id, normalizePlanoConfig(sector.plano || plano)]));
+  const resolveSectorId = (value) => {
+    const id = normalizeMesaSectorId(value || fallbackSectorId, fallbackSectorId);
+    return sectorIds.has(id) ? id : fallbackSectorId;
+  };
   const usedMesaNumbers = new Set();
   const mesas = mesasInput
     .map((mesa, idx) => {
@@ -1219,9 +1233,11 @@ function normalizeMesasStatePayload(input = {}) {
         MESA_LARGO_MAX,
         Math.max(MESA_LARGO_MIN, Number(toNumber(mesa?.largoFactor, 1).toFixed(2))),
       );
+      const sectorSalon = resolveSectorId(mesa?.sectorSalon);
+      const sectorPlano = sectorPlanoById.get(sectorSalon) || plano;
       const size = getMesaServerVisualSize({ forma, sillas, largoFactor, rotacion });
-      const maxX = Math.max(PLANO_PADDING, plano.width - size.width - PLANO_PADDING);
-      const maxY = Math.max(PLANO_PADDING, plano.height - size.height - PLANO_PADDING);
+      const maxX = Math.max(PLANO_PADDING, sectorPlano.width - size.width - PLANO_PADDING);
+      const maxY = Math.max(PLANO_PADDING, sectorPlano.height - size.height - PLANO_PADDING);
       const x = Math.min(maxX, Math.max(PLANO_PADDING, Math.floor(toNumber(mesa?.x, PLANO_PADDING))));
       const y = Math.min(maxY, Math.max(PLANO_PADDING, Math.floor(toNumber(mesa?.y, PLANO_PADDING))));
       return {
@@ -1234,7 +1250,7 @@ function normalizeMesasStatePayload(input = {}) {
         estado,
         rotacion,
         largoFactor,
-        sectorSalon: String(mesa?.sectorSalon || "salon").trim().slice(0, 40),
+        sectorSalon,
         reserva: normalizeMesaReserva(mesa?.reserva),
         bloqueo: normalizeMesaLock(mesa?.bloqueo),
       };
@@ -1242,11 +1258,6 @@ function normalizeMesasStatePayload(input = {}) {
     .filter(Boolean)
     .slice(0, 500);
 
-  const objetosInput = Array.isArray(input?.objetos)
-    ? input.objetos
-    : Array.isArray(input?.objetosPlano)
-      ? input.objetosPlano
-      : [];
   const objetos = objetosInput
     .map((objeto, idx) => {
       const rawId = String(objeto?.id || "").trim();
@@ -1256,8 +1267,11 @@ function normalizeMesasStatePayload(input = {}) {
         : "barra";
       const rotacionValue = Math.round(toNumber(objeto?.rotacion, 0));
       const rotacion = ALLOWED_PLANO_OBJECT_ROTATIONS.has(rotacionValue) ? rotacionValue : 0;
-      const maxObjectWidth = Math.max(PLANO_OBJECT_MIN_SIZE, PLANO_OBJECT_MAX_SIZE);
-      const maxObjectHeight = Math.max(PLANO_OBJECT_MIN_SIZE, PLANO_OBJECT_MAX_SIZE);
+      const sectorSalon = resolveSectorId(objeto?.sectorSalon);
+      const sectorPlano = sectorPlanoById.get(sectorSalon) || plano;
+      const vertical = rotacion === 90 || rotacion === 270;
+      const maxObjectWidth = Math.max(PLANO_OBJECT_MIN_SIZE, Math.min(PLANO_OBJECT_MAX_SIZE, (vertical ? sectorPlano.height : sectorPlano.width) - (PLANO_PADDING * 2)));
+      const maxObjectHeight = Math.max(PLANO_OBJECT_MIN_SIZE, Math.min(PLANO_OBJECT_MAX_SIZE, (vertical ? sectorPlano.width : sectorPlano.height) - (PLANO_PADDING * 2)));
       const width = Math.min(
         maxObjectWidth,
         Math.max(PLANO_OBJECT_MIN_SIZE, Math.floor(toNumber(objeto?.width, 120))),
@@ -1266,25 +1280,19 @@ function normalizeMesasStatePayload(input = {}) {
         maxObjectHeight,
         Math.max(PLANO_OBJECT_MIN_SIZE, Math.floor(toNumber(objeto?.height, 60))),
       );
-      const vertical = rotacion === 90 || rotacion === 270;
       const boundsWidth = vertical ? height : width;
       const boundsHeight = vertical ? width : height;
-      const maxX = Math.max(PLANO_PADDING, plano.width - boundsWidth - PLANO_PADDING);
-      const maxY = Math.max(PLANO_PADDING, plano.height - boundsHeight - PLANO_PADDING);
+      const maxX = Math.max(PLANO_PADDING, sectorPlano.width - boundsWidth - PLANO_PADDING);
+      const maxY = Math.max(PLANO_PADDING, sectorPlano.height - boundsHeight - PLANO_PADDING);
       const x = Math.min(maxX, Math.max(PLANO_PADDING, Math.floor(toNumber(objeto?.x, PLANO_PADDING))));
       const y = Math.min(maxY, Math.max(PLANO_PADDING, Math.floor(toNumber(objeto?.y, PLANO_PADDING))));
       const label = String(objeto?.label || "").trim().slice(0, 80);
-      return { id, tipo, label, x, y, width, height, rotacion, sectorSalon: String(objeto?.sectorSalon || "salon").trim().slice(0, 40) };
+      return { id, tipo, label, x, y, width, height, rotacion, sectorSalon };
     })
     .filter(Boolean)
     .slice(0, 120);
 
-  const sectores = normalizeMesaSectores(input?.sectores, mesas, objetos);
-  const sectorIds = new Set(sectores.map((sector) => sector.id));
-  const fallbackSectorId = sectores[0]?.id || "salon";
-  const mesasConSector = mesas.map((mesa) => ({ ...mesa, sectorSalon: sectorIds.has(mesa.sectorSalon) ? mesa.sectorSalon : fallbackSectorId }));
-  const objetosConSector = objetos.map((objeto) => ({ ...objeto, sectorSalon: sectorIds.has(objeto.sectorSalon) ? objeto.sectorSalon : fallbackSectorId }));
-  const mesasIdSet = new Set(mesasConSector.map((mesa) => String(mesa.id)));
+  const mesasIdSet = new Set(mesas.map((mesa) => String(mesa.id)));
 
   const cuentasInput = input?.cuentas && typeof input.cuentas === "object" ? input.cuentas : {};
   const cuentas = {};
@@ -1356,7 +1364,7 @@ function normalizeMesasStatePayload(input = {}) {
     .sort((a, b) => new Date(b.cerradaEn).getTime() - new Date(a.cerradaEn).getTime())
     .map(({ order, ...entry }) => entry);
 
-  return { mesas: mesasConSector, cuentas, historial, objetos: objetosConSector, plano, sectores };
+  return { mesas, cuentas, historial, objetos, plano, sectores };
 }
 
 function mergeMesasLocks(nextState, currentState) {

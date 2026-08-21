@@ -97,6 +97,9 @@ test('cada sector conserva un layout independiente y los números son únicos', 
 
   await expect(page.getByRole('combobox', { name: 'Layout a editar' })).toHaveValue('terraza')
   await expect(page.getByText('Este sector todavía está vacío', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Tamaño', exact: true }).click()
+  await page.getByRole('button', { name: 'Compacto', exact: true }).click()
+  await expect(page.getByText('720 × 420', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: '+ Mesa', exact: true }).click()
   await expect(page.getByText('Editar mesa 3', { exact: true })).toBeVisible()
 
@@ -106,8 +109,17 @@ test('cada sector conserva un layout independiente y los números son únicos', 
   await expect(numberInput).toHaveValue('3')
 
   await page.getByRole('combobox', { name: 'Layout a editar' }).selectOption('salon')
+  await expect(page.getByText('1080 × 640', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: /Editar mesa 1 del sector Salón/ })).toBeVisible()
   await expect(page.getByRole('button', { name: /Editar mesa 3 del sector/ })).toHaveCount(0)
+
+  await page.getByRole('combobox', { name: 'Layout a editar' }).selectOption('terraza')
+  await expect(page.getByText('720 × 420', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Guardar', exact: true }).click()
+  await expect.poll(async () => page.evaluate(() => {
+    const sectors = JSON.parse(localStorage.getItem('mesas_sectores_1') || '[]')
+    return sectors.find((sector) => sector.id === 'terraza')?.plano || null
+  })).toEqual({ width: 720, height: 420 })
 })
 
 test('mesas y ayuda son accesibles desde celular', async ({ page }) => {
