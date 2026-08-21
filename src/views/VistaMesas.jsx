@@ -1221,7 +1221,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   }, [sectoresSalon, sectorEditorId, sectorSalonFiltro]);
 
   useEffect(() => {
-    if (isDesktop && mesasDisplayMode === "plano" && sectorSalonFiltro === "todos" && sectoresSalon[0]?.id) {
+    if (mesasDisplayMode === "plano" && sectorSalonFiltro === "todos" && sectoresSalon[0]?.id) {
       setSectorSalonFiltro(sectoresSalon[0].id);
     }
   }, [isDesktop, mesasDisplayMode, sectorSalonFiltro, sectoresSalon]);
@@ -1513,6 +1513,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   // Zoom y pan para vista mapa
   const mapaPlanoRef = useRef(null);
   const mapaContainerRef = useRef(null);
+  const mapaPointerPanRef = useRef(null);
   const handleMapaPanStart = (e) => {
     if (e.button !== 1 && !(e.ctrlKey && e.button === 0)) return;
     e.preventDefault();
@@ -1532,6 +1533,36 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     }
     setIsMapaPanning(false);
   }, [isMapaPanning, persistSectorViewport]);
+  const handleMapaPointerStart = (event) => {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    if (event.target?.closest?.("[data-mesa-map-button='true']")) return;
+    event.preventDefault();
+    mapaPointerPanRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX - mapaPanRef.current.x,
+      startY: event.clientY - mapaPanRef.current.y,
+    };
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    setIsMapaPanning(true);
+  };
+  const handleMapaPointerMove = (event) => {
+    const active = mapaPointerPanRef.current;
+    if (!active || active.pointerId !== event.pointerId) return;
+    mapaPanRef.current = { x: event.clientX - active.startX, y: event.clientY - active.startY };
+    if (mapaPlanoRef.current) {
+      mapaPlanoRef.current.style.transform = `translate(-50%, -50%) translate(${mapaPanRef.current.x}px, ${mapaPanRef.current.y}px) scale(${mapaFitScale * mapaZoomRef.current})`;
+    }
+  };
+  const handleMapaPointerEnd = (event) => {
+    const active = mapaPointerPanRef.current;
+    if (!active || active.pointerId !== event.pointerId) return;
+    mapaPointerPanRef.current = null;
+    event.currentTarget.releasePointerCapture?.(event.pointerId);
+    if (mapaActiveSectorRef.current) {
+      persistSectorViewport("mapa", mapaActiveSectorRef.current, mapaZoomRef.current, mapaPanRef.current);
+    }
+    setIsMapaPanning(false);
+  };
   useEffect(() => {
     window.addEventListener('mousemove', handleMapaPanMove);
     window.addEventListener('mouseup', handleMapaPanEnd);
@@ -3741,7 +3772,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   }, [mapaSectorId, cId, mesasDisplayMode, persistSectorViewport]);
 
   useEffect(() => {
-    if (!isDesktop || vista !== "mapa" || mesasDisplayMode !== "plano" || !mapaContainerRef.current) return undefined;
+    if (vista !== "mapa" || mesasDisplayMode !== "plano" || !mapaContainerRef.current) return undefined;
     const container = mapaContainerRef.current;
     const updateFitScale = () => {
       const rect = container.getBoundingClientRect();
@@ -5371,6 +5402,88 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     </div>
   </div></>;
 
+  const renderMapaMesasMovil = () => {
+    const mesasDelPlano = mesas.filter((mesa) => String(mesa.sectorSalon || "salon") === mapaSectorId);
+    const objetosDelPlano = objetosPlano.filter((objeto) => String(objeto.sectorSalon || "salon") === mapaSectorId);
+    return <div style={{ ...S.card, padding: 12, marginBottom: 16, display: "grid", gap: 10 }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+        <div>
+          <div style={{ fontSize: 14, fontWeight: 800 }}>Plano · {sectoresSalon.find((sector) => sector.id === mapaSectorId)?.label || "Salón"}</div>
+          <div style={{ marginTop: 2, fontSize: 11, color: "var(--color-text-secondary)" }}>Arrastrá para moverte y usá los botones para acercar.</div>
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          {mapaZoom !== 1 && <Btn small onClick={resetMapaZoom}>Centrar</Btn>}
+          <Btn small aria-label="Alejar plano" onClick={() => setMapaZoom((zoom) => Math.max(zoom - 0.25, 0.5))}>−</Btn>
+          <span style={{ minWidth: 38, textAlign: "center", fontSize: 11, fontWeight: 750 }}>{Math.round(mapaZoom * 100)}%</span>
+          <Btn small aria-label="Acercar plano" onClick={() => setMapaZoom((zoom) => Math.min(zoom + 0.25, 3))}>+</Btn>
+        </div>
+      </div>
+      <div
+        ref={mapaContainerRef}
+        data-testid="mesas-plano-viewport"
+        onPointerDown={handleMapaPointerStart}
+        onPointerMove={handleMapaPointerMove}
+        onPointerUp={handleMapaPointerEnd}
+        onPointerCancel={handleMapaPointerEnd}
+        style={{
+          position: "relative",
+          width: "100%",
+          height: "min(56dvh, 520px)",
+          minHeight: 330,
+          overflow: "hidden",
+          borderRadius: 20,
+          border: "1px solid var(--color-border-tertiary)",
+          background: "linear-gradient(135deg, #171717, #232323)",
+          cursor: isMapaPanning ? "grabbing" : "grab",
+          touchAction: "none",
+          userSelect: "none",
+        }}
+      >
+        <div
+          ref={mapaPlanoRef}
+          data-viewport-revision={viewportRevision}
+          style={{
+            position: "absolute",
+            width: mapaPlanoWidth,
+            height: mapaPlanoHeight,
+            left: "50%",
+            top: "50%",
+            transform: `translate(-50%, -50%) translate(${mapaPanRef.current.x}px, ${mapaPanRef.current.y}px) scale(${mapaFitScale * mapaZoom})`,
+            transformOrigin: "center center",
+            background: [
+              "repeating-linear-gradient(90deg, rgba(255,255,255,0.025) 0, rgba(255,255,255,0.025) 1px, transparent 1px, transparent 90px)",
+              "repeating-linear-gradient(0deg, rgba(255,255,255,0.025) 0, rgba(255,255,255,0.025) 1px, transparent 1px, transparent 90px)",
+              "linear-gradient(135deg, #171717, #232323)",
+            ].join(", "),
+          }}
+        >
+          {objetosDelPlano.map((objeto) => {
+            const tipoDef = OBJETOS_PLANO_TIPOS.find((tipo) => tipo.id === objeto.tipo);
+            const isPared = objeto.tipo === "pared" || objeto.tipo === "ventana";
+            return <div key={objeto.id} style={{ position: "absolute", left: Number(objeto.x || 0), top: Number(objeto.y || 0), width: Number(objeto.width || 60), height: Number(objeto.height || 60), display: "grid", placeItems: "center", overflow: "hidden", borderRadius: isPared ? 3 : 8, background: tipoDef?.bg || "#64748B", color: "rgba(255,255,255,.85)", fontSize: 10, fontWeight: 700, pointerEvents: "none" }}>{String(objeto.label || "").trim()}</div>;
+          })}
+          {mesasDelPlano.map((mesa) => {
+            const estado = getMesaEstado(mesa);
+            const est = ESTADOS_MESA[estado] || ESTADOS_MESA.libre;
+            const pos = getMesaPlanoPosition(mesa, mapaPlanoWidth, mapaPlanoHeight);
+            const size = getMesaVisualSize(mesa);
+            return <button
+              key={mesa.id}
+              type="button"
+              data-mesa-map-button="true"
+              aria-label={`Mesa ${mesa.numero}, ${est.label}${mesa?.reserva?.nombre ? `, reserva de ${mesa.reserva.nombre}` : ""}`}
+              onClick={() => void openMesaPanel(mesa.id)}
+              style={{ position: "absolute", left: pos.x, top: pos.y, width: size.width, height: size.height, padding: 0, border: 0, background: "transparent", color: est.color, cursor: "pointer", overflow: "visible" }}
+            >
+              {cuentas[mesa.id]?.pideCuenta && <span style={{ position: "absolute", top: -4, right: -4, width: 10, height: 10, zIndex: 2, borderRadius: "50%", border: "2px solid white", background: "#DC2626" }} />}
+              <MesaPlanoSvg mesa={mesa} stroke={est.color} fill={est.bg} textColor={est.color} selected={mesaActiva === mesa.id} />
+            </button>;
+          })}
+        </div>
+      </div>
+    </div>;
+  };
+
   const renderMesasCompactas = (mobile = false) => {
     const statusOptions = [
       ["todas", "Todas"],
@@ -5958,6 +6071,10 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
           <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>{comercio?.nombre}</div>
         </div>
       </div>
+      <div aria-label="Modo de visualización de mesas" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, padding: 4, border: "1px solid var(--color-border-tertiary)", borderRadius: 13, background: "var(--color-background-secondary)" }}>
+        <Btn small full primary={mesasDisplayMode === "plano"} aria-pressed={mesasDisplayMode === "plano"} onClick={() => setMesasDisplayMode("plano")}>Plano</Btn>
+        <Btn small full primary={mesasDisplayMode === "compacta"} aria-pressed={mesasDisplayMode === "compacta"} onClick={() => setMesasDisplayMode("compacta")}>Compacta</Btn>
+      </div>
       <div style={mobileActionGridStyle}>
         <Btn small full onClick={() => setReservasListaOpen(true)}>Ver reservadas ({mesasReservadas.length})</Btn>
         <Btn small full onClick={() => setAyudaOpen(true)}>Ayuda</Btn>
@@ -5965,7 +6082,10 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         {canEditLayout && <Btn small full onClick={() => setVista("editar")}>Editar</Btn>}
       </div>
     </div>
-    <div style={{ display: "flex", gap: 6, marginBottom: 12, overflowX: "auto", paddingBottom: 2 }}><Btn small primary={sectorSalonFiltro === "todos"} onClick={() => setSectorSalonFiltro("todos")}>Todos</Btn>{sectoresSalon.map((sector) => <Btn key={sector.id} small primary={sectorSalonFiltro === sector.id} onClick={() => setSectorSalonFiltro(sector.id)}>{sector.label}</Btn>)}</div>
+    <div style={{ display: "flex", gap: 6, marginBottom: 12, overflowX: "auto", paddingBottom: 2 }}>
+      {mesasDisplayMode === "compacta" && <Btn small primary={sectorSalonFiltro === "todos"} onClick={() => setSectorSalonFiltro("todos")}>Todos</Btn>}
+      {sectoresSalon.map((sector) => <Btn key={sector.id} small primary={sectorSalonFiltro === sector.id} onClick={() => setSectorSalonFiltro(sector.id)}>{sector.label}</Btn>)}
+    </div>
 
     {/* Stats */}
     <div style={mobileStatGridStyle}>
@@ -5996,7 +6116,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
           <div style={{ fontSize: 12, marginTop: 4, marginBottom: 12 }}>{canEditLayout ? "Configura el layout de tu local para empezar." : "El administrador debe configurar las mesas antes de que el mozo pueda usarlas."}</div>
           {canEditLayout && <Btn small primary onClick={() => setVista("editar")}>Configurar mesas</Btn>}
         </div>
-      : renderMesasCompactas(true)
+      : mesasDisplayMode === "plano" ? renderMapaMesasMovil() : renderMesasCompactas(true)
     }
 
     {/* Modal cuenta de mesa */}
