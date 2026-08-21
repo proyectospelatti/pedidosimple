@@ -330,10 +330,15 @@ body {
 
 .merchant-login-commerce-help {
   display: block;
-  margin-top: 6px;
+  margin: 0 2px;
   color: #7a849b;
   font-size: 11px;
   line-height: 1.4;
+}
+
+.merchant-login-commerce-field {
+  display: grid;
+  gap: 6px;
 }
 
 .merchant-login-commerce-name {

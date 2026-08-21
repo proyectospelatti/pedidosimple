@@ -3566,10 +3566,12 @@ function LoginScreen({ onLogin, users, comercios = [], comercio = null }) {
       <button type="button" className={selectedRole === "mozo" ? "is-active" : ""} aria-pressed={selectedRole === "mozo"} onClick={() => selectRole("mozo")}><RestaurantRoundedIcon sx={{ fontSize: 18 }} /> Mozo</button>
       <button type="button" className={selectedRole === "delivery" ? "is-active" : ""} aria-pressed={selectedRole === "delivery"} onClick={() => selectRole("delivery")}><LocalShippingRoundedIcon sx={{ fontSize: 18 }} /> Delivery</button>
     </div>}
-    {requiresComercio && <AuthField themeName="admin" label="Comercio" icon={<StorefrontRoundedIcon sx={{ fontSize: 20 }} />}>
-      <input value={accessComercio} onChange={e => { setAccessComercio(e.target.value); setErr(""); }} onKeyDown={e => e.key === "Enter" && go()} placeholder="Ej: roma-empanadas" style={authInputStyle("admin")} autoComplete="organization" autoFocus />
+    {requiresComercio && <div className="merchant-login-commerce-field">
+      <AuthField themeName="admin" label="Comercio" icon={<StorefrontRoundedIcon sx={{ fontSize: 20 }} />}>
+        <input value={accessComercio} onChange={e => { setAccessComercio(e.target.value); setErr(""); }} onKeyDown={e => e.key === "Enter" && go()} placeholder="Ej: roma-empanadas" style={authInputStyle("admin")} autoComplete="organization" autoFocus />
+      </AuthField>
       <small className="merchant-login-commerce-help">Es el nombre que aparece en tu enlace: pedidosimple.online/<strong>roma-empanadas</strong></small>
-    </AuthField>}
+    </div>}
     <AuthField themeName="admin" label="Usuario" icon={<PersonRoundedIcon sx={{ fontSize: 20 }} />}>
       <input value={u} onChange={e => setU(e.target.value)} onKeyDown={e => e.key === "Enter" && go()} placeholder={selectedRole === "delivery" ? "Ej: repartidor" : selectedRole === "mozo" ? "Ej: juan" : "Ej: parrilla"} style={authInputStyle("admin")} autoComplete="username" autoFocus={!requiresComercio} />
     </AuthField>
