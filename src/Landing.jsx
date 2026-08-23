@@ -4,7 +4,7 @@ const SUPPORT_URL = "https://wa.me/542352487435?text=Hola%2C%20quiero%20conocer%
 const TRANSFER_URL = "https://wa.me/542352487435?text=Hola%2C%20quiero%20pagar%20mi%20plan%20de%20PedidoSimple%20por%20transferencia.";
 
 const BENEFITS = [
-  { number: "01", title: "Tu menú, tu marca", text: "Un enlace propio para compartir por WhatsApp, Instagram o código QR." },
+  { number: "01", title: "Tu menú, tu marca y tu QR", text: "Te damos un código QR listo para imprimir y colocar en mesas, mostrador o vidriera." },
   { number: "02", title: "Pedidos ordenados", text: "Productos, notas, pagos y estados claros para cocina y mostrador." },
   { number: "03", title: "Delivery en ruta", text: "Asigná pedidos a tus repartidores y seguí cada entrega hasta que llega al cliente." },
 ];
@@ -85,11 +85,11 @@ function Header() {
   return <header className="ps-header">
     <div className="ps-shell header-inner">
       <a href="/" onClick={close}><Logo /></a>
-      <nav className="desktop-nav" aria-label="Principal"><a href="#como-funciona">Cómo funciona</a><a href="#funciones">Funciones</a><a href="/menu-digital/">Guías</a><a href="#plan">Planes</a></nav>
+      <nav className="desktop-nav" aria-label="Principal"><a href="#como-funciona">Cómo funciona</a><a href="#funciones">Funciones</a><a href="/recursos/">Recursos</a><a href="#plan">Planes</a></nav>
       <div className="header-actions"><a className="login-link" href="/login">Ingresar</a><a className="header-cta" href="/crear-comercio">Probar gratis <Arrow /></a></div>
       <button type="button" className={`menu-toggle${open ? " is-open" : ""}`} aria-label={open ? "Cerrar menú" : "Abrir menú"} aria-expanded={open} aria-controls="mobile-navigation" onClick={() => setOpen((value) => !value)}><span /><span /></button>
     </div>
-    {open && <nav id="mobile-navigation" className="mobile-nav ps-shell" aria-label="Navegación móvil"><a href="#como-funciona" onClick={close}>Cómo funciona</a><a href="#funciones" onClick={close}>Funciones</a><a href="/menu-digital/" onClick={close}>Guías</a><a href="#plan" onClick={close}>Planes</a><a href="/login" onClick={close}>Ingresar</a><a className="mobile-cta" href="/crear-comercio" onClick={close}>Empezar 1 mes gratis</a></nav>}
+    {open && <nav id="mobile-navigation" className="mobile-nav ps-shell" aria-label="Navegación móvil"><a href="#como-funciona" onClick={close}>Cómo funciona</a><a href="#funciones" onClick={close}>Funciones</a><a href="/recursos/" onClick={close}>Recursos</a><a href="#plan" onClick={close}>Planes</a><a href="/login" onClick={close}>Ingresar</a><a className="mobile-cta" href="/crear-comercio" onClick={close}>Empezar 1 mes gratis</a></nav>}
   </header>;
 }
 
@@ -102,7 +102,7 @@ function Hero() {
         <h1><em>Menú digital</em> y pedidos para tu restaurante.</h1>
         <p>Creá un menú online con tu marca, compartilo por QR o WhatsApp y recibí pedidos directos. Organizá cocina, delivery, retiro y mesas desde un solo panel.</p>
         <div className="hero-buttons"><a className="button-primary" href="/crear-comercio">Crear mi comercio <Arrow /></a><a className="button-text" href="#plan">Ver el plan <span>↓</span></a></div>
-        <div className="hero-proof"><span><b>1 mes</b> de prueba gratis</span><span><b>0%</b> de comisión por pedido</span></div>
+        <div className="hero-proof"><span><b>1 mes</b> de prueba gratis</span><span><b>0%</b> de comisión por pedido</span><span><b>QR incluido</b> listo para imprimir</span></div>
       </div>
       <div className="hero-preview" data-reveal>
         <div className="preview-window">
@@ -132,7 +132,7 @@ function HowItWorks() {
     <div className="process-heading" data-reveal><span className="eyebrow dark">Cómo funciona PedidoSimple</span><h2>Del menú online al pedido preparado, sin mensajes cruzados.</h2><p>Configurás el comercio una vez y tu equipo trabaja todos los días desde un flujo simple.</p></div>
     <ol className="process-grid">
       <li data-reveal><span>1</span><div><h3>Creá y personalizá tu menú</h3><p>Cargá categorías, productos, fotos, precios, variantes, ingredientes, promociones y horarios.</p></div></li>
-      <li data-reveal><span>2</span><div><h3>Compartí el enlace o QR</h3><p>Publicalo en WhatsApp, Instagram, Google o en el mostrador para que tus clientes puedan elegir y pedir.</p></div></li>
+      <li data-reveal><span>2</span><div><h3>Descargá y colocá tu QR</h3><p>PedidoSimple te da un código QR listo para imprimir y usar en mesas, mostrador, vidriera o packaging. También podés compartir el enlace por WhatsApp, Instagram o Google.</p></div></li>
       <li data-reveal><span>3</span><div><h3>Gestioná cada pedido</h3><p>Recibí la orden en el panel, preparala, asigná el delivery y mantené informado al cliente hasta la entrega.</p></div></li>
     </ol>
   </div></section>;
@@ -202,7 +202,7 @@ function Closing() {
 }
 
 function Footer() {
-  return <footer className="ps-footer"><div className="ps-shell footer-inner"><Logo /><div className="footer-links"><a href="/menu-digital/">Menú digital</a><a href="/menu-online/">Menú online</a><a href="/menu-virtual/">Menú virtual</a><a href="/login">Ingresar</a><a href={SUPPORT_URL} target="_blank" rel="noreferrer">Soporte</a></div><small>© {new Date().getFullYear()} PedidoSimple</small></div></footer>;
+  return <footer className="ps-footer"><div className="ps-shell footer-inner"><Logo /><div className="footer-links"><a href="/menu-digital/">Menú digital</a><a href="/menu-online/">Menú online</a><a href="/menu-virtual/">Menú virtual</a><a href="/recursos/">Recursos</a><a href="/login">Ingresar</a><a href={SUPPORT_URL} target="_blank" rel="noreferrer">Soporte</a></div><small>© {new Date().getFullYear()} PedidoSimple</small></div></footer>;
 }
 
 export default function Landing({ subscriptionPlans }) {
