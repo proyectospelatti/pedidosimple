@@ -16,7 +16,11 @@ test('la landing explica las funciones completas y se adapta a celular', async (
   await page.goto('/')
 
   await expect(page.getByRole('heading', { name: 'Creá tu menú digital y recibí pedidos desde un solo lugar.' })).toBeVisible()
+  const heroTopBeforeMenu = await page.locator('.hero-section').evaluate((element) => element.getBoundingClientRect().top)
   await page.getByRole('button', { name: 'Abrir menú' }).click()
+  await expect(page.getByRole('button', { name: 'Cerrar menú' })).toHaveAttribute('aria-expanded', 'true')
+  const heroTopAfterMenu = await page.locator('.hero-section').evaluate((element) => element.getBoundingClientRect().top)
+  expect(heroTopAfterMenu).toBe(heroTopBeforeMenu)
   await page.getByRole('link', { name: 'Funciones', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Un sistema para atender, vender y organizar tu comercio.' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Salón y mesas' })).toBeVisible()

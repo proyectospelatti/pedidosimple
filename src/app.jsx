@@ -2239,7 +2239,7 @@ const R = { sm: "8px", md: "10px", lg: "14px", xl: "18px" };
 const S = { card: { background: "rgba(255,255,255,0.92)", border: "1px solid var(--color-border-tertiary)", borderRadius: R.lg, boxShadow: "0 14px 34px rgba(31,63,110,0.08)", backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)" } };
 
 //  ATOMS 
-function Toggle({ val, onChange, size = 22, disabled = false }) {
+function Toggle({ val, onChange, size = 22, disabled = false, ariaLabel }) {
   const [optimisticVal, setOptimisticVal] = useState(Boolean(val));
   useEffect(() => {
     setOptimisticVal(Boolean(val));
@@ -2258,6 +2258,7 @@ function Toggle({ val, onChange, size = 22, disabled = false }) {
     <button
       type="button"
       aria-pressed={optimisticVal}
+      aria-label={ariaLabel}
       disabled={disabled}
       onClick={handleClick}
       style={{
@@ -10262,13 +10263,13 @@ export default function App() {
     </div>}
 
     {tab === "edicion" && editTab === "ajustes" && <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-      {MESAS_FEATURE_ENABLED && getSubscriptionPlanDetails(comercio?.planId || comercio?.subscription?.planId, subscriptionPlans).mesasHabilitadas && <AppCard sx={{ p: "15px 17px", borderColor: isMesasFeatureEnabled(comercio) ? "#BCE8D6" : "var(--color-border-secondary)", background: isMesasFeatureEnabled(comercio) ? "#F3FCF7" : "var(--color-background-primary)" }}>
+      {MESAS_FEATURE_ENABLED && <AppCard sx={{ p: "15px 17px", borderColor: isMesasFeatureEnabled(comercio) ? "#BCE8D6" : "var(--color-border-secondary)", background: isMesasFeatureEnabled(comercio) ? "#F3FCF7" : "var(--color-background-primary)" }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 14 }}>
           <div style={{ minWidth: 0 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}><span style={{ fontSize: 14, fontWeight: 850 }}>Sistema de mesas</span><Chip c={isMesasFeatureEnabled(comercio) ? "green" : "gray"} small>{isMesasFeatureEnabled(comercio) ? "Activo" : "Desactivado"}</Chip></div>
-            <div style={{ marginTop: 3, color: "var(--color-text-secondary)", fontSize: 12.5, lineHeight: 1.45 }}>Activá o pausá manualmente el salón, el acceso de mozos y la gestión de mesas.</div>
+            <div style={{ marginTop: 3, color: "var(--color-text-secondary)", fontSize: 12.5, lineHeight: 1.45 }}>Activá o pausá manualmente el salón, el acceso de mozos y la gestión de mesas. Este control permanece visible aunque las mesas estén desactivadas.</div>
           </div>
-          <Toggle val={isMesasFeatureEnabled(comercio)} onChange={value => {
+          <Toggle ariaLabel="Activar o desactivar sistema de mesas" val={isMesasFeatureEnabled(comercio)} onChange={value => {
             if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
             upd(cid, current => ({
               ...current,
