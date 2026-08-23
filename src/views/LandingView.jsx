@@ -231,7 +231,7 @@ export default function LandingView({ onGoToAdmin, onGoToDelivery }) {
               La plataforma que usan +150 comercios para vender directo, sin comisiones y con seguimiento en tiempo real.
             </p>
             <div className="hero-ctas animate-on-scroll delay-2">
-              <button onClick={onGoToAdmin} className="btn btn-primary" style={{padding:'16px 32px'}}>🚀 Prueba gratis 7 días</button>
+              <button onClick={onGoToAdmin} className="btn btn-primary" style={{padding:'16px 32px'}}>🚀 Prueba gratis 1 mes</button>
             </div>
 
             <div className="demo-box animate-on-scroll delay-3">

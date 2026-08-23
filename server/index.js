@@ -182,15 +182,13 @@ function formatMysqlDate(value) {
   return date.toISOString().slice(0, 19).replace("T", " ");
 }
 
-function addDaysIso(days) {
-  const date = new Date();
-  date.setDate(date.getDate() + days);
-  return date.toISOString();
-}
-
 function addOneMonth(value) {
   const date = toValidDate(value) || new Date();
+  const originalDay = date.getDate();
+  date.setDate(1);
   date.setMonth(date.getMonth() + 1);
+  const lastDayOfTargetMonth = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+  date.setDate(Math.min(originalDay, lastDayOfTargetMonth));
   return date;
 }
 
@@ -3694,7 +3692,7 @@ app.post("/api/public-register", async (req, res) => {
         emailVerificationRequired: true,
         emailVerifiedAt: null,
       });
-      const trialEndsAt = addDaysIso(7);
+      const trialEndsAt = addOneMonth(new Date()).toISOString();
       const insertResult = await execute(
         "INSERT INTO comercios (nombre,siglas,slug,color,text_color,activo,descripcion,soft_deleted,soft_deleted_at,mitad_item_requerido,forzar_cierre,tiempo_cancelacion,contacto_json,menu_json,envios_json,pagos_json,menu_tema,menu_fuente,banner_estilo,logo_url,color_primario,color_texto,color_fondo,color_card,color_texto_general,color_borde_btn,subscription_status,trial_ends_at,paid_until,plan_id,billing_amount,billing_currency,subscription_notes) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         [
@@ -3849,7 +3847,7 @@ app.post("/api/panel-admin", async (req, res) => {
       const safeSlug = publicComercioSlug(comercio.slug || comercio.nombre);
       if (!safeSlug) return fail(res, 400, "No se pudo generar una direccion valida para el comercio.");
       const row = mapComercioModelToDbRow({ ...comercio, slug: safeSlug, contacto: { ...(comercio.contacto || {}), adminAuth: { usuario, passwordHash, passwordSalt, activo: true } } });
-      const trialEndsAt = addDaysIso(7);
+      const trialEndsAt = addOneMonth(new Date()).toISOString();
       const comercioId = await transaction(async (execute) => {
         const inserted = await execute(
           "INSERT INTO comercios (nombre,siglas,slug,color,text_color,activo,descripcion,soft_deleted,soft_deleted_at,mitad_item_requerido,forzar_cierre,tiempo_cancelacion,contacto_json,menu_json,envios_json,pagos_json,menu_tema,menu_fuente,banner_estilo,logo_url,color_primario,color_texto,color_fondo,color_card,color_texto_general,color_borde_btn,subscription_status,trial_ends_at,paid_until,plan_id,billing_amount,billing_currency,subscription_notes) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",

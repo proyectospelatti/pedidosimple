@@ -5,16 +5,23 @@ test('la landing y el registro muestran los precios vigentes por defecto', async
   await page.goto('/')
   await expect(page.getByText('$25.000', { exact: true })).toBeVisible()
   await expect(page.getByText('$50.000', { exact: true })).toBeVisible()
+  await expect(page.getByText('1 mes', { exact: true }).first()).toBeVisible()
 
   await page.goto('/crear-comercio')
   await expect(page.getByText('$ 25.000 por mes', { exact: true })).toBeVisible()
   await expect(page.getByText('$ 50.000 por mes', { exact: true })).toBeVisible()
+  await expect(page.getByText(/Tenés 1 mes gratis/)).toBeVisible()
 })
 
 test('la landing explica las funciones completas y se adapta a celular', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/')
 
+  await expect(page.locator('h1')).toHaveCount(1)
+  await expect(page).toHaveTitle('Menú digital y pedidos para restaurantes | PedidoSimple')
+  await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /menú digital con QR/i)
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://pedidosimple.online/')
+  await expect(page.getByRole('heading', { name: 'Del menú online al pedido preparado, sin mensajes cruzados.' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Creá tu menú digital y recibí pedidos desde un solo lugar.' })).toBeVisible()
   const menuLines = page.locator('.menu-toggle span')
   await expect(menuLines).toHaveCount(2)
@@ -33,6 +40,24 @@ test('la landing explica las funciones completas y se adapta a celular', async (
   await expect(page.getByAltText('Vista compacta de mesas libres y ocupadas en PedidoSimple')).toBeVisible()
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
 })
+
+for (const guide of [
+  ['/menu-digital/', 'Menú digital para restaurantes con código QR'],
+  ['/menu-online/', 'Menú online para recibir pedidos sin comisión'],
+  ['/menu-virtual/', 'Menú virtual simple, rápido y siempre actualizado'],
+]) {
+  test(`la guía ${guide[0]} tiene contenido SEO único y funciona en celular`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    // Vite sirve los index estáticos con el nombre explícito durante E2E;
+    // Apache los publica con la URL limpia indicada por el canonical.
+    await page.goto(`${guide[0]}index.html`)
+    await expect(page.locator('h1')).toHaveCount(1)
+    await expect(page.getByRole('heading', { name: guide[1], exact: true })).toBeVisible()
+    await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /.+/)
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `https://pedidosimple.online${guide[0]}`)
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+  })
+}
 
 test('superadmin puede abrir la edición global de precios en escritorio y celular', async ({ page }) => {
   await loginAsSuperAdmin(page)

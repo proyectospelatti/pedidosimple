@@ -2491,7 +2491,7 @@ const UNIFIED_AUTH_COPY = {
     kicker: "Empezá hoy",
     headline: "Tu comercio online en minutos.",
     description: "Configurá el menú, recibí pedidos y organizá tu operación desde un panel simple.",
-    benefits: ["7 días de prueba gratuita", "Sin tarjeta para comenzar", "Soporte directo por WhatsApp"],
+    benefits: ["1 mes de prueba gratuita", "Sin tarjeta para comenzar", "Soporte directo por WhatsApp"],
   },
   delivery: {
     kicker: "Acceso delivery",
@@ -3704,7 +3704,7 @@ function PublicSignupScreen({ subscriptionPlans = SUBSCRIPTION_PLAN_DETAILS }) {
       kind="signup"
       compact
       title="Revisá tu correo"
-      subtitle={`Creamos ${success.nombre || nombre.trim()} con 7 días de prueba gratuita.`}
+      subtitle={`Creamos ${success.nombre || nombre.trim()} con 1 mes de prueba gratuita.`}
       footer={<a className="merchant-auth-inline-link" href="/">Volver al inicio</a>}
     >
       <div style={{ display: "grid", gap: 10, textAlign: "center", color: AUTH_THEMES.admin.muted, fontSize: 14, lineHeight: 1.5 }}>
@@ -3719,7 +3719,7 @@ function PublicSignupScreen({ subscriptionPlans = SUBSCRIPTION_PLAN_DETAILS }) {
   return <UnifiedAuthShell
     kind="signup"
     title="Empezá a vender hoy"
-    subtitle="Creá tu comercio en minutos. Tenés 7 días gratis y no pedimos tarjeta."
+    subtitle="Creá tu comercio en minutos. Tenés 1 mes gratis y no pedimos tarjeta."
     footer={<a className="merchant-auth-inline-link" href="/login">Ya tengo cuenta</a>}
   >
     <div className="merchant-signup-plan-field">
@@ -3752,7 +3752,7 @@ function PublicSignupScreen({ subscriptionPlans = SUBSCRIPTION_PLAN_DETAILS }) {
     </AuthField>
     {error && <AuthError themeName="admin">{error}</AuthError>}
     <AuthButton themeName="admin" onClick={submit} loading={loading}>{loading ? "Creando comercio..." : "Crear mi comercio"}</AuthButton>
-    <div style={{ textAlign: "center", color: AUTH_THEMES.admin.muted, fontSize: 12, lineHeight: 1.45 }}>Al continuar, tu comercio queda activo durante los primeros 7 días de prueba con {getSubscriptionPlanDetails(planId, subscriptionPlans).name}. El correo se registra una sola vez por comercio.</div>
+    <div style={{ textAlign: "center", color: AUTH_THEMES.admin.muted, fontSize: 12, lineHeight: 1.45 }}>Al continuar, tu comercio queda activo durante el primer mes de prueba con {getSubscriptionPlanDetails(planId, subscriptionPlans).name}. El correo se registra una sola vez por comercio.</div>
   </UnifiedAuthShell>;
 }
 
@@ -8007,7 +8007,7 @@ export default function App() {
           {duplicateUsuario && <div style={{ fontSize: 12, color: "var(--color-text-danger)" }}>Ese usuario ya existe. Elige otro.</div>}
           {passShort && <div style={{ fontSize: 12, color: "var(--color-text-danger)" }}>La contrasena debe tener al menos 6 caracteres.</div>}
           {passMismatch && <div style={{ fontSize: 12, color: "var(--color-text-danger)" }}>Las contrasenas no coinciden.</div>}
-          <div style={{ fontSize: 12, color: "#315D99", background: "#EEF4FF", border: "1px solid #C9DCF8", borderRadius: 8, padding: "9px 10px" }}>El comercio se crea con una prueba gratuita de 7 dias. Despues podras gestionar su suscripcion desde el panel.</div>
+          <div style={{ fontSize: 12, color: "#315D99", background: "#EEF4FF", border: "1px solid #C9DCF8", borderRadius: 8, padding: "9px 10px" }}>El comercio se crea con una prueba gratuita de 1 mes. Después podrás gestionar su suscripción desde el panel.</div>
         </>}
         <Field label="Color"><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>{PALETA.map(p => <div key={p.color} onClick={() => setForm(f => ({ ...f, color: p.color, textColor: p.text }))} style={{ width: 32, height: 32, borderRadius: 9, background: p.color, cursor: "pointer", border: form.color === p.color ? "2px solid var(--color-text-primary)" : "2px solid transparent" }} />)}</div></Field>
 
@@ -8101,7 +8101,13 @@ export default function App() {
             upd(editId, c => ({ ...c, ...form }));
           } else {
             if (invalidNewUser) return;
-            const trialEndsAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+            const trialEndDate = new Date();
+            const trialStartDay = trialEndDate.getDate();
+            trialEndDate.setDate(1);
+            trialEndDate.setMonth(trialEndDate.getMonth() + 1);
+            const lastTrialMonthDay = new Date(trialEndDate.getFullYear(), trialEndDate.getMonth() + 1, 0).getDate();
+            trialEndDate.setDate(Math.min(trialStartDay, lastTrialMonthDay));
+            const trialEndsAt = trialEndDate.toISOString();
             const nuevoComercio = { nombre: form.nombre, siglas: form.siglas, slug, descripcion: form.descripcion || "", color: form.color || PALETA[0].color, textColor: form.textColor || PALETA[0].text, activo: true, menu: [], envios: [], pagos: [], subscriptionStatus: "trial", trialEndsAt, planId: "pedidos", billingAmount: getSubscriptionPlanDetails("pedidos", subscriptionPlans).amount, billingCurrency: "ARS", contacto: { instagram: "", telefono: "", direccion: "", banner: "", horarios: [], transferencia: { ...EMPTY_TRANSFERENCIA_INFO } } };
             let creds = await createPasswordCredentials(passNuevo);
             let createdWithEdge = false;
