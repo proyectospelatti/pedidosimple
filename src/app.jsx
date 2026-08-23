@@ -11,6 +11,7 @@ import {
   deletePanelUserById,
   deletePedidosByComercio,
   fetchComercios,
+  fetchAuditLog,
   fetchPublicComercioById,
   fetchPublicComercioAccessBySlug,
   fetchPublicGlobalAnnouncements,
@@ -25,6 +26,7 @@ import {
   setPublicTrackingPedidoId,
   createPedido,
   ratePedido,
+  restoreAuditEntry,
   subscribeComercios,
   subscribePedidos,
   setPushSubscriptionEnabledByEndpoint,
@@ -35,6 +37,7 @@ import {
   upsertPushSubscription,
   verifyAccountEmail,
 } from "./lib/db";
+import { enqueueOfflineMutation, isOfflineConnectionError, readOfflineQueue, writeOfflineQueue } from "./lib/offlineQueue";
 import {
   createComercioSecure,
   registerPublicComercio,
@@ -2358,6 +2361,26 @@ function Btn({ onClick, children, small, danger, ghost, primary, full, disabled,
   if (ghost) return <SecondaryButton {...buttonProps} onClick={onClick} small={small} full={full} disabled={disabled} sx={{ borderColor: "transparent", backgroundColor: "transparent", borderRadius: "6px", ...(buttonProps.sx || {}) }}>{children}</SecondaryButton>;
   return <SecondaryButton {...buttonProps} onClick={onClick} small={small} full={full} disabled={disabled}>{children}</SecondaryButton>;
 }
+
+function ConnectionSyncBanner({ online, pendingCount, state, onRetry }) {
+  if (online && pendingCount === 0 && state !== "syncing") return null;
+  const syncing = state === "syncing";
+  const title = !online
+    ? "Sin conexión"
+    : syncing
+      ? "Sincronizando cambios"
+      : `${pendingCount} cambio${pendingCount === 1 ? "" : "s"} pendiente${pendingCount === 1 ? "" : "s"}`;
+  const detail = !online
+    ? "Podés seguir trabajando. Los cambios se enviarán automáticamente cuando vuelva internet."
+    : syncing
+      ? "Estamos enviando los cambios guardados en este dispositivo."
+      : "Todavía no llegaron al servidor.";
+  return <div role="status" aria-live="polite" style={{ position: "fixed", left: 14, bottom: 14, zIndex: 5000, width: "min(390px, calc(100vw - 28px))", display: "flex", alignItems: "center", gap: 11, padding: "12px 13px", borderRadius: 13, border: `1px solid ${online ? "#A9C4EA" : "#F0C36A"}`, background: online ? "#F5F9FF" : "#FFF8E8", color: "#17213F", boxShadow: "0 16px 36px rgba(31,63,110,.18)" }}>
+    <span aria-hidden="true" style={{ width: 10, height: 10, borderRadius: 99, flexShrink: 0, background: online ? "#315D99" : "#D58A0A", boxShadow: `0 0 0 4px ${online ? "#DFEAFA" : "#FCEBC5"}` }} />
+    <span style={{ minWidth: 0, flex: 1 }}><strong style={{ display: "block", fontSize: 13 }}>{title}</strong><span style={{ display: "block", marginTop: 2, color: "#5C6B82", fontSize: 11.5, lineHeight: 1.4 }}>{detail}</span></span>
+    {online && pendingCount > 0 && !syncing && <button type="button" onClick={onRetry} style={{ minHeight: 38, padding: "0 11px", border: "1px solid #A9C4EA", borderRadius: 9, background: "#fff", color: "#315D99", fontSize: 12, fontWeight: 800 }}>Reintentar</button>}
+  </div>;
+}
 function isPasswordRecoveryPath(pathname) {
   const raw = String(pathname || "/");
   const clean = raw.length > 1 ? raw.replace(/\/+$/, "") : raw;
@@ -4474,6 +4497,13 @@ export default function App() {
   const [pushEndpoint, setPushEndpoint] = useState("");
   const [pushSupported, setPushSupported] = useState(() => canUseWebPush());
   const [pendingPedidoIds, setPendingPedidoIds] = useState(() => new Set());
+  const [isOnline, setIsOnline] = useState(() => typeof navigator === "undefined" ? true : navigator.onLine);
+  const [offlineQueue, setOfflineQueue] = useState(() => readOfflineQueue());
+  const [offlineSyncState, setOfflineSyncState] = useState("idle");
+  const offlineQueueRef = useRef(offlineQueue);
+  const offlineSyncRunningRef = useRef(false);
+  const [auditEntries, setAuditEntries] = useState([]);
+  const [auditBusy, setAuditBusy] = useState(false);
   const [dbEnabled, setDbEnabled] = useState(false);
   const [dbReady, setDbReady] = useState(false);
   const [panelHydrating, setPanelHydrating] = useState(false);
@@ -4739,7 +4769,7 @@ export default function App() {
     setItemImageProgress(0);
   }
   function withToasts(node) {
-    return <>{node}<ToastStack toasts={toasts} onClose={closeToast} /></>;
+    return <>{node}<ConnectionSyncBanner online={isOnline} pendingCount={offlineQueue.length} state={offlineSyncState} onRetry={() => flushOfflineQueue(true)} /><ToastStack toasts={toasts} onClose={closeToast} /></>;
   }
   const lazySharedUi = {
     Btn,
@@ -4776,6 +4806,30 @@ export default function App() {
   useEffect(() => {
     clearLegacyLocalOrderStorage();
   }, []);
+
+  useEffect(() => {
+    offlineQueueRef.current = offlineQueue;
+  }, [offlineQueue]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const updateConnection = () => {
+      const online = navigator.onLine;
+      setIsOnline(online);
+      if (online) window.setTimeout(() => flushOfflineQueue(), 150);
+    };
+    updateConnection();
+    window.addEventListener("online", updateConnection);
+    window.addEventListener("offline", updateConnection);
+    const interval = window.setInterval(() => {
+      if (navigator.onLine && offlineQueueRef.current.length > 0) flushOfflineQueue();
+    }, 12000);
+    return () => {
+      window.removeEventListener("online", updateConnection);
+      window.removeEventListener("offline", updateConnection);
+      window.clearInterval(interval);
+    };
+  }, [dbEnabled, dbReady]);
 
   useEffect(() => {
     if (!panelMoreOpen) return undefined;
@@ -5725,7 +5779,11 @@ export default function App() {
     const { error, data: insertedData } = await createPedido(pedido);
     if (error) {
       console.error("Error guardando pedido:", error.message);
-      return { ok: true, localOnly: true, syncError: error, data: null };
+      if (isOfflineConnectionError(error)) {
+        queueOfflineMutation({ type: "pedido:create", comercioId: pedido?.comercioId, entityId: pedido?.id, payload: pedido, lastError: error.message });
+        return { ok: true, localOnly: true, syncError: error, data: null };
+      }
+      return { ok: false, error, data: null };
     }
     syncPedidosNowRef.current?.();
     return { ok: true, data: insertedData || null };
@@ -5736,6 +5794,11 @@ export default function App() {
     const { error } = await updatePedido(id, changes);
     if (error) {
       console.error("Error actualizando pedido:", error.message);
+      if (isOfflineConnectionError(error)) {
+        const pedidoActual = pedidos.find((pedido) => String(pedido?.id) === String(id));
+        queueOfflineMutation({ type: "pedido:update", comercioId: pedidoActual?.comercioId, entityId: id, payload: changes, lastError: error.message });
+        return { ok: true, localOnly: true };
+      }
       return { ok: false, error };
     }
     syncPedidosNowRef.current?.();
@@ -5749,10 +5812,75 @@ export default function App() {
     const { error } = await deletePedidoById(id);
     if (error) {
       console.error("Error eliminando pedido:", error.message);
-      return { ok: true, localOnly: true, syncError: error };
+      if (isOfflineConnectionError(error)) {
+        const pedidoActual = pedidos.find((pedido) => String(pedido?.id) === String(id));
+        queueOfflineMutation({ type: "pedido:delete", comercioId: pedidoActual?.comercioId, entityId: id, payload: { id }, lastError: error.message });
+        return { ok: true, localOnly: true, syncError: error };
+      }
+      return { ok: false, error };
     }
     syncPedidosNowRef.current?.();
     return { ok: true };
+  }
+
+  function queueOfflineMutation(mutation) {
+    setOfflineQueue((current) => {
+      const next = writeOfflineQueue(enqueueOfflineMutation(current, mutation));
+      offlineQueueRef.current = next;
+      return next;
+    });
+    setOfflineSyncState("pending");
+  }
+
+  async function flushOfflineQueue(showFeedback = false) {
+    if (offlineSyncRunningRef.current || !dbEnabled || !dbReady) return;
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      setIsOnline(false);
+      return;
+    }
+    const queued = [...offlineQueueRef.current];
+    if (queued.length === 0) {
+      setOfflineSyncState("idle");
+      return;
+    }
+    offlineSyncRunningRef.current = true;
+    setOfflineSyncState("syncing");
+    const remaining = [];
+    let completed = 0;
+    let conflictFound = false;
+    for (let index = 0; index < queued.length; index += 1) {
+      const entry = queued[index];
+      let result;
+      if (entry.type === "pedido:create") result = await createPedido(entry.payload);
+      else if (entry.type === "pedido:update") result = await updatePedido(entry.entityId, entry.payload);
+      else result = await deletePedidoById(entry.entityId);
+      if (!result?.error) {
+        completed += 1;
+        continue;
+      }
+      if (Number(result.error.status || 0) === 409) {
+        conflictFound = true;
+        continue;
+      }
+      remaining.push({ ...entry, attempts: Number(entry.attempts || 0) + 1, lastError: String(result.error.message || "No se pudo sincronizar") });
+      if (isOfflineConnectionError(result.error)) {
+        remaining.push(...queued.slice(index + 1));
+        setIsOnline(false);
+        break;
+      }
+    }
+    const normalizedRemaining = writeOfflineQueue(remaining);
+    offlineQueueRef.current = normalizedRemaining;
+    setOfflineQueue(normalizedRemaining);
+    offlineSyncRunningRef.current = false;
+    setOfflineSyncState(normalizedRemaining.length > 0 ? "pending" : "idle");
+    if (completed > 0) syncPedidosNowRef.current?.({ force: true, delayMs: 80 });
+    if (conflictFound) {
+      notify("Un pedido había cambiado en otro dispositivo. Conservamos la versión más reciente del servidor.", "warning");
+      syncPedidosNowRef.current?.({ force: true, delayMs: 80 });
+    } else if (showFeedback && completed > 0 && normalizedRemaining.length === 0) {
+      notify("Todos los cambios pendientes se sincronizaron.", "success");
+    }
   }
 
   useEffect(() => {
@@ -6497,6 +6625,7 @@ export default function App() {
 
   async function onUpdatePedido(id, changes) {
     const pedidoIdKey = String(id || "");
+    const snapshot = pedidos.find(x => x.id === id);
     const localUpdatedAt = new Date().toISOString();
     const localUpdatedAtMs = new Date(localUpdatedAt).getTime();
     if (pedidoIdKey) {
@@ -6511,6 +6640,8 @@ export default function App() {
       });
     }
     const normalizedChanges = { ...changes };
+    const expectedUpdatedAt = snapshot?.updatedAt || normalizedChanges._expectedUpdatedAt || null;
+    delete normalizedChanges._expectedUpdatedAt;
     if (!Object.hasOwn(normalizedChanges, "updatedAt")) {
       normalizedChanges.updatedAt = localUpdatedAt;
     }
@@ -6588,13 +6719,20 @@ export default function App() {
           normalizedChanges.pago = normalizePagoModel({ ...pedidoActual.pago, estado: "cobrado" });
         }
       }
-      const snapshot = pedidos.find(x => x.id === id);
       setPedidos(p => p.map(x => x.id === id ? normalizePedidoModel({ ...x, ...normalizedChanges }) : x));
-      const result = await persistPedidoChanges(id, normalizedChanges);
+      const result = await persistPedidoChanges(id, {
+        ...normalizedChanges,
+        ...(expectedUpdatedAt ? { _expectedUpdatedAt: expectedUpdatedAt } : {}),
+      });
       if (!result.ok) {
         if (snapshot) setPedidos(p => p.map(x => x.id === id ? snapshot : x));
         if (pedidoIdKey) dirtyPedidoStateRef.current.delete(pedidoIdKey);
-        notify("No se pudo actualizar el pedido en la base de datos.", "error");
+        if (Number(result.error?.status || 0) === 409) {
+          notify("Otro usuario actualizó este pedido primero. Se cargará la versión más reciente.", "warning");
+          syncPedidosNowRef.current?.({ force: true, delayMs: 80 });
+        } else {
+          notify("No se pudo actualizar el pedido en la base de datos.", "error");
+        }
       } else {
         setPedidos(prev => prev.map(x => (
           x.id === id
@@ -7634,8 +7772,74 @@ export default function App() {
     }
   }
 
+  async function openAuditLog(comercioId = cid, deletedOnly = false) {
+    setModal("auditLog");
+    setForm({ auditComercioId: Number(comercioId || 0) || null, auditDeletedOnly: deletedOnly });
+    setAuditBusy(true);
+    const { data: entries, error } = await fetchAuditLog({ comercioId, limit: 150, deletedOnly });
+    setAuditBusy(false);
+    if (error) {
+      setAuditEntries([]);
+      notify(error.message || "No se pudo cargar la actividad.", "error");
+      return;
+    }
+    setAuditEntries(Array.isArray(entries) ? entries : []);
+  }
+
+  async function restoreFromAudit(entry) {
+    if (!entry?.id || auditBusy) return;
+    const confirmed = await confirmAsync({
+      title: "Recuperar pedido",
+      message: `Se volverá a incorporar el pedido #${entry.entityId} al historial.`,
+      confirmLabel: "Recuperar",
+    });
+    if (!confirmed) return;
+    setAuditBusy(true);
+    const { error } = await restoreAuditEntry(entry.id);
+    setAuditBusy(false);
+    if (error) {
+      notify(error.message || "No se pudo recuperar el pedido.", "error");
+      return;
+    }
+    notify(`Pedido #${entry.entityId} recuperado.`, "success");
+    syncPedidosNowRef.current?.({ force: true, delayMs: 80 });
+    await openAuditLog(form?.auditComercioId || cid, form?.auditDeletedOnly === true);
+  }
+
   function renderModal() {
     if (!modal) return null;
+
+    if (modal === "auditLog") {
+      const actionLabel = { create: "Creación", update: "Modificación", delete: "Eliminación", restore: "Recuperación" };
+      return <Modal title="Actividad y papelera" onClose={() => { if (!auditBusy) { setModal(null); setAuditEntries([]); setForm({}); } }} size={760}>
+        <div style={{ display: "grid", gap: 12 }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+            <div style={{ color: "var(--color-text-secondary)", fontSize: 12.5, lineHeight: 1.45 }}>Consultá quién realizó cada cambio y recuperá pedidos eliminados.</div>
+            <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
+              <Btn small primary={!form?.auditDeletedOnly} onClick={() => openAuditLog(form?.auditComercioId || cid, false)}>Toda la actividad</Btn>
+              <Btn small primary={form?.auditDeletedOnly === true} onClick={() => openAuditLog(form?.auditComercioId || cid, true)}>Papelera</Btn>
+            </div>
+          </div>
+          {auditBusy && <div role="status" style={{ padding: 18, textAlign: "center", color: "var(--color-text-secondary)" }}>Cargando actividad...</div>}
+          {!auditBusy && auditEntries.length === 0 && <div style={{ padding: 20, border: "1px dashed var(--color-border-secondary)", borderRadius: 12, textAlign: "center", color: "var(--color-text-secondary)", fontSize: 13 }}>Todavía no hay actividad registrada en esta vista.</div>}
+          {!auditBusy && auditEntries.length > 0 && <div style={{ display: "grid", gap: 8, maxHeight: "min(62vh, 560px)", overflowY: "auto", paddingRight: 3 }}>
+            {auditEntries.map(entry => {
+              const restored = Boolean(entry.restoredAt);
+              const canRestore = entry.reversible && !restored;
+              const date = entry.createdAt ? new Date(entry.createdAt).toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" }) : "";
+              return <div key={entry.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "11px 12px", border: "1px solid var(--color-border-tertiary)", borderRadius: 11, background: "var(--color-background-primary)" }}>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap" }}><Chip c={entry.action === "delete" ? "red" : entry.action === "restore" ? "green" : entry.action === "create" ? "blue" : "gray"} small>{actionLabel[entry.action] || entry.action}</Chip>{restored && <Chip c="green" small>Recuperado</Chip>}<span style={{ fontSize: 11, color: "var(--color-text-tertiary)" }}>{date}</span></div>
+                  <div style={{ marginTop: 5, fontSize: 13.5, fontWeight: 750, color: "var(--color-text-primary)" }}>{entry.summary}</div>
+                  <div style={{ marginTop: 3, fontSize: 11.5, color: "var(--color-text-secondary)" }}>{entry.actorName || "Sistema"} · {entry.actorRole || "system"}</div>
+                </div>
+                {canRestore && <Btn small primary disabled={auditBusy} onClick={() => restoreFromAudit(entry)}>Recuperar</Btn>}
+              </div>;
+            })}
+          </div>}
+        </div>
+      </Modal>;
+    }
 
     if (modal === "ownPassword") {
       const busy = form?.passwordBusy === true;
@@ -9133,7 +9337,7 @@ export default function App() {
     }
     return withToasts(<div style={{ padding: isMobile ? "16px 0" : "24px", width: "100%", maxWidth: "100%", boxSizing: "border-box" }}>
     {renderModal()}{renderMenuQrModal()}{renderConfirmActionModal()}<Topbar />
-    <SectionHeader title="Comercios" subtitle={`${comerciosVisibles.length} comercios registrados, ${pedidosVisibles.length} pedidos totales`} sx={{ mb: 2.25 }} actions={<div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><SecondaryButton small onClick={() => { setForm({ currentPassword: "", newPassword: "", confirmPassword: "" }); setModal("ownPassword"); }}>Mi cuenta</SecondaryButton><SecondaryButton small onClick={openSubscriptionPlansModal}>Precios de planes</SecondaryButton><PrimaryButton small onClick={() => { setForm({ nombre: "", siglas: "", descripcion: "", color: PALETA[0].color, textColor: PALETA[0].text }); setModal("addComercio"); }}>+ Nuevo comercio</PrimaryButton></div>} />
+    <SectionHeader title="Comercios" subtitle={`${comerciosVisibles.length} comercios registrados, ${pedidosVisibles.length} pedidos totales`} sx={{ mb: 2.25 }} actions={<div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><SecondaryButton small onClick={() => openAuditLog(null, false)}>Actividad</SecondaryButton><SecondaryButton small onClick={() => { setForm({ currentPassword: "", newPassword: "", confirmPassword: "" }); setModal("ownPassword"); }}>Mi cuenta</SecondaryButton><SecondaryButton small onClick={openSubscriptionPlansModal}>Precios de planes</SecondaryButton><PrimaryButton small onClick={() => { setForm({ nombre: "", siglas: "", descripcion: "", color: PALETA[0].color, textColor: PALETA[0].text }); setModal("addComercio"); }}>+ Nuevo comercio</PrimaryButton></div>} />
     <AppCard sx={{ p: isMobile ? "15px" : "18px", mb: 2.25, borderColor: "rgba(49, 93, 153, .22)", background: "linear-gradient(135deg, #f8fbff 0%, #ffffff 72%)" }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "flex-start", flexWrap: "wrap", marginBottom: 13 }}>
         <div>
@@ -9185,7 +9389,18 @@ export default function App() {
       <Avatar siglas={c.siglas} color={c.color} textColor={c.textColor} />
       <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 500, fontSize: 15, marginBottom: 5 }}>{c.nombre}</div><div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}><Chip c="gray" small>{c.menu.length} productos</Chip><Chip c="gray" small>{pedidosVisibles.filter(p => p.comercioId === c.id && !isPedidoFinalizado(p)).length} pedidos activos</Chip><Chip c={c.activo ? "green" : "red"} small>{c.activo ? "Activo" : "Inactivo"}</Chip>{MESAS_FEATURE_ENABLED && <Chip c={getSubscriptionPlanDetails(c.planId || c.subscription?.planId, subscriptionPlans).mesasHabilitadas ? "blue" : "gray"} small>{getSubscriptionPlanDetails(c.planId || c.subscription?.planId, subscriptionPlans).name}</Chip>}<Chip c={(c.subscription?.status || c.subscriptionStatus) === "active" ? "green" : (c.subscription?.status || c.subscriptionStatus) === "trial" ? "blue" : "red"} small>{{ trial: "Prueba", active: "Suscripcion activa", past_due: "Suscripcion vencida", suspended: "Suspendida", cancelled: "Cancelada" }[c.subscription?.status || c.subscriptionStatus] || "Suscripcion activa"}</Chip></div></div>
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0, flexWrap: "wrap", width: isMobile ? "100%" : "auto", justifyContent: "flex-start" }}>
-        <Toggle val={c.activo} onChange={v => upd(c.id, x => ({ ...x, activo: v }))} />
+        <div style={{ display: "inline-flex", alignItems: "center", gap: 7, minHeight: 36, padding: "4px 9px", borderRadius: 999, border: "1px solid var(--color-border-secondary)", background: "var(--color-background-primary)" }}>
+          <span style={{ fontSize: 11.5, fontWeight: 800, color: "var(--color-text-secondary)" }}>Comercio</span>
+          <Toggle ariaLabel={`${c.activo ? "Desactivar" : "Activar"} comercio ${c.nombre}`} val={c.activo} onChange={v => upd(c.id, x => ({ ...x, activo: v }))} />
+        </div>
+        {MESAS_FEATURE_ENABLED && <div style={{ display: "inline-flex", alignItems: "center", gap: 7, minHeight: 36, padding: "4px 9px", borderRadius: 999, border: `1px solid ${isMesasFeatureEnabled(c) ? "#9EDAB9" : "var(--color-border-secondary)"}`, background: isMesasFeatureEnabled(c) ? "#F0FBF5" : "var(--color-background-primary)" }}>
+          <span style={{ fontSize: 11.5, fontWeight: 800, color: isMesasFeatureEnabled(c) ? "#17744C" : "var(--color-text-secondary)" }}>Mesas</span>
+          <Toggle ariaLabel={`${isMesasFeatureEnabled(c) ? "Deshabilitar" : "Habilitar"} mesas de ${c.nombre}`} val={isMesasFeatureEnabled(c)} onChange={value => upd(c.id, current => ({
+            ...current,
+            mesasHabilitadas: value,
+            contacto: { ...normalizeComercioContacto(current.contacto), mesasHabilitadas: value },
+          }))} />
+        </div>}
         {c.contacto?.telefono && <a href={getWhatsAppUrl(c.contacto.telefono, `Hola ${c.nombre}, te escribo desde PedidoSimple.`)} target="_blank" rel="noreferrer" aria-label={`Contactar a ${c.nombre} por WhatsApp`} style={{ minHeight: 34, display: "inline-flex", alignItems: "center", gap: 6, padding: "5px 10px", borderRadius: 999, border: "1px solid #8bd9ad", background: "#e9f9f0", color: "#137a42", fontSize: 12, fontWeight: 750, textDecoration: "none" }}><PhoneRoundedIcon sx={{ fontSize: 16 }} />WhatsApp · {c.contacto.telefono}</a>}
         <Btn small onClick={() => { setForm({ nombre: c.nombre, siglas: c.siglas, descripcion: c.descripcion || "", color: c.color, textColor: c.textColor, menuTema: c.menuTema || "clasico", menuFuente: c.menuFuente || "default", bannerEstilo: c.bannerEstilo || "completo", logoUrl: c.logoUrl || "", colorPrimario: c.colorPrimario || null, colorTexto: c.colorTexto || null, colorFondo: c.colorFondo || null, colorCard: c.colorCard || null, colorTextoGeneral: c.colorTextoGeneral || null, colorBordeBtn: c.colorBordeBtn || null }); setEditId(c.id); setModal("editComercio"); }}>Editar</Btn>
         <Btn small onClick={() => openSubscriptionModal(c.id)}>Suscripcion</Btn>
@@ -9489,6 +9704,7 @@ export default function App() {
                   setPanelMoreOpen(false);
                   setShowMenuQrModal(true);
                 }}>QR del menú</Btn>
+                <Btn role="menuitem" small full sx={{ justifyContent: "flex-start", minHeight: 38 }} onClick={() => { setPanelMoreOpen(false); openAuditLog(cid, false); }}>Actividad y papelera</Btn>
                 <Btn role="menuitem" small full primary={tab === "edicion" && editTab === "ajustes"} sx={{ justifyContent: "flex-start", minHeight: 38 }} onClick={() => { setTab("edicion"); setEditTab("ajustes"); setPanelMoreOpen(false); }}>Configuración</Btn>
                 {session.role === "comercio" && <Btn role="menuitem" small full primary={tab === "edicion" && editTab === "cuenta"} sx={{ justifyContent: "flex-start", minHeight: 38 }} onClick={openMerchantAccount}>Mi plan</Btn>}
                 <div style={{ borderTop: "1px solid var(--color-border-tertiary)", marginTop: 2, paddingTop: 5 }}>
@@ -9509,6 +9725,7 @@ export default function App() {
           }}>QR</Btn>
           {isMobile && <Btn small full onClick={() => { if (comercioMenuPublicUrl && typeof window !== "undefined") window.open(comercioMenuPublicUrl, "_blank", "noopener,noreferrer"); }} disabled={!comercioMenuPublicUrl}>Ver menú público</Btn>}
           {isMobile && <Btn small full onClick={openMesasFromPanel}>Mesas</Btn>}
+          <Btn small full={isMobile} onClick={() => { setMobileAdminMenuOpen(false); openAuditLog(cid, false); }}>Actividad y papelera</Btn>
           <Btn small full={isMobile} primary={tab === "edicion" && editTab === "ajustes"} onClick={() => { setTab("edicion"); setEditTab("ajustes"); setMobileAdminMenuOpen(false); setPanelMoreOpen(false); }}>Configuración</Btn>
           {session.role === "comercio" && <Btn small full={isMobile} primary={tab === "edicion" && editTab === "cuenta"} onClick={openMerchantAccount}>Mi plan</Btn>}
           <Btn ghost small full={isMobile} onClick={logout}>Salir</Btn>

@@ -27,6 +27,16 @@ async function seedMesas(page) {
         estado: 'ocupada',
         sectorSalon: 'patio',
       },
+      {
+        id: 3,
+        numero: 'S1',
+        x: 500,
+        y: 130,
+        forma: 'silla',
+        sillas: 1,
+        estado: 'libre',
+        sectorSalon: 'salon',
+      },
     ]))
     localStorage.setItem('mesas_cuentas_1', JSON.stringify({
       2: {
@@ -39,7 +49,9 @@ async function seedMesas(page) {
       },
     }))
     localStorage.setItem('mesas_historial_1', JSON.stringify([]))
-    localStorage.setItem('mesas_objetos_1', JSON.stringify([]))
+    localStorage.setItem('mesas_objetos_1', JSON.stringify([
+      { id: 'obj-barra', tipo: 'barra', label: 'Barra 1', x: 560, y: 120, width: 64, height: 213, sectorSalon: 'salon', orientacionTexto: 'horizontal' },
+    ]))
     localStorage.setItem('mesas_sectores_1', JSON.stringify([
       { id: 'salon', label: 'Salón' },
       { id: 'patio', label: 'Patio' },
@@ -130,6 +142,11 @@ test('cada sector conserva un layout independiente y los números son únicos', 
   await expect(page.getByRole('combobox', { name: 'Layout a editar' })).toHaveValue('salon')
   await expect(page.getByRole('button', { name: /Editar mesa 1 del sector Salón/ })).toBeVisible()
   await expect(page.getByRole('button', { name: /Editar mesa 2 del sector/ })).toHaveCount(0)
+  await page.getByText('Barra 1', { exact: true }).click()
+  const textOrientation = page.getByRole('combobox', { name: 'Orientación del texto del objeto' })
+  await expect(textOrientation).toHaveValue('horizontal')
+  await textOrientation.selectOption('vertical')
+  await expect(textOrientation).toHaveValue('vertical')
 
   await page.getByRole('button', { name: 'Administrar sectores' }).click()
   const sectores = page.getByRole('dialog', { name: 'Administrar sectores' })
@@ -191,6 +208,7 @@ test('la vista compacta permite buscar, filtrar y recuerda la preferencia', asyn
   await search.clear()
   await page.getByLabel('Filtrar mesas por estado').getByRole('button', { name: /Ocupadas \(1\)/ }).click()
   await expect(page.getByRole('button', { name: /Mesa 2, Ocupada/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Mesa S1/ })).toHaveCount(0)
   await page.getByRole('button', { name: 'Ver pedido', exact: true }).click()
   await expect(page.getByText('Empanadas x6', { exact: true }).first()).toBeVisible()
   await page.keyboard.press('Escape')

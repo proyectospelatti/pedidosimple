@@ -2,6 +2,39 @@ import { apiRequest, isHttpBackendConfigured } from "./httpBackendClient";
 
 let panelRequestAuth = null;
 let publicTrackingPedidoId = null;
+const dbChangeListeners = { pedidos: new Set(), comercios: new Set() };
+const DB_CHANGE_STORAGE_KEY = "pedidosimple_db_change_v1";
+const dbChangeChannel = typeof window !== "undefined" && "BroadcastChannel" in window
+  ? new BroadcastChannel("pedidosimple-db-change")
+  : null;
+
+function dispatchDbChange(kind) {
+  dbChangeListeners[kind]?.forEach((listener) => {
+    try { listener(); } catch { /* un listener no debe bloquear los demás */ }
+  });
+}
+
+function emitDbChange(kind) {
+  if (!dbChangeListeners[kind]) return;
+  dbChangeChannel?.postMessage({ kind, at: Date.now() });
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(DB_CHANGE_STORAGE_KEY, JSON.stringify({ kind, at: Date.now() }));
+    } catch {
+      // BroadcastChannel sigue funcionando aunque localStorage no esté disponible.
+    }
+  }
+}
+
+if (dbChangeChannel) {
+  dbChangeChannel.addEventListener("message", (event) => dispatchDbChange(String(event?.data?.kind || "")));
+}
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (event) => {
+    if (event.key !== DB_CHANGE_STORAGE_KEY || !event.newValue) return;
+    try { dispatchDbChange(String(JSON.parse(event.newValue)?.kind || "")); } catch { /* ignore */ }
+  });
+}
 
 function normalizePanelAuth(auth) {
   const usuario = String(auth?.usuario || "").trim().toLowerCase();
@@ -37,13 +70,19 @@ function getScopedHeaders(extraHeaders = {}) {
 }
 
 async function requestDbHttp(path, options = {}) {
-  return apiRequest(path, {
+  const result = await apiRequest(path, {
     ...options,
     headers: {
       ...(options.headers || {}),
       ...getScopedHeaders(options.headers || {}),
     },
   });
+  if (!result.error && String(options?.method || "GET").toUpperCase() !== "GET") {
+    const normalizedPath = String(path || "");
+    if (normalizedPath.startsWith("/api/pedidos")) emitDbChange("pedidos");
+    if (normalizedPath.startsWith("/api/comercios") || normalizedPath.startsWith("/api/panel-admin")) emitDbChange("comercios");
+  }
+  return result;
 }
 
 function noopSubscription() {
@@ -63,12 +102,28 @@ export function canUseDb() {
   return isHttpBackendConfigured;
 }
 
-export function subscribePedidos(_onChange) {
-  return noopSubscription();
+export function subscribePedidos(onChange) {
+  if (typeof onChange !== "function") return noopSubscription();
+  dbChangeListeners.pedidos.add(onChange);
+  return { unsubscribe: () => dbChangeListeners.pedidos.delete(onChange) };
 }
 
-export function subscribeComercios(_onChange) {
-  return noopSubscription();
+export function subscribeComercios(onChange) {
+  if (typeof onChange !== "function") return noopSubscription();
+  dbChangeListeners.comercios.add(onChange);
+  return { unsubscribe: () => dbChangeListeners.comercios.delete(onChange) };
+}
+
+export async function fetchAuditLog({ comercioId, limit = 100, deletedOnly = false } = {}) {
+  const params = new URLSearchParams();
+  if (Number(comercioId) > 0) params.set("comercioId", String(Number(comercioId)));
+  params.set("limit", String(Math.min(250, Math.max(1, Number(limit) || 100))));
+  if (deletedOnly) params.set("deletedOnly", "1");
+  return requestDbHttp(`/api/audit?${params.toString()}`);
+}
+
+export async function restoreAuditEntry(entryId) {
+  return requestDbHttp(`/api/audit/${encodeURIComponent(entryId)}/restore`, { method: "POST" });
 }
 
 export async function authenticatePanelUser(auth) {

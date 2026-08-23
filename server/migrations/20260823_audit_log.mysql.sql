@@ -1,0 +1,20 @@
+CREATE TABLE IF NOT EXISTS audit_log (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  comercio_id BIGINT NULL,
+  actor_user_id VARCHAR(255) NULL,
+  actor_role VARCHAR(32) NOT NULL DEFAULT 'system',
+  actor_name VARCHAR(255) NOT NULL DEFAULT 'Sistema',
+  action VARCHAR(64) NOT NULL,
+  entity_type VARCHAR(64) NOT NULL,
+  entity_id VARCHAR(255) NULL,
+  summary VARCHAR(500) NOT NULL,
+  before_json LONGTEXT NULL,
+  after_json LONGTEXT NULL,
+  reversible TINYINT(1) NOT NULL DEFAULT 0,
+  restored_at DATETIME NULL,
+  restored_by VARCHAR(255) NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_audit_comercio_created (comercio_id, created_at),
+  INDEX idx_audit_entity (entity_type, entity_id),
+  INDEX idx_audit_reversible (reversible, restored_at)
+);

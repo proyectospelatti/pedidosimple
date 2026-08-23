@@ -728,6 +728,7 @@ function normalizeMesasStatePayload(input = {}) {
   const objetos = (Array.isArray(input?.objetos) ? input.objetos : []).map((objeto) => ({
     ...objeto,
     sectorSalon: String(objeto?.sectorSalon || "salon"),
+    orientacionTexto: objeto?.orientacionTexto === "vertical" ? "vertical" : "horizontal",
   }));
   const sectores = normalizeSectoresSalon(input?.sectores, mesas, objetos, plano);
   const sectorIds = new Set(sectores.map((sector) => sector.id));
@@ -3702,22 +3703,26 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     return Number.isFinite(time) && time >= Date.now() && time - Date.now() <= 2 * 60 * 60 * 1000;
   }), [mesasReservadas]);
   const mesasVisibles = useMemo(() => sectorSalonFiltro === "todos" ? mesas : mesas.filter((mesa) => String(mesa.sectorSalon || "salon") === sectorSalonFiltro), [mesas, sectorSalonFiltro]);
+  const mesasOperativasCompactas = useMemo(
+    () => mesasVisibles.filter((mesa) => !["silla", "banqueta"].includes(String(mesa?.forma || ""))),
+    [mesasVisibles],
+  );
   const objetosVisibles = useMemo(() => sectorSalonFiltro === "todos" ? objetosPlano : objetosPlano.filter((objeto) => String(objeto.sectorSalon || "salon") === sectorSalonFiltro), [objetosPlano, sectorSalonFiltro]);
   const mesasCompactCounts = useMemo(() => {
-    const counts = { todas: mesasVisibles.length, libre: 0, ocupada: 0, reservada: 0, sucia: 0, demoradas: 0 };
+    const counts = { todas: mesasOperativasCompactas.length, libre: 0, ocupada: 0, reservada: 0, sucia: 0, demoradas: 0 };
     const delayedIds = new Set(mesasDemoradas);
-    mesasVisibles.forEach((mesa) => {
+    mesasOperativasCompactas.forEach((mesa) => {
       const estado = getMesaEstado(mesa);
       if (Object.prototype.hasOwnProperty.call(counts, estado)) counts[estado] += 1;
       if (delayedIds.has(Number(mesa.id))) counts.demoradas += 1;
     });
     return counts;
-  }, [mesasVisibles, mesasDemoradas]);
+  }, [mesasOperativasCompactas, mesasDemoradas]);
   const mesasCompactas = useMemo(() => {
     const query = String(mesasCompactQuery || "").trim().toLocaleLowerCase("es");
     const delayedIds = new Set(mesasDemoradas);
     const sectorLabels = new Map(sectoresSalon.map((sector) => [sector.id, sector.label]));
-    const filtered = mesasVisibles.filter((mesa) => {
+    const filtered = mesasOperativasCompactas.filter((mesa) => {
       const estado = getMesaEstado(mesa);
       const matchesStatus = mesasCompactStatus === "todas"
         || (mesasCompactStatus === "demoradas" ? delayedIds.has(Number(mesa.id)) : estado === mesasCompactStatus);
@@ -3751,7 +3756,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       }
       return numberCompare(a, b);
     });
-  }, [mesasVisibles, mesasCompactQuery, mesasCompactStatus, mesasCompactOrder, mesasDemoradas, sectoresSalon, cuentas]);
+  }, [mesasOperativasCompactas, mesasCompactQuery, mesasCompactStatus, mesasCompactOrder, mesasDemoradas, sectoresSalon, cuentas]);
   const mapaSectorId = sectorSalonFiltro === "todos" ? (sectoresSalon[0]?.id || "salon") : sectorSalonFiltro;
   const mapaPlano = getSectorPlanoConfig(sectoresSalon, mapaSectorId, { width: planoWidth, height: planoHeight });
   const mapaPlanoWidth = mapaPlano.width;
@@ -4397,7 +4402,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         id, tipo, label: `${base} ${nextNumber}`,
         x: snapToGrid(planoWidth / 2 - def.defaultW / 2),
         y: snapToGrid(planoHeight / 2 - def.defaultH / 2),
-        width: def.defaultW, height: def.defaultH, sectorSalon: sectorEditorId,
+        width: def.defaultW, height: def.defaultH, sectorSalon: sectorEditorId, orientacionTexto: "horizontal",
       }]);
       setObjetosSeleccionados([id]);
       setObjetoEditando(id);
@@ -4766,7 +4771,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
                       !
                     </div>
                   )}
-                  {String(obj.label || "").trim() ? <span>{String(obj.label || "").trim()}</span> : null}
+                  {String(obj.label || "").trim() ? <span style={{ maxWidth: "calc(100% - 8px)", maxHeight: "calc(100% - 8px)", overflow: "hidden", textOverflow: "ellipsis", writingMode: obj.orientacionTexto === "vertical" ? "vertical-rl" : "horizontal-tb", textOrientation: "mixed", transform: obj.orientacionTexto === "vertical" ? "rotate(180deg)" : "none" }}>{String(obj.label || "").trim()}</span> : null}
                   {/* Boton eliminar */}
                   <div style={{ position: "absolute", right: -4, top: -4, width: 16, height: 16, borderRadius: "50%", background: "#ef4444", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", opacity: isObjEditing ? 1 : 0, transition: "opacity 0.15s" }}
                     onClick={(e) => {
@@ -5197,6 +5202,18 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
                     {sectoresSalon.map((sector) => <option key={sector.id} value={sector.id}>{sector.label}</option>)}
                   </select>
                 </div>
+                <div>
+                  <label style={{ fontSize: 11, color: "#64748b" }}>Orientación del texto</label>
+                  <select
+                    aria-label="Orientación del texto del objeto"
+                    value={obj.orientacionTexto === "vertical" ? "vertical" : "horizontal"}
+                    onChange={e => setObjetosPlano(prev => prev.map(o => o.id === obj.id ? { ...o, orientacionTexto: e.target.value === "vertical" ? "vertical" : "horizontal" } : o))}
+                    style={{ width: "100%", padding: "6px 8px", border: "1px solid #e2e8f0", borderRadius: 6 }}
+                  >
+                    <option value="horizontal">Horizontal</option>
+                    <option value="vertical">Vertical</option>
+                  </select>
+                </div>
                 <div style={{ fontSize: 11, color: "#64748b" }}>
                   Tamaño libre: ancho {PLANO_OBJETO_MIN}-{objMaxW}px, alto {PLANO_OBJETO_MIN}-{objMaxH}px.
                 </div>
@@ -5460,7 +5477,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
           {objetosDelPlano.map((objeto) => {
             const tipoDef = OBJETOS_PLANO_TIPOS.find((tipo) => tipo.id === objeto.tipo);
             const isPared = objeto.tipo === "pared" || objeto.tipo === "ventana";
-            return <div key={objeto.id} style={{ position: "absolute", left: Number(objeto.x || 0), top: Number(objeto.y || 0), width: Number(objeto.width || 60), height: Number(objeto.height || 60), display: "grid", placeItems: "center", overflow: "hidden", borderRadius: isPared ? 3 : 8, background: tipoDef?.bg || "#64748B", color: "rgba(255,255,255,.85)", fontSize: 10, fontWeight: 700, pointerEvents: "none" }}>{String(objeto.label || "").trim()}</div>;
+            return <div key={objeto.id} style={{ position: "absolute", left: Number(objeto.x || 0), top: Number(objeto.y || 0), width: Number(objeto.width || 60), height: Number(objeto.height || 60), display: "grid", placeItems: "center", overflow: "hidden", borderRadius: isPared ? 3 : 8, background: tipoDef?.bg || "#64748B", color: "rgba(255,255,255,.85)", fontSize: 10, fontWeight: 700, pointerEvents: "none" }}><span style={{ writingMode: objeto.orientacionTexto === "vertical" ? "vertical-rl" : "horizontal-tb", textOrientation: "mixed", transform: objeto.orientacionTexto === "vertical" ? "rotate(180deg)" : "none" }}>{String(objeto.label || "").trim()}</span></div>;
           })}
           {mesasDelPlano.map((mesa) => {
             const estado = getMesaEstado(mesa);
@@ -5515,7 +5532,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         {statusOptions.map(([value, label]) => <Btn key={value} small primary={mesasCompactStatus === value} onClick={() => setMesasCompactStatus(value)}>{label} ({mesasCompactCounts[value] || 0})</Btn>)}
       </div>
       <div style={{ fontSize: 11.5, color: "var(--color-text-secondary)" }} aria-live="polite">
-        {mesasCompactas.length} de {mesasVisibles.length} mesa{mesasVisibles.length === 1 ? "" : "s"}
+        {mesasCompactas.length} de {mesasOperativasCompactas.length} mesa{mesasOperativasCompactas.length === 1 ? "" : "s"}
       </div>
       {mesasCompactas.length === 0
         ? <div style={{ flex: 1, minHeight: 150, display: "grid", placeItems: "center", padding: 20, textAlign: "center", border: "1px dashed var(--color-border-secondary)", borderRadius: 16, color: "var(--color-text-secondary)" }}>
@@ -5699,7 +5716,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
                   overflow: "hidden",
                   whiteSpace: "nowrap",
                 }}>
-                  {String(obj.label || "").trim() ? <span>{String(obj.label || "").trim()}</span> : null}
+                  {String(obj.label || "").trim() ? <span style={{ writingMode: obj.orientacionTexto === "vertical" ? "vertical-rl" : "horizontal-tb", textOrientation: "mixed", transform: obj.orientacionTexto === "vertical" ? "rotate(180deg)" : "none" }}>{String(obj.label || "").trim()}</span> : null}
                 </div>;
               })}
               {mesasVisibles.map((m) => {

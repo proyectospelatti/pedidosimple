@@ -4,6 +4,14 @@ import { loginAsSuperAdmin } from './helpers'
 test('superadmin puede navegar admin y cerrar sesion', async ({ page }) => {
   await loginAsSuperAdmin(page)
 
+  const mesasToggle = page.getByRole('button', { name: /mesas de/i }).first()
+  await expect(mesasToggle).toBeVisible()
+  const mesasEstadoInicial = await mesasToggle.getAttribute('aria-pressed')
+  await mesasToggle.click()
+  await expect(mesasToggle).toHaveAttribute('aria-pressed', mesasEstadoInicial === 'true' ? 'false' : 'true')
+  await mesasToggle.click()
+  await expect(mesasToggle).toHaveAttribute('aria-pressed', mesasEstadoInicial)
+
   await page.getByRole('button', { name: 'Gestionar' }).first().click()
   await expect(page.getByRole('button', { name: 'Pedidos', exact: true })).toBeVisible()
 

@@ -16,6 +16,10 @@ test('la landing explica las funciones completas y se adapta a celular', async (
   await page.goto('/')
 
   await expect(page.getByRole('heading', { name: 'Creá tu menú digital y recibí pedidos desde un solo lugar.' })).toBeVisible()
+  const menuLines = page.locator('.menu-toggle span')
+  await expect(menuLines).toHaveCount(2)
+  const linePositions = await menuLines.evaluateAll((lines) => lines.map((line) => Math.round(line.getBoundingClientRect().top)))
+  expect(linePositions[0]).not.toBe(linePositions[1])
   const heroTopBeforeMenu = await page.locator('.hero-section').evaluate((element) => element.getBoundingClientRect().top)
   await page.getByRole('button', { name: 'Abrir menú' }).click()
   await expect(page.getByRole('button', { name: 'Cerrar menú' })).toHaveAttribute('aria-expanded', 'true')
@@ -25,6 +29,8 @@ test('la landing explica las funciones completas y se adapta a celular', async (
   await expect(page.getByRole('heading', { name: 'Un sistema para atender, vender y organizar tu comercio.' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Salón y mesas' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Reportes para decidir' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Mesas claras para que el equipo trabaje más rápido.' })).toBeVisible()
+  await expect(page.getByAltText('Vista compacta de mesas libres y ocupadas en PedidoSimple')).toBeVisible()
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
 })
 

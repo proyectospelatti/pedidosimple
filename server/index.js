@@ -37,6 +37,7 @@ const app = express();
 const publicRegistrationAttempts = new Map();
 const accountEmailAttempts = new Map();
 let accountSecurityTableReadyPromise = null;
+let auditLogTableReadyPromise = null;
 // Feature global de salon; cada comercio conserva ademas su propio interruptor.
 const MESAS_FEATURE_ENABLED = true;
 const DEFAULT_SUBSCRIPTION_PLANS = Object.freeze({
@@ -1075,6 +1076,85 @@ async function ensureAccountSecurityTokensTable() {
   return accountSecurityTableReadyPromise;
 }
 
+async function ensureAuditLogTable() {
+  if (!auditLogTableReadyPromise) {
+    auditLogTableReadyPromise = query(`CREATE TABLE IF NOT EXISTS audit_log (
+      id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      comercio_id BIGINT NULL,
+      actor_user_id VARCHAR(255) NULL,
+      actor_role VARCHAR(32) NOT NULL DEFAULT 'system',
+      actor_name VARCHAR(255) NOT NULL DEFAULT 'Sistema',
+      action VARCHAR(64) NOT NULL,
+      entity_type VARCHAR(64) NOT NULL,
+      entity_id VARCHAR(255) NULL,
+      summary VARCHAR(500) NOT NULL,
+      before_json LONGTEXT NULL,
+      after_json LONGTEXT NULL,
+      reversible TINYINT(1) NOT NULL DEFAULT 0,
+      restored_at DATETIME NULL,
+      restored_by VARCHAR(255) NULL,
+      created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      INDEX idx_audit_comercio_created (comercio_id, created_at),
+      INDEX idx_audit_entity (entity_type, entity_id),
+      INDEX idx_audit_reversible (reversible, restored_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`).catch((error) => {
+      auditLogTableReadyPromise = null;
+      throw error;
+    });
+  }
+  return auditLogTableReadyPromise;
+}
+
+function jsonForAudit(value) {
+  if (value == null) return null;
+  try { return JSON.stringify(value); } catch { return null; }
+}
+
+async function recordAuditEvent({ actor = null, comercioId = null, action, entityType, entityId = null, summary, before = null, after = null, reversible = false }) {
+  try {
+    await ensureAuditLogTable();
+    await query(
+      `INSERT INTO audit_log (comercio_id,actor_user_id,actor_role,actor_name,action,entity_type,entity_id,summary,before_json,after_json,reversible)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+      [
+        Number(comercioId || actor?.comercioId || 0) || null,
+        actor?.id ? String(actor.id).slice(0, 255) : null,
+        String(actor?.role || "system").slice(0, 32),
+        String(actor?.nombre || actor?.usuario || (actor ? "Operador" : "Cliente")).slice(0, 255),
+        String(action || "update").slice(0, 64),
+        String(entityType || "unknown").slice(0, 64),
+        entityId == null ? null : String(entityId).slice(0, 255),
+        String(summary || "Actividad registrada").slice(0, 500),
+        jsonForAudit(before),
+        jsonForAudit(after),
+        reversible ? 1 : 0,
+      ],
+    );
+  } catch (error) {
+    console.error("No se pudo registrar auditoria:", error?.message || error);
+  }
+}
+
+function mapAuditLogRow(row) {
+  return {
+    id: Number(row?.id || 0),
+    comercioId: Number(row?.comercio_id || 0) || null,
+    actorUserId: row?.actor_user_id || null,
+    actorRole: String(row?.actor_role || "system"),
+    actorName: String(row?.actor_name || "Sistema"),
+    action: String(row?.action || "update"),
+    entityType: String(row?.entity_type || "unknown"),
+    entityId: row?.entity_id == null ? null : String(row.entity_id),
+    summary: String(row?.summary || "Actividad registrada"),
+    before: parseJsonSafe(row?.before_json, null),
+    after: parseJsonSafe(row?.after_json, null),
+    reversible: Boolean(row?.reversible),
+    restoredAt: row?.restored_at ? new Date(row.restored_at).toISOString() : null,
+    restoredBy: row?.restored_by || null,
+    createdAt: row?.created_at ? new Date(row.created_at).toISOString() : null,
+  };
+}
+
 async function findRecoverablePanelAccountByEmail(email) {
   const normalizedEmail = toLowerTrim(email);
   if (config.mail.adminRecoveryEmail && normalizedEmail === config.mail.adminRecoveryEmail) {
@@ -1436,7 +1516,8 @@ function normalizeMesasStatePayload(input = {}) {
       const x = Math.min(maxX, Math.max(PLANO_PADDING, Math.floor(toNumber(objeto?.x, PLANO_PADDING))));
       const y = Math.min(maxY, Math.max(PLANO_PADDING, Math.floor(toNumber(objeto?.y, PLANO_PADDING))));
       const label = String(objeto?.label || "").trim().slice(0, 80);
-      return { id, tipo, label, x, y, width, height, rotacion, sectorSalon };
+      const orientacionTexto = objeto?.orientacionTexto === "vertical" ? "vertical" : "horizontal";
+      return { id, tipo, label, x, y, width, height, rotacion, sectorSalon, orientacionTexto };
     })
     .filter(Boolean)
     .slice(0, 120);
@@ -2540,6 +2621,67 @@ app.use("/api/mesas", (req, res, next) => {
   return next();
 });
 
+app.get("/api/audit", async (req, res) => {
+  try {
+    const actor = await requireActor(req, res);
+    if (!actor) return;
+    if (!["superadmin", "comercio"].includes(actor.role)) return fail(res, 403, "No autorizado.");
+    await ensureAuditLogTable();
+    const requestedComercioId = Number(req.query?.comercioId || actor.comercioId || 0);
+    const comercioId = actor.role === "superadmin" ? requestedComercioId : Number(actor.comercioId || 0);
+    const limit = Math.min(250, Math.max(1, Number(req.query?.limit || 100) || 100));
+    const clauses = [];
+    const params = [];
+    if (comercioId > 0) {
+      clauses.push("comercio_id = ?");
+      params.push(comercioId);
+    } else if (actor.role !== "superadmin") {
+      return fail(res, 403, "No autorizado.");
+    }
+    if (String(req.query?.deletedOnly || "") === "1") clauses.push("reversible = 1");
+    const rows = await query(
+      `SELECT * FROM audit_log${clauses.length ? ` WHERE ${clauses.join(" AND ")}` : ""} ORDER BY created_at DESC, id DESC LIMIT ${limit}`,
+      params,
+    );
+    return ok(res, rows.map(mapAuditLogRow));
+  } catch (error) {
+    return fail(res, 500, "No se pudo cargar la actividad.", error?.message || error);
+  }
+});
+
+app.post("/api/audit/:id/restore", async (req, res) => {
+  try {
+    const actor = await requireActor(req, res);
+    if (!actor) return;
+    if (!["superadmin", "comercio"].includes(actor.role)) return fail(res, 403, "No autorizado.");
+    await ensureAuditLogTable();
+    const auditId = Number(req.params.id || 0);
+    const auditRow = await queryOne("SELECT * FROM audit_log WHERE id = ? LIMIT 1", [auditId]);
+    if (!auditRow) return fail(res, 404, "Registro de actividad no encontrado.");
+    if (actor.role !== "superadmin" && Number(actor.comercioId) !== Number(auditRow.comercio_id)) return fail(res, 403, "No autorizado.");
+    if (!auditRow.reversible || auditRow.restored_at) return fail(res, 409, "Este registro no se puede recuperar.");
+    if (String(auditRow.entity_type) !== "pedido" || String(auditRow.action) !== "delete") return fail(res, 400, "Este tipo de registro todavía no admite recuperación.");
+    const snapshot = parseJsonSafe(auditRow.before_json, null);
+    if (!snapshot?.id || !snapshot?.comercioId) return fail(res, 409, "La copia del pedido no está disponible.");
+    const existing = await queryOne("SELECT id FROM pedidos WHERE id = ? LIMIT 1", [snapshot.id]);
+    if (existing) return fail(res, 409, "El pedido ya existe y no necesita recuperarse.");
+    const pedidoRow = mapPedidoModelToDbRow(snapshot);
+    await transaction(async (execute) => {
+      await execute(
+        `INSERT INTO pedidos (id,comercio_id,estado,hora,cliente_json,items_json,envio_json,pago_json,total,rechazado,urgente,delivery_at,delivery_user_id,tracking_token,created_at,updated_at,notas_internas,nota_interna,nota_interna_at)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        [pedidoRow.id,pedidoRow.comercio_id,pedidoRow.estado,pedidoRow.hora,pedidoRow.cliente_json,pedidoRow.items_json,pedidoRow.envio_json,pedidoRow.pago_json,pedidoRow.total,pedidoRow.rechazado,pedidoRow.urgente,pedidoRow.delivery_at,pedidoRow.delivery_user_id,pedidoRow.tracking_token,pedidoRow.created_at,pedidoRow.updated_at || pedidoRow.created_at,pedidoRow.notas_internas,pedidoRow.nota_interna,pedidoRow.nota_interna_at],
+      );
+      await execute("UPDATE audit_log SET restored_at = CURRENT_TIMESTAMP, restored_by = ? WHERE id = ? AND restored_at IS NULL", [String(actor.usuario || actor.nombre || actor.id || "Operador").slice(0, 255), auditId]);
+    });
+    const restored = mapPedidoDbRowToModel(await queryOne("SELECT * FROM pedidos WHERE id = ? LIMIT 1", [snapshot.id]));
+    await recordAuditEvent({ actor, comercioId: snapshot.comercioId, action: "restore", entityType: "pedido", entityId: snapshot.id, summary: `Recuperó el pedido #${snapshot.id}`, after: restored });
+    return ok(res, { restored: true, pedido: restored });
+  } catch (error) {
+    return fail(res, 500, "No se pudo recuperar el registro.", error?.message || error);
+  }
+});
+
 app.post("/api/account/password", async (req, res) => {
   try {
     const actor = await requireActor(req, res, null, { enforceSubscription: false });
@@ -2722,6 +2864,16 @@ app.put("/api/mesas/:comercioId", async (req, res) => {
        ON DUPLICATE KEY UPDATE layout_json = VALUES(layout_json), cuentas_json = VALUES(cuentas_json), historial_json = VALUES(historial_json), updated_at = CURRENT_TIMESTAMP`,
       [comercioId, serializeLayoutJson(state), JSON.stringify(state.cuentas), JSON.stringify(state.historial)],
     );
+    const layoutChanged = serializeLayoutJson(currentState) !== serializeLayoutJson(state);
+    const historyChanged = currentState.historial.length !== state.historial.length;
+    if (layoutChanged || historyChanged) {
+      const summary = layoutChanged && historyChanged
+        ? "Actualizó el plano y el historial de mesas"
+        : layoutChanged
+          ? "Actualizó el plano de mesas"
+          : "Actualizó el historial de mesas";
+      await recordAuditEvent({ actor, comercioId, action: "update", entityType: "mesas", entityId: comercioId, summary });
+    }
     const savedRow = await queryOne(
       "SELECT updated_at FROM comercio_mesas_state WHERE comercio_id = ? LIMIT 1",
       [comercioId],
@@ -3021,6 +3173,8 @@ app.patch("/api/comercios/:id", async (req, res) => {
       `UPDATE comercios SET ${assignments.join(", ")}, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
       [...values, comercioId],
     );
+    const changedLabels = Object.keys(patch).filter((field) => field !== "updatedAt").slice(0, 8).join(", ");
+    await recordAuditEvent({ actor, comercioId, action: "update", entityType: "comercio", entityId: comercioId, summary: changedLabels ? `Actualizó ${changedLabels}` : "Actualizó el comercio" });
     return ok(res, { id: comercioId, updated: true });
   } catch (error) {
     return fail(res, 500, "No se pudo actualizar el comercio.", error?.message || error);
@@ -3033,10 +3187,11 @@ app.post("/api/pedidos", async (req, res) => {
     const comercioId = Number(pedido?.comercioId || 0);
     if (!Number.isFinite(comercioId) || comercioId <= 0) return fail(res, 400, "comercioId invalido.");
     const isManualPanelPedido = pedido?.esPedidoManual === true || String(pedido?.origenPedido || "").trim() === "manual_panel";
+    let pedidoActor = null;
     if (isManualPanelPedido) {
-      const actor = await requireActor(req, res);
-      if (!actor) return;
-      if (actor.role !== "superadmin" && Number(actor.comercioId) !== comercioId) return fail(res, 403, "No autorizado.");
+      pedidoActor = await requireActor(req, res);
+      if (!pedidoActor) return;
+      if (pedidoActor.role !== "superadmin" && Number(pedidoActor.comercioId) !== comercioId) return fail(res, 403, "No autorizado.");
     }
     const comercioRow = await queryOne("SELECT * FROM comercios WHERE id = ? LIMIT 1", [comercioId]);
     if (!comercioRow) return fail(res, 404, "Comercio no encontrado.");
@@ -3066,11 +3221,14 @@ app.post("/api/pedidos", async (req, res) => {
         }
       });
     } catch (error) {
-      if (error?.code === "ER_DUP_ENTRY" && sanitizedPedido?.cupon?.usoUnico === true) {
-        return fail(res, 400, "Este cupón ya fue utilizado.");
+      if (error?.code === "ER_DUP_ENTRY") {
+        const existing = await queryOne("SELECT * FROM pedidos WHERE id = ? AND comercio_id = ? LIMIT 1", [row.id, row.comercio_id]);
+        if (existing) return ok(res, mapPedidoDbRowToModel(existing));
+        if (sanitizedPedido?.cupon?.usoUnico === true) return fail(res, 400, "Este cupón ya fue utilizado.");
       }
       throw error;
     }
+    await recordAuditEvent({ actor: pedidoActor, comercioId, action: "create", entityType: "pedido", entityId: row.id, summary: `${pedidoActor ? "Creó" : "Cliente creó"} el pedido #${row.id}`, after: sanitizedPedido });
     let push = null;
     try {
       push = await handlePushDispatch(row.comercio_id, row.id);
@@ -3184,17 +3342,27 @@ app.patch("/api/pedidos/:id", async (req, res) => {
     if (!currentRow) return fail(res, 404, "Pedido no encontrado.");
     const current = mapPedidoDbRowToModel(currentRow);
     if (actor.role !== "superadmin" && Number(actor.comercioId) !== Number(current.comercioId)) return fail(res, 403, "No autorizado.");
+    const expectedUpdatedAt = String(req.body?._expectedUpdatedAt || "").trim();
+    const { _expectedUpdatedAt: ignoredExpectedUpdatedAt, ...requestedChanges } = req.body || {};
+    if (expectedUpdatedAt && current.updatedAt) {
+      const expectedMs = new Date(expectedUpdatedAt).getTime();
+      const currentMs = new Date(current.updatedAt).getTime();
+      if (Number.isFinite(expectedMs) && Number.isFinite(currentMs) && Math.abs(expectedMs - currentMs) > 999) {
+        return fail(res, 409, "El pedido cambió en otro dispositivo. Se cargó la versión más reciente.", { code: "EDIT_CONFLICT", current });
+      }
+    }
     const next = sanitizeExistingPedidoPayloadForPersist({
       ...current,
-      ...(req.body || {}),
+      ...requestedChanges,
       id: pedidoId,
-      trackingToken: normalizeTrackingToken(req.body?.trackingToken) || normalizeTrackingToken(current.trackingToken) || generateTrackingToken(),
+      trackingToken: normalizeTrackingToken(requestedChanges?.trackingToken) || normalizeTrackingToken(current.trackingToken) || generateTrackingToken(),
     });
     const row = mapPedidoModelToDbRow(next);
     await query(
       `UPDATE pedidos SET comercio_id=?,estado=?,hora=?,cliente_json=?,items_json=?,envio_json=?,pago_json=?,total=?,rechazado=?,urgente=?,delivery_at=?,delivery_user_id=?,tracking_token=?,notas_internas=?,nota_interna=?,nota_interna_at=?,updated_at=CURRENT_TIMESTAMP WHERE id=?`,
       [row.comercio_id,row.estado,row.hora,row.cliente_json,row.items_json,row.envio_json,row.pago_json,row.total,row.rechazado,row.urgente,row.delivery_at,row.delivery_user_id,row.tracking_token,row.notas_internas,row.nota_interna,row.nota_interna_at,pedidoId],
     );
+    await recordAuditEvent({ actor, comercioId: current.comercioId, action: "update", entityType: "pedido", entityId: pedidoId, summary: `Actualizó el pedido #${pedidoId}`, before: current, after: next });
     return ok(res, { id: pedidoId, trackingToken: row.tracking_token });
   } catch (error) {
     return fail(res, 500, "No se pudo actualizar el pedido.", error?.message || error);
@@ -3218,10 +3386,12 @@ app.delete("/api/pedidos/:id", async (req, res) => {
   try {
     const actor = await requireActor(req, res);
     if (!actor) return;
-    const pedidoRow = await queryOne("SELECT comercio_id FROM pedidos WHERE id = ? LIMIT 1", [req.params.id]);
+    const pedidoRow = await queryOne("SELECT * FROM pedidos WHERE id = ? LIMIT 1", [req.params.id]);
     if (!pedidoRow) return ok(res, { deleted: true });
     if (actor.role !== "superadmin" && Number(actor.comercioId) !== Number(pedidoRow.comercio_id)) return fail(res, 403, "No autorizado.");
+    const pedidoSnapshot = mapPedidoDbRowToModel(pedidoRow);
     await query("DELETE FROM pedidos WHERE id = ?", [req.params.id]);
+    await recordAuditEvent({ actor, comercioId: pedidoRow.comercio_id, action: "delete", entityType: "pedido", entityId: req.params.id, summary: `Eliminó el pedido #${req.params.id} del historial`, before: pedidoSnapshot, reversible: true });
     return ok(res, { deleted: true });
   } catch (error) {
     return fail(res, 500, "No se pudo eliminar el pedido.", error?.message || error);
