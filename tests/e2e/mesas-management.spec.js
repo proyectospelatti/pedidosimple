@@ -206,9 +206,10 @@ test('la vista compacta permite buscar, filtrar y recuerda la preferencia', asyn
   await expect(page.getByRole('button', { name: /Mesa 2, Ocupada/ })).toHaveCount(0)
 
   await search.clear()
+  await expect(page.getByRole('button', { name: /Silla S1, Libre/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Mesa S1/ })).toHaveCount(0)
   await page.getByLabel('Filtrar mesas por estado').getByRole('button', { name: /Ocupadas \(1\)/ }).click()
   await expect(page.getByRole('button', { name: /Mesa 2, Ocupada/ })).toBeVisible()
-  await expect(page.getByRole('button', { name: /Mesa S1/ })).toHaveCount(0)
   await page.getByRole('button', { name: 'Ver pedido', exact: true }).click()
   await expect(page.getByText('Empanadas x6', { exact: true }).first()).toBeVisible()
   await page.keyboard.press('Escape')

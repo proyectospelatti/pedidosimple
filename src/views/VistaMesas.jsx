@@ -3704,7 +3704,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   }), [mesasReservadas]);
   const mesasVisibles = useMemo(() => sectorSalonFiltro === "todos" ? mesas : mesas.filter((mesa) => String(mesa.sectorSalon || "salon") === sectorSalonFiltro), [mesas, sectorSalonFiltro]);
   const mesasOperativasCompactas = useMemo(
-    () => mesasVisibles.filter((mesa) => !["silla", "banqueta"].includes(String(mesa?.forma || ""))),
+    () => mesasVisibles,
     [mesasVisibles],
   );
   const objetosVisibles = useMemo(() => sectorSalonFiltro === "todos" ? objetosPlano : objetosPlano.filter((objeto) => String(objeto.sectorSalon || "salon") === sectorSalonFiltro), [objetosPlano, sectorSalonFiltro]);
@@ -5518,7 +5518,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
             aria-label="Buscar mesas"
             value={mesasCompactQuery}
             onChange={(event) => setMesasCompactQuery(event.target.value)}
-            placeholder="Buscar mesa, cliente, reserva o mozo..."
+            placeholder="Buscar mesa, silla, cliente, reserva o mozo..."
             style={{ width: "100%", minHeight: 42, paddingLeft: 36, boxSizing: "border-box" }}
           />
         </label>
@@ -5532,11 +5532,11 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         {statusOptions.map(([value, label]) => <Btn key={value} small primary={mesasCompactStatus === value} onClick={() => setMesasCompactStatus(value)}>{label} ({mesasCompactCounts[value] || 0})</Btn>)}
       </div>
       <div style={{ fontSize: 11.5, color: "var(--color-text-secondary)" }} aria-live="polite">
-        {mesasCompactas.length} de {mesasOperativasCompactas.length} mesa{mesasOperativasCompactas.length === 1 ? "" : "s"}
+        {mesasCompactas.length} de {mesasOperativasCompactas.length} lugar{mesasOperativasCompactas.length === 1 ? "" : "es"}
       </div>
       {mesasCompactas.length === 0
         ? <div style={{ flex: 1, minHeight: 150, display: "grid", placeItems: "center", padding: 20, textAlign: "center", border: "1px dashed var(--color-border-secondary)", borderRadius: 16, color: "var(--color-text-secondary)" }}>
-            <div><div style={{ fontWeight: 800, color: "var(--color-text-primary)" }}>No encontramos mesas</div><div style={{ marginTop: 5, fontSize: 12 }}>Probá con otra búsqueda o quitá algún filtro.</div></div>
+            <div><div style={{ fontWeight: 800, color: "var(--color-text-primary)" }}>No encontramos mesas ni asientos</div><div style={{ marginTop: 5, fontSize: 12 }}>Probá con otra búsqueda o quitá algún filtro.</div></div>
           </div>
         : <div style={{ flex: 1, minHeight: 0, overflowY: mobile ? "visible" : "auto", padding: "2px 2px 8px", display: "grid", gridTemplateColumns: mobile ? "1fr" : "repeat(auto-fill, minmax(270px, 1fr))", alignContent: "start", gap: 10 }}>
             {mesasCompactas.map((mesa) => {
@@ -5550,21 +5550,28 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
               const bloqueo = normalizeMesaLock(mesa.bloqueo);
               const bloqueadaPorOtro = isMesaLockedByOther(bloqueo);
               const isDelayed = mesasDemoradas.includes(Number(mesa.id));
+              const unitType = mesa.forma === "silla" ? "Silla" : mesa.forma === "banqueta" ? "Banqueta" : "Mesa";
+              const unitLabel = `${unitType} ${mesa.numero}`;
+              const capacityLabel = mesa.forma === "silla"
+                ? "Asiento individual"
+                : mesa.forma === "banqueta"
+                  ? "Asiento de barra"
+                  : `${mesa.sillas || 0} sillas`;
               const openAndRun = async (action) => {
                 const opened = await openMesaPanel(mesa.id);
                 if (opened && typeof action === "function") action();
               };
-              const primaryLabel = estado === "libre" ? "Abrir mesa" : estado === "ocupada" ? "Ver pedido" : estado === "reservada" ? "Ver reserva" : "Revisar mesa";
+              const primaryLabel = estado === "libre" ? `Abrir ${unitType.toLocaleLowerCase("es")}` : estado === "ocupada" ? "Ver pedido" : estado === "reservada" ? "Ver reserva" : `Revisar ${unitType.toLocaleLowerCase("es")}`;
               const primaryAction = () => {
                 if (estado === "libre") void openAndRun(() => abrirMesa(mesa.id));
                 else void openMesaPanel(mesa.id);
               };
-              return <article key={mesa.id} aria-label={`Mesa ${mesa.numero}, ${est.label}`} style={{ position: "relative", minWidth: 0, border: `1px solid ${isDelayed ? "#FCA5A5" : "var(--color-border-tertiary)"}`, borderLeft: `5px solid ${isDelayed ? "#DC2626" : est.color}`, borderRadius: 16, background: `linear-gradient(145deg, ${est.bg}, var(--color-background-primary) 56%)`, boxShadow: "0 8px 20px rgba(15,23,42,.07)", overflow: "hidden" }}>
-                <button type="button" aria-label={`Mesa ${mesa.numero}, ${est.label}${reserva?.nombre ? `, reserva de ${reserva.nombre}` : ""}`} onClick={() => void openMesaPanel(mesa.id)} style={{ width: "100%", padding: "13px 14px 10px", border: 0, background: "transparent", color: "var(--color-text-primary)", cursor: "pointer", textAlign: "left", display: "grid", gridTemplateColumns: "48px minmax(0, 1fr) auto", gap: 11, alignItems: "center" }}>
+              return <article key={mesa.id} aria-label={`${unitLabel}, ${est.label}`} style={{ position: "relative", minWidth: 0, border: `1px solid ${isDelayed ? "#FCA5A5" : "var(--color-border-tertiary)"}`, borderLeft: `5px solid ${isDelayed ? "#DC2626" : est.color}`, borderRadius: 16, background: `linear-gradient(145deg, ${est.bg}, var(--color-background-primary) 56%)`, boxShadow: "0 8px 20px rgba(15,23,42,.07)", overflow: "hidden" }}>
+                <button type="button" aria-label={`${unitLabel}, ${est.label}${reserva?.nombre ? `, reserva de ${reserva.nombre}` : ""}`} onClick={() => void openMesaPanel(mesa.id)} style={{ width: "100%", padding: "13px 14px 10px", border: 0, background: "transparent", color: "var(--color-text-primary)", cursor: "pointer", textAlign: "left", display: "grid", gridTemplateColumns: "48px minmax(0, 1fr) auto", gap: 11, alignItems: "center" }}>
                   <span style={{ width: 48, height: 48, display: "block" }}><MesaPlanoSvg mesa={mesa} stroke={est.color} fill={est.bg} textColor={est.color} /></span>
                   <span style={{ minWidth: 0, display: "grid", gap: 3 }}>
-                    <span style={{ display: "flex", alignItems: "center", gap: 7, minWidth: 0 }}><strong style={{ fontSize: 15 }}>Mesa {mesa.numero}</strong><span style={{ fontSize: 10, color: est.color, fontWeight: 850, textTransform: "uppercase" }}>{est.label}</span></span>
-                    <span style={{ fontSize: 11.5, color: "var(--color-text-secondary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{sectorLabel} · {mesa.sillas || 0} sillas{cuenta?.mozo ? ` · ${cuenta.mozo}` : ""}</span>
+                    <span style={{ display: "flex", alignItems: "center", gap: 7, minWidth: 0 }}><strong style={{ fontSize: 15 }}>{unitLabel}</strong><span style={{ fontSize: 10, color: est.color, fontWeight: 850, textTransform: "uppercase" }}>{est.label}</span></span>
+                    <span style={{ fontSize: 11.5, color: "var(--color-text-secondary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{sectorLabel} · {capacityLabel}{cuenta?.mozo ? ` · ${cuenta.mozo}` : ""}</span>
                     {estado === "ocupada" && <span style={{ fontSize: 11.5, color: isDelayed ? "#B91C1C" : "var(--color-text-secondary)", fontWeight: isDelayed ? 750 : 500 }}>{cuenta?.cliente || "Sin nombre"}{cuenta?.abiertaEn ? ` · ${tiempoDesde(cuenta.abiertaEn)}` : ""}</span>}
                     {estado === "reservada" && <span style={{ fontSize: 11.5, color: "#475569", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{reserva?.nombre || "Reserva"}{reserva?.hora ? ` · ${reserva.hora}` : ""}{reserva?.personas ? ` · ${reserva.personas} personas` : ""}</span>}
                     {estado === "sucia" && <span style={{ fontSize: 11.5, color: "#92400E" }}>Pendiente de limpieza</span>}
@@ -5583,7 +5590,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
                     : estado === "libre"
                       ? <Btn small full disabled={bloqueadaPorOtro} onClick={() => void openAndRun(() => abrirReservaModal(mesa.id))}>Reservar</Btn>
                       : estado === "reservada"
-                        ? <Btn small full disabled={bloqueadaPorOtro} onClick={() => void openAndRun(() => abrirMesa(mesa.id))}>Abrir mesa</Btn>
+                        ? <Btn small full disabled={bloqueadaPorOtro} onClick={() => void openAndRun(() => abrirMesa(mesa.id))}>Abrir {unitType.toLocaleLowerCase("es")}</Btn>
                         : <Btn small full disabled={bloqueadaPorOtro} onClick={() => handleCambiarEstado(mesa.id, "libre")}>Marcar limpia</Btn>}
                 </div>
               </article>;
