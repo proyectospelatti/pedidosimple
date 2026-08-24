@@ -1641,8 +1641,8 @@ export default function VistaPedidos({
     const manualFieldStyle = isMobile ? { minHeight: 44 } : {};
 
     return <>
-      <Modal title="Pedido manual" onClose={closeManualModal} size={1180} fullScreenMobile={isMobile}>
-        <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "minmax(0, 1.28fr) minmax(360px, .82fr)", gap: isMobile ? 14 : 18, alignItems: "start" }}>
+      <Modal title="Pedido manual" onClose={closeManualModal} size={1480} maxHeight="94dvh" fullScreenMobile={isMobile}>
+        <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "minmax(0, 1.38fr) minmax(430px, .82fr)", gap: isMobile ? 14 : 20, alignItems: "start" }}>
           <div style={{ ...manualPanelStyle, padding: isMobile ? 12 : 14, display: "grid", gap: 12 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
               <div>
@@ -1716,7 +1716,7 @@ export default function VistaPedidos({
                 </div>
               </div>
             )}
-            <div style={{ border: "1px solid var(--color-border-secondary)", borderRadius: R, maxHeight: isMobile ? "38dvh" : 500, minHeight: isMobile ? 120 : undefined, overflowY: "auto", overscrollBehavior: "contain", background: "var(--color-background-secondary)" }}>
+            <div style={{ border: "1px solid var(--color-border-secondary)", borderRadius: R, maxHeight: isMobile ? "38dvh" : "calc(94dvh - 305px)", minHeight: isMobile ? 120 : 320, overflowY: "auto", overscrollBehavior: "contain", background: "var(--color-background-secondary)" }}>
               {menuFiltrado.map((item) => {
                 const unidadesActivas = getManualItemUnidadesActivas(item);
                 const precioResumen = unidadesActivas.length > 0
@@ -1741,7 +1741,7 @@ export default function VistaPedidos({
             </div>
           </div>
 
-          <div style={{ display: "grid", gridTemplateRows: isMobile ? "auto" : "minmax(0, 1fr) auto", gap: 10, alignContent: "start", position: isMobile ? "static" : "sticky", top: 0, height: isMobile ? "auto" : "calc(88vh - 105px)", minHeight: 0, overflow: isMobile ? "visible" : "hidden" }}>
+          <div style={{ display: "grid", gridTemplateRows: isMobile ? "auto" : "minmax(0, 1fr) auto", gap: 10, alignContent: "start", position: isMobile ? "static" : "sticky", top: 0, height: isMobile ? "auto" : "calc(94dvh - 105px)", minHeight: 0, overflow: isMobile ? "visible" : "hidden" }}>
           <div style={{ display: "grid", gap: 12, alignContent: "start", minHeight: 0, overflowY: isMobile ? "visible" : "auto", overscrollBehavior: "contain", paddingRight: isMobile ? 0 : 3 }}>
           <div style={{ ...manualPanelStyle, padding: isMobile ? 12 : 14, display: "grid", gap: 10 }}>
             <div>

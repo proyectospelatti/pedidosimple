@@ -2621,10 +2621,10 @@ function AuthLinkButton({ themeName = "admin", children, onClick }) {
 }
 
 //  MODAL 
-function Modal({ title, onClose, children, size, fullScreenMobile = false, zIndex = 200 }) {
+function Modal({ title, onClose, children, size, fullScreenMobile = false, zIndex = 200, maxHeight = "88vh" }) {
   const fullScreen = Boolean(fullScreenMobile);
   return <div style={{ position: "fixed", inset: 0, zIndex, display: "flex", alignItems: fullScreen ? "stretch" : "center", justifyContent: "center", padding: fullScreen ? 0 : 16, background: "rgba(0,0,0,.4)", backdropFilter: "blur(4px)" }}>
-    <div role="dialog" aria-modal="true" aria-label={String(title || "Ventana")} style={{ background: "var(--color-background-primary)", borderRadius: fullScreen ? 0 : 20, border: fullScreen ? "none" : "0.5px solid var(--color-border-secondary)", width: "100%", maxWidth: fullScreen ? "none" : (size || 460), height: fullScreen ? "100dvh" : "auto", maxHeight: fullScreen ? "100dvh" : "88vh", display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: fullScreen ? "none" : "0 20px 60px rgba(0,0,0,0.16), 0 4px 16px rgba(0,0,0,0.08)" }}>
+    <div role="dialog" aria-modal="true" aria-label={String(title || "Ventana")} style={{ background: "var(--color-background-primary)", borderRadius: fullScreen ? 0 : 20, border: fullScreen ? "none" : "0.5px solid var(--color-border-secondary)", width: "100%", maxWidth: fullScreen ? "none" : (size || 460), height: fullScreen ? "100dvh" : "auto", maxHeight: fullScreen ? "100dvh" : maxHeight, display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: fullScreen ? "none" : "0 20px 60px rgba(0,0,0,0.16), 0 4px 16px rgba(0,0,0,0.08)" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: fullScreen ? "calc(12px + env(safe-area-inset-top)) 16px 12px" : "17px 22px 16px", borderBottom: "0.5px solid var(--color-border-tertiary)", flexShrink: 0 }}><h2 style={{ margin: 0, minWidth: 0, overflowWrap: "anywhere", lineHeight: 1.25, fontWeight: 700, fontSize: fullScreen ? 15 : 16 }}>{title}</h2><button aria-label="Cerrar" onClick={onClose} style={{ background: "var(--color-background-secondary)", border: "1px solid var(--color-border-tertiary)", width: 40, height: 40, flex: "0 0 40px", borderRadius: 8, cursor: "pointer", color: "var(--color-text-secondary)", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center" }}>×</button></div>
       <div style={{ overflowY: "auto", overflowX: "hidden", flex: 1, display: "flex", flexDirection: "column" }}><div style={{ padding: fullScreen ? "16px 16px calc(24px + env(safe-area-inset-bottom))" : "20px 22px", display: "flex", flexDirection: "column", gap: 16, flex: 1 }}>{children}</div></div>
     </div>
@@ -8593,7 +8593,7 @@ export default function App() {
           setModal(null);
         }
       };
-      return <Modal title={isEdit ? "Editar producto" : "Nuevo producto"} onClose={closeProductEditor} size={680} fullScreenMobile={isMobile}>
+      return <Modal title={isEdit ? "Editar producto" : "Nuevo producto"} onClose={closeProductEditor} size={1120} maxHeight="94dvh" fullScreenMobile={isMobile}>
         <div aria-label="Secciones del editor" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6, padding: 5, borderRadius: 11, background: "var(--color-background-secondary)", border: "1px solid var(--color-border-tertiary)" }}>
           {[['basico', '1. Básico'], ['venta', '2. Venta'], ['avanzado', '3. Avanzado']].map(([id, label]) => <button key={id} type="button" onClick={() => goToProductEditorStep(id)} style={{ minHeight: 36, border: productEditorStep === id ? "1px solid #315D99" : "1px solid transparent", borderRadius: 8, background: productEditorStep === id ? "#ffffff" : "transparent", color: productEditorStep === id ? "#244F91" : "var(--color-text-secondary)", fontSize: 12, fontWeight: 800, cursor: "pointer", boxShadow: productEditorStep === id ? "0 1px 3px rgba(24,50,86,.09)" : "none" }}>{label}</button>)}
         </div>
