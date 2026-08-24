@@ -1398,7 +1398,8 @@ export default function VistaPedidos({
       boxSizing: "border-box",
     };
     const esMercadoPago = String(pedido?.pago?.metodo || "").toLowerCase().includes("mercado");
-    return <Modal title={`Editar pedido #${String(pedido.id).padStart(4, "0")}`} onClose={closeEditor} size={720} fullScreenMobile={isMobile}>
+    const editorDesktopPanelHeight = esMercadoPago ? "calc(88vh - 250px)" : "calc(88vh - 190px)";
+    return <Modal title={`Editar pedido #${String(pedido.id).padStart(4, "0")}`} onClose={closeEditor} size={1180} fullScreenMobile={isMobile}>
       <div style={{ display: "grid", gap: 14, minWidth: 0 }}>
         <div style={{ padding: "11px 12px", borderRadius: R, border: "1px solid #BFDBFE", background: "#EFF6FF", color: "#1E40AF", fontSize: 13, lineHeight: 1.45 }}>
           Quitá el producto agotado o reemplazalo por otro del menú. Las cantidades, precios y el total se actualizan antes de guardar. Podés editar hasta antes de despachar el pedido.
@@ -1407,6 +1408,8 @@ export default function VistaPedidos({
           Este pedido fue pagado con Mercado Pago. Editarlo no genera automáticamente un cobro adicional ni una devolución.
         </div>}
 
+        <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "minmax(0, 1.45fr) minmax(370px, .85fr)", gap: isMobile ? 14 : 16, minWidth: 0, alignItems: "start" }}>
+        <div style={{ minWidth: 0, height: isMobile ? "auto" : editorDesktopPanelHeight, overflowY: isMobile ? "visible" : "auto", overscrollBehavior: "contain", paddingRight: isMobile ? 0 : 4 }}>
         <section style={{ display: "grid", gap: 9 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
             <strong style={{ fontSize: 14 }}>Productos del pedido</strong>
@@ -1430,8 +1433,10 @@ export default function VistaPedidos({
             <div style={{ display: "flex", justifyContent: "space-between", gap: 10, color: "var(--color-text-secondary)", fontSize: 12 }}><span>{Array.isArray(item.ingredientes) && item.ingredientes.length ? `${item.ingredientes.length} ingredientes seleccionados` : "Sin personalización"}</span><strong style={{ color: "var(--color-text-primary)", whiteSpace: "nowrap" }}>$ {(Number(item.precio || 0) * Number(item.qty || 0)).toLocaleString("es-AR")}</strong></div>
           </article>)}
         </section>
+        </div>
 
-        <section ref={pedidoEditorCatalogRef} style={{ display: "grid", gap: 10, padding: isMobile ? 11 : 13, scrollMarginTop: 12, borderRadius: R, border: replaceTarget ? "1px solid #93C5FD" : "1px solid var(--color-border-secondary)", background: replaceTarget ? "#F5F9FF" : "var(--color-background-secondary)" }}>
+        <aside style={{ position: isMobile ? "static" : "sticky", top: 0, alignSelf: "start", height: isMobile ? "auto" : editorDesktopPanelHeight, minHeight: 0, display: "grid", gridTemplateRows: isMobile ? "auto" : "minmax(0, 1fr) auto auto", gap: 10 }}>
+        <section ref={pedidoEditorCatalogRef} style={{ display: "grid", gridTemplateRows: isMobile ? "auto" : "auto auto minmax(100px, 1fr) auto", gap: 10, minHeight: 0, overflow: "hidden", padding: isMobile ? 11 : 13, scrollMarginTop: 12, borderRadius: R, border: replaceTarget ? "1px solid #93C5FD" : "1px solid var(--color-border-secondary)", background: replaceTarget ? "#F5F9FF" : "var(--color-background-secondary)" }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
             <div>
               <strong style={{ fontSize: 14 }}>{replaceTarget ? `Reemplazar ${replaceTarget.nombre}` : "Agregar producto"}</strong>
@@ -1440,7 +1445,7 @@ export default function VistaPedidos({
             {replaceTarget && <Btn small onClick={() => setPedidoEditor((current) => current ? { ...current, replaceEditKey: null, addItemId: "", addUnidadId: "" } : current)}>Cancelar reemplazo</Btn>}
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "minmax(0, 1fr) 190px", gap: 8 }}>
+          <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "minmax(0, 1fr) 150px", gap: 8 }}>
             <label style={{ position: "relative", display: "block" }}>
               <span style={{ position: "absolute", left: 11, top: "50%", transform: "translateY(-50%)", color: "var(--color-text-tertiary)", display: "inline-flex", pointerEvents: "none" }}><IconSearch /></span>
               <input
@@ -1460,7 +1465,7 @@ export default function VistaPedidos({
             </select>
           </div>
 
-          <div role="listbox" aria-label="Productos encontrados" style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 7, maxHeight: isMobile ? 250 : 230, overflowY: "auto", overscrollBehavior: "contain", paddingRight: 2 }}>
+          <div role="listbox" aria-label="Productos encontrados" style={{ display: "grid", gridTemplateColumns: "1fr", alignContent: "start", gap: 7, minHeight: isMobile ? 0 : 100, maxHeight: isMobile ? 250 : "none", overflowY: "auto", overscrollBehavior: "contain", paddingRight: 2 }}>
             {catalogResults.map((menuItem) => {
               const selected = String(menuItem.id) === String(pedidoEditor.addItemId || "");
               const units = getManualItemUnidadesActivas(menuItem);
@@ -1487,9 +1492,9 @@ export default function VistaPedidos({
             {catalogResults.length === 0 && <div style={{ gridColumn: "1 / -1", padding: 18, border: "1px dashed var(--color-border-secondary)", borderRadius: R, textAlign: "center", color: "var(--color-text-secondary)", fontSize: 13 }}>No encontramos productos con esa búsqueda.</div>}
           </div>
 
-          {selectedCatalogItem && <div style={{ display: "grid", gridTemplateColumns: isMobile || selectedCatalogUnits.length <= 1 ? "1fr" : "minmax(0, 1fr) auto", gap: 8, alignItems: "end", paddingTop: 2 }}>
+          {selectedCatalogItem && <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 8, alignItems: "end", paddingTop: 2 }}>
             {selectedCatalogUnits.length > 1 ? <label style={{ display: "grid", gap: 5 }}><span style={{ fontSize: 11, color: "var(--color-text-secondary)", fontWeight: 700 }}>Variante</span><select aria-label="Variante del producto seleccionado" value={pedidoEditor.addUnidadId || ""} onChange={(event) => setPedidoEditor((current) => current ? { ...current, addUnidadId: event.target.value } : current)} style={fieldStyle}>{selectedCatalogUnits.map((unidad) => <option key={unidad.id} value={unidad.id}>{unidad.nombre} · $ {Number(unidad.precio || 0).toLocaleString("es-AR")}</option>)}</select></label> : <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Seleccionado: <strong style={{ color: "var(--color-text-primary)" }}>{displayValue(selectedCatalogItem.nombre, "Producto")}</strong></div>}
-            <Btn primary full={isMobile || selectedCatalogUnits.length <= 1} onClick={addPedidoEditItem}>{replaceTarget ? "Confirmar reemplazo" : "Agregar al pedido"}</Btn>
+            <Btn primary full onClick={addPedidoEditItem}>{replaceTarget ? "Confirmar reemplazo" : "Agregar al pedido"}</Btn>
           </div>}
         </section>
 
@@ -1503,6 +1508,8 @@ export default function VistaPedidos({
         <div style={{ position: isMobile ? "sticky" : "static", bottom: 0, zIndex: 2, display: "grid", gridTemplateColumns: isMobile ? "1fr" : "auto minmax(180px, 1fr)", gap: 8, padding: isMobile ? "10px 0 calc(4px + env(safe-area-inset-bottom))" : 0, background: "var(--color-background-primary)", boxShadow: isMobile ? "0 -8px 18px rgba(15,23,42,.08)" : "none" }}>
           <Btn full disabled={saving} onClick={closeEditor}>Cancelar</Btn>
           <Btn full primary disabled={saving || items.length === 0 || total <= 0} onClick={savePedidoEditor}>{saving ? "Guardando..." : "Guardar cambios"}</Btn>
+        </div>
+        </aside>
         </div>
       </div>
     </Modal>;
@@ -1734,7 +1741,8 @@ export default function VistaPedidos({
             </div>
           </div>
 
-          <div style={{ display: "grid", gap: 12, alignContent: "start", position: isMobile ? "static" : "sticky", top: 12 }}>
+          <div style={{ display: "grid", gridTemplateRows: isMobile ? "auto" : "minmax(0, 1fr) auto", gap: 10, alignContent: "start", position: isMobile ? "static" : "sticky", top: 0, height: isMobile ? "auto" : "calc(88vh - 105px)", minHeight: 0, overflow: isMobile ? "visible" : "hidden" }}>
+          <div style={{ display: "grid", gap: 12, alignContent: "start", minHeight: 0, overflowY: isMobile ? "visible" : "auto", overscrollBehavior: "contain", paddingRight: isMobile ? 0 : 3 }}>
           <div style={{ ...manualPanelStyle, padding: isMobile ? 12 : 14, display: "grid", gap: 10 }}>
             <div>
               <div style={manualSectionTitleStyle}>Datos</div>
@@ -1838,7 +1846,7 @@ export default function VistaPedidos({
               </div>
               <Chip c={manualItems.length ? "blue" : "gray"} small>{manualItems.length} items</Chip>
             </div>
-            <div style={{ border: "1px solid var(--color-border-secondary)", borderRadius: R, maxHeight: isMobile ? "28dvh" : 330, minHeight: isMobile ? 92 : undefined, overflowY: "auto", overscrollBehavior: "contain", background: "var(--color-background-secondary)" }}>
+            <div style={{ border: "1px solid var(--color-border-secondary)", borderRadius: R, height: isMobile ? "auto" : 220, maxHeight: isMobile ? "28dvh" : 220, minHeight: isMobile ? 92 : 140, overflowY: "auto", overscrollBehavior: "contain", background: "var(--color-background-secondary)" }}>
               {manualItems.length === 0 && <div style={{ padding: "22px 14px", fontSize: 13, color: "var(--color-text-secondary)", textAlign: "center" }}>Agrega productos desde la carta para armar el pedido.</div>}
               {manualItems.map((item) => {
                 const lineKey = String(item?.lineKey || item?.mergeKey || item?.itemId);
@@ -1890,13 +1898,14 @@ export default function VistaPedidos({
             <div style={{ padding: "9px 10px", borderRadius: R, background: "#EFF6FF", border: "1px solid #BFDBFE", color: "#1E40AF", fontSize: 12, lineHeight: 1.4 }}>
               “Agregar a pedidos” lo deja en la lista de activos, listo para <strong>Despachar</strong>.
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 8, position: isMobile ? "sticky" : "static", bottom: isMobile ? 0 : undefined, zIndex: isMobile ? 2 : undefined, paddingTop: isMobile ? 10 : 0, paddingBottom: isMobile ? "calc(4px + env(safe-area-inset-bottom))" : 0, background: isMobile ? "var(--color-background-primary)" : "transparent", boxShadow: isMobile ? "0 -8px 18px rgba(15, 23, 42, 0.08)" : "none" }}>
+          </div>
+          </div>
+            <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 8, position: isMobile ? "sticky" : "static", bottom: 0, zIndex: 2, paddingTop: 10, paddingBottom: isMobile ? "calc(4px + env(safe-area-inset-bottom))" : 0, background: "var(--color-background-primary)", borderTop: "1px solid var(--color-border-tertiary)", boxShadow: isMobile ? "0 -8px 18px rgba(15, 23, 42, 0.08)" : "0 -10px 20px rgba(15, 23, 42, 0.06)" }}>
               <Btn full onClick={closeManualModal}>Cancelar</Btn>
               <Btn full primary disabled={!canAddToActive} onClick={() => createManualPedido({ printAfterCreate: false, addToActive: true })}>Agregar a pedidos</Btn>
               <Btn full primary disabled={!canSave} onClick={() => createManualPedido({ printAfterCreate: false })}>Guardar en historial</Btn>
               <Btn full primary disabled={!canSave} onClick={() => createManualPedido({ printAfterCreate: true })}>Cobrar e imprimir</Btn>
             </div>
-          </div>
           </div>
         </div>
       </Modal>
