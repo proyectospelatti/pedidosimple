@@ -61,7 +61,6 @@ test('flujo de pedidos: detalle e intercambio de estado', async ({ page }) => {
   await page.getByRole('button', { name: /Agregar una unidad de/ }).first().click()
   await page.getByRole('button', { name: 'Guardar cambios' }).click()
   await expect(page.getByText('Pedido actualizado y total recalculado.')).toBeVisible()
-  await expect(page.getByText(/Pedido editado por el comercio/)).toBeAttached()
   await expect(page.getByRole('button', { name: 'Imprimir ticket' })).toBeVisible()
   await page.getByRole('button', { name: 'Cerrar', exact: true }).click()
 

@@ -251,7 +251,9 @@ export default function VistaPedidos({
   const [manualShowTempForm, setManualShowTempForm] = useState(false);
   const [busquedaFocus, setBusquedaFocus] = useState(false);
   const [editNotaInterna, setEditNotaInterna] = useState(null); // { pedidoId, notaId?, texto }
-  const [pedidoEditor, setPedidoEditor] = useState(null); // { pedido, items, adjustment, addItemId, saving }
+  const [pedidoEditor, setPedidoEditor] = useState(null); // { pedido, items, adjustment, catalogSearch, catalogCategory, addItemId, addUnidadId, replaceEditKey, saving }
+  const pedidoEditorCatalogRef = useRef(null);
+  const pedidoEditorSearchRef = useRef(null);
   const [deletingId, setDeletingId] = useState(null); // ID del pedido que se está eliminando
   const [rechazoDialog, setRechazoDialog] = useState(null); // { pedido, onRejected?, motivoCodigo, motivoOtroTexto }
 
@@ -1026,13 +1028,14 @@ export default function VistaPedidos({
     );
   }
 
-  const pedidoEditSubtotal = (items = []) => roundManualMoney(
+  const pedidoEditRawSubtotal = (items = []) => roundManualMoney(
     items.reduce((acc, item) => acc + (Math.max(0, Number(item?.precio || 0)) * Math.max(0, Math.floor(Number(item?.qty || 0)))), 0),
   );
+  const pedidoEditSubtotal = (items = []) => calcularManualSubtotal(items);
 
-  function buildPedidoEditItemFromMenu(item, { qty = 1, editKey } = {}) {
+  function buildPedidoEditItemFromMenu(item, { qty = 1, editKey, unidadId = null } = {}) {
     const unidades = getManualItemUnidadesActivas(item);
-    const unidad = unidades[0] || null;
+    const unidad = unidades.find((candidate) => String(candidate.id) === String(unidadId)) || unidades[0] || null;
     const ingredientesMenu = Array.isArray(item?.ingredientes) ? item.ingredientes : [];
     const maxIngredientes = parsePositiveIntSafe(item?.maxIngredientes);
     const minIngredientes = parsePositiveIntSafe(item?.minIngredientes);
@@ -1089,7 +1092,11 @@ export default function VistaPedidos({
       pedido,
       items,
       adjustment: roundManualMoney(Number(pedido.total || 0) - subtotalOriginal),
+      catalogSearch: "",
+      catalogCategory: "todas",
       addItemId: "",
+      addUnidadId: "",
+      replaceEditKey: null,
       saving: false,
     });
     setDetalle(null);
@@ -1109,16 +1116,34 @@ export default function VistaPedidos({
     } : current);
   }
 
-  function replacePedidoEditItem(editKey, menuItemId) {
+  function startPedidoEditReplacement(item) {
+    if (!item?._editKey) return;
+    setPedidoEditor((current) => current ? {
+      ...current,
+      replaceEditKey: item._editKey,
+      addItemId: "",
+      addUnidadId: "",
+      catalogSearch: "",
+    } : current);
+    globalThis.requestAnimationFrame?.(() => {
+      pedidoEditorCatalogRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+      globalThis.setTimeout?.(() => pedidoEditorSearchRef.current?.focus?.(), 180);
+    });
+  }
+
+  function replacePedidoEditItem(editKey, menuItemId, unidadId = null) {
     const menuItem = menuActivos.find((item) => String(item.id) === String(menuItemId));
     if (!menuItem) return;
     setPedidoEditor((current) => current ? {
       ...current,
       items: current.items.map((item) => (
         item._editKey === editKey
-          ? buildPedidoEditItemFromMenu(menuItem, { qty: item.qty, editKey })
+          ? buildPedidoEditItemFromMenu(menuItem, { qty: item.qty, editKey, unidadId })
           : item
       )),
+      replaceEditKey: null,
+      addItemId: "",
+      addUnidadId: "",
     } : current);
   }
 
@@ -1128,10 +1153,15 @@ export default function VistaPedidos({
       if (typeof notify === "function") notify("Elegí un producto para agregar.", "warning");
       return;
     }
+    if (pedidoEditor?.replaceEditKey) {
+      replacePedidoEditItem(pedidoEditor.replaceEditKey, menuItem.id, pedidoEditor.addUnidadId);
+      return;
+    }
     setPedidoEditor((current) => current ? {
       ...current,
       addItemId: "",
-      items: [...current.items, buildPedidoEditItemFromMenu(menuItem)],
+      addUnidadId: "",
+      items: [...current.items, buildPedidoEditItemFromMenu(menuItem, { unidadId: current.addUnidadId })],
     } : current);
   }
 
@@ -1157,17 +1187,13 @@ export default function VistaPedidos({
       return;
     }
     const now = new Date().toISOString();
-    const notasInternas = [
-      ...getNotasInternas(current.pedido),
-      { id: `n-${Date.now()}-edit`, texto: `Pedido editado por el comercio. Nuevo total: $ ${total.toLocaleString("es-AR")}.`, creadoAt: now },
-    ];
     const pagoActual = current.pedido?.pago && typeof current.pedido.pago === "object" ? current.pedido.pago : {};
     const montoCon = Number(pagoActual?.montoCon || 0);
     const pago = montoCon > 0
       ? { ...pagoActual, cambio: roundManualMoney(Math.max(0, montoCon - total)) }
       : pagoActual;
     setPedidoEditor((value) => value ? { ...value, saving: true } : value);
-    const changes = { items, total, pago, notasInternas, notaInterna: null, notaInternaAt: null };
+    const changes = { items, total, pago };
     let result;
     try {
       result = await onUpdatePedido(current.pedido.id, changes);
@@ -1186,7 +1212,7 @@ export default function VistaPedidos({
     if (typeof notify === "function") notify("Pedido actualizado y total recalculado.", "success");
   }
 
-  async function createManualPedido({ printAfterCreate }) {
+  async function createManualPedido({ printAfterCreate, addToActive = false }) {
     if (typeof onCreateManualPedido !== "function") {
       if (typeof notify === "function") notify("No se pudo crear el pedido manual en este panel.", "error");
       return;
@@ -1202,7 +1228,7 @@ export default function VistaPedidos({
       if (typeof notify === "function") notify("Agregá al menos un producto al pedido.", "warning");
       return;
     }
-    if (envioEsDelivery && !String(manualDeliveryUserId || "").trim()) {
+    if (!addToActive && envioEsDelivery && !String(manualDeliveryUserId || "").trim()) {
       if (typeof notify === "function") notify("Seleccioná un repartidor para pedidos con delivery.", "warning");
       return;
     }
@@ -1213,11 +1239,11 @@ export default function VistaPedidos({
     const pagoMetodo = String(manualPagoMetodo || "Efectivo");
     const pagoEsEfectivo = pagoMetodo.toLowerCase().includes("efectivo");
     const montoConNum = pagoEsEfectivo ? Number(manualMontoCon || 0) : 0;
-    const estadoInicial = envioEsDelivery ? "en_camino" : "entregado";
+    const estadoInicial = addToActive ? "listo" : (envioEsDelivery ? "en_camino" : "entregado");
     const pagoEstadoInicial = pagoEsEfectivo
-      ? (envioEsDelivery ? "pendiente_entrega" : "acreditado")
+      ? (addToActive || envioEsDelivery ? "pendiente_entrega" : "acreditado")
       : "acreditado";
-    if (pagoEsEfectivo && !envioEsRetiro && (!Number.isFinite(montoConNum) || montoConNum < total)) {
+    if (!addToActive && pagoEsEfectivo && !envioEsRetiro && (!Number.isFinite(montoConNum) || montoConNum < total)) {
       if (typeof notify === "function") notify("El monto con el que paga debe ser mayor o igual al total.", "warning");
       return;
     }
@@ -1283,12 +1309,12 @@ export default function VistaPedidos({
         tipo: String(manualEnvioTipo || "Retiro en local"),
         costo: envioCostoNum,
       },
-      deliveryUserId: envioEsDelivery ? (String(manualDeliveryUserId || "").trim() || null) : null,
+      deliveryUserId: !addToActive && envioEsDelivery ? (String(manualDeliveryUserId || "").trim() || null) : null,
       pago: {
         metodo: pagoMetodo,
         estado: pagoEstadoInicial,
-        montoCon: pagoEsEfectivo ? (envioEsRetiro ? total : montoConNum) : 0,
-        cambio: pagoEsEfectivo ? (envioEsRetiro ? 0 : Math.max(0, montoConNum - total)) : 0,
+        montoCon: pagoEsEfectivo ? (addToActive ? Math.max(0, montoConNum || 0) : (envioEsRetiro ? total : montoConNum)) : 0,
+        cambio: pagoEsEfectivo ? (addToActive || envioEsRetiro ? 0 : Math.max(0, montoConNum - total)) : 0,
       },
       total,
       fechaDia: getTodayDateKey(),
@@ -1305,7 +1331,11 @@ export default function VistaPedidos({
         return;
       }
       const today = getTodayDateKey();
-      if (envioEsDelivery) {
+      if (addToActive) {
+        setFiltro("activos");
+        setFiltroEstado("en_curso");
+        if (typeof notify === "function") notify("Pedido agregado a activos. El siguiente paso es Despachar.", "success");
+      } else if (envioEsDelivery) {
         setFiltro("activos");
         setFiltroEstado("todos");
         if (typeof notify === "function") notify("Pedido manual creado en activos y asignado al delivery.", "success");
@@ -1329,7 +1359,28 @@ export default function VistaPedidos({
     if (!pedidoEditor) return null;
     const { pedido, items, adjustment, saving } = pedidoEditor;
     const subtotal = pedidoEditSubtotal(items);
+    const subtotalSinPromociones = pedidoEditRawSubtotal(items);
+    const descuentoCombos = roundManualMoney(Math.max(0, subtotalSinPromociones - subtotal));
     const total = roundManualMoney(Math.max(0, subtotal + Number(adjustment || 0)));
+    const catalogSearchNormalized = normalizeTextSafe(pedidoEditor.catalogSearch || "");
+    const catalogCategories = Array.from(new Set(
+      menuActivos.map((item) => String(item?.cat || "Sin categoría").trim() || "Sin categoría"),
+    )).sort((a, b) => a.localeCompare(b, "es"));
+    const catalogResults = menuActivos
+      .filter((item) => {
+        const category = String(item?.cat || "Sin categoría").trim() || "Sin categoría";
+        if (pedidoEditor.catalogCategory !== "todas" && category !== pedidoEditor.catalogCategory) return false;
+        if (!catalogSearchNormalized) return true;
+        const variantes = getManualItemUnidadesActivas(item).map((unidad) => unidad.nombre).join(" ");
+        const searchable = normalizeTextSafe(`${item?.nombre || ""} ${category} ${item?.descripcion || ""} ${variantes}`);
+        return searchable.includes(catalogSearchNormalized);
+      })
+      .slice(0, 30);
+    const selectedCatalogItem = menuActivos.find((item) => String(item.id) === String(pedidoEditor.addItemId || "")) || null;
+    const selectedCatalogUnits = selectedCatalogItem ? getManualItemUnidadesActivas(selectedCatalogItem) : [];
+    const replaceTarget = pedidoEditor.replaceEditKey
+      ? items.find((item) => item._editKey === pedidoEditor.replaceEditKey) || null
+      : null;
     const closeEditor = () => {
       if (saving) return;
       setPedidoEditor(null);
@@ -1367,8 +1418,8 @@ export default function VistaPedidos({
               <label style={{ display: "grid", gap: 5, minWidth: 0 }}><span style={{ fontSize: 11, color: "var(--color-text-secondary)", fontWeight: 700 }}>Producto</span><input aria-label={`Nombre del producto ${index + 1}`} value={item.nombre || ""} onChange={(event) => updatePedidoEditItem(item._editKey, { nombre: event.target.value })} style={fieldStyle} /></label>
               <label style={{ display: "grid", gap: 5 }}><span style={{ fontSize: 11, color: "var(--color-text-secondary)", fontWeight: 700 }}>Precio unitario</span><input aria-label={`Precio del producto ${index + 1}`} type="number" min="0" step="1" value={Number(item.precio || 0)} onChange={(event) => updatePedidoEditItem(item._editKey, { precio: Math.max(0, Number(event.target.value || 0)) })} style={fieldStyle} /></label>
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "minmax(0, 1fr) auto auto", gap: 9, alignItems: "center" }}>
-              <label style={{ display: "grid", gap: 5, minWidth: 0 }}><span style={{ fontSize: 11, color: "var(--color-text-secondary)", fontWeight: 700 }}>Reemplazar por un producto disponible</span><select aria-label={`Reemplazar producto ${index + 1}`} value="" onChange={(event) => replacePedidoEditItem(item._editKey, event.target.value)} style={fieldStyle}><option value="">Elegir reemplazo...</option>{menuActivos.map((menuItem) => <option key={menuItem.id} value={menuItem.id}>{displayValue(menuItem.nombre, "Producto")}</option>)}</select></label>
+            <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "auto auto auto", gap: 9, alignItems: "center", justifyContent: isMobile ? "stretch" : "end" }}>
+              <Btn small full={isMobile} primary={pedidoEditor.replaceEditKey === item._editKey} onClick={() => startPedidoEditReplacement(item)}>Buscar reemplazo</Btn>
               <div style={{ display: "flex", alignItems: "center", justifyContent: isMobile ? "space-between" : "center", gap: 8 }}>
                 <button type="button" aria-label={`Quitar una unidad de ${item.nombre}`} onClick={() => updatePedidoEditItem(item._editKey, { qty: Math.max(1, Number(item.qty || 1) - 1) })} style={{ width: 42, height: 42, border: "1px solid var(--color-border-secondary)", borderRadius: R, background: "var(--color-background-primary)", color: "var(--color-text-primary)", fontSize: 20, cursor: "pointer" }}>−</button>
                 <strong aria-label={`Cantidad de ${item.nombre}`} style={{ minWidth: 28, textAlign: "center", fontVariantNumeric: "tabular-nums" }}>{item.qty}</strong>
@@ -1380,13 +1431,71 @@ export default function VistaPedidos({
           </article>)}
         </section>
 
-        <section style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "minmax(0, 1fr) auto", gap: 9, padding: 12, borderRadius: R, border: "1px solid var(--color-border-secondary)", background: "var(--color-background-secondary)" }}>
-          <label style={{ display: "grid", gap: 5 }}><span style={{ fontSize: 11, color: "var(--color-text-secondary)", fontWeight: 700 }}>Agregar otro producto</span><select aria-label="Producto para agregar al pedido" value={pedidoEditor.addItemId} onChange={(event) => setPedidoEditor((current) => current ? { ...current, addItemId: event.target.value } : current)} style={fieldStyle}><option value="">Elegir producto...</option>{menuActivos.map((item) => <option key={item.id} value={item.id}>{displayValue(item.nombre, "Producto")}</option>)}</select></label>
-          <Btn primary full={isMobile} disabled={!pedidoEditor.addItemId} onClick={addPedidoEditItem}>Agregar producto</Btn>
+        <section ref={pedidoEditorCatalogRef} style={{ display: "grid", gap: 10, padding: isMobile ? 11 : 13, scrollMarginTop: 12, borderRadius: R, border: replaceTarget ? "1px solid #93C5FD" : "1px solid var(--color-border-secondary)", background: replaceTarget ? "#F5F9FF" : "var(--color-background-secondary)" }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+            <div>
+              <strong style={{ fontSize: 14 }}>{replaceTarget ? `Reemplazar ${replaceTarget.nombre}` : "Agregar producto"}</strong>
+              <div style={{ marginTop: 2, fontSize: 12, color: "var(--color-text-secondary)" }}>Buscá por nombre, categoría o variante.</div>
+            </div>
+            {replaceTarget && <Btn small onClick={() => setPedidoEditor((current) => current ? { ...current, replaceEditKey: null, addItemId: "", addUnidadId: "" } : current)}>Cancelar reemplazo</Btn>}
+          </div>
+
+          <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "minmax(0, 1fr) 190px", gap: 8 }}>
+            <label style={{ position: "relative", display: "block" }}>
+              <span style={{ position: "absolute", left: 11, top: "50%", transform: "translateY(-50%)", color: "var(--color-text-tertiary)", display: "inline-flex", pointerEvents: "none" }}><IconSearch /></span>
+              <input
+                ref={pedidoEditorSearchRef}
+                autoFocus={Boolean(replaceTarget)}
+                aria-label="Buscar producto para agregar o reemplazar"
+                placeholder="Ej: empanada de carne, docena..."
+                value={pedidoEditor.catalogSearch || ""}
+                onChange={(event) => setPedidoEditor((current) => current ? { ...current, catalogSearch: event.target.value, addItemId: "", addUnidadId: "" } : current)}
+                style={{ ...fieldStyle, paddingLeft: 36, paddingRight: 36 }}
+              />
+              {pedidoEditor.catalogSearch && <button type="button" aria-label="Limpiar búsqueda" onClick={() => setPedidoEditor((current) => current ? { ...current, catalogSearch: "", addItemId: "", addUnidadId: "" } : current)} style={{ position: "absolute", right: 5, top: "50%", transform: "translateY(-50%)", width: 32, height: 32, border: "none", borderRadius: R, background: "transparent", color: "var(--color-text-secondary)", cursor: "pointer", display: "inline-flex", alignItems: "center", justifyContent: "center" }}><IconX /></button>}
+            </label>
+            <select aria-label="Filtrar productos por categoría" value={pedidoEditor.catalogCategory || "todas"} onChange={(event) => setPedidoEditor((current) => current ? { ...current, catalogCategory: event.target.value, addItemId: "", addUnidadId: "" } : current)} style={fieldStyle}>
+              <option value="todas">Todas las categorías</option>
+              {catalogCategories.map((category) => <option key={category} value={category}>{category}</option>)}
+            </select>
+          </div>
+
+          <div role="listbox" aria-label="Productos encontrados" style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 7, maxHeight: isMobile ? 250 : 230, overflowY: "auto", overscrollBehavior: "contain", paddingRight: 2 }}>
+            {catalogResults.map((menuItem) => {
+              const selected = String(menuItem.id) === String(pedidoEditor.addItemId || "");
+              const units = getManualItemUnidadesActivas(menuItem);
+              const price = units[0]?.precio || Number(menuItem?.precio || 0);
+              return <button
+                type="button"
+                role="option"
+                aria-selected={selected}
+                key={menuItem.id}
+                onClick={() => setPedidoEditor((current) => current ? {
+                  ...current,
+                  addItemId: String(menuItem.id),
+                  addUnidadId: units[0]?.id != null ? String(units[0].id) : "",
+                } : current)}
+                style={{ minHeight: 58, display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "center", gap: 9, padding: "9px 10px", borderRadius: R, border: selected ? "2px solid #3B6FD8" : "1px solid var(--color-border-secondary)", background: selected ? "#EFF6FF" : "var(--color-background-primary)", color: "var(--color-text-primary)", cursor: "pointer", textAlign: "left", font: "inherit" }}
+              >
+                <span style={{ minWidth: 0 }}>
+                  <span style={{ display: "block", fontSize: 13, fontWeight: 750, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{displayValue(menuItem.nombre, "Producto")}</span>
+                  <span style={{ display: "block", marginTop: 2, fontSize: 11, color: "var(--color-text-secondary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{displayValue(menuItem.cat, "Sin categoría")}{units.length > 1 ? ` · ${units.length} variantes` : ""}</span>
+                </span>
+                <strong style={{ fontSize: 12, whiteSpace: "nowrap" }}>{price > 0 ? `$ ${Number(price).toLocaleString("es-AR")}` : "Sin precio"}</strong>
+              </button>;
+            })}
+            {catalogResults.length === 0 && <div style={{ gridColumn: "1 / -1", padding: 18, border: "1px dashed var(--color-border-secondary)", borderRadius: R, textAlign: "center", color: "var(--color-text-secondary)", fontSize: 13 }}>No encontramos productos con esa búsqueda.</div>}
+          </div>
+
+          {selectedCatalogItem && <div style={{ display: "grid", gridTemplateColumns: isMobile || selectedCatalogUnits.length <= 1 ? "1fr" : "minmax(0, 1fr) auto", gap: 8, alignItems: "end", paddingTop: 2 }}>
+            {selectedCatalogUnits.length > 1 ? <label style={{ display: "grid", gap: 5 }}><span style={{ fontSize: 11, color: "var(--color-text-secondary)", fontWeight: 700 }}>Variante</span><select aria-label="Variante del producto seleccionado" value={pedidoEditor.addUnidadId || ""} onChange={(event) => setPedidoEditor((current) => current ? { ...current, addUnidadId: event.target.value } : current)} style={fieldStyle}>{selectedCatalogUnits.map((unidad) => <option key={unidad.id} value={unidad.id}>{unidad.nombre} · $ {Number(unidad.precio || 0).toLocaleString("es-AR")}</option>)}</select></label> : <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Seleccionado: <strong style={{ color: "var(--color-text-primary)" }}>{displayValue(selectedCatalogItem.nombre, "Producto")}</strong></div>}
+            <Btn primary full={isMobile || selectedCatalogUnits.length <= 1} onClick={addPedidoEditItem}>{replaceTarget ? "Confirmar reemplazo" : "Agregar al pedido"}</Btn>
+          </div>}
         </section>
 
         <section style={{ display: "grid", gap: 7, padding: 13, borderRadius: R, border: "1px solid var(--color-border-secondary)", background: "var(--color-background-primary)", fontSize: 13 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span style={{ color: "var(--color-text-secondary)" }}>Productos</span><span>$ {subtotal.toLocaleString("es-AR")}</span></div>
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span style={{ color: "var(--color-text-secondary)" }}>Productos</span><span>$ {subtotalSinPromociones.toLocaleString("es-AR")}</span></div>
+          {descuentoCombos > 0 && <div style={{ display: "flex", justifyContent: "space-between", gap: 12, color: "#17744C", fontWeight: 700 }}><span>Promoción por combo aplicada</span><span>− $ {descuentoCombos.toLocaleString("es-AR")}</span></div>}
           {Number(adjustment || 0) !== 0 && <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span style={{ color: "var(--color-text-secondary)" }}>{adjustment > 0 ? "Envío y otros cargos" : "Descuentos y ajustes"}</span><span>{adjustment > 0 ? "+ " : "− "}$ {Math.abs(adjustment).toLocaleString("es-AR")}</span></div>}
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, paddingTop: 9, borderTop: "1px solid var(--color-border-tertiary)" }}><strong>Total actualizado</strong><strong style={{ fontSize: 20 }}>$ {total.toLocaleString("es-AR")}</strong></div>
         </section>
@@ -1403,7 +1512,7 @@ export default function VistaPedidos({
     if (!assignDelivery) return null;
     const updating = isPedidoUpdating(assignDelivery.pedidoId);
     return (
-      <Modal title={assignDelivery.reasignando ? "Cambiar repartidor" : "Asignar repartidor"} onClose={() => setAssignDelivery(null)} size={400}>
+      <Modal title={assignDelivery.reasignando ? "Cambiar repartidor" : "Asignar repartidor"} onClose={() => setAssignDelivery(null)} size={400} zIndex={280}>
         <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 12 }}>
           {assignDelivery.reasignando ? "Elegí el nuevo repartidor para el pedido" : "Elegí quién va a entregar el pedido"} #{String(assignDelivery.pedidoId).padStart(4, "0")}.
         </div>
@@ -1482,6 +1591,7 @@ export default function VistaPedidos({
     const missingDeliveryUser = envioEsDelivery && !String(manualDeliveryUserId || "").trim();
     const missingDireccion = envioRequiereDireccion && !String(manualDireccion || "").trim();
     const canSave = manualItems.length > 0 && total > 0 && !invalidEfectivoVisible && !missingDeliveryUser && !missingDireccion && !creatingManualPedido;
+    const canAddToActive = manualItems.length > 0 && total > 0 && !invalidEfectivoVisible && !missingDireccion && !creatingManualPedido;
     const closeManualModal = () => {
       setShowManualPedido(false);
       resetManualPersonalizacion();
@@ -1691,7 +1801,7 @@ export default function VistaPedidos({
             )}
             {envioEsDelivery && (deliveryUsers || []).length === 0 && (
               <div style={{ fontSize: 12, color: "var(--color-text-danger)" }}>
-                No hay repartidores configurados para asignar este pedido.
+                No hay repartidores configurados. Podés agregarlo a pedidos y asignar uno más tarde al despachar.
               </div>
             )}
             <select value={manualPagoMetodo} onChange={(e) => setManualPagoMetodo(e.target.value)} style={{ width: "100%", boxSizing: "border-box", ...manualFieldStyle }}>
@@ -1773,16 +1883,18 @@ export default function VistaPedidos({
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}><span>Envío</span><strong>$ {formatManualMoney(envioCostoNum)}</strong></div>
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 18, paddingTop: 6, borderTop: "1px solid var(--color-border-tertiary)" }}><span>Total</span><strong>$ {formatManualMoney(total)}</strong></div>
               {invalidEfectivoVisible && <div style={{ fontSize: 12, color: "var(--color-text-danger)" }}>El monto con el que paga debe cubrir el total.</div>}
-              {missingDeliveryUser && <div style={{ fontSize: 12, color: "var(--color-text-danger)" }}>Seleccioná un repartidor para continuar con delivery.</div>}
+              {missingDeliveryUser && <div style={{ fontSize: 12, color: "#92400E" }}>Sin repartidor: podés agregarlo a pedidos y elegir uno cuando lo despaches.</div>}
               {missingDireccion && <div style={{ fontSize: 12, color: "var(--color-text-danger)" }}>Ingresa la direccion para continuar con delivery.</div>}
             </div>
 
+            <div style={{ padding: "9px 10px", borderRadius: R, background: "#EFF6FF", border: "1px solid #BFDBFE", color: "#1E40AF", fontSize: 12, lineHeight: 1.4 }}>
+              “Agregar a pedidos” lo deja en la lista de activos, listo para <strong>Despachar</strong>.
+            </div>
             <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 8, position: isMobile ? "sticky" : "static", bottom: isMobile ? 0 : undefined, zIndex: isMobile ? 2 : undefined, paddingTop: isMobile ? 10 : 0, paddingBottom: isMobile ? "calc(4px + env(safe-area-inset-bottom))" : 0, background: isMobile ? "var(--color-background-primary)" : "transparent", boxShadow: isMobile ? "0 -8px 18px rgba(15, 23, 42, 0.08)" : "none" }}>
               <Btn full onClick={closeManualModal}>Cancelar</Btn>
+              <Btn full primary disabled={!canAddToActive} onClick={() => createManualPedido({ printAfterCreate: false, addToActive: true })}>Agregar a pedidos</Btn>
               <Btn full primary disabled={!canSave} onClick={() => createManualPedido({ printAfterCreate: false })}>Guardar en historial</Btn>
-              <div style={{ gridColumn: isMobile ? "auto" : "1 / -1" }}>
-                <Btn full primary disabled={!canSave} onClick={() => createManualPedido({ printAfterCreate: true })}>Cobrar e imprimir</Btn>
-              </div>
+              <Btn full primary disabled={!canSave} onClick={() => createManualPedido({ printAfterCreate: true })}>Cobrar e imprimir</Btn>
             </div>
           </div>
           </div>
