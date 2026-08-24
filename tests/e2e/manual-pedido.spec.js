@@ -3,6 +3,47 @@ import { loginAsSuperAdmin, setupPizzeriaTestQA } from './helpers'
 
 const COMERCIO_NOMBRE = 'Pizzeria Test QA'
 
+async function abrirPedidoManualComoAdmin(page) {
+  await setupPizzeriaTestQA(page)
+  await loginAsSuperAdmin(page)
+  const comercioCard = page.getByText(COMERCIO_NOMBRE).locator('xpath=../..')
+  await comercioCard.getByRole('button', { name: 'Gestionar' }).click()
+  await page.getByRole('button', { name: /Pedido manual/i }).click()
+  return page.getByRole('dialog', { name: 'Pedido manual' })
+}
+
+test('pedido manual separa menú, items y formulario en escritorio y celular', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const pedidoDialog = await abrirPedidoManualComoAdmin(page)
+  await expect(pedidoDialog).toBeVisible()
+
+  const menuPanel = pedidoDialog.locator('.manual-order-menu')
+  const itemsPanel = pedidoDialog.locator('.manual-order-items')
+  const formPanel = pedidoDialog.locator('.manual-order-form')
+  const actionsPanel = pedidoDialog.locator('.manual-order-actions')
+  await expect(menuPanel.getByText('Menú', { exact: true })).toBeVisible()
+  await expect(itemsPanel.getByText('Items seleccionados', { exact: true })).toBeVisible()
+  await expect(formPanel.getByText('Formulario y acciones', { exact: true })).toBeVisible()
+
+  const [menuBox, itemsBox, formBox, actionsBox] = await Promise.all([
+    menuPanel.boundingBox(),
+    itemsPanel.boundingBox(),
+    formPanel.boundingBox(),
+    actionsPanel.boundingBox(),
+  ])
+  expect(menuBox.x).toBeLessThan(itemsBox.x)
+  expect(itemsBox.x).toBeLessThan(formBox.x)
+  expect(actionsBox.x).toBeGreaterThanOrEqual(formBox.x - 1)
+  expect(actionsBox.x + actionsBox.width).toBeLessThanOrEqual(formBox.x + formBox.width + 1)
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(() => pedidoDialog.locator('.manual-order-layout').evaluate((element) => getComputedStyle(element).gridTemplateColumns)).not.toContain(' ')
+  expect(await menuPanel.evaluate((element) => getComputedStyle(element).gridRowStart)).toBe('1')
+  expect(await itemsPanel.evaluate((element) => getComputedStyle(element).gridRowStart)).toBe('2')
+  expect(await formPanel.evaluate((element) => getComputedStyle(element).gridRowStart)).toBe('3')
+  expect(await actionsPanel.evaluate((element) => getComputedStyle(element).gridRowStart)).toBe('4')
+})
+
 test('comercio puede crear pedido manual y verlo en historial', async ({ page }) => {
   await setupPizzeriaTestQA(page)
   await loginAsSuperAdmin(page)

@@ -1648,12 +1648,12 @@ export default function VistaPedidos({
     const manualFieldStyle = isMobile ? { minHeight: 44 } : {};
 
     return <>
-      <Modal title="Pedido manual" onClose={closeManualModal} size={1480} maxHeight="94dvh" fullScreenMobile={isMobile}>
-        <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "minmax(0, 1.38fr) minmax(430px, .82fr)", gap: isMobile ? 14 : 20, alignItems: "start" }}>
-          <div style={{ ...manualPanelStyle, padding: isMobile ? 12 : 14, display: "grid", gap: 12 }}>
+      <Modal title="Pedido manual" onClose={closeManualModal} size={1600} maxHeight="94dvh" fullScreenMobile={isMobile}>
+        <div className="manual-order-layout">
+          <div className="manual-order-menu" style={{ ...manualPanelStyle, padding: isMobile ? 12 : 14, display: "grid", gap: 12 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
               <div>
-                <div style={manualSectionTitleStyle}>Carta</div>
+                <div style={manualSectionTitleStyle}>Menú</div>
                 <div style={{ fontSize: 20, fontWeight: 800, marginTop: 2 }}>Agregar productos</div>
               </div>
               <Chip c="gray" small>{menuFiltrado.length} visibles</Chip>
@@ -1748,12 +1748,12 @@ export default function VistaPedidos({
             </div>
           </div>
 
-          <div style={{ display: "grid", gridTemplateRows: isMobile ? "auto" : "minmax(0, 1fr) auto", gap: 10, alignContent: "start", position: isMobile ? "static" : "sticky", top: 0, height: isMobile ? "auto" : "calc(94dvh - 105px)", minHeight: 0, overflow: isMobile ? "visible" : "hidden" }}>
-          <div style={{ display: "grid", gap: 12, alignContent: "start", minHeight: 0, overflowY: isMobile ? "visible" : "auto", overscrollBehavior: "contain", paddingRight: isMobile ? 0 : 3 }}>
-          <div style={{ ...manualPanelStyle, padding: isMobile ? 12 : 14, display: "grid", gap: 10 }}>
+          <div className="manual-order-side">
+          <div className="manual-order-sections">
+          <div className="manual-order-form" style={{ ...manualPanelStyle, padding: isMobile ? 12 : 14, display: "grid", gap: 10, alignContent: "start" }}>
             <div>
-              <div style={manualSectionTitleStyle}>Datos</div>
-              <div style={{ fontSize: 18, fontWeight: 800, marginTop: 2 }}>Cliente y cobro</div>
+              <div style={manualSectionTitleStyle}>Formulario y acciones</div>
+              <div style={{ fontSize: 18, fontWeight: 800, marginTop: 2 }}>Cliente, entrega y cobro</div>
             </div>
             <input value={manualCliente} onChange={(e) => setManualCliente(e.target.value)} placeholder="Cliente (ej: Mostrador)" style={{ width: "100%", boxSizing: "border-box", ...manualFieldStyle }} />
             <input value={manualComentario} onChange={(e) => setManualComentario(e.target.value)} placeholder="Comentario (opcional)" style={{ width: "100%", boxSizing: "border-box", ...manualFieldStyle }} />
@@ -1845,15 +1845,15 @@ export default function VistaPedidos({
             )}
           </div>
 
-          <div style={{ ...manualPanelStyle, padding: isMobile ? 12 : 14, display: "grid", gap: 10, alignContent: "start" }}>
+          <div className="manual-order-items" style={{ ...manualPanelStyle, padding: isMobile ? 12 : 14, display: "grid", gap: 10, alignContent: "start", gridTemplateRows: isMobile ? "auto auto auto auto" : "auto minmax(140px, 1fr) auto auto" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
               <div>
-                <div style={manualSectionTitleStyle}>Pedido</div>
-                <div style={{ fontSize: 18, fontWeight: 800, marginTop: 2 }}>Items seleccionados</div>
+                <div style={manualSectionTitleStyle}>Items seleccionados</div>
+                <div style={{ fontSize: 18, fontWeight: 800, marginTop: 2 }}>Detalle del pedido</div>
               </div>
               <Chip c={manualItems.length ? "blue" : "gray"} small>{manualItems.length} items</Chip>
             </div>
-            <div style={{ border: "1px solid var(--color-border-secondary)", borderRadius: R, height: isMobile ? "auto" : 220, maxHeight: isMobile ? "28dvh" : 220, minHeight: isMobile ? 92 : 140, overflowY: "auto", overscrollBehavior: "contain", background: "var(--color-background-secondary)" }}>
+            <div style={{ border: "1px solid var(--color-border-secondary)", borderRadius: R, height: "auto", maxHeight: isMobile ? "28dvh" : "none", minHeight: isMobile ? 92 : 140, overflowY: "auto", overscrollBehavior: "contain", background: "var(--color-background-secondary)" }}>
               {manualItems.length === 0 && <div style={{ padding: "22px 14px", fontSize: 13, color: "var(--color-text-secondary)", textAlign: "center" }}>Agrega productos desde la carta para armar el pedido.</div>}
               {manualItems.map((item) => {
                 const lineKey = String(item?.lineKey || item?.mergeKey || item?.itemId);
@@ -1907,7 +1907,7 @@ export default function VistaPedidos({
             </div>
           </div>
           </div>
-            <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 8, position: isMobile ? "sticky" : "static", bottom: 0, zIndex: 2, paddingTop: 10, paddingBottom: isMobile ? "calc(4px + env(safe-area-inset-bottom))" : 0, background: "var(--color-background-primary)", borderTop: "1px solid var(--color-border-tertiary)", boxShadow: isMobile ? "0 -8px 18px rgba(15, 23, 42, 0.08)" : "0 -10px 20px rgba(15, 23, 42, 0.06)" }}>
+            <div className="manual-order-actions" style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 8, position: isMobile ? "sticky" : "static", bottom: 0, zIndex: 2, paddingTop: 10, paddingBottom: isMobile ? "calc(4px + env(safe-area-inset-bottom))" : 0, background: "var(--color-background-primary)", borderTop: "1px solid var(--color-border-tertiary)", boxShadow: isMobile ? "0 -8px 18px rgba(15, 23, 42, 0.08)" : "0 -10px 20px rgba(15, 23, 42, 0.06)" }}>
               <Btn full onClick={closeManualModal}>Cancelar</Btn>
               <Btn full primary disabled={!canAddToActive} onClick={() => createManualPedido({ printAfterCreate: false, addToActive: true })}>Agregar a pedidos</Btn>
               <Btn full primary disabled={!canSave} onClick={() => createManualPedido({ printAfterCreate: false })}>Guardar en historial</Btn>
