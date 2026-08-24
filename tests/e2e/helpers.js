@@ -38,6 +38,80 @@ async function asegurarEnvio(page, tipo, costo = '0') {
   await expect(envios).toHaveCount(enviosAntes + 1, { timeout: 6000 })
 }
 
+const COMERCIOS_STORAGE_KEY = 'delivery_admin_comercios_cache_v2'
+const PEDIDOS_STORAGE_KEY = 'delivery_admin_pedidos_cache_v2'
+const TRACKING_STORAGE_KEY = 'delivery_tracking_by_comercio_v1'
+
+export async function seedPedidoLocal(page, {
+  comercioSlug = 'pizzeria-test-qa',
+  clienteNombre = `Cliente QA ${Date.now()}`,
+  estado = 'pendiente',
+  setAsLastTracking = false,
+} = {}) {
+  return page.evaluate(({ comercioSlug, clienteNombre, estado, setAsLastTracking, comerciosKey, pedidosKey, trackingKey }) => {
+    const readArray = (key) => {
+      try {
+        const parsed = JSON.parse(window.localStorage.getItem(key) || '[]')
+        return Array.isArray(parsed) ? parsed : []
+      } catch {
+        return []
+      }
+    }
+    const comercios = readArray(comerciosKey)
+    const comercio = comercios.find((item) => String(item?.slug || '').toLowerCase() === comercioSlug.toLowerCase())
+    if (!comercio?.id) throw new Error(`No se encontró el comercio ${comercioSlug} para preparar el pedido E2E.`)
+
+    const createdAt = new Date().toISOString()
+    const pedidoId = Number(`${Date.now()}${Math.floor(Math.random() * 1000)}`)
+    const trackingToken = `qa-${Math.random().toString(16).slice(2, 10)}-${Date.now().toString(16)}`
+    const pedido = {
+      id: pedidoId,
+      trackingToken,
+      comercioId: comercio.id,
+      comercioNombre: comercio.nombre,
+      hora: createdAt,
+      createdAt,
+      fechaDia: createdAt.slice(0, 10),
+      estado,
+      origenPedido: 'cliente_menu',
+      cliente: {
+        nombre: clienteNombre,
+        telefono: '1122334455',
+        direccion: 'Calle QA 789',
+        comentario: '',
+      },
+      items: [{ id: `qa-item-${pedidoId}`, sourceItemId: 1, nombre: 'Pizza Mozzarella', qty: 1, precio: 5000 }],
+      envio: { id: 1, tipo: 'Delivery propio', costo: 500 },
+      pago: { id: 1, metodo: 'Efectivo', montoCon: 10000, cambio: 4500, estado: 'pendiente' },
+      subtotal: 5000,
+      total: 5500,
+    }
+    const pedidos = readArray(pedidosKey)
+    window.localStorage.setItem(pedidosKey, JSON.stringify([pedido, ...pedidos]))
+
+    if (setAsLastTracking) {
+      let tracking = {}
+      try {
+        tracking = JSON.parse(window.localStorage.getItem(trackingKey) || '{}') || {}
+      } catch {
+        tracking = {}
+      }
+      tracking[String(comercio.id)] = trackingToken
+      window.localStorage.setItem(trackingKey, JSON.stringify(tracking))
+    }
+
+    return { pedidoId, trackingToken, comercioId: comercio.id, clienteNombre }
+  }, {
+    comercioSlug,
+    clienteNombre,
+    estado,
+    setAsLastTracking,
+    comerciosKey: COMERCIOS_STORAGE_KEY,
+    pedidosKey: PEDIDOS_STORAGE_KEY,
+    trackingKey: TRACKING_STORAGE_KEY,
+  })
+}
+
 /** Garantiza que el comercio Pizzeria Test QA exista con menu, envios y pago listos. */
 export async function setupPizzeriaTestQA(page) {
   await loginAsSuperAdmin(page)

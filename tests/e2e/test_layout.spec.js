@@ -1,4 +1,4 @@
-import { test } from '@playwright/test'
+import { test, expect } from '@playwright/test'
 import { setupPizzeriaTestQA } from './helpers.js'
 import fs from 'fs'
 
@@ -17,16 +17,21 @@ test('Test features de layout de mesas', async ({ page }, testInfo) => {
   try {
     await setupPizzeriaTestQA(page)
 
-    await page.goto('/')
+    await page.goto('/login')
     await page.getByPlaceholder('Ej: parrilla').fill(PIZZERIA.usuario)
     await page.locator('input[type="password"]').fill(PIZZERIA.password)
     await page.getByRole('button', { name: 'Ingresar' }).click()
     await page.waitForLoadState('networkidle')
     await page.waitForTimeout(3000)
 
-    const mesasButton = page.locator('text=Mesas').first()
+    const mesasButton = page.getByRole('button', { name: 'Mesas', exact: true }).first()
     if (await mesasButton.isVisible()) {
+      const popupPromise = page.waitForEvent('popup')
       await mesasButton.click()
+      const mesasPage = await popupPromise
+      await expect(mesasPage).toHaveURL(/\/mesas$/)
+      await mesasPage.close()
+      await page.goto('/mesas')
     } else {
       await page.goto('/mesas')
     }

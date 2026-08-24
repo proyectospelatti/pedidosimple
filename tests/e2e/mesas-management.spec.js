@@ -62,8 +62,14 @@ async function seedMesas(page) {
 async function openMesasFromFirstCommerce(page) {
   await loginAsSuperAdmin(page)
   await page.getByRole('button', { name: 'Gestionar' }).first().click()
-  await expect(page.getByRole('button', { name: 'Mesas', exact: true })).toBeVisible()
-  await page.getByRole('button', { name: 'Mesas', exact: true }).click()
+  const mesasButton = page.getByRole('button', { name: 'Mesas', exact: true })
+  await expect(mesasButton).toBeVisible()
+  const popupPromise = page.waitForEvent('popup')
+  await mesasButton.click()
+  const mesasPage = await popupPromise
+  await expect(mesasPage).toHaveURL(/\/mesas$/)
+  await mesasPage.close()
+  await page.goto('/mesas')
   await expect(page).toHaveURL(/\/mesas$/)
   await expect(page.getByText('Mesas', { exact: true }).first()).toBeVisible()
 }
@@ -227,7 +233,12 @@ test('mesas y ayuda son accesibles desde celular', async ({ page }) => {
   await loginAsSuperAdmin(page)
   await page.getByRole('button', { name: 'Gestionar' }).first().click()
   await page.getByRole('button', { name: 'Acciones' }).click()
+  const popupPromise = page.waitForEvent('popup')
   await page.getByRole('button', { name: 'Mesas', exact: true }).click()
+  const mesasPage = await popupPromise
+  await expect(mesasPage).toHaveURL(/\/mesas$/)
+  await mesasPage.close()
+  await page.goto('/mesas')
 
   await expect(page).toHaveURL(/\/mesas$/)
   await expect(page.getByRole('button', { name: 'Plano', exact: true })).toBeVisible()

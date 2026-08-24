@@ -94,11 +94,12 @@ test('funcionan QR de menu y rechazo con motivo visible para cliente', async ({ 
 
   // 1) QR del menu en panel de comercio
   await abrirGestionComercio(page)
-  await page.getByRole('button', { name: /QR m/i }).click()
+  await page.getByRole('button', { name: 'Más', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'QR del menú', exact: true }).click()
   await expect(page.getByText(/QR del men/i)).toBeVisible({ timeout: 10000 })
   await expect(page.getByAltText(/QR men/i)).toBeVisible({ timeout: 15000 })
   await expect(page.getByRole('button', { name: /Descargar PNG/i })).toBeEnabled()
-  await expect(page.getByText('/menu/pizzeria-test-qa', { exact: true })).toBeVisible()
+  await expect(page.getByText(/\/menu\/pizzeria-test-qa$/)).toBeVisible()
   await page.getByRole('button', { name: /Copiar link/i }).click()
   await page.getByRole('button', { name: 'Cerrar', exact: true }).click()
 

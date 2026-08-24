@@ -4,7 +4,7 @@ import { setupPizzeriaTestQA } from './helpers.js'
 test('Test Editor Layout Fixes', async ({ page }) => {
   await setupPizzeriaTestQA(page)
 
-  await page.goto('/')
+  await page.goto('/login')
   await page.getByPlaceholder('Ej: parrilla').fill('pizzeria_test_qa')
   await page.locator('input[type="password"]').fill('test1234')
   await page.getByRole('button', { name: 'Ingresar' }).click()
@@ -13,7 +13,12 @@ test('Test Editor Layout Fixes', async ({ page }) => {
 
   const mesasButton = page.getByRole('button', { name: 'Mesas' }).first()
   if (await mesasButton.isVisible().catch(() => false)) {
+    const popupPromise = page.waitForEvent('popup')
     await mesasButton.click()
+    const mesasPage = await popupPromise
+    await expect(mesasPage).toHaveURL(/\/mesas$/)
+    await mesasPage.close()
+    await page.goto('/mesas')
   } else {
     await page.goto('/mesas')
   }
