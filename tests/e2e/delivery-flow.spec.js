@@ -6,8 +6,8 @@ test('flujo delivery: crear, editar y eliminar delivery en cualquier comercio', 
   await expect(page.getByRole('heading', { name: 'Comercios' })).toBeVisible({ timeout: 10000 })
 
   await page.getByRole('button', { name: 'Gestionar' }).first().click()
-  await page.getByRole('tab', { name: 'Edicion' }).click()
-  await page.getByRole('tab', { name: 'Opciones' }).click()
+  await page.getByRole('button', { name: 'Menú', exact: true }).click()
+  await page.getByRole('button', { name: /^Equipo/ }).click()
   await expect(page.getByText(/Usuarios repartidores/)).toBeVisible({ timeout: 5000 })
 
   const deliverySectionHeader = page.getByText(/^Usuarios repartidores/)
@@ -22,7 +22,7 @@ test('flujo delivery: crear, editar y eliminar delivery en cualquier comercio', 
   await page.getByPlaceholder('repetir').fill('test123456')
   await page.getByRole('button', { name: 'Guardar repartidor' }).click()
 
-  const deliveryCard = page.locator('div').filter({ hasText: deliveryName }).first()
+  const deliveryCard = page.getByText(deliveryName, { exact: true }).locator('..').locator('..')
   await expect(deliveryCard).toBeVisible({ timeout: 10000 })
 
   await deliveryCard.getByRole('button', { name: 'Editar' }).click()
@@ -30,10 +30,32 @@ test('flujo delivery: crear, editar y eliminar delivery en cualquier comercio', 
   await page.getByPlaceholder('Ej: Juan Pérez').fill(updatedName)
   await page.getByRole('button', { name: 'Guardar repartidor' }).click()
 
-  const updatedCard = page.locator('div').filter({ hasText: updatedName }).first()
+  const updatedCard = page.getByText(updatedName, { exact: true }).locator('..').locator('..')
   await expect(updatedCard).toBeVisible({ timeout: 10000 })
 
-  page.once('dialog', dialog => dialog.accept())
   await updatedCard.getByRole('button', { name: 'Eliminar' }).click()
-  await expect(page.locator('div').filter({ hasText: updatedName })).toHaveCount(0, { timeout: 10000 })
+  await expect(page.getByRole('heading', { name: 'Eliminar repartidor' })).toBeVisible()
+  await page.getByRole('button', { name: 'Eliminar repartidor' }).click()
+  await expect(page.getByText(updatedName, { exact: true })).toHaveCount(0, { timeout: 10000 })
+})
+
+test('flujo equipo: eliminar un mozo existente', async ({ page }) => {
+  const mozoName = `Mozo QA ${Date.now()}`
+  await page.addInitScript(({ name }) => {
+    window.localStorage.setItem('delivery_admin_users_v1', JSON.stringify([
+      { id: 'sa', role: 'superadmin', usuario: 'admin', password: 'admin123', nombre: 'Super Admin' },
+      { id: 'mz:999991', role: 'mozo', comercioId: 1, usuario: 'mozo-qa', password: 'test123456', nombre: name, activo: true },
+    ]))
+  }, { name: mozoName })
+  await loginAsSuperAdmin(page)
+  await page.getByRole('button', { name: 'Gestionar' }).first().click()
+  await page.getByRole('button', { name: 'Menú', exact: true }).click()
+  await page.getByRole('button', { name: /^Equipo/ }).click()
+
+  const mozoCard = page.getByText(mozoName, { exact: true }).locator('..').locator('..')
+  await expect(mozoCard).toBeVisible()
+  await mozoCard.getByRole('button', { name: 'Eliminar' }).click()
+  await expect(page.getByRole('heading', { name: 'Eliminar mozo' })).toBeVisible()
+  await page.getByRole('button', { name: 'Eliminar mozo' }).click()
+  await expect(page.getByText(mozoName, { exact: true })).toHaveCount(0)
 })

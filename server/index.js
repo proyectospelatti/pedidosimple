@@ -3342,6 +3342,29 @@ app.patch("/api/pedidos/:id", async (req, res) => {
     if (actor.role !== "superadmin" && Number(actor.comercioId) !== Number(current.comercioId)) return fail(res, 403, "No autorizado.");
     const expectedUpdatedAt = String(req.body?._expectedUpdatedAt || "").trim();
     const { _expectedUpdatedAt: ignoredExpectedUpdatedAt, ...requestedChanges } = req.body || {};
+    const editsOrderContent = Object.hasOwn(requestedChanges, "items") || Object.hasOwn(requestedChanges, "total");
+    if (editsOrderContent) {
+      const currentStatus = String(current?.estado || "").trim().toLowerCase();
+      if (["en_camino", "entregado", "rechazado"].includes(currentStatus) || current?.rechazado === true) {
+        return fail(res, 409, "No se puede editar un pedido despachado o cerrado.");
+      }
+      if (!Object.hasOwn(requestedChanges, "items") || !Object.hasOwn(requestedChanges, "total")) {
+        return fail(res, 400, "Para editar el pedido se deben enviar los productos y el total actualizado.");
+      }
+      if (!Array.isArray(requestedChanges.items) || requestedChanges.items.length === 0 || requestedChanges.items.length > 300) {
+        return fail(res, 400, "El pedido debe tener entre 1 y 300 productos.");
+      }
+      const invalidItem = requestedChanges.items.some((item) => {
+        const nombre = String(item?.nombre || "").trim();
+        const qty = Math.floor(Number(item?.qty || 0));
+        const precio = Number(item?.precio);
+        return !nombre || !Number.isFinite(qty) || qty <= 0 || qty > 999 || !Number.isFinite(precio) || precio < 0;
+      });
+      const requestedTotal = Number(requestedChanges.total);
+      if (invalidItem || !Number.isFinite(requestedTotal) || requestedTotal <= 0) {
+        return fail(res, 400, "Los productos, cantidades, precios o el total no son válidos.");
+      }
+    }
     if (expectedUpdatedAt && current.updatedAt) {
       const expectedMs = new Date(expectedUpdatedAt).getTime();
       const currentMs = new Date(current.updatedAt).getTime();

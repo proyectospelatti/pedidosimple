@@ -29,6 +29,9 @@ test('panel del comerciante prioriza operación y agrupa su configuración', asy
 
   await page.getByRole('button', { name: 'Activar edición' }).click()
   await expect(page.getByText('Edición activada')).toBeVisible()
+  await expect(page.getByRole('button', { name: /Producto activo\. Cambiar a producto pausado/ }).first()).toBeVisible()
+  await expect(page.getByRole('button', { name: /Visible en menú\. Cambiar a oculto del menú/ }).first()).toBeVisible()
+  await expect(page.getByRole('button', { name: /Con delivery\. Cambiar a sin delivery/ }).first()).toBeVisible()
 })
 
 test('panel del comerciante conserva acciones esenciales en celular', async ({ page }) => {
@@ -42,4 +45,35 @@ test('panel del comerciante conserva acciones esenciales en celular', async ({ p
   await page.getByRole('button', { name: 'Acciones' }).click()
   await expect(page.getByRole('button', { name: 'QR' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Configuración' })).toBeVisible()
+})
+
+test('reportes permite combinar filtros y recalcula el período', async ({ page }) => {
+  await loginAsSuperAdmin(page)
+  await page.getByRole('button', { name: 'Gestionar' }).first().click()
+  await page.getByRole('button', { name: 'Reportes' }).click()
+
+  await expect(page.getByText('Reportes de ventas y productos')).toBeVisible()
+  await expect(page.getByLabel('Resumen del reporte')).toBeVisible()
+  await page.getByLabel('Período del reporte').selectOption('7')
+  await page.getByLabel('Estado del pedido').selectOption('entregado')
+  await page.getByLabel('Tipo de entrega').selectOption('delivery')
+  await expect(page.getByText(/Período actual:.*Últimos 7 días/)).toBeVisible()
+
+  await page.getByLabel('Período del reporte').selectOption('custom')
+  await expect(page.getByLabel('Fecha inicial del reporte')).toBeVisible()
+  await expect(page.getByLabel('Fecha final del reporte')).toBeVisible()
+})
+
+test('Mesas abre en otra pestaña sin sacar al comercio de Pedidos', async ({ page }) => {
+  await loginAsSuperAdmin(page)
+  await page.getByRole('button', { name: 'Gestionar' }).first().click()
+  await expect(page.getByRole('heading', { name: 'Pedidos' })).toBeVisible()
+
+  const popupPromise = page.waitForEvent('popup')
+  await page.getByRole('button', { name: 'Mesas', exact: true }).click()
+  const mesasPage = await popupPromise
+  await mesasPage.waitForLoadState('domcontentloaded')
+  await expect(mesasPage).toHaveURL(/\/mesas$/)
+  await expect(page.getByRole('heading', { name: 'Pedidos' })).toBeVisible()
+  await mesasPage.close()
 })

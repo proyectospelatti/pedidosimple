@@ -2362,6 +2362,30 @@ function Btn({ onClick, children, small, danger, ghost, primary, full, disabled,
   return <SecondaryButton {...buttonProps} onClick={onClick} small={small} full={full} disabled={disabled}>{children}</SecondaryButton>;
 }
 
+function QuickStateButton({ active, activeLabel, inactiveLabel, onClick, activeTone = "green", inactiveTone = "gray" }) {
+  const palettes = {
+    green: { border: "#B7D9C3", background: "#EDF8F1", color: "#176437", dot: "#1D9E75" },
+    blue: { border: "#B8CCE8", background: "#EFF5FD", color: "#315D99", dot: "#3F6FB5" },
+    amber: { border: "#E8D1A8", background: "#FFF6E9", color: "#7A520D", dot: "#D58A0A" },
+    red: { border: "#E9B9B5", background: "#FFF1EF", color: "#9E342E", dot: "#D84B43" },
+    gray: { border: "#D0D7E2", background: "#F7F9FC", color: "#526071", dot: "#8A97A8" },
+  };
+  const palette = palettes[active ? activeTone : inactiveTone] || palettes.gray;
+  const label = active ? activeLabel : inactiveLabel;
+  const nextLabel = active ? inactiveLabel : activeLabel;
+  return <button
+    type="button"
+    aria-pressed={Boolean(active)}
+    aria-label={`${label}. Cambiar a ${nextLabel.toLowerCase()}`}
+    title={`Estado actual: ${label}. Tocá para cambiar a ${nextLabel.toLowerCase()}.`}
+    onClick={onClick}
+    style={{ minHeight: 32, display: "inline-flex", alignItems: "center", gap: 6, padding: "0 10px", border: `1px solid ${palette.border}`, borderRadius: 9, background: palette.background, color: palette.color, fontSize: 11, fontWeight: 850, lineHeight: 1.15, cursor: "pointer", whiteSpace: "nowrap" }}
+  >
+    <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: 99, background: palette.dot, flexShrink: 0 }} />
+    {label}
+  </button>;
+}
+
 function ConnectionSyncBanner({ online, pendingCount, state, onRetry }) {
   if (online && pendingCount === 0 && state !== "syncing") return null;
   const syncing = state === "syncing";
@@ -2601,7 +2625,7 @@ function Modal({ title, onClose, children, size, fullScreenMobile = false }) {
   const fullScreen = Boolean(fullScreenMobile);
   return <div style={{ position: "fixed", inset: 0, zIndex: 200, display: "flex", alignItems: fullScreen ? "stretch" : "center", justifyContent: "center", padding: fullScreen ? 0 : 16, background: "rgba(0,0,0,.4)", backdropFilter: "blur(4px)" }}>
     <div role="dialog" aria-modal="true" aria-label={String(title || "Ventana")} style={{ background: "var(--color-background-primary)", borderRadius: fullScreen ? 0 : 20, border: fullScreen ? "none" : "0.5px solid var(--color-border-secondary)", width: "100%", maxWidth: fullScreen ? "none" : (size || 460), height: fullScreen ? "100dvh" : "auto", maxHeight: fullScreen ? "100dvh" : "88vh", display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: fullScreen ? "none" : "0 20px 60px rgba(0,0,0,0.16), 0 4px 16px rgba(0,0,0,0.08)" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: fullScreen ? "14px 16px" : "17px 22px 16px", borderBottom: "0.5px solid var(--color-border-tertiary)" }}><h2 style={{ margin: 0, fontWeight: 700, fontSize: 16 }}>{title}</h2><button aria-label="Cerrar" onClick={onClose} style={{ background: "var(--color-background-secondary)", border: "1px solid var(--color-border-tertiary)", width: 36, height: 36, borderRadius: 8, cursor: "pointer", color: "var(--color-text-secondary)", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center" }}>×</button></div>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: fullScreen ? "calc(12px + env(safe-area-inset-top)) 16px 12px" : "17px 22px 16px", borderBottom: "0.5px solid var(--color-border-tertiary)", flexShrink: 0 }}><h2 style={{ margin: 0, minWidth: 0, overflowWrap: "anywhere", lineHeight: 1.25, fontWeight: 700, fontSize: fullScreen ? 15 : 16 }}>{title}</h2><button aria-label="Cerrar" onClick={onClose} style={{ background: "var(--color-background-secondary)", border: "1px solid var(--color-border-tertiary)", width: 40, height: 40, flex: "0 0 40px", borderRadius: 8, cursor: "pointer", color: "var(--color-text-secondary)", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center" }}>×</button></div>
       <div style={{ overflowY: "auto", overflowX: "hidden", flex: 1, display: "flex", flexDirection: "column" }}><div style={{ padding: fullScreen ? "16px 16px calc(24px + env(safe-area-inset-bottom))" : "20px 22px", display: "flex", flexDirection: "column", gap: 16, flex: 1 }}>{children}</div></div>
     </div>
   </div>;
@@ -3013,7 +3037,7 @@ function AIAgent({ comercio, onUpdateComercio, onClose }) {
   </Modal>;
 }
 
-function DeliveryUserCard({ comercioId, comercioSlug, users, setUsers, notify }) {
+function DeliveryUserCard({ comercioId, comercioSlug, users, setUsers, notify, askConfirm }) {
   const deliveryUsers = users.filter(u =>
     (Number(u.comercioId) === Number(comercioId) && u.role === "delivery") ||
     (String(u.usuario || "").startsWith("d.") && Number(u.comercioId) === Number(comercioId))
@@ -3112,10 +3136,21 @@ function DeliveryUserCard({ comercioId, comercioSlug, users, setUsers, notify })
           const { error } = await deletePanelUserById(targetId);
           if (error) {
             console.error("Error eliminando repartidor en backend:", error);
-            notify("No se pudo eliminar de la nube. Se elimino localmente.", "warning");
+            if (!canUseDb()) {
+              setUsers(prev => prev.filter(x => String(x.id) !== String(targetId)));
+              notify("Repartidor eliminado", "success");
+              return;
+            }
+            notify(error.message || "No se pudo eliminar el repartidor.", "error");
+            return;
           }
 
-          setUsers(prev => prev.filter(x => x.id !== targetId));
+          const usersRes = await fetchPanelUsers();
+          if (!usersRes.error && Array.isArray(usersRes.data)) {
+            setUsers(usersRes.data);
+          } else {
+            setUsers(prev => prev.filter(x => String(x.id) !== String(targetId)));
+          }
           notify("Repartidor eliminado", "success");
         } catch (e) {
           console.error("Error eliminando repartidor:", e);
@@ -3179,7 +3214,7 @@ function DeliveryUserCard({ comercioId, comercioSlug, users, setUsers, notify })
     )}
   </div>;
 }
-function MozoUserCard({ comercioId, comercioSlug, users, setUsers, notify }) {
+function MozoUserCard({ comercioId, comercioSlug, users, setUsers, notify, askConfirm }) {
   const mozoUsers = users.filter(u =>
     normalizePanelRole(u?.role) === "mozo" &&
     Number(u?.comercioId) === Number(comercioId)
@@ -3309,10 +3344,20 @@ function MozoUserCard({ comercioId, comercioSlug, users, setUsers, notify }) {
           const { error } = await deletePanelUserById(targetId);
           if (error) {
             console.error("Error eliminando mozo:", error);
+            if (!canUseDb()) {
+              setUsers(prev => prev.filter(x => String(x.id) !== String(targetId)));
+              notify("Mozo eliminado", "success");
+              return;
+            }
             notify(error.message || "No se pudo eliminar el mozo.", "error");
             return;
           }
-          setUsers(prev => prev.filter(x => x.id !== targetId));
+          const usersRes = await fetchPanelUsers();
+          if (!usersRes.error && Array.isArray(usersRes.data)) {
+            setUsers(usersRes.data);
+          } else {
+            setUsers(prev => prev.filter(x => String(x.id) !== String(targetId)));
+          }
           notify("Mozo eliminado", "success");
         } catch (error) {
           console.error("Error eliminando mozo:", error);
@@ -4484,6 +4529,7 @@ export default function App() {
   const [lastEditedMenuCategory, setLastEditedMenuCategory] = useState("");
   const [menuItemFilter, setMenuItemFilter] = useState("all");
   const [menuCompactMode, setMenuCompactMode] = useState(false);
+  const [reportFilters, setReportFilters] = useState({ period: "30", from: "", to: "", status: "valid", shipping: "all", payment: "all" });
   const [mobileAdminMenuOpen, setMobileAdminMenuOpen] = useState(false);
   const [panelMoreOpen, setPanelMoreOpen] = useState(false);
   const [selectedMenuItems, setSelectedMenuItems] = useState(() => new Set());
@@ -6668,7 +6714,7 @@ export default function App() {
         });
         if (error) {
           notify(`No se pudo rechazar el pedido: ${error.message || error}`, "error");
-          return;
+          return { ok: false, error };
         }
         const patch = {
           estado: "rechazado",
@@ -6698,7 +6744,7 @@ export default function App() {
         } else {
           notify("Pedido rechazado.", "success");
         }
-        return;
+        return { ok: true, data };
       }
       if (esRechazo && dbEnabled && dbReady && !panelAdminAuth) {
         const pedidoActual = pedidos.find(x => x.id === id);
@@ -6733,12 +6779,14 @@ export default function App() {
         } else {
           notify("No se pudo actualizar el pedido en la base de datos.", "error");
         }
+        return { ok: false, error: result.error };
       } else {
         setPedidos(prev => prev.map(x => (
           x.id === id
             ? normalizePedidoModel({ ...x, pendingSync: result.localOnly === true })
             : x
         )));
+        return { ok: true, data: result.data, localOnly: result.localOnly === true };
       }
     } finally {
       pedidoUpdateInFlightRef.current -= 1;
@@ -7217,14 +7265,18 @@ export default function App() {
       openMerchantAccount();
       return;
     }
-    setAppView("mesas");
-    if (typeof window !== "undefined" && window.location.pathname !== "/mesas") {
-      window.history.pushState({}, "", "/mesas");
-    }
-    setIsMozoRoute(false);
-    setIsMesasRoute(true);
     setMobileAdminMenuOpen(false);
     setPanelMoreOpen(false);
+    if (typeof window !== "undefined") {
+      // El navegador copia sessionStorage al crear la pestaña. Luego cortamos
+      // la referencia con el panel para que ambas ventanas queden aisladas.
+      const mesasWindow = window.open("/mesas", "_blank");
+      if (mesasWindow) {
+        try { mesasWindow.opener = null; } catch { /* navegador sin soporte */ }
+      } else {
+        notify("El navegador bloqueó la pestaña de Mesas. Habilitá las ventanas emergentes para este sitio.", "warning");
+      }
+    }
   }
 
   async function processTicketLogoFile(file) {
@@ -9522,8 +9574,52 @@ export default function App() {
   const pedidosEnDelivery = pedidosActivos.filter(p => normalizePedidoEstado(p?.estado) === "en_camino");
   const pedidosHoy = pedidosComercio.filter(p => toLocalDateKey(p?.createdAt || p?.hora) === toLocalDateKey(new Date()));
   const totalHoy = pedidosHoy.filter(p => !isPedidoRechazado(p)).reduce((total, p) => total + (Number(p?.total) || 0), 0);
+  const getReportShippingKey = (pedido) => {
+    const tipo = normalizeText(pedido?.envio?.tipo || pedido?.envio?.metodo || "");
+    if (tipo.includes("retiro") || tipo.includes("local")) return "pickup";
+    if (tipo.includes("mesa") || tipo.includes("salon")) return "tables";
+    if (tipo.includes("delivery") || tipo.includes("envio")) return "delivery";
+    return "other";
+  };
+  const getReportPaymentKey = (pedido) => normalizeText(pedido?.pago?.metodo || pedido?.pago?.tipo || "sin especificar") || "sin especificar";
+  const reportPaymentOptions = [...new Map(pedidosComercio.map((pedido) => {
+    const key = getReportPaymentKey(pedido);
+    const label = String(pedido?.pago?.metodo || pedido?.pago?.tipo || "Sin especificar").trim() || "Sin especificar";
+    return [key, label];
+  })).entries()].sort((a, b) => a[1].localeCompare(b[1], "es"));
+  const reportToday = new Date();
+  const reportPeriodDays = Number(reportFilters.period || 0);
+  let reportFromKey = "";
+  let reportToKey = "";
+  if (reportFilters.period === "custom") {
+    reportFromKey = String(reportFilters.from || "");
+    reportToKey = String(reportFilters.to || "");
+    if (reportFromKey && reportToKey && reportFromKey > reportToKey) {
+      [reportFromKey, reportToKey] = [reportToKey, reportFromKey];
+    }
+  } else if (reportPeriodDays > 0) {
+    const reportStart = new Date(reportToday.getFullYear(), reportToday.getMonth(), reportToday.getDate());
+    reportStart.setDate(reportStart.getDate() - (reportPeriodDays - 1));
+    reportFromKey = toLocalDateKey(reportStart);
+    reportToKey = toLocalDateKey(reportToday);
+  }
+  const pedidosReporte = pedidosComercio.filter((pedido) => {
+    const dateKey = toLocalDateKey(pedido?.createdAt || pedido?.hora);
+    if (reportFromKey && (!dateKey || dateKey < reportFromKey)) return false;
+    if (reportToKey && (!dateKey || dateKey > reportToKey)) return false;
+    if (reportFilters.status === "valid" && isPedidoRechazado(pedido)) return false;
+    if (reportFilters.status !== "all" && reportFilters.status !== "valid" && normalizePedidoEstado(pedido?.estado) !== reportFilters.status) return false;
+    if (reportFilters.shipping !== "all" && getReportShippingKey(pedido) !== reportFilters.shipping) return false;
+    if (reportFilters.payment !== "all" && getReportPaymentKey(pedido) !== reportFilters.payment) return false;
+    return true;
+  });
+  const pedidosVentaReporte = pedidosReporte.filter((pedido) => !isPedidoRechazado(pedido));
+  const reportPeriodLabel = reportFilters.period === "custom"
+    ? (reportFromKey || reportToKey ? `${reportFromKey || "inicio"} a ${reportToKey || "hoy"}` : "Período personalizado")
+    : reportFilters.period === "all"
+      ? "Todo el historial"
+      : reportPeriodDays === 1 ? "Hoy" : `Últimos ${reportPeriodDays} días`;
   const reporteProductos = (() => {
-    const desde = Date.now() - (30 * 24 * 60 * 60 * 1000);
     const registros = new Map();
     const getProductKey = (item) => {
       const itemId = Number(item?.itemId || item?.id || 0);
@@ -9535,7 +9631,7 @@ export default function App() {
       if (!key || key === "nombre:") return;
       registros.set(key, { key, nombre: String(item?.nombre || "Producto sin nombre"), unidades: 0, ventas: 0, pedidos: 0, enMenu: true });
     });
-    pedidosComercio.filter((pedido) => !isPedidoRechazado(pedido) && new Date(pedido?.createdAt || pedido?.hora || 0).getTime() >= desde).forEach((pedido) => {
+    pedidosVentaReporte.forEach((pedido) => {
       const vistosEnPedido = new Set();
       (Array.isArray(pedido?.items) ? pedido.items : []).forEach((item) => {
         const key = getProductKey(item);
@@ -9551,8 +9647,14 @@ export default function App() {
     });
     const todos = [...registros.values()];
     const vendidos = todos.filter((producto) => producto.unidades > 0);
+    const ventasTotales = pedidosVentaReporte.reduce((total, pedido) => total + Math.max(0, Number(pedido?.total || 0)), 0);
+    const unidadesTotales = vendidos.reduce((total, producto) => total + producto.unidades, 0);
     return {
-      totalPedidos: pedidosComercio.filter((pedido) => !isPedidoRechazado(pedido) && new Date(pedido?.createdAt || pedido?.hora || 0).getTime() >= desde).length,
+      totalPedidos: pedidosVentaReporte.length,
+      totalFiltrados: pedidosReporte.length,
+      ventasTotales,
+      ticketPromedio: pedidosVentaReporte.length > 0 ? ventasTotales / pedidosVentaReporte.length : 0,
+      unidadesTotales,
       top: [...vendidos].sort((a, b) => b.unidades - a.unidades || b.ventas - a.ventas).slice(0, 5),
       bajoMovimiento: [...vendidos].sort((a, b) => a.unidades - b.unidades || a.ventas - b.ventas).slice(0, 5),
       sinMovimiento: todos.filter((producto) => producto.enMenu && producto.unidades === 0).slice(0, 8),
@@ -10255,39 +10357,18 @@ export default function App() {
                         {!menuCompactMode && item.ingredientes.length > 0 && <div style={{ marginTop: 4, display: "flex", gap: 4, flexWrap: "wrap" }}>{item.ingredientes.slice(0, 3).map(g => <Chip key={g.id} c={g.on ? "gray" : "red"} small>{g.nombre}{Number(g.extra || 0) > 0 ? ` (+ $ ${Number(g.extra || 0).toLocaleString("es-AR")})` : ""}</Chip>)}{item.ingredientes.length > 3 && <Chip c="gray" small>+{item.ingredientes.length - 3}</Chip>}</div>}
                       </div>
                       <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0, alignSelf: isMobile ? "flex-end" : "center", flexWrap: "wrap", justifyContent: "flex-end" }}>
-                        {!item.on && <Chip c="red" small>Off</Chip>}
-                        {item.disponibleEnApp === false && <Chip c="gray" small>Sin app</Chip>}
-                        {item.disponibleParaDelivery === false && <Chip c="amber" small>Sin delivery</Chip>}
-                        {item.menuDelDia === true && <Chip c="blue" small>Del dia</Chip>}
+                        {!menuEditMode && item.on === false && <Chip c="red" small>Producto pausado</Chip>}
+                        {!menuEditMode && item.disponibleEnApp === false && <Chip c="gray" small>Oculto del menú</Chip>}
+                        {!menuEditMode && item.disponibleParaDelivery === false && <Chip c="amber" small>Sin delivery</Chip>}
+                        {!menuEditMode && item.menuDelDia === true && <Chip c="blue" small>Menú del día</Chip>}
                         {String(item.etiqueta || "").trim() && <Chip c="purple" small>Promo</Chip>}
-                        {missingImage && <Chip c="gray" small>Sin imagen</Chip>}
-                        {missingPrice && <Chip c="red" small>Sin precio</Chip>}
-                        {menuEditMode && <button
-                          type="button"
-                          title="Marcar como menu del dia"
-                          onClick={() => updItem(item.id, i => ({ ...i, menuDelDia: i.menuDelDia !== true }))}
-                          style={{ border: item.menuDelDia === true ? "1px solid #9eb7dc" : "1px solid #d0d7e2", background: item.menuDelDia === true ? "#edf4ff" : "#f8fafc", color: item.menuDelDia === true ? "#315D99" : "#526071", borderRadius: 8, minHeight: 28, padding: "0 9px", fontSize: 11, fontWeight: 800, cursor: "pointer" }}
-                        >
-                          Dia {item.menuDelDia === true ? "on" : "off"}
-                        </button>}
-                        {menuEditMode && <button
-                          type="button"
-                          title="Cambiar visibilidad en app"
-                          onClick={() => updItem(item.id, i => ({ ...i, disponibleEnApp: i.disponibleEnApp === false }))}
-                          style={{ border: item.disponibleEnApp === false ? "1px solid #b7b7b0" : "1px solid #b7d9c3", background: item.disponibleEnApp === false ? "#f1f1ef" : "#edf8f1", color: item.disponibleEnApp === false ? "#474744" : "#1a6937", borderRadius: 8, minHeight: 28, padding: "0 9px", fontSize: 11, fontWeight: 800, cursor: "pointer" }}
-                        >
-                          App {item.disponibleEnApp === false ? "off" : "on"}
-                        </button>}
-                        {menuEditMode && <button
-                          type="button"
-                          title="Cambiar disponibilidad para delivery"
-                          onClick={() => updItem(item.id, i => ({ ...i, disponibleParaDelivery: i.disponibleParaDelivery === false }))}
-                          style={{ border: item.disponibleParaDelivery === false ? "1px solid #e8d1a8" : "1px solid #b7d9c3", background: item.disponibleParaDelivery === false ? "#fff6e9" : "#edf8f1", color: item.disponibleParaDelivery === false ? "#7a520d" : "#1a6937", borderRadius: 8, minHeight: 28, padding: "0 9px", fontSize: 11, fontWeight: 800, cursor: "pointer" }}
-                        >
-                          Delivery {item.disponibleParaDelivery === false ? "off" : "on"}
-                        </button>}
-                        <IconBtn onClick={() => setExpandedItem(expanded ? null : item.id)}><svg width="14" height="14" viewBox="0 0 12 12" fill="none" style={{ transition: "transform .2s", transform: expanded ? "rotate(180deg)" : "rotate(0)" }}><path d="M2 4l4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg></IconBtn>
-                        <Toggle val={item.on} onChange={v => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } updItem(item.id, i => ({ ...i, on: v })); }} size={20} />
+                        {missingImage && <Chip c="amber" small>Falta imagen</Chip>}
+                        {missingPrice && <Chip c="red" small>Falta precio</Chip>}
+                        {menuEditMode && <QuickStateButton active={item.on !== false} activeLabel="Producto activo" inactiveLabel="Producto pausado" inactiveTone="red" onClick={() => updItem(item.id, i => ({ ...i, on: i.on === false }))} />}
+                        {menuEditMode && <QuickStateButton active={item.menuDelDia === true} activeLabel="Menú del día" inactiveLabel="No es del día" activeTone="blue" onClick={() => updItem(item.id, i => ({ ...i, menuDelDia: i.menuDelDia !== true }))} />}
+                        {menuEditMode && <QuickStateButton active={item.disponibleEnApp !== false} activeLabel="Visible en menú" inactiveLabel="Oculto del menú" onClick={() => updItem(item.id, i => ({ ...i, disponibleEnApp: i.disponibleEnApp === false }))} />}
+                        {menuEditMode && <QuickStateButton active={item.disponibleParaDelivery !== false} activeLabel="Con delivery" inactiveLabel="Sin delivery" inactiveTone="amber" onClick={() => updItem(item.id, i => ({ ...i, disponibleParaDelivery: i.disponibleParaDelivery === false }))} />}
+                        <IconBtn title={expanded ? "Ocultar ingredientes y opciones" : "Ver ingredientes y opciones"} onClick={() => setExpandedItem(expanded ? null : item.id)}><svg width="14" height="14" viewBox="0 0 12 12" fill="none" style={{ transition: "transform .2s", transform: expanded ? "rotate(180deg)" : "rotate(0)" }}><path d="M2 4l4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg></IconBtn>
                         <IconBtn title="Duplicar producto" onClick={() => duplicateMenuItem(item)}>Cop.</IconBtn>
                         <IconBtn title="Editar producto" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } const variantesDraft = getItemUnidadesActivas(item).map(u => ({ nombre: u.nombre, precio: String(u.precio), grupoCantidad: u.grupoCantidad ? String(u.grupoCantidad) : "", ...(Object.prototype.hasOwnProperty.call(u, "esMitad") ? { esMitad: u.esMitad === true } : {}) })); const variantesConSugerencias = item.grupoVolumen ? completarGrupoCantidadVariantes(variantesDraft) : variantesDraft; setItemImageMsg(""); setItemImageMsgTone("info"); setItemImageBusy(false); setItemImageProgress(0); setForm({ nombre: item.nombre, cat: item.cat, descripcion: item.descripcion || "", imagen: item.imagen || "", precio: item.precio, variantes: comercio?.mitadItemRequerido ? completarEsMitadVariantes(variantesConSugerencias) : variantesConSugerencias, minIngredientes: item.minIngredientes || "", maxIngredientes: item.maxIngredientes || "", etiqueta: item.etiqueta || "", precioOriginal: item.precioOriginal || "", menuDelDia: item.menuDelDia === true, menuDelDiaNota: item.menuDelDiaNota || "", grupoVolumen: item.grupoVolumen || "", escalaVolumen: (item.escalaVolumen || []).map(e => ({ desde: String(e.desde), precioPorUnidad: e.precioPorUnidad ? String(e.precioPorUnidad) : "", precioTotal: e.precioTotal ? String(e.precioTotal) : "" })), disponibleEnApp: item.disponibleEnApp !== false, disponibleParaDelivery: item.disponibleParaDelivery !== false, sector: normalizeMenuSector(item.sector), horarios: normalizeHorarioRowsForEditor(item.horarios || []) }); setEditId(item.id); setModal("editItem"); }}><svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></IconBtn>
                         <IconBtn danger title="Eliminar producto" onClick={() => deleteMenuItemWithUndo(item)}>x</IconBtn>
@@ -10415,17 +10496,60 @@ export default function App() {
     {tab === "reportes" && <div style={{ display: "grid", gap: 12 }}>
       <AppCard sx={{ p: isMobile ? "15px" : "18px", borderColor: "rgba(126,87,194,.25)", background: "linear-gradient(135deg, #FAF8FF, #FFFFFF)" }}>
         <div style={{ display: "flex", alignItems: isMobile ? "flex-start" : "center", justifyContent: "space-between", gap: 10, flexDirection: isMobile ? "column" : "row" }}>
-          <div><div style={{ fontSize: 16, fontWeight: 850, color: "#563C91" }}>Rendimiento de productos</div><div style={{ marginTop: 4, fontSize: 13, color: "var(--color-text-secondary)", lineHeight: 1.45 }}>Analiza los pedidos no cancelados de los últimos 30 días para decidir qué destacar, ajustar o pausar.</div></div>
-          <Chip c="purple" small>{reporteProductos.totalPedidos} pedidos analizados</Chip>
+          <div><div style={{ fontSize: 16, fontWeight: 850, color: "#563C91" }}>Reportes de ventas y productos</div><div style={{ marginTop: 4, fontSize: 13, color: "var(--color-text-secondary)", lineHeight: 1.45 }}>Todos los indicadores respetan los filtros seleccionados. Período actual: <strong>{reportPeriodLabel}</strong>.</div></div>
+          <Chip c="purple" small>{reporteProductos.totalFiltrados} pedidos encontrados</Chip>
         </div>
       </AppCard>
+
+      <AppCard sx={{ p: isMobile ? "14px" : "15px 16px" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 12 }}>
+          <div><div style={{ fontSize: 14, fontWeight: 850 }}>Filtrar reporte</div><div style={{ marginTop: 2, fontSize: 12, color: "var(--color-text-secondary)" }}>Combiná período, estado, entrega y pago.</div></div>
+          <Btn small ghost onClick={() => setReportFilters({ period: "30", from: "", to: "", status: "valid", shipping: "all", payment: "all" })}>Restablecer</Btn>
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(4, minmax(0, 1fr))", gap: 10 }}>
+          <Field label="Período">
+            <select aria-label="Período del reporte" value={reportFilters.period} onChange={e => setReportFilters(prev => ({ ...prev, period: e.target.value }))} style={{ width: "100%", minHeight: 42 }}>
+              <option value="1">Hoy</option><option value="7">Últimos 7 días</option><option value="30">Últimos 30 días</option><option value="90">Últimos 90 días</option><option value="all">Todo el historial</option><option value="custom">Personalizado</option>
+            </select>
+          </Field>
+          <Field label="Estado del pedido">
+            <select aria-label="Estado del pedido" value={reportFilters.status} onChange={e => setReportFilters(prev => ({ ...prev, status: e.target.value }))} style={{ width: "100%", minHeight: 42 }}>
+              <option value="valid">Todos, sin rechazados</option><option value="all">Todos, incluso rechazados</option><option value="pendiente">Pendientes</option><option value="preparado">Preparando</option><option value="listo">Listos</option><option value="en_camino">En camino</option><option value="entregado">Entregados</option><option value="rechazado">Rechazados</option>
+            </select>
+          </Field>
+          <Field label="Tipo de entrega">
+            <select aria-label="Tipo de entrega" value={reportFilters.shipping} onChange={e => setReportFilters(prev => ({ ...prev, shipping: e.target.value }))} style={{ width: "100%", minHeight: 42 }}>
+              <option value="all">Todos</option><option value="delivery">Delivery</option><option value="pickup">Retiro en local</option><option value="tables">Salón / mesas</option><option value="other">Sin clasificar</option>
+            </select>
+          </Field>
+          <Field label="Medio de pago">
+            <select aria-label="Medio de pago" value={reportFilters.payment} onChange={e => setReportFilters(prev => ({ ...prev, payment: e.target.value }))} style={{ width: "100%", minHeight: 42 }}>
+              <option value="all">Todos</option>{reportPaymentOptions.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+            </select>
+          </Field>
+        </div>
+        {reportFilters.period === "custom" && <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(2, minmax(0, 220px))", gap: 10, marginTop: 10 }}>
+          <Field label="Desde"><input aria-label="Fecha inicial del reporte" type="date" value={reportFilters.from} onChange={e => setReportFilters(prev => ({ ...prev, from: e.target.value }))} style={{ width: "100%", boxSizing: "border-box" }} /></Field>
+          <Field label="Hasta"><input aria-label="Fecha final del reporte" type="date" value={reportFilters.to} onChange={e => setReportFilters(prev => ({ ...prev, to: e.target.value }))} style={{ width: "100%", boxSizing: "border-box" }} /></Field>
+        </div>}
+      </AppCard>
+
+      <div aria-label="Resumen del reporte" style={{ display: "grid", gridTemplateColumns: isMobile ? "repeat(2, minmax(0, 1fr))" : "repeat(4, minmax(0, 1fr))", gap: 10 }}>
+        {[
+          { label: "Ventas", value: `$ ${Math.round(reporteProductos.ventasTotales).toLocaleString("es-AR")}`, detail: "sin pedidos rechazados", color: "#17744C" },
+          { label: "Pedidos válidos", value: reporteProductos.totalPedidos.toLocaleString("es-AR"), detail: `${reporteProductos.totalFiltrados} encontrados`, color: "#315D99" },
+          { label: "Ticket promedio", value: `$ ${Math.round(reporteProductos.ticketPromedio).toLocaleString("es-AR")}`, detail: "por pedido válido", color: "#563C91" },
+          { label: "Unidades vendidas", value: reporteProductos.unidadesTotales.toLocaleString("es-AR"), detail: "productos incluidos", color: "#A56800" },
+        ].map(metric => <AppCard key={metric.label} sx={{ p: isMobile ? "12px" : "14px 15px" }}><div style={{ fontSize: 11, fontWeight: 850, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: .45 }}>{metric.label}</div><div style={{ marginTop: 6, fontSize: isMobile ? 18 : 21, fontWeight: 900, color: metric.color, lineHeight: 1 }}>{metric.value}</div><div style={{ marginTop: 5, fontSize: 11, color: "var(--color-text-tertiary)" }}>{metric.detail}</div></AppCard>)}
+      </div>
+
       <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(2, minmax(0, 1fr))", gap: 12 }}>
-        {[{ title: "Más vendidos", subtitle: "Los que más unidades movieron", products: reporteProductos.top, tone: "#17744C", bg: "#F0FBF5", empty: "Todavía no hay ventas en los últimos 30 días." }, { title: "Menor movimiento", subtitle: "Vendieron, pero muy poco", products: reporteProductos.bajoMovimiento, tone: "#A56800", bg: "#FFF9ED", empty: "Todavía no hay suficientes ventas para comparar." }].map((section) => <AppCard key={section.title} sx={{ overflow: "hidden" }}>
+        {[{ title: "Más vendidos", subtitle: "Los que más unidades movieron", products: reporteProductos.top, tone: "#17744C", bg: "#F0FBF5", empty: "No hay ventas que coincidan con estos filtros." }, { title: "Menor movimiento", subtitle: "Vendieron, pero muy poco", products: reporteProductos.bajoMovimiento, tone: "#A56800", bg: "#FFF9ED", empty: "No hay suficientes ventas para comparar con estos filtros." }].map((section) => <AppCard key={section.title} sx={{ overflow: "hidden" }}>
           <div style={{ padding: "13px 15px", background: section.bg, borderBottom: "1px solid var(--color-border-tertiary)" }}><div style={{ fontSize: 14, fontWeight: 850, color: section.tone }}>{section.title}</div><div style={{ marginTop: 2, fontSize: 12, color: "var(--color-text-secondary)" }}>{section.subtitle}</div></div>
           {section.products.length === 0 ? <div style={{ padding: "18px 15px", fontSize: 13, color: "var(--color-text-secondary)" }}>{section.empty}</div> : section.products.map((producto, index) => <div key={producto.key} style={{ display: "flex", alignItems: "center", gap: 10, padding: "11px 15px", borderBottom: index < section.products.length - 1 ? "1px solid var(--color-border-tertiary)" : "none" }}><span aria-hidden="true" style={{ width: 25, height: 25, flexShrink: 0, display: "inline-flex", alignItems: "center", justifyContent: "center", borderRadius: 8, background: section.bg, color: section.tone, fontSize: 12, fontWeight: 900 }}>{index + 1}</span><div style={{ minWidth: 0, flex: 1 }}><div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 13, fontWeight: 800 }}>{producto.nombre}</div><div style={{ marginTop: 2, fontSize: 11.5, color: "var(--color-text-secondary)" }}>{producto.pedidos} pedido{producto.pedidos === 1 ? "" : "s"} · $ {producto.ventas.toLocaleString("es-AR")}</div></div><span style={{ flexShrink: 0, fontSize: 13, fontWeight: 850, color: section.tone }}>{producto.unidades} u.</span></div>)}</AppCard>)}
       </div>
       <AppCard sx={{ overflow: "hidden" }}>
-        <div style={{ padding: "13px 15px", background: "#F4F6FA", borderBottom: "1px solid var(--color-border-tertiary)" }}><div style={{ fontSize: 14, fontWeight: 850 }}>Productos sin movimiento</div><div style={{ marginTop: 2, fontSize: 12, color: "var(--color-text-secondary)" }}>No registraron ventas durante los últimos 30 días.</div></div>
+        <div style={{ padding: "13px 15px", background: "#F4F6FA", borderBottom: "1px solid var(--color-border-tertiary)" }}><div style={{ fontSize: 14, fontWeight: 850 }}>Productos sin movimiento</div><div style={{ marginTop: 2, fontSize: 12, color: "var(--color-text-secondary)" }}>No registraron ventas en el período y filtros seleccionados.</div></div>
         {reporteProductos.sinMovimiento.length === 0 ? <div style={{ padding: "18px 15px", fontSize: 13, color: "#17744C" }}>¡Bien! Todos los productos de tu menú registraron movimiento en este período.</div> : <div style={{ padding: "13px 15px", display: "flex", gap: 8, flexWrap: "wrap" }}>{reporteProductos.sinMovimiento.map((producto) => <button key={producto.key} type="button" onClick={() => { setTab("edicion"); setEditTab("menu"); }} style={{ minHeight: 36, maxWidth: "100%", border: "1px solid #D7DDE8", borderRadius: 9, padding: "0 10px", background: "#fff", color: "var(--color-text-primary)", fontSize: 12, fontWeight: 750, cursor: "pointer", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{producto.nombre}</button>)}</div>}
       </AppCard>
     </div>}
@@ -10480,9 +10604,9 @@ export default function App() {
         </div>
       </AppCard>
       {MESAS_FEATURE_ENABLED && (isMesasFeatureEnabled(comercio)
-        ? <MozoUserCard comercioId={cid} comercioSlug={comercio?.slug} users={users} setUsers={setUsers} notify={notify} />
+        ? <MozoUserCard comercioId={cid} comercioSlug={comercio?.slug} users={users} setUsers={setUsers} notify={notify} askConfirm={askConfirm} />
         : <AppCard sx={{ p: "15px 17px", borderColor: "#D7E2F5", background: "#F7FAFF" }}><div style={{ fontSize: 14, fontWeight: 850, color: "#244F91" }}>Usuarios de salón</div><div style={{ marginTop: 4, fontSize: 12.5, lineHeight: 1.5, color: "var(--color-text-secondary)" }}>Los accesos para mozos están disponibles con el plan Menú online + mesas.</div></AppCard>)}
-      <DeliveryUserCard comercioId={cid} comercioSlug={comercio?.slug} users={users} setUsers={setUsers} notify={notify} />
+      <DeliveryUserCard comercioId={cid} comercioSlug={comercio?.slug} users={users} setUsers={setUsers} notify={notify} askConfirm={askConfirm} />
     </div>}
 
     {tab === "edicion" && editTab === "ajustes" && <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
