@@ -141,7 +141,7 @@ export async function authenticateMozoUser(auth) {
 }
 
 export async function fetchComercios() {
-  return requestDbHttp("/api/comercios");
+  return requestDbHttp("/api/comercios", { timeoutMs: 25000 });
 }
 
 export async function fetchPublicComercioBySlug(slug) {
@@ -223,7 +223,7 @@ export async function validatePublicCuponBySlug(slug, payload) {
 }
 
 export async function fetchPedidos() {
-  return requestDbHttp("/api/pedidos");
+  return requestDbHttp("/api/pedidos", { timeoutMs: 25000 });
 }
 
 export async function fetchMesasState(comercioId) {
@@ -326,7 +326,7 @@ export async function createPedido(pedido) {
 }
 
 export async function fetchPanelUsers() {
-  return requestDbHttp("/api/users");
+  return requestDbHttp("/api/users", { timeoutMs: 25000 });
 }
 
 export async function upsertPanelUser(user) {

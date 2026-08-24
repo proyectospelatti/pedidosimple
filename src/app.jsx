@@ -3429,6 +3429,20 @@ function MozoUserCard({ comercioId, comercioSlug, users, setUsers, notify, askCo
     )}
   </div>;
 }
+function getDeliveryNavigationUrl(address) {
+  const destination = String(address || "").trim();
+  if (!destination) return "#";
+  const encodedDestination = encodeURIComponent(destination);
+  const userAgent = typeof navigator !== "undefined" ? String(navigator.userAgent || "") : "";
+  const platform = typeof navigator !== "undefined" ? String(navigator.platform || "") : "";
+  const isAppleMobile = /iPhone|iPad|iPod/i.test(userAgent)
+    || (platform === "MacIntel" && typeof navigator !== "undefined" && Number(navigator.maxTouchPoints || 0) > 1);
+  if (isAppleMobile) {
+    return `https://maps.apple.com/?daddr=${encodedDestination}&dirflg=d`;
+  }
+  return `https://www.google.com/maps/dir/?api=1&destination=${encodedDestination}&travelmode=driving&dir_action=navigate`;
+}
+
 function VistaDelivery({ comercio, pedidos, repartidorNombre, onMarcarEntregado, onLogout }) {
   const [confirming, setConfirming] = useState(null);
   const [orden, setOrden] = useState("nuevo");
@@ -3490,9 +3504,9 @@ function VistaDelivery({ comercio, pedidos, repartidorNombre, onMarcarEntregado,
                 <span style={{ fontSize: 16 }}>📍</span> 
                 {p.cliente.direccion}
               </div>
-              <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.cliente.direccion)}`} target="_blank" rel="noreferrer" style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 12, fontWeight: 600, color: "#fff", textDecoration: "none", background: NEUTRAL.maps, padding: "6px 12px", borderRadius: 8, flexShrink: 0, boxShadow: `0 2px 4px rgba(71,85,105,0.2)` }}>
+              <a href={getDeliveryNavigationUrl(p.cliente.direccion)} target="_blank" rel="noreferrer" aria-label={`Iniciar navegacion a ${p.cliente.direccion}`} style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 12, fontWeight: 600, color: "#fff", textDecoration: "none", background: NEUTRAL.maps, padding: "6px 12px", borderRadius: 8, flexShrink: 0, boxShadow: `0 2px 4px rgba(71,85,105,0.2)` }}>
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/><circle cx="12" cy="10" r="3" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
-                Mapa
+                Navegar
               </a>
             </div>}
 
@@ -4586,7 +4600,9 @@ export default function App() {
   const [toasts, setToasts] = useState([]);
   const hasPanelAuth = Boolean(session?.usuario && session?.authPassword);
   const canUsePedidosPanel = hasPanelAuth && session?.role !== "mozo";
-  const canUseUsersPanel = hasPanelAuth && session?.role !== "mozo";
+  const canUseUsersPanel = hasPanelAuth
+    && session?.role !== "mozo"
+    && (session?.role !== "delivery" || !session?.deliveryUserId);
   const scopedAccessSlug = comercioLoginSlug || staffSlug;
   const isScopedAccessRoute = !session && Boolean(scopedAccessSlug);
   const isAccountEmailRoute = isPasswordRecoveryRoute || isPasswordResetRoute || isEmailVerificationRoute;
@@ -5289,7 +5305,7 @@ export default function App() {
 
     initDb();
     return () => { cancelled = true; };
-  }, [usersReady, users, sessionRestoreDone, canUsePedidosPanel, canUseUsersPanel, publicPedidoTrackingId, isAuthOnlyRoute, isPublicLandingRoute, isAnonymousNonPublicRoute, isScopedAccessRoute, scopedAccessSlug, isPublicComercioRoute, isPublicTrackingRoute, publicComercioSlug]);
+  }, [usersReady, sessionRestoreDone, canUsePedidosPanel, canUseUsersPanel, publicPedidoTrackingId, isAuthOnlyRoute, isPublicLandingRoute, isAnonymousNonPublicRoute, isScopedAccessRoute, scopedAccessSlug, isPublicComercioRoute, isPublicTrackingRoute, publicComercioSlug]);
 
 
 
@@ -5473,12 +5489,20 @@ export default function App() {
     let usersForcePending = false;
     const allowPedidosSync = canUsePedidosPanel || Boolean(publicPedidoTrackingId);
     const allowUsersSync = canUseUsersPanel;
-    const getRetryDelayMs = (streak) => Math.min(15000, 700 * (2 ** Math.min(5, Math.max(0, streak))));
-    const pageIsVisible = () => typeof document === "undefined" || document.visibilityState === "visible";
+    const getRetryDelayMs = (streak) => Math.min(120000, 4000 * (2 ** Math.min(5, Math.max(0, streak - 1))));
+    const pageCanSync = () => {
+      const visible = typeof document === "undefined" || document.visibilityState === "visible";
+      const online = typeof navigator === "undefined" || navigator.onLine !== false;
+      return visible && online;
+    };
+    const reportSyncError = (resource, error, streak) => {
+      if (streak !== 1 && streak % 5 !== 0) return;
+      console.warn(`Sincronizacion de ${resource} pendiente; se reintentara automaticamente:`, error?.message || error);
+    };
 
     const syncPedidos = async (force = false) => {
       if (!allowPedidosSync) return;
-      if (!force && !pageIsVisible()) return;
+      if (!pageCanSync()) return;
       if (syncingPedidos) return;
       if (pedidoUpdateInFlightRef.current > 0) {
         if (force) queuePedidosSync({ force: true, delayMs: 220 });
@@ -5491,7 +5515,7 @@ export default function App() {
       if (pedidoUpdateInFlightRef.current > 0) return;
       if (pedidosRes.error) {
         pedidosErrorStreak += 1;
-        console.error("Error sincronizando pedidos:", pedidosRes.error.message);
+        reportSyncError("pedidos", pedidosRes.error, pedidosErrorStreak);
         queuePedidosSync({ force: true, delayMs: getRetryDelayMs(pedidosErrorStreak) });
       } else if (Array.isArray(pedidosRes.data)) {
         pedidosErrorStreak = 0;
@@ -5500,7 +5524,7 @@ export default function App() {
     };
 
     const syncComercios = async (force = false) => {
-      if (!force && !pageIsVisible()) return;
+      if (!pageCanSync()) return;
       if (syncingComercios) return;
       if (comercioUpdateInFlightRef.current > 0) return;
       if (!force && Date.now() - lastLocalComercioMutationAtRef.current < 1200) return;
@@ -5522,7 +5546,7 @@ export default function App() {
           return;
         }
         comerciosErrorStreak += 1;
-        console.error("Error sincronizando comercios:", comerciosRes.error.message);
+        reportSyncError("comercios", comerciosRes.error, comerciosErrorStreak);
         queueComerciosSync({ force: true, delayMs: getRetryDelayMs(comerciosErrorStreak) });
       } else if (isPublicComercioRoute || Array.isArray(comerciosRes.data)) {
         comerciosErrorStreak = 0;
@@ -5540,7 +5564,7 @@ export default function App() {
 
     const syncUsers = async (force = false) => {
       if (!allowUsersSync) return;
-      if (!force && !pageIsVisible()) return;
+      if (!pageCanSync()) return;
       if (syncingUsers) return;
       syncingUsers = true;
       const usersRes = await fetchPanelUsers();
@@ -5548,7 +5572,7 @@ export default function App() {
       if (cancelled) return;
       if (usersRes.error) {
         usersErrorStreak += 1;
-        console.error("Error sincronizando usuarios:", usersRes.error.message);
+        reportSyncError("usuarios", usersRes.error, usersErrorStreak);
         queueUsersSync({ force: true, delayMs: getRetryDelayMs(usersErrorStreak) });
         return;
       }

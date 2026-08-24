@@ -33,17 +33,20 @@
   })());
 });
 
-const APP_SHELL_CACHE = "pedidosimple-shell-v1";
-const APP_ASSETS_CACHE = "pedidosimple-assets-v1";
+const APP_SHELL_CACHE = "pedidosimple-shell-v2";
+const APP_ASSETS_CACHE = "pedidosimple-assets-v2";
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(APP_SHELL_CACHE).then((cache) => cache.addAll([
-      "/",
-      "/pedidosimple-icon.png",
-      "/pedidosimple-wordmark.png",
-    ])).then(() => self.skipWaiting())
-  );
+  event.waitUntil((async () => {
+    const cache = await caches.open(APP_SHELL_CACHE);
+    // La navegacion offline no debe depender de que todos los recursos visuales existan.
+    await cache.add(new Request("/", { cache: "reload" }));
+    await Promise.allSettled([
+      cache.add("/pedidosimple-icon.png"),
+      cache.add("/pedidosimple-wordmark.png"),
+    ]);
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener("fetch", (event) => {
@@ -63,7 +66,12 @@ self.addEventListener("fetch", (event) => {
         }
         return response;
       } catch {
-        return (await caches.match("/")) || Response.error();
+        const cachedShell = await caches.match("/", { ignoreSearch: true });
+        if (cachedShell) return cachedShell;
+        return new Response("<!doctype html><html lang=\"es\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>PedidoSimple sin conexion</title><body style=\"font-family:system-ui;padding:32px;color:#17233c\"><h1>Sin conexion</h1><p>No pudimos cargar PedidoSimple. Revisa tu conexion y volve a intentarlo.</p><button onclick=\"location.reload()\" style=\"padding:12px 18px\">Reintentar</button></body></html>", {
+          status: 200,
+          headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
+        });
       }
     })());
     return;

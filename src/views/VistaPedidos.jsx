@@ -621,7 +621,7 @@ export default function VistaPedidos({
     const isDespacho = est.id === "listo" && est.next === "en_camino";
     const isDelivery = displayValue(pedido.envio?.tipo, "").toLowerCase().includes("delivery");
 
-    if (isDespacho && isDelivery && deliveryUsers.length > 0) {
+    if (isDespacho && isDelivery && deliveryUsers.length > 0 && !pedido.deliveryUserId) {
       setAssignDelivery({ pedidoId: pedido.id });
       return false;
     }
@@ -1309,7 +1309,7 @@ export default function VistaPedidos({
         tipo: String(manualEnvioTipo || "Retiro en local"),
         costo: envioCostoNum,
       },
-      deliveryUserId: !addToActive && envioEsDelivery ? (String(manualDeliveryUserId || "").trim() || null) : null,
+      deliveryUserId: envioEsDelivery ? (String(manualDeliveryUserId || "").trim() || null) : null,
       pago: {
         metodo: pagoMetodo,
         estado: pagoEstadoInicial,
@@ -1334,7 +1334,14 @@ export default function VistaPedidos({
       if (addToActive) {
         setFiltro("activos");
         setFiltroEstado("en_curso");
-        if (typeof notify === "function") notify("Pedido agregado a activos. El siguiente paso es Despachar.", "success");
+        if (typeof notify === "function") {
+          notify(
+            manualDeliveryUserId
+              ? "Pedido agregado a activos con el repartidor asignado."
+              : "Pedido agregado a activos. El siguiente paso es Despachar.",
+            "success",
+          );
+        }
       } else if (envioEsDelivery) {
         setFiltro("activos");
         setFiltroEstado("todos");
