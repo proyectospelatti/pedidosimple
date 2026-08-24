@@ -3383,8 +3383,15 @@ app.patch("/api/pedidos/:id", async (req, res) => {
       `UPDATE pedidos SET comercio_id=?,estado=?,hora=?,cliente_json=?,items_json=?,envio_json=?,pago_json=?,total=?,rechazado=?,urgente=?,delivery_at=?,delivery_user_id=?,tracking_token=?,notas_internas=?,nota_interna=?,nota_interna_at=?,updated_at=CURRENT_TIMESTAMP WHERE id=?`,
       [row.comercio_id,row.estado,row.hora,row.cliente_json,row.items_json,row.envio_json,row.pago_json,row.total,row.rechazado,row.urgente,row.delivery_at,row.delivery_user_id,row.tracking_token,row.notas_internas,row.nota_interna,row.nota_interna_at,pedidoId],
     );
-    await recordAuditEvent({ actor, comercioId: current.comercioId, action: "update", entityType: "pedido", entityId: pedidoId, summary: `Actualizó el pedido #${pedidoId}`, before: current, after: next });
-    return ok(res, { id: pedidoId, trackingToken: row.tracking_token });
+    const savedRow = await queryOne("SELECT * FROM pedidos WHERE id = ? LIMIT 1", [pedidoId]);
+    const saved = savedRow ? mapPedidoDbRowToModel(savedRow) : next;
+    await recordAuditEvent({ actor, comercioId: current.comercioId, action: "update", entityType: "pedido", entityId: pedidoId, summary: `Actualizó el pedido #${pedidoId}`, before: current, after: saved });
+    return ok(res, {
+      id: pedidoId,
+      trackingToken: saved.trackingToken || row.tracking_token,
+      estado: saved.estado,
+      updatedAt: saved.updatedAt || new Date().toISOString(),
+    });
   } catch (error) {
     return fail(res, 500, "No se pudo actualizar el pedido.", error?.message || error);
   }

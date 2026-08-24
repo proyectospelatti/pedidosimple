@@ -352,6 +352,7 @@ export async function updatePedido(id, changes) {
   return requestDbHttp(`/api/pedidos/${id}`, {
     method: "PATCH",
     body: changes,
+    timeoutMs: 12000,
   });
 }
 

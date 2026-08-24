@@ -604,7 +604,7 @@ export default function VistaPedidos({
   const enCaminoHoy = pedidosHoy.filter((p) => p.estado === "en_camino").length;
   const entregadosHoy = pedidosHoy.filter((p) => p.estado === "entregado").length;
 
-  function nextEstado(pedido) {
+  async function nextEstado(pedido) {
     if (isPedidoUpdating(pedido)) return false;
     const est = ESTADOS.find((e) => e.id === pedido.estado);
     if (!est?.next) return false;
@@ -624,8 +624,8 @@ export default function VistaPedidos({
       return false;
     }
 
-    onUpdatePedido(pedido.id, { estado: est.next });
-    return true;
+    const result = await onUpdatePedido(pedido.id, { estado: est.next });
+    return result?.ok === true;
   }
 
   const parsePositiveIntSafe = (value) => {
@@ -2042,7 +2042,6 @@ export default function VistaPedidos({
       try {
         const result = await onDeletePedido(pedido.id);
         if (result?.ok === false) {
-          if (typeof notify === "function") notify("No se pudo eliminar el pedido", "error");
           return;
         }
         if (typeof opts.onDeleted === "function") opts.onDeleted();
@@ -2814,7 +2813,7 @@ export default function VistaPedidos({
                 )}
                 {est?.next && (
                   <Btn small primary full={isMobile || compact} disabled={bloqueoTomarPedido || updating} onClick={() => nextEstado(ped)}>
-                    {est.nextLabel}
+                    {updating ? "Actualizando..." : est.nextLabel}
                   </Btn>
                 )}
               </div>
@@ -3637,11 +3636,10 @@ export default function VistaPedidos({
                 : <Btn full primary disabled={isPedidoUpdating(detalle)} onClick={() => marcarComprobanteTransferencia(detalle, true)}>Marcar comprobante recibido</Btn>
             )}
             {detalle.estado === "pendiente" && <Btn danger full disabled={isPedidoUpdating(detalle)} onClick={() => rechazar(detalle, { onRejected: () => setDetalle(null) })}>Rechazar pedido</Btn>}
-            {est?.next && <Btn primary full disabled={bloqueoTomarPedido || isPedidoUpdating(detalle)} onClick={() => {
-              const advanced = nextEstado(detalle);
-              if (advanced) setDetalle({ ...detalle, estado: est.next });
-              else setDetalle(null);
-            }}>  {est.nextLabel}</Btn>}
+            {est?.next && <Btn primary full disabled={bloqueoTomarPedido || isPedidoUpdating(detalle)} onClick={async () => {
+              const advanced = await nextEstado(detalle);
+              if (advanced) setDetalle((current) => current ? { ...current, estado: est.next } : current);
+            }}>{isPedidoUpdating(detalle) ? "Actualizando..." : est.nextLabel}</Btn>}
           </div>;
         })()}
       </div>

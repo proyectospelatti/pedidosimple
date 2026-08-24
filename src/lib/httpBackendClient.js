@@ -33,13 +33,27 @@ export async function apiRequest(path, options = {}) {
     headers = {},
     body,
     credentials = "omit",
+    timeoutMs = 15000,
+    signal,
   } = options;
+
+  const requestController = new AbortController();
+  const normalizedTimeoutMs = Number.isFinite(Number(timeoutMs))
+    ? Math.max(0, Number(timeoutMs))
+    : 15000;
+  const timeoutId = normalizedTimeoutMs > 0
+    ? globalThis.setTimeout(() => requestController.abort("timeout"), normalizedTimeoutMs)
+    : null;
+  const abortFromCaller = () => requestController.abort(signal?.reason || "cancelled");
+  if (signal?.aborted) abortFromCaller();
+  else signal?.addEventListener?.("abort", abortFromCaller, { once: true });
 
   const finalHeaders = { ...(headers || {}) };
   const requestOptions = {
     method,
     headers: finalHeaders,
     credentials,
+    signal: requestController.signal,
   };
 
   if (body !== undefined) {
@@ -77,9 +91,17 @@ export async function apiRequest(path, options = {}) {
       error: null,
     };
   } catch (error) {
+    const timedOut = requestController.signal.aborted && signal?.aborted !== true;
     return {
       data: null,
-      error: toError(error?.message || "No se pudo conectar con el backend.", error, 0),
+      error: toError(
+        timedOut ? "La solicitud tardó demasiado. Volvé a intentarlo." : (error?.message || "No se pudo conectar con el backend."),
+        error,
+        0,
+      ),
     };
+  } finally {
+    if (timeoutId != null) globalThis.clearTimeout(timeoutId);
+    signal?.removeEventListener?.("abort", abortFromCaller);
   }
 }

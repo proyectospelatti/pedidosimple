@@ -5837,7 +5837,7 @@ export default function App() {
 
   async function persistPedidoChanges(id, changes) {
     if (!dbEnabled || !dbReady) return { ok: true, localOnly: true };
-    const { error } = await updatePedido(id, changes);
+    const { error, data } = await updatePedido(id, changes);
     if (error) {
       console.error("Error actualizando pedido:", error.message);
       if (isOfflineConnectionError(error)) {
@@ -5866,7 +5866,7 @@ export default function App() {
       return { ok: false, error };
     }
     syncPedidosNowRef.current?.();
-    return { ok: true };
+    return { ok: true, data: data || null };
   }
 
   function queueOfflineMutation(mutation) {
@@ -6781,9 +6781,21 @@ export default function App() {
         }
         return { ok: false, error: result.error };
       } else {
+        const authoritativeUpdatedAt = toIsoOrNull(result.data?.updatedAt);
+        if (pedidoIdKey && authoritativeUpdatedAt) {
+          const currentLock = dirtyPedidoStateRef.current.get(pedidoIdKey) || {};
+          dirtyPedidoStateRef.current.set(pedidoIdKey, {
+            ...currentLock,
+            updatedAtMs: new Date(authoritativeUpdatedAt).getTime(),
+          });
+        }
         setPedidos(prev => prev.map(x => (
-          x.id === id
-            ? normalizePedidoModel({ ...x, pendingSync: result.localOnly === true })
+          String(x.id) === String(id)
+            ? normalizePedidoModel({
+              ...x,
+              ...(authoritativeUpdatedAt ? { updatedAt: authoritativeUpdatedAt } : {}),
+              pendingSync: result.localOnly === true,
+            })
             : x
         )));
         return { ok: true, data: result.data, localOnly: result.localOnly === true };
@@ -6865,16 +6877,20 @@ export default function App() {
   }
 
   async function onDeletePedido(id) {
-    let removed = false;
-    setPedidos(prev => {
-      const exists = prev.some(x => x.id === id);
-      if (!exists) return prev;
-      removed = true;
-      return prev.filter(x => x.id !== id);
-    });
-    if (!removed) return { ok: false, error: new Error("Pedido no encontrado") };
+    const pedidoSnapshot = pedidos.find((pedido) => String(pedido?.id) === String(id));
+    if (!pedidoSnapshot) {
+      const error = new Error("Pedido no encontrado");
+      notify(error.message, "error");
+      return { ok: false, error };
+    }
+    setPedidos((prev) => prev.filter((pedido) => String(pedido?.id) !== String(id)));
     const result = await persistDeletePedido(id);
     if (!result.ok) {
+      setPedidos((prev) => (
+        prev.some((pedido) => String(pedido?.id) === String(id))
+          ? prev
+          : sortPedidosByRecency([...prev, pedidoSnapshot])
+      ));
       notify("No se pudo eliminar el pedido del historial.", "error");
       syncPedidosNowRef.current?.();
       return result;
