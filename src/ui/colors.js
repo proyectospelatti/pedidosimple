@@ -167,7 +167,7 @@ export const NEUTRAL = {
   deliveryBg: "#1a1a1a",
   deliveryText: "#f1f5f9",
   deliveryTextSecondary: "#94a3b8",
-  deliveryTextTertiary: "#64748b",
+  deliveryTextTertiary: "#7d8da4",
   deliveryInputBg: "rgba(15,23,42,0.6)",
   deliveryInputBorder: "rgba(148,163,184,0.2)",
 
