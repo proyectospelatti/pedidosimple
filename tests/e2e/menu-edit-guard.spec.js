@@ -8,8 +8,8 @@ test('edicion de menu protegida y confirmacion al borrar item', async ({ page })
 
   await expect(page.getByRole('button', { name: '+ Producto', exact: true })).toBeDisabled()
 
-  await page.getByRole('button', { name: 'Activar edición' }).click()
-  await expect(page.getByText('Edición activada')).toBeVisible()
+  await page.getByRole('button', { name: 'Editar menú' }).click()
+  await expect(page.getByText('Edición activa')).toBeVisible()
   await expect(page.getByRole('button', { name: '+ Producto', exact: true })).toBeEnabled()
 
   const deleteButtons = page.getByTitle('Eliminar producto')
@@ -28,7 +28,7 @@ test('editor de producto conserva acciones accesibles en móvil', async ({ page 
   await loginAsSuperAdmin(page)
   await page.getByRole('button', { name: 'Gestionar' }).first().click()
   await page.getByRole('button', { name: 'Menú', exact: true }).click()
-  await page.getByRole('button', { name: 'Activar edición' }).click()
+  await page.getByRole('button', { name: 'Editar menú' }).click()
   await page.getByRole('button', { name: '+ Producto', exact: true }).click()
 
   await expect(page.getByRole('button', { name: '1. Básico' })).toBeVisible()

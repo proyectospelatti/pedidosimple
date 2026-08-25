@@ -2781,7 +2781,7 @@ function TransferenciaPagosPanel({ comercio, onSave, editEnabled = true }) {
 }
 
 //  CONTACTO PANEL (admin) 
-function ContactoPanel({ comercio, onSave, isMobile }) {
+function ContactoPanel({ comercio, onSave, isMobile, editEnabled = false }) {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(null);
@@ -2798,6 +2798,21 @@ function ContactoPanel({ comercio, onSave, isMobile }) {
     setHorarioErr("");
     setEditing(true);
   }
+
+  useEffect(() => {
+    if (!editEnabled) {
+      setEditing(false);
+      return;
+    }
+    const base = JSON.parse(JSON.stringify(normalizeComercioContacto(comercio.contacto)));
+    base.horarios = normalizeHorarioRowsForEditor(base.horarios);
+    setDraft(base);
+    setBannerMsg("");
+    setBannerBusy(false);
+    setHorarioErr("");
+    setOpen(true);
+    setEditing(true);
+  }, [editEnabled, comercio?.id]);
   function addH() { setDraft(d => ({ ...d, horarios: [...(d.horarios || []), { dia: "", closed: false, allDay: false, openTime: "08:00", closeTime: "21:00" }] })); setHorarioErr(""); }
   function removeH(i) { setDraft(d => ({ ...d, horarios: d.horarios.filter((_, j) => j !== i) })); setHorarioErr(""); }
   function updH(i, f, v) { setDraft(d => ({ ...d, horarios: d.horarios.map((h, j) => j === i ? { ...h, [f]: v } : h) })); setHorarioErr(""); }
@@ -2895,7 +2910,7 @@ function ContactoPanel({ comercio, onSave, isMobile }) {
         {c.banner && <InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><rect x="3" y="5" width="18" height="14" rx="2" stroke="#0C447C" strokeWidth="1.8" /><circle cx="9" cy="10" r="1.5" fill="#0C447C" /><path d="M5 16l4-4 3 3 3-2 4 3" stroke="#0C447C" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>} bg="#E6F1FB" label="Banner cargado" />}
         {c.horarios?.length > 0 && <div style={{ display: "flex", gap: 10 }}><div style={{ width: 28, height: 28, borderRadius: 8, background: "#E6F1FB", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, marginTop: 1 }}><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="#0C447C" strokeWidth="1.8" /><path d="M12 6v6l4 2" stroke="#0C447C" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></div><div style={{ display: "grid", gap: 2 }}>{c.horarios.map((h, i) => <div key={i} style={{ fontSize: 13 }}><span style={{ color: "var(--color-text-secondary)" }}>{h.dia}: </span><span>{formatHorarioDisplay(h.hora)}</span></div>)}</div></div>}
       </div>}
-      <Btn small onClick={startEdit}>Editar informacion</Btn>
+      <Btn small disabled={!editEnabled} onClick={startEdit}>{editEnabled ? "Editar información" : "Activá la edición para modificar"}</Btn>
     </div>}
     {open && editing && <div style={{ borderTop: "0.5px solid var(--color-border-tertiary)", padding: "16px", background: "var(--color-background-secondary)", display: "grid", gap: 14 }}>
       <Field label="Instagram"><div style={{ display: "flex", border: "0.5px solid var(--color-border-secondary)", borderRadius: R.md, overflow: "hidden", background: "var(--color-background-primary)" }}><span style={{ padding: "0 10px", fontSize: 14, color: "var(--color-text-secondary)", borderRight: "0.5px solid var(--color-border-tertiary)", height: 36, display: "flex", alignItems: "center" }}>@</span><input value={draft.instagram || ""} onChange={e => setDraft(d => ({ ...d, instagram: e.target.value.replace("@", "") }))} placeholder="nombrecomercio" style={{ border: "none", flex: 1, padding: "0 10px", fontSize: 14, background: "transparent", outline: "none", height: 36 }} /></div></Field>
@@ -5020,6 +5035,10 @@ export default function App() {
     setMenuDropTarget(null);
     setSelectedMenuItems(new Set());
   }, [menuEditMode, tab, editTab]);
+
+  useEffect(() => {
+    setMenuEditMode(false);
+  }, [tab, editTab]);
 
   useEffect(() => {
     savePersistedComercios(data);
@@ -9568,7 +9587,7 @@ export default function App() {
     enviosActivos: (comercio.envios || []).filter(i => i.on).length,
     pagosActivos: (comercio.pagos || []).filter(i => i.on).length,
     cupones: normalizeCupones(comercio?.contacto?.cupones || []).length,
-    usuariosEquipo: users.filter(u => Number(u.comercioId) === Number(cid) && normalizePanelRole(u?.role) === "delivery").length,
+    usuariosEquipo: users.filter(u => Number(u.comercioId) === Number(cid) && ["delivery", "mozo"].includes(normalizePanelRole(u?.role))).length,
   } : {
     pedidosActivos: 0,
     productos: 0,
@@ -9599,10 +9618,7 @@ export default function App() {
   const onboardingCompleted = onboardingSteps.filter(step => step.done).length;
   const onboardingVisible = onboardingSteps.length > 0 && onboardingCompleted < onboardingSteps.length;
   function openOnboardingStep(stepId) {
-    setTab("edicion");
-    setEditTab(stepId === "contacto" || stepId === "horarios" ? "comercio" : stepId);
-    setMobileAdminMenuOpen(false);
-    setPanelMoreOpen(false);
+    openConfigSection(stepId === "contacto" || stepId === "horarios" ? "comercio" : stepId);
   }
   const visibleGlobalAnnouncements = globalAnnouncements.filter(announcement => {
     const expiry = getGlobalAnnouncementExpiry(announcement, globalAnnouncementClock);
@@ -9708,15 +9724,41 @@ export default function App() {
   }, null);
   const minutosPedidoMasAntiguo = pedidoMasAntiguo ? Math.max(0, Math.floor((Date.now() - pedidoMasAntiguo.time) / 60000)) : 0;
   const editTabs = [
-    { id: "menu", label: "Menú", detail: `${comercioStats.productosVisibles}/${comercioStats.productos} visibles`, tone: comercioStats.productosSinImagen > 0 ? "amber" : "green" },
-    { id: "comercio", label: "Comercio", detail: "Datos, horarios y contacto", tone: "blue" },
-    { id: "delivery", label: "Delivery/retiro", detail: `${comercioStats.enviosActivos} activos`, tone: comercioStats.enviosActivos > 0 ? "green" : "amber" },
-    { id: "pagos", label: "Pagos", detail: `${comercioStats.pagosActivos} activos`, tone: comercioStats.pagosActivos > 0 ? "green" : "amber" },
-    { id: "cupones", label: "Cupones", detail: `${comercioStats.cupones} creados`, tone: "purple" },
-    { id: "equipo", label: "Equipo", detail: `${comercioStats.usuariosEquipo} usuarios`, tone: "teal" },
-    ...(session?.role === "comercio" ? [{ id: "cuenta", label: "Mi plan", detail: subscriptionNotice?.title || "Estado y pagos", tone: subscriptionNotice?.tone === "red" ? "red" : "blue" }] : []),
-    { id: "ajustes", label: "Ajustes", detail: comercioStatusLabel, tone: comercioStatusTone },
+    { id: "comercio", group: "Información básica", label: "Perfil del comercio", detail: "Datos, horarios y contacto", description: "Presentación pública, banner, dirección y horarios.", tone: "blue" },
+    { id: "delivery", group: "Ventas", label: "Delivery y retiro", detail: `${comercioStats.enviosActivos} activos`, description: "Modalidades, costos y horarios de entrega.", tone: comercioStats.enviosActivos > 0 ? "green" : "amber" },
+    { id: "pagos", group: "Ventas", label: "Medios de pago", detail: `${comercioStats.pagosActivos} activos`, description: "Efectivo, transferencia y medios disponibles.", tone: comercioStats.pagosActivos > 0 ? "green" : "amber" },
+    { id: "cupones", group: "Ventas", label: "Cupones", detail: `${comercioStats.cupones} creados`, description: "Descuentos y promociones por código.", tone: "purple" },
+    { id: "equipo", group: "Equipo", label: "Usuarios y accesos", detail: `${comercioStats.usuariosEquipo} usuarios`, description: "Mozos y repartidores del comercio.", tone: "teal" },
+    { id: "ajustes", group: "Operación", label: "Operación y apariencia", detail: comercioStatusLabel, description: "Estado, mesas, tema, ticket y acciones avanzadas.", tone: comercioStatusTone },
+    ...(session?.role === "comercio" ? [{ id: "cuenta", group: "Cuenta", label: "Plan y cuenta", detail: subscriptionNotice?.title || "Estado y pagos", description: "Suscripción, pagos y seguridad de la cuenta.", tone: subscriptionNotice?.tone === "red" ? "red" : "blue", readOnly: true }] : []),
   ];
+  const configurationGroups = [...new Set(editTabs.map(section => section.group))].map(group => ({
+    group,
+    sections: editTabs.filter(section => section.group === group),
+  }));
+  const activeEditSection = editTabs.find(section => section.id === editTab) || null;
+  const contextualEditSection = editTab === "menu"
+    ? { id: "menu", label: "Menú y productos", detail: `${comercioStats.productosVisibles}/${comercioStats.productos} visibles`, description: "Productos, categorías, variantes, imágenes y precios." }
+    : activeEditSection;
+  const profileChecks = [
+    Boolean(String(onboardingContacto.telefono || "").trim()),
+    onboardingContacto.horarios.length > 0,
+    comercioStats.productosVisibles > 0,
+    comercioStats.enviosActivos > 0,
+    comercioStats.pagosActivos > 0,
+  ];
+  const profileCompletion = Math.round((profileChecks.filter(Boolean).length / profileChecks.length) * 100);
+  function openConfigSection(sectionId) {
+    setTab("edicion");
+    setEditTab(sectionId);
+    setMenuEditMode(false);
+    setMobileAdminMenuOpen(false);
+    setPanelMoreOpen(false);
+    if (sectionId === "cuenta") loadMerchantSubscription(Number(cid));
+  }
+  function openConfigurationHome() {
+    openConfigSection("configuracion");
+  }
 
   return withToasts(<div style={{ padding: isMobile ? "14px 0 96px" : "22px 0 34px", width: "100%", maxWidth: 1500, margin: "0 auto", boxSizing: "border-box" }}>
     {renderModal()}
@@ -9812,7 +9854,7 @@ export default function App() {
             <Btn small primary={tab === "pedidos"} onClick={() => { setTab("pedidos"); setPanelMoreOpen(false); }}>Pedidos</Btn>
             <Btn small primary={tab === "reportes"} onClick={() => { setTab("reportes"); setPanelMoreOpen(false); }}>Reportes</Btn>
             <Btn small onClick={openMesasFromPanel} title={isMesasFeatureEnabled(comercio) ? "Abrir gestión de mesas" : "Disponible con el plan Menú online + mesas"}>Mesas</Btn>
-            <Btn small primary={tab === "edicion" && editTab === "menu"} onClick={() => { setTab("edicion"); setEditTab("menu"); setPanelMoreOpen(false); }}>Menú</Btn>
+            <Btn small primary={tab === "edicion" && editTab === "menu"} onClick={() => openConfigSection("menu")}>Menú</Btn>
             <Btn small onClick={() => { if (comercioMenuPublicUrl && typeof window !== "undefined") window.open(comercioMenuPublicUrl, "_blank", "noopener,noreferrer"); }} disabled={!comercioMenuPublicUrl}>Ver menú</Btn>
             <div ref={panelMoreRef} style={{ position: "relative", flexShrink: 0 }}>
               <Btn
@@ -9853,7 +9895,7 @@ export default function App() {
                   setShowMenuQrModal(true);
                 }}>QR del menú</Btn>
                 <Btn role="menuitem" small full sx={{ justifyContent: "flex-start", minHeight: 38 }} onClick={() => { setPanelMoreOpen(false); openAuditLog(cid, false); }}>Actividad y papelera</Btn>
-                <Btn role="menuitem" small full primary={tab === "edicion" && editTab === "ajustes"} sx={{ justifyContent: "flex-start", minHeight: 38 }} onClick={() => { setTab("edicion"); setEditTab("ajustes"); setPanelMoreOpen(false); }}>Configuración</Btn>
+                <Btn role="menuitem" small full primary={tab === "edicion" && editTab !== "menu"} sx={{ justifyContent: "flex-start", minHeight: 38 }} onClick={openConfigurationHome}>Configuración</Btn>
                 {session.role === "comercio" && <Btn role="menuitem" small full primary={tab === "edicion" && editTab === "cuenta"} sx={{ justifyContent: "flex-start", minHeight: 38 }} onClick={openMerchantAccount}>Mi plan</Btn>}
                 <div style={{ borderTop: "1px solid var(--color-border-tertiary)", marginTop: 2, paddingTop: 5 }}>
                   <Btn role="menuitem" ghost small full sx={{ justifyContent: "flex-start", minHeight: 38, color: "var(--color-text-danger)" }} onClick={() => { setPanelMoreOpen(false); logout(); }}>Salir</Btn>
@@ -9874,7 +9916,7 @@ export default function App() {
           {isMobile && <Btn small full onClick={() => { if (comercioMenuPublicUrl && typeof window !== "undefined") window.open(comercioMenuPublicUrl, "_blank", "noopener,noreferrer"); }} disabled={!comercioMenuPublicUrl}>Ver menú público</Btn>}
           {isMobile && <Btn small full onClick={openMesasFromPanel}>Mesas</Btn>}
           <Btn small full={isMobile} onClick={() => { setMobileAdminMenuOpen(false); openAuditLog(cid, false); }}>Actividad y papelera</Btn>
-          <Btn small full={isMobile} primary={tab === "edicion" && editTab === "ajustes"} onClick={() => { setTab("edicion"); setEditTab("ajustes"); setMobileAdminMenuOpen(false); setPanelMoreOpen(false); }}>Configuración</Btn>
+          <Btn small full={isMobile} primary={tab === "edicion" && editTab !== "menu"} onClick={openConfigurationHome}>Configuración</Btn>
           {session.role === "comercio" && <Btn small full={isMobile} primary={tab === "edicion" && editTab === "cuenta"} onClick={openMerchantAccount}>Mi plan</Btn>}
           <Btn ghost small full={isMobile} onClick={logout}>Salir</Btn>
           </>}
@@ -9922,7 +9964,7 @@ export default function App() {
             <div style={{ fontSize: 13, fontWeight: 700, color: a.color }}>{a.texto}</div>
             <div style={{ fontSize: 12, color: a.color, opacity: 0.8, marginTop: 1 }}>{a.sub}</div>
           </div>
-          <button onClick={() => { setTab("edicion"); setEditTab("ajustes"); }} style={{ fontSize: 12, fontWeight: 600, background: "transparent", border: `1px solid ${a.border}`, borderRadius: 7, padding: "4px 10px", cursor: "pointer", color: a.color, fontFamily: "inherit", whiteSpace: "nowrap", flexShrink: 0 }}>
+          <button onClick={() => openConfigSection("ajustes")} style={{ fontSize: 12, fontWeight: 600, background: "transparent", border: `1px solid ${a.border}`, borderRadius: 7, padding: "4px 10px", cursor: "pointer", color: a.color, fontFamily: "inherit", whiteSpace: "nowrap", flexShrink: 0 }}>
             Ir a ajustes
           </button>
         </div>)}
@@ -9953,32 +9995,87 @@ export default function App() {
     </Suspense>}
 
 
-    {tab === "edicion" && <>
-      <AppCard sx={{ p: isMobile ? "12px" : "13px 16px", mb: 1.5, borderColor: menuEditMode ? "#99D9BB" : "#C9D8EF", background: menuEditMode ? "#F0FBF5" : "#F5F8FD" }}>
-        <div style={{ display: "flex", alignItems: isMobile ? "stretch" : "center", justifyContent: "space-between", gap: 12, flexDirection: isMobile ? "column" : "row" }}>
-          <div>
-            <div style={{ fontSize: 14, fontWeight: 850, color: menuEditMode ? "#17744C" : "#244F91" }}>{menuEditMode ? "Edición activada" : "Estás viendo la configuración"}</div>
-            <div style={{ marginTop: 3, fontSize: 12.5, lineHeight: 1.45, color: "var(--color-text-secondary)" }}>{menuEditMode ? "Los cambios se guardan automáticamente. Cuando termines, bloqueá la edición para evitar modificaciones accidentales." : "Podés recorrer todo con tranquilidad. Activá edición solo cuando quieras modificar información, menú u operación."}</div>
+    <div className={`merchant-settings-workspace${editTab === "menu" ? " merchant-settings-workspace--menu" : ""}`} style={tab === "edicion" ? undefined : { display: "contents" }}>
+      {tab === "edicion" && editTab !== "menu" && <aside className="merchant-settings-sidebar" aria-label="Secciones de configuración">
+        <button type="button" className={`merchant-settings-home${editTab === "configuracion" ? " is-active" : ""}`} onClick={openConfigurationHome}>
+          <span className="merchant-settings-home__icon" aria-hidden="true">PS</span>
+          <span><strong>Configuración</strong><small>Resumen del comercio</small></span>
+        </button>
+        {isMobile ? <label className="merchant-settings-mobile-select">
+          <span>Sección</span>
+          <select aria-label="Sección de configuración" value={editTab === "configuracion" ? "configuracion" : editTab} onChange={event => event.target.value === "configuracion" ? openConfigurationHome() : openConfigSection(event.target.value)}>
+            <option value="configuracion">Resumen</option>
+            {editTabs.map(section => <option key={section.id} value={section.id}>{section.label}</option>)}
+          </select>
+        </label> : <nav className="merchant-settings-groups" aria-label="Secciones de configuración">
+          {configurationGroups.map(group => <div key={group.group} className="merchant-settings-group">
+            <div className="merchant-settings-group__label">{group.group}</div>
+            {group.sections.map(section => {
+              const active = editTab === section.id;
+              const tone = section.tone === "red" ? "#B5453D" : section.tone === "amber" ? "#B26A00" : section.tone === "green" ? "#17744C" : section.tone === "teal" ? "#087E8B" : "#315D99";
+              return <button key={section.id} type="button" className={`merchant-settings-link${active ? " is-active" : ""}`} onClick={() => openConfigSection(section.id)}>
+                <span aria-hidden="true" style={{ background: active ? "#fff" : tone }} />
+                <span><strong>{section.label}</strong><small>{section.detail}</small></span>
+              </button>;
+            })}
+          </div>)}
+        </nav>}
+      </aside>}
+      <main className="merchant-settings-content" style={tab === "edicion" ? undefined : { display: "contents" }}>
+        {tab === "edicion" && editTab === "configuracion" && <div style={{ display: "grid", gap: 14 }}>
+          <AppCard sx={{ p: isMobile ? "16px" : "20px 22px", borderColor: "rgba(63,111,181,.25)", background: "linear-gradient(135deg, #FFFFFF 0%, #F3F7FF 100%)" }}>
+            <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "minmax(0, 1fr) auto", gap: 18, alignItems: "center" }}>
+              <div>
+                <div style={{ fontSize: 12, fontWeight: 850, color: "#315D99", textTransform: "uppercase", letterSpacing: .65 }}>Configuración del comercio</div>
+                <h2 style={{ margin: "5px 0 0", fontSize: isMobile ? 22 : 26, lineHeight: 1.15, color: "var(--color-text-primary)" }}>Todo listo para trabajar, en un solo lugar.</h2>
+                <p style={{ margin: "8px 0 0", maxWidth: 650, fontSize: 13.5, lineHeight: 1.55, color: "var(--color-text-secondary)" }}>Revisá el estado general y entrá solamente a la sección que necesitás modificar.</p>
+              </div>
+              <div style={{ minWidth: isMobile ? 0 : 180, padding: "13px 15px", borderRadius: 12, border: "1px solid #C9D8EF", background: "rgba(255,255,255,.9)" }}>
+                <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10 }}><span style={{ fontSize: 12, fontWeight: 800, color: "var(--color-text-secondary)" }}>Perfil completo</span><strong style={{ fontSize: 20, color: profileCompletion === 100 ? "#17744C" : "#315D99" }}>{profileCompletion}%</strong></div>
+                <div style={{ height: 7, borderRadius: 99, overflow: "hidden", background: "#DCE7F8", marginTop: 9 }}><div style={{ width: `${profileCompletion}%`, height: "100%", borderRadius: 99, background: profileCompletion === 100 ? "#1D9E75" : "#315D99" }} /></div>
+              </div>
+            </div>
+          </AppCard>
+
+          <div aria-label="Estado de configuración" style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr 1fr" : "repeat(5, minmax(0, 1fr))", gap: 9 }}>
+            {[
+              { label: "Comercio", value: comercioStatusLabel, tone: comercioStatusTone === "red" ? "#B5453D" : comercioStatusTone === "amber" ? "#B26A00" : "#17744C" },
+              { label: "Menú online", value: `${comercioStats.productosVisibles} visibles`, tone: comercioStats.productosVisibles > 0 ? "#17744C" : "#B26A00" },
+              { label: "Entregas", value: `${comercioStats.enviosActivos} activas`, tone: comercioStats.enviosActivos > 0 ? "#17744C" : "#B26A00" },
+              { label: "Pagos", value: `${comercioStats.pagosActivos} activos`, tone: comercioStats.pagosActivos > 0 ? "#17744C" : "#B26A00" },
+              { label: "Equipo", value: `${comercioStats.usuariosEquipo} usuarios`, tone: "#315D99" },
+            ].map(status => <AppCard key={status.label} sx={{ p: "12px 13px" }}><div style={{ fontSize: 10.5, color: "var(--color-text-secondary)", fontWeight: 850, textTransform: "uppercase", letterSpacing: .45 }}>{status.label}</div><div style={{ marginTop: 6, display: "flex", alignItems: "center", gap: 7, fontSize: 13, fontWeight: 850, color: status.tone }}><span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: 99, background: status.tone }} />{status.value}</div></AppCard>)}
           </div>
-          <Btn small full={isMobile} primary={!menuEditMode} onClick={() => setMenuEditMode(v => !v)}>{menuEditMode ? "Finalizar edición" : "Activar edición"}</Btn>
-        </div>
-      </AppCard>
-      <nav aria-label="Secciones de configuración" style={{ display: "flex", gap: 7, overflowX: "auto", padding: isMobile ? "2px 0 8px" : "2px 0 12px", marginBottom: 4, scrollbarWidth: "thin" }}>
-        {editTabs.map(card => {
-          const active = editTab === card.id;
-          const tone = card.tone === "red" ? "#c45151" : card.tone === "amber" ? "#c97b00" : card.tone === "green" ? "#2f8c54" : "#3f6fb5";
-          return <button key={card.id} type="button" onClick={() => { setEditTab(card.id); if (card.id === "cuenta") loadMerchantSubscription(Number(cid)); }} style={{ flex: "0 0 auto", minHeight: 44, border: active ? "1px solid #315D99" : "1px solid var(--color-border-tertiary)", background: active ? "#315D99" : "var(--color-background-primary)", color: active ? "#fff" : "var(--color-text-primary)", borderRadius: 10, padding: "7px 11px", cursor: "pointer", textAlign: "left", display: "flex", alignItems: "center", gap: 7, fontSize: 12, fontWeight: 850 }}>
-            <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: 99, background: active ? "#fff" : tone, flexShrink: 0 }} />
-            <span>{card.label}</span>
-            {!isMobile && <span style={{ color: active ? "rgba(255,255,255,.78)" : "var(--color-text-secondary)", fontSize: 11, fontWeight: 650 }}>{card.detail}</span>}
-          </button>;
-        })}
-      </nav>
-    </>}
+
+          {configurationGroups.map(group => <section key={group.group} aria-labelledby={`settings-group-${normalizeText(group.group).replace(/\s+/g, "-")}`} style={{ display: "grid", gap: 8 }}>
+            <div id={`settings-group-${normalizeText(group.group).replace(/\s+/g, "-")}`} style={{ fontSize: 12, fontWeight: 900, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: .65 }}>{group.group}</div>
+            <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(2, minmax(0, 1fr))", gap: 9 }}>
+              {group.sections.map(section => {
+                const tone = section.tone === "red" ? "#B5453D" : section.tone === "amber" ? "#B26A00" : section.tone === "green" ? "#17744C" : section.tone === "teal" ? "#087E8B" : "#315D99";
+                return <button key={section.id} type="button" onClick={() => openConfigSection(section.id)} style={{ minHeight: 92, display: "grid", gridTemplateColumns: "42px minmax(0, 1fr) auto", gap: 12, alignItems: "center", padding: "13px 14px", border: "1px solid var(--color-border-tertiary)", borderRadius: 12, background: "var(--color-background-primary)", color: "var(--color-text-primary)", textAlign: "left", cursor: "pointer" }}>
+                  <span aria-hidden="true" style={{ width: 42, height: 42, borderRadius: 12, display: "inline-flex", alignItems: "center", justifyContent: "center", background: `${tone}15`, color: tone, fontSize: 13, fontWeight: 900 }}>{section.label.slice(0, 2).toUpperCase()}</span>
+                  <span style={{ minWidth: 0 }}><strong style={{ display: "block", fontSize: 14 }}>{section.label}</strong><small style={{ display: "block", marginTop: 4, fontSize: 12, lineHeight: 1.4, color: "var(--color-text-secondary)" }}>{section.description}</small><small style={{ display: "block", marginTop: 5, fontSize: 11, fontWeight: 800, color: tone }}>{section.detail}</small></span>
+                  <span aria-hidden="true" style={{ color: "#315D99", fontSize: 19, fontWeight: 900 }}>›</span>
+                </button>;
+              })}
+            </div>
+          </section>)}
+        </div>}
+
+        {tab === "edicion" && editTab !== "configuracion" && contextualEditSection && <AppCard sx={{ p: isMobile ? "13px" : "14px 16px", mb: 1.5, borderColor: menuEditMode ? "#99D9BB" : "#C9D8EF", background: menuEditMode ? "#F0FBF5" : "#F7F9FD" }}>
+          <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "auto minmax(0, 1fr) auto", gap: 12, alignItems: "center" }}>
+            {editTab !== "menu" && <Btn ghost small full={isMobile} onClick={openConfigurationHome}>← Resumen</Btn>}
+            <div style={{ minWidth: 0 }}>
+              <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}><span style={{ fontSize: 16, fontWeight: 900, color: "var(--color-text-primary)" }}>{contextualEditSection.label}</span>{menuEditMode && <Chip c="green" small>Edición activa</Chip>}</div>
+              <div style={{ marginTop: 3, fontSize: 12.5, lineHeight: 1.45, color: "var(--color-text-secondary)" }}>{menuEditMode ? "Los cambios se guardan automáticamente. Finalizá la edición cuando termines." : contextualEditSection.description}</div>
+            </div>
+            {!contextualEditSection.readOnly && <Btn small full={isMobile} primary={!menuEditMode} onClick={() => setMenuEditMode(value => !value)}>{menuEditMode ? "Finalizar edición" : editTab === "menu" ? "Editar menú" : "Editar sección"}</Btn>}
+          </div>
+        </AppCard>}
 
     {/* MENU */}
     {tab === "edicion" && editTab === "comercio" && <div style={{ display: "grid", gap: 12 }}>
-      <ContactoPanel comercio={comercio} isMobile={isMobile} onSave={contacto => upd(cid, c => ({ ...c, contacto }))} />
+      <ContactoPanel comercio={comercio} isMobile={isMobile} editEnabled={menuEditMode} onSave={contacto => upd(cid, c => ({ ...c, contacto }))} />
       <AppCard sx={{ p: "16px 18px" }}>
         <div style={{ display: "grid", gap: 12 }}>
           <div>
@@ -10497,7 +10594,7 @@ export default function App() {
     {tab === "edicion" && editTab === "pagos" && (() => {
       const disp = PAGOS_OPT.filter(m => !comercio.pagos.find(p => p.metodo === m));
       const tieneMercadoPago = comercio.pagos.some(p => normalizeText(p?.metodo) === "mercado pago");
-      return <div>
+      return <fieldset disabled={!menuEditMode} className="merchant-settings-edit-guard"><div>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: isMobile ? "wrap" : "nowrap", gap: isMobile ? 8 : 0, marginBottom: 16 }}>
           <span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>{comercio.pagos.length} metodos</span>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: isMobile ? "flex-end" : "flex-start" }}>
@@ -10530,7 +10627,7 @@ export default function App() {
             {idx < arr.length - 1 && <Divider />}
           </div>)}
         </AppCard>
-      </div>;
+      </div></fieldset>;
     })()}
 
     {tab === "reportes" && <div style={{ display: "grid", gap: 12 }}>
@@ -10599,7 +10696,7 @@ export default function App() {
       const formatCupon = (cupon) => cupon.tipo === "monto"
         ? `$ ${Number(cupon.valor || 0).toLocaleString("es-AR")}`
         : `${Number(cupon.valor || 0).toLocaleString("es-AR")}%`;
-      return <div>
+      return <fieldset disabled={!menuEditMode} className="merchant-settings-edit-guard"><div>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: isMobile ? "wrap" : "nowrap", gap: isMobile ? 8 : 0, marginBottom: 16 }}>
           <span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>{cupones.length} cupon{cupones.length === 1 ? "" : "es"}</span>
           <Btn small onClick={() => { setForm({ codigo: "", tipo: "porcentaje", valor: "", minimo: "", activo: true, usoUnico: false }); setEditId(null); setModal("addCupon"); }}>+ Cupón</Btn>
@@ -10630,10 +10727,10 @@ export default function App() {
             {idx < arr.length - 1 && <Divider />}
           </div>)}
         </AppCard>
-      </div>;
+      </div></fieldset>;
     })()}
 
-    {tab === "edicion" && editTab === "equipo" && <div style={{ display: "grid", gap: 12 }}>
+    {tab === "edicion" && editTab === "equipo" && <fieldset disabled={!menuEditMode} className="merchant-settings-edit-guard"><div style={{ display: "grid", gap: 12 }}>
       <AppCard sx={{ p: "16px 18px", background: "linear-gradient(135deg, #F7FBFF, #FFFFFF)" }}>
         <div style={{ fontSize: 15, fontWeight: 850, color: "var(--color-text-primary)" }}>Equipo</div>
         <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3 }}>Dale a cada persona el acceso justo para su tarea.</div>
@@ -10647,9 +10744,9 @@ export default function App() {
         ? <MozoUserCard comercioId={cid} comercioSlug={comercio?.slug} users={users} setUsers={setUsers} notify={notify} askConfirm={askConfirm} />
         : <AppCard sx={{ p: "15px 17px", borderColor: "#D7E2F5", background: "#F7FAFF" }}><div style={{ fontSize: 14, fontWeight: 850, color: "#244F91" }}>Usuarios de salón</div><div style={{ marginTop: 4, fontSize: 12.5, lineHeight: 1.5, color: "var(--color-text-secondary)" }}>Los accesos para mozos están disponibles con el plan Menú online + mesas.</div></AppCard>)}
       <DeliveryUserCard comercioId={cid} comercioSlug={comercio?.slug} users={users} setUsers={setUsers} notify={notify} askConfirm={askConfirm} />
-    </div>}
+    </div></fieldset>}
 
-    {tab === "edicion" && editTab === "ajustes" && <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+    {tab === "edicion" && editTab === "ajustes" && <fieldset disabled={!menuEditMode} className="merchant-settings-edit-guard"><div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       {MESAS_FEATURE_ENABLED && <AppCard sx={{ p: "15px 17px", borderColor: isMesasFeatureEnabled(comercio) ? "#BCE8D6" : "var(--color-border-secondary)", background: isMesasFeatureEnabled(comercio) ? "#F3FCF7" : "var(--color-background-primary)" }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 14 }}>
           <div style={{ minWidth: 0 }}>
@@ -11114,14 +11211,16 @@ export default function App() {
           </div>
         </AppCard>;
       })()}
-    </div>}
+    </div></fieldset>}
+      </main>
+    </div>
     {isMobile && <div style={{ position: "fixed", left: 10, right: 10, bottom: 10, zIndex: 80, borderRadius: 10, border: "1px solid rgba(89,62,36,0.16)", background: "rgba(255,255,255,0.96)", boxShadow: "0 16px 38px rgba(75,49,22,0.18)", padding: 8, display: "grid", gridTemplateColumns: "repeat(5, minmax(0, 1fr))", gap: 6 }}>
       {[
         { id: "pedidos", label: "Pedidos", onClick: () => setTab("pedidos"), active: tab === "pedidos" },
         { id: "reportes", label: "Reportes", onClick: () => setTab("reportes"), active: tab === "reportes" },
-        { id: "menu", label: "Menú", onClick: () => { setTab("edicion"); setEditTab("menu"); }, active: tab === "edicion" && editTab === "menu" },
+        { id: "menu", label: "Menú", onClick: () => openConfigSection("menu"), active: tab === "edicion" && editTab === "menu" },
         { id: "cliente", label: "Cliente", onClick: () => setAppView("cliente"), active: false },
-        { id: "ajustes", label: "Ajustes", onClick: () => { setTab("edicion"); setEditTab("ajustes"); }, active: tab === "edicion" && editTab === "ajustes" },
+        { id: "ajustes", label: "Config.", onClick: openConfigurationHome, active: tab === "edicion" && editTab !== "menu" },
       ].map(item => (
         <button
           key={item.id}

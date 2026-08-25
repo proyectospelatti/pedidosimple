@@ -17,9 +17,9 @@ const PIZZERIA = {
 }
 
 async function activarModoEdicion(page) {
-  const modoActivado = page.getByText(/edici[oó]n activada/i)
+  const modoActivado = page.getByText(/^Edición activa$/i)
   if (await modoActivado.isVisible().catch(() => false)) return
-  const btn = page.getByRole('button', { name: /activar edici[oó]n/i })
+  const btn = page.getByRole('button', { name: /editar (men[uú]|secci[oó]n)/i })
   if (await btn.isVisible().catch(() => false)) await btn.click()
   await expect(modoActivado).toBeVisible({ timeout: 10000 })
 }
@@ -161,11 +161,15 @@ export async function setupPizzeriaTestQA(page) {
     await expect(page.getByText('Pizza Mozzarella').first()).toBeVisible({ timeout: 6000 })
   }
 
-  await page.getByRole('button', { name: /Delivery\/retiro/i }).click()
+  await page.getByRole('button', { name: 'Más', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Configuración' }).click()
+  await page.getByRole('button', { name: /^Delivery y retiro \d+ activos$/i }).click()
+  await activarModoEdicion(page)
   await asegurarEnvio(page, 'Delivery', '500')
   await asegurarEnvio(page, 'Retiro en local')
 
-  await page.getByRole('button', { name: /^Pagos\b/i }).click()
+  await page.getByRole('button', { name: /^Medios de pago \d+ activos$/i }).click()
+  await activarModoEdicion(page)
   const hayEfectivo = await page.getByText('Efectivo').isVisible().catch(() => false)
   if (!hayEfectivo) {
     const addBtn = page.getByRole('button', { name: /\+ m[eé]todo/i })

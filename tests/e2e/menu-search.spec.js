@@ -28,8 +28,8 @@ async function loginAsComercio(page) {
   await page.getByRole('button', { name: 'Ingresar' }).click()
   await expect(page.getByText(COMERCIO).first()).toBeVisible({ timeout: 8000 })
   await page.getByRole('button', { name: 'Menú', exact: true }).click()
-  await page.getByRole('button', { name: /activar edición/i }).click()
-  await expect(page.getByText(/edición activada/i)).toBeVisible()
+  await page.getByRole('button', { name: /editar menú/i }).click()
+  await expect(page.getByText(/edición activa/i)).toBeVisible()
 }
 
 async function selectOrCreateCategoria(page, cat) {

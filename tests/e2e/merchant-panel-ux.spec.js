@@ -21,17 +21,21 @@ test('panel del comerciante prioriza operación y agrupa su configuración', asy
   await expect(page.getByRole('menu', { name: 'Más opciones' })).toBeHidden()
 
   await page.getByRole('button', { name: 'Menú', exact: true }).click()
-  await expect(page.getByText('Estás viendo la configuración')).toBeVisible()
-  await expect(page.getByRole('navigation', { name: 'Secciones de configuración' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Comercio Datos, horarios y contacto' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Delivery/retiro 2 activos' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Pagos 2 activos' })).toBeVisible()
+  await expect(page.getByText('Menú y productos')).toBeVisible()
 
-  await page.getByRole('button', { name: 'Activar edición' }).click()
-  await expect(page.getByText('Edición activada')).toBeVisible()
+  await page.getByRole('button', { name: 'Editar menú' }).click()
+  await expect(page.getByText('Edición activa')).toBeVisible()
   await expect(page.getByRole('button', { name: /Producto activo\. Cambiar a producto pausado/ }).first()).toBeVisible()
   await expect(page.getByRole('button', { name: /Visible en menú\. Cambiar a oculto del menú/ }).first()).toBeVisible()
   await expect(page.getByRole('button', { name: /Con delivery\. Cambiar a sin delivery/ }).first()).toBeVisible()
+
+  await page.getByRole('button', { name: 'Más', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Configuración' }).click()
+  await expect(page.getByText('Todo listo para trabajar, en un solo lugar.')).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Secciones de configuración' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Perfil del comercio/ }).first()).toBeVisible()
+  await expect(page.getByRole('button', { name: /Delivery y retiro/ }).first()).toBeVisible()
+  await expect(page.getByRole('button', { name: /Medios de pago/ }).first()).toBeVisible()
 })
 
 test('panel del comerciante conserva acciones esenciales en celular', async ({ page }) => {
@@ -41,10 +45,13 @@ test('panel del comerciante conserva acciones esenciales en celular', async ({ p
 
   await expect(page.getByRole('button', { name: 'Pedidos' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Menú' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Ajustes' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Config.' })).toBeVisible()
   await page.getByRole('button', { name: 'Acciones' }).click()
   await expect(page.getByRole('button', { name: 'QR' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Configuración' })).toBeVisible()
+  await page.getByRole('button', { name: 'Configuración' }).click()
+  await expect(page.getByLabel('Sección de configuración')).toBeVisible()
+  await expect(page.getByText('Todo listo para trabajar, en un solo lugar.')).toBeVisible()
 })
 
 test('reportes permite combinar filtros y recalcula el período', async ({ page }) => {

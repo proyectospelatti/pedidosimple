@@ -33,16 +33,16 @@ async function loginAsComercio(page) {
 }
 
 async function activarModoEdicion(page) {
-  const modoActivado = page.getByText(/n activada/i)
+  const modoActivado = page.getByText(/^Edición activa$/i)
   if (await modoActivado.isVisible().catch(() => false)) return
-  const btn = page.getByRole('button', { name: /activar edici/i })
+  const btn = page.getByRole('button', { name: /editar (men|secci)/i })
   if (await btn.isVisible().catch(() => false)) await btn.click()
   await expect(modoActivado).toBeVisible({ timeout: 10000 })
 }
 
 async function openMenuEditor(page) {
   await page.getByRole('button', { name: /^Men/ }).click()
-  await expect(page.getByRole('navigation', { name: /Secciones de configuraci/ })).toBeVisible()
+  await expect(page.getByText('Menú y productos')).toBeVisible()
 }
 
 function categoriaRegex(cat) {
@@ -159,7 +159,10 @@ test('CA-06 | Activar exigir completar mitades', async ({ page }) => {
   await loginAsComercio(page)
   await openMenuEditor(page)
   await activarModoEdicion(page)
-  await page.getByRole('button', { name: /^Ajustes\b/i }).click()
+  await page.getByRole('button', { name: 'Más', exact: true }).click()
+  await page.getByRole('menuitem', { name: /Configuraci/ }).click()
+  await page.getByRole('navigation', { name: /Secciones de configuraci/ }).getByRole('button', { name: /^Operaci/ }).click()
+  await activarModoEdicion(page)
   await expect(page.getByText(/exigir completar mitades/i).first()).toBeVisible({ timeout: 8000 })
 
   const isActive = await page.evaluate(() => {
@@ -186,8 +189,10 @@ test('CA-06 | Activar exigir completar mitades', async ({ page }) => {
 test('CA-07 | Ver tab Envios', async ({ page }) => {
   await loginAsComercio(page)
   await openMenuEditor(page)
+  await page.getByRole('button', { name: 'Más', exact: true }).click()
+  await page.getByRole('menuitem', { name: /Configuraci/ }).click()
+  await page.getByRole('button', { name: /^Delivery y retiro \d+ activos$/i }).click()
   await activarModoEdicion(page)
-  await page.getByRole('button', { name: /^Delivery\/retiro\b/i }).click()
   await expect(page.getByRole('button', { name: /\+ env[ií]o/i })).toBeVisible()
 
   const envios = page.getByRole('button', { name: 'Eliminar envio' })
@@ -203,8 +208,10 @@ test('CA-07 | Ver tab Envios', async ({ page }) => {
 test('CA-08 | Ver tab Pagos', async ({ page }) => {
   await loginAsComercio(page)
   await openMenuEditor(page)
+  await page.getByRole('button', { name: 'Más', exact: true }).click()
+  await page.getByRole('menuitem', { name: /Configuraci/ }).click()
+  await page.getByRole('button', { name: /^Medios de pago \d+ activos$/i }).click()
   await activarModoEdicion(page)
-  await page.getByRole('button', { name: /^Pagos\b/i }).click()
 
   const efectivoExists = await page.getByText('Efectivo').isVisible().catch(() => false)
   if (!efectivoExists) {

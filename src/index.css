@@ -906,3 +906,187 @@ textarea {
     grid-row: 4;
   }
 }
+
+.merchant-settings-workspace {
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.merchant-settings-workspace--menu {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.merchant-settings-sidebar {
+  position: sticky;
+  top: 82px;
+  display: grid;
+  gap: 13px;
+  max-height: calc(100dvh - 102px);
+  overflow-y: auto;
+  padding: 10px;
+  border: 1px solid var(--color-border-tertiary);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 10px 28px rgba(31, 63, 110, 0.07);
+  scrollbar-width: thin;
+}
+
+.merchant-settings-home {
+  width: 100%;
+  min-height: 56px;
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  gap: 9px;
+  align-items: center;
+  padding: 8px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--color-text-primary);
+  text-align: left;
+}
+
+.merchant-settings-home.is-active {
+  border-color: #bfd0eb;
+  background: #edf3fc;
+  color: #244f91;
+}
+
+.merchant-settings-home__icon {
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: #315d99;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.merchant-settings-home strong,
+.merchant-settings-home small,
+.merchant-settings-link strong,
+.merchant-settings-link small {
+  display: block;
+}
+
+.merchant-settings-home strong {
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.merchant-settings-home small {
+  margin-top: 2px;
+  color: var(--color-text-secondary);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.merchant-settings-groups,
+.merchant-settings-group {
+  display: grid;
+  gap: 5px;
+}
+
+.merchant-settings-groups {
+  gap: 13px;
+}
+
+.merchant-settings-group__label {
+  padding: 0 8px;
+  color: var(--color-text-tertiary);
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.65px;
+  text-transform: uppercase;
+}
+
+.merchant-settings-link {
+  width: 100%;
+  min-height: 48px;
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr);
+  gap: 9px;
+  align-items: center;
+  padding: 7px 9px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--color-text-primary);
+  text-align: left;
+}
+
+.merchant-settings-link > span:first-child {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+}
+
+.merchant-settings-link strong {
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 850;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.merchant-settings-link small {
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font-size: 10.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.merchant-settings-link.is-active {
+  border-color: #315d99;
+  background: #315d99;
+  color: #fff;
+}
+
+.merchant-settings-link.is-active small {
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.merchant-settings-content {
+  min-width: 0;
+}
+
+.merchant-settings-edit-guard {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.merchant-settings-edit-guard:disabled {
+  opacity: 1;
+}
+
+.merchant-settings-mobile-select {
+  display: grid;
+  gap: 5px;
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+@media (max-width: 760px) {
+  .merchant-settings-workspace,
+  .merchant-settings-workspace--menu {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .merchant-settings-sidebar {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
+}

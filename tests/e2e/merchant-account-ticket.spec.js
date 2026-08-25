@@ -32,14 +32,14 @@ async function loginAsCommerceQa(page) {
 test('el comercio puede consultar su cuenta y personalizar el ticket', async ({ page }) => {
   await loginAsCommerceQa(page)
 
-  await page.getByRole('button', { name: /Men/ }).first().click()
-  await page.getByRole('button', { name: /Mi plan/ }).click()
+  await page.getByRole('button', { name: 'Más', exact: true }).click()
+  await page.getByRole('menuitem', { name: /Mi plan/ }).click()
   await expect(page.getByText('Mi cuenta')).toBeVisible()
   await expect(page.getByText('Historial de pagos')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Abrir soporte directo' })).toBeVisible()
 
-  await page.getByRole('button', { name: /Ajustes/ }).click()
-  await page.getByRole('button', { name: /activar.*edici/i }).click()
+  await page.getByRole('button', { name: /Operación y apariencia/ }).click()
+  await page.getByRole('button', { name: 'Editar sección' }).click()
   const mesasToggle = page.getByRole('button', { name: 'Activar o desactivar sistema de mesas' })
   await expect(page.getByText('Sistema de mesas', { exact: true })).toBeVisible()
   await expect(mesasToggle).toBeVisible()
@@ -59,6 +59,6 @@ test('el onboarding conserva accesos tactiles en celular', async ({ page }) => {
 
   await page.getByRole('button', { name: 'Acciones' }).click()
   await expect(page.getByText('Soporte directo')).toBeVisible()
-  await page.getByRole('button', { name: /Men/ }).first().click()
-  await expect(page.getByRole('navigation', { name: 'Secciones de configuración' })).toBeVisible()
+  await page.getByRole('button', { name: 'Configuración' }).click()
+  await expect(page.getByLabel('Sección de configuración')).toBeVisible()
 })
