@@ -2302,7 +2302,7 @@ function Chip({ c = "gray", small, children, ...props }) {
 function Dot({ color }) { return <span style={{ display: "inline-block", width: 7, height: 7, borderRadius: 99, background: color, flexShrink: 0 }} />; }
 function Avatar({ siglas, color, textColor, size = 40 }) { return <div style={{ width: size, height: size, borderRadius: size * .36, background: `linear-gradient(145deg, ${color}, ${color})`, color: textColor, display: "flex", alignItems: "center", justifyContent: "center", fontSize: size * .28, fontWeight: 800, flexShrink: 0, letterSpacing: .5, boxShadow: "0 10px 22px rgba(36,74,126,0.18)", border: "1px solid rgba(255,255,255,0.48)" }}>{siglas}</div>; }
 function Divider({ m }) { return <div style={{ height: "0.5px", background: "var(--color-border-tertiary)", margin: m || 0 }} />; }
-function Checkbox({ checked, onChange, label, muted, disabled }) {
+function Checkbox({ checked, onChange, label, muted, disabled, accentColor = "#1D9E75", checkColor = "#fff", labelColor, mutedColor, borderColor }) {
   const toggle = () => {
     if (disabled) return;
     if (typeof onChange === "function") onChange();
@@ -2319,8 +2319,8 @@ function Checkbox({ checked, onChange, label, muted, disabled }) {
     tabIndex={disabled ? -1 : 0}
     style={{ display: "flex", alignItems: "center", gap: 9, cursor: disabled ? "default" : "pointer", userSelect: "none", opacity: disabled ? .5 : 1, padding: "7px 0" }}
   >
-    <div style={{ width: 18, height: 18, borderRadius: 5, border: `1.5px solid ${checked ? "#1D9E75" : "var(--color-border-secondary)"}`, background: checked ? "#1D9E75" : "transparent", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, transition: "all .15s" }}>{checked && <svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>}</div>
-    <span style={{ fontSize: 14, color: muted ? "var(--color-text-tertiary)" : "var(--color-text-primary)", textDecoration: "none", lineHeight: 1.4 }}>{label}</span>
+    <div style={{ width: 18, height: 18, borderRadius: 5, border: `1.5px solid ${checked ? accentColor : (borderColor || "var(--color-border-secondary)")}`, background: checked ? accentColor : "transparent", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, transition: "all .15s" }}>{checked && <svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke={checkColor} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>}</div>
+    <span style={{ fontSize: 14, color: muted ? (mutedColor || "var(--color-text-tertiary)") : (labelColor || "var(--color-text-primary)"), textDecoration: "none", lineHeight: 1.4 }}>{label}</span>
   </label>;
 }
 function IconBtn({ onClick, children, danger, title }) {
@@ -4537,6 +4537,7 @@ export default function App() {
   const [globalAnnouncementDraft, setGlobalAnnouncementDraft] = useState({ message: "", tone: "info", durationHours: "" });
   const [globalAnnouncementsBusy, setGlobalAnnouncementsBusy] = useState(false);
   const [globalAnnouncementClock, setGlobalAnnouncementClock] = useState(() => Date.now());
+  const [dismissedPanelNotices, setDismissedPanelNotices] = useState(() => new Set());
   const [itemImageMsg, setItemImageMsg] = useState("");
   const [itemImageMsgTone, setItemImageMsgTone] = useState("info");
   const [itemImageBusy, setItemImageBusy] = useState(false);
@@ -9622,7 +9623,15 @@ export default function App() {
   }
   const visibleGlobalAnnouncements = globalAnnouncements.filter(announcement => {
     const expiry = getGlobalAnnouncementExpiry(announcement, globalAnnouncementClock);
-    return announcement?.active !== false && !expiry.expired && String(announcement?.message || "").trim();
+    const noticeKey = `global-${announcement?.id || announcement?.message}`;
+    return announcement?.active !== false && !expiry.expired && String(announcement?.message || "").trim() && !dismissedPanelNotices.has(noticeKey);
+  });
+  const subscriptionNoticeKey = subscriptionNotice ? `subscription-${subscriptionNotice.title}-${subscriptionNotice.message}` : "";
+  const visibleSubscriptionNotice = subscriptionNotice && !dismissedPanelNotices.has(subscriptionNoticeKey) ? subscriptionNotice : null;
+  const dismissPanelNotice = noticeKey => setDismissedPanelNotices(previous => {
+    const next = new Set(previous);
+    next.add(noticeKey);
+    return next;
   });
   const pedidosComercio = pedidos.filter(p => Number(p.comercioId) === Number(cid));
   const pedidosActivos = pedidosComercio.filter(p => !isPedidoFinalizado(p));
@@ -9765,32 +9774,26 @@ export default function App() {
     {renderMenuQrModal()}
     {renderConfirmActionModal()}
     {showAI && <AIAgent comercio={comercio} onUpdateComercio={u => { const normalized = normalizeComercioModel(u); setData(p => p.map(c => c.id === cid ? normalized : c)); persistComercio(normalized); }} onClose={() => setShowAI(false)} />}
-    {visibleGlobalAnnouncements.map(announcement => {
-      const tone = announcement.tone === "error" ? { background: "#FFF1F0", border: "#F3B7B0", color: "#9F2D24", icon: "!" } : announcement.tone === "warning" ? { background: "#FFF8E7", border: "#F0D18A", color: "#815A08", icon: "!" } : { background: "#EEF5FF", border: "#B8D3FA", color: "#244F91", icon: "i" };
-      return <div key={announcement.id || announcement.message} role="status" style={{ display: "flex", alignItems: "flex-start", gap: 10, marginBottom: 12, padding: isMobile ? "12px" : "13px 15px", borderRadius: 10, background: tone.background, border: `1px solid ${tone.border}`, color: tone.color }}>
-        <span aria-hidden="true" style={{ flex: "0 0 auto", width: 19, height: 19, borderRadius: 999, display: "inline-flex", alignItems: "center", justifyContent: "center", background: tone.color, color: "#fff", fontSize: 12, fontWeight: 900 }}>{tone.icon}</span>
-        <div style={{ minWidth: 0 }}><div style={{ fontWeight: 850, fontSize: 13 }}>Aviso de PedidoSimple</div><div style={{ marginTop: 3, fontSize: 12.5, lineHeight: 1.45 }}>{announcement.message}</div></div>
-      </div>;
-    })}
-    {subscriptionNotice && <div role="status" style={{
-      display: "flex",
-      alignItems: "flex-start",
-      gap: 11,
-      marginBottom: 12,
-      padding: isMobile ? "12px" : "13px 15px",
-      borderRadius: 10,
-      background: subscriptionNotice.tone === "red" ? "#FFF1F0" : "#FFF8E7",
-      border: `1px solid ${subscriptionNotice.tone === "red" ? "#F3B7B0" : "#F0D18A"}`,
-      color: subscriptionNotice.tone === "red" ? "#9F2D24" : "#815A08",
-    }}>
-      <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>⚠</span>
-      <div style={{ minWidth: 0 }}>
-        <div style={{ fontWeight: 850, fontSize: 14 }}>{subscriptionNotice.title}</div>
-        <div style={{ marginTop: 3, fontSize: 12.5, lineHeight: 1.45 }}>{subscriptionNotice.message}</div>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
-          <a href={getSubscriptionTransferUrl(comercio)} target="_blank" rel="noreferrer" style={{ display: "inline-flex", alignItems: "center", minHeight: 32, padding: "0 10px", borderRadius: 8, border: "1px solid currentColor", color: "inherit", textDecoration: "none", fontSize: 12, fontWeight: 800 }}>Pagar por transferencia</a>
-        </div>
-      </div>
+    {(visibleGlobalAnnouncements.length > 0 || visibleSubscriptionNotice || newPedidoAlert) && <div className="merchant-floating-notices" aria-live="polite" aria-label="Notificaciones del panel">
+      {newPedidoAlert && <div role="status" className="merchant-floating-notice" style={{ "--notice-bg": "#EAF6EE", "--notice-border": "#9CCFB1", "--notice-color": "#14522A" }}>
+        <span className="merchant-floating-notice__icon" aria-hidden="true">✓</span>
+        <div className="merchant-floating-notice__body"><strong>Nuevo pedido recibido</strong><span>Hay un pedido esperando tu atención.</span><button type="button" onClick={() => { setTab("pedidos"); setNewPedidoAlert(false); }}>Ver pedido</button></div>
+        <button type="button" className="merchant-floating-notice__close" aria-label="Cerrar aviso de nuevo pedido" onClick={() => setNewPedidoAlert(false)}>×</button>
+      </div>}
+      {visibleGlobalAnnouncements.map(announcement => {
+        const tone = announcement.tone === "error" ? { background: "#FFF1F0", border: "#F3B7B0", color: "#9F2D24", icon: "!" } : announcement.tone === "warning" ? { background: "#FFF8E7", border: "#F0D18A", color: "#815A08", icon: "!" } : { background: "#EEF5FF", border: "#B8D3FA", color: "#244F91", icon: "i" };
+        const noticeKey = `global-${announcement?.id || announcement?.message}`;
+        return <div key={noticeKey} role="status" className="merchant-floating-notice" style={{ "--notice-bg": tone.background, "--notice-border": tone.border, "--notice-color": tone.color }}>
+          <span className="merchant-floating-notice__icon" aria-hidden="true">{tone.icon}</span>
+          <div className="merchant-floating-notice__body"><strong>Aviso de PedidoSimple</strong><span>{announcement.message}</span></div>
+          <button type="button" className="merchant-floating-notice__close" aria-label="Cerrar aviso de PedidoSimple" onClick={() => dismissPanelNotice(noticeKey)}>×</button>
+        </div>;
+      })}
+      {visibleSubscriptionNotice && <div role="status" className="merchant-floating-notice" style={{ "--notice-bg": visibleSubscriptionNotice.tone === "red" ? "#FFF1F0" : "#FFF8E7", "--notice-border": visibleSubscriptionNotice.tone === "red" ? "#F3B7B0" : "#F0D18A", "--notice-color": visibleSubscriptionNotice.tone === "red" ? "#9F2D24" : "#815A08" }}>
+        <span className="merchant-floating-notice__icon" aria-hidden="true">!</span>
+        <div className="merchant-floating-notice__body"><strong>{visibleSubscriptionNotice.title}</strong><span>{visibleSubscriptionNotice.message}</span><a href={getSubscriptionTransferUrl(comercio)} target="_blank" rel="noreferrer">Pagar por transferencia</a></div>
+        <button type="button" className="merchant-floating-notice__close" aria-label="Cerrar aviso de suscripción" onClick={() => dismissPanelNotice(subscriptionNoticeKey)}>×</button>
+      </div>}
     </div>}
     {onboardingVisible && <AppCard sx={{ mb: 1.5, overflow: "hidden", borderColor: "rgba(63,111,181,.28)", background: "linear-gradient(135deg, #FFFFFF 0%, #F3F7FF 100%)" }}>
       <div style={{ padding: isMobile ? "13px" : "15px 16px", display: "grid", gap: 12 }}>
@@ -9924,13 +9927,6 @@ export default function App() {
       </div>
     </AppCard>}
 
-    {newPedidoAlert && <div style={{ background: "#EAF3DE", border: "0.5px solid #97C459", borderRadius: R.lg, padding: "12px 16px", marginBottom: 16, display: "flex", alignItems: "center", gap: 10, flexWrap: isMobile ? "wrap" : "nowrap" }}>
-      <Dot color="#1D9E75" />
-      <span style={{ fontSize: 14, color: "#27500A", fontWeight: 500 }}>Nuevo pedido recibido!</span>
-      <button onClick={() => { setTab("pedidos"); setNewPedidoAlert(false); }} style={{ marginLeft: "auto", fontSize: 12, padding: "4px 10px", borderRadius: R.sm, border: "0.5px solid #3B6D11", background: "transparent", cursor: "pointer", color: "#27500A" }}>Ver pedido</button>
-    </div>}
-
-
     {tab === "pedidos" && <AppCard component="section" aria-label="Resumen operativo" sx={{ mb: 1.5, p: isMobile ? "7px" : "8px 10px", borderColor: "rgba(63,111,181,0.2)", background: "rgba(255,255,255,.78)" }}>
       <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr 1fr" : "repeat(4, minmax(0, 1fr))" }}>
       {[
@@ -10022,47 +10018,49 @@ export default function App() {
         </nav>}
       </aside>}
       <main className="merchant-settings-content" style={tab === "edicion" ? undefined : { display: "contents" }}>
-        {tab === "edicion" && editTab === "configuracion" && <div style={{ display: "grid", gap: 14 }}>
-          <AppCard sx={{ p: isMobile ? "16px" : "20px 22px", borderColor: "rgba(63,111,181,.25)", background: "linear-gradient(135deg, #FFFFFF 0%, #F3F7FF 100%)" }}>
-            <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "minmax(0, 1fr) auto", gap: 18, alignItems: "center" }}>
+        {tab === "edicion" && editTab === "configuracion" && <div className="merchant-settings-overview">
+          <section className="merchant-flat-surface merchant-settings-summary">
+            <div className="merchant-settings-summary__intro">
               <div>
-                <div style={{ fontSize: 12, fontWeight: 850, color: "#315D99", textTransform: "uppercase", letterSpacing: .65 }}>Configuración del comercio</div>
-                <h2 style={{ margin: "5px 0 0", fontSize: isMobile ? 22 : 26, lineHeight: 1.15, color: "var(--color-text-primary)" }}>Todo listo para trabajar, en un solo lugar.</h2>
-                <p style={{ margin: "8px 0 0", maxWidth: 650, fontSize: 13.5, lineHeight: 1.55, color: "var(--color-text-secondary)" }}>Revisá el estado general y entrá solamente a la sección que necesitás modificar.</p>
+                <div className="merchant-settings-eyebrow">Configuración del comercio</div>
+                <h2>Todo listo para trabajar, en un solo lugar.</h2>
+                <p>Revisá el estado general y entrá solamente a la sección que necesitás modificar.</p>
               </div>
-              <div style={{ minWidth: isMobile ? 0 : 180, padding: "13px 15px", borderRadius: 12, border: "1px solid #C9D8EF", background: "rgba(255,255,255,.9)" }}>
-                <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10 }}><span style={{ fontSize: 12, fontWeight: 800, color: "var(--color-text-secondary)" }}>Perfil completo</span><strong style={{ fontSize: 20, color: profileCompletion === 100 ? "#17744C" : "#315D99" }}>{profileCompletion}%</strong></div>
-                <div style={{ height: 7, borderRadius: 99, overflow: "hidden", background: "#DCE7F8", marginTop: 9 }}><div style={{ width: `${profileCompletion}%`, height: "100%", borderRadius: 99, background: profileCompletion === 100 ? "#1D9E75" : "#315D99" }} /></div>
+              <div className="merchant-profile-progress">
+                <div><span>Perfil completo</span><strong style={{ color: profileCompletion === 100 ? "#17744C" : "#315D99" }}>{profileCompletion}%</strong></div>
+                <span aria-hidden="true"><i style={{ width: `${profileCompletion}%`, background: profileCompletion === 100 ? "#1D9E75" : "#315D99" }} /></span>
               </div>
             </div>
-          </AppCard>
 
-          <div aria-label="Estado de configuración" style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr 1fr" : "repeat(5, minmax(0, 1fr))", gap: 9 }}>
+            <div aria-label="Estado de configuración" className="merchant-settings-status">
             {[
               { label: "Comercio", value: comercioStatusLabel, tone: comercioStatusTone === "red" ? "#B5453D" : comercioStatusTone === "amber" ? "#9A5B00" : "#17744C" },
               { label: "Menú online", value: `${comercioStats.productosVisibles} visibles`, tone: comercioStats.productosVisibles > 0 ? "#17744C" : "#9A5B00" },
               { label: "Entregas", value: `${comercioStats.enviosActivos} activas`, tone: comercioStats.enviosActivos > 0 ? "#17744C" : "#9A5B00" },
               { label: "Pagos", value: `${comercioStats.pagosActivos} activos`, tone: comercioStats.pagosActivos > 0 ? "#17744C" : "#9A5B00" },
               { label: "Equipo", value: `${comercioStats.usuariosEquipo} usuarios`, tone: "#315D99" },
-            ].map(status => <AppCard key={status.label} sx={{ p: "12px 13px" }}><div style={{ fontSize: 10.5, color: "var(--color-text-secondary)", fontWeight: 850, textTransform: "uppercase", letterSpacing: .45 }}>{status.label}</div><div style={{ marginTop: 6, display: "flex", alignItems: "center", gap: 7, fontSize: 13, fontWeight: 850, color: status.tone }}><span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: 99, background: status.tone }} />{status.value}</div></AppCard>)}
-          </div>
+            ].map(status => <div key={status.label} className="merchant-settings-status__item"><span>{status.label}</span><strong style={{ color: status.tone }}><i aria-hidden="true" style={{ background: status.tone }} />{status.value}</strong></div>)}
+            </div>
+          </section>
 
-          {configurationGroups.map(group => <section key={group.group} aria-labelledby={`settings-group-${normalizeText(group.group).replace(/\s+/g, "-")}`} style={{ display: "grid", gap: 8 }}>
-            <div id={`settings-group-${normalizeText(group.group).replace(/\s+/g, "-")}`} style={{ fontSize: 12, fontWeight: 900, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: .65 }}>{group.group}</div>
-            <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(2, minmax(0, 1fr))", gap: 9 }}>
+          <div className="merchant-flat-surface merchant-settings-directory">
+          {configurationGroups.map(group => <section key={group.group} aria-labelledby={`settings-group-${normalizeText(group.group).replace(/\s+/g, "-")}`} className="merchant-settings-directory__group">
+            <div id={`settings-group-${normalizeText(group.group).replace(/\s+/g, "-")}`} className="merchant-settings-directory__title">{group.group}</div>
+            <div className="merchant-settings-directory__links">
               {group.sections.map(section => {
                 const tone = section.tone === "red" ? "#B5453D" : section.tone === "amber" ? "#9A5B00" : section.tone === "green" ? "#17744C" : section.tone === "teal" ? "#087E8B" : "#315D99";
-                return <button key={section.id} type="button" onClick={() => openConfigSection(section.id)} style={{ minHeight: 92, display: "grid", gridTemplateColumns: "42px minmax(0, 1fr) auto", gap: 12, alignItems: "center", padding: "13px 14px", border: "1px solid var(--color-border-tertiary)", borderRadius: 12, background: "var(--color-background-primary)", color: "var(--color-text-primary)", textAlign: "left", cursor: "pointer" }}>
-                  <span aria-hidden="true" style={{ width: 42, height: 42, borderRadius: 12, display: "inline-flex", alignItems: "center", justifyContent: "center", background: `${tone}15`, color: tone, fontSize: 13, fontWeight: 900 }}>{section.label.slice(0, 2).toUpperCase()}</span>
-                  <span style={{ minWidth: 0 }}><strong style={{ display: "block", fontSize: 14 }}>{section.label}</strong><small style={{ display: "block", marginTop: 4, fontSize: 12, lineHeight: 1.4, color: "var(--color-text-secondary)" }}>{section.description}</small><small style={{ display: "block", marginTop: 5, fontSize: 11, fontWeight: 800, color: tone }}>{section.detail}</small></span>
-                  <span aria-hidden="true" style={{ color: "#315D99", fontSize: 19, fontWeight: 900 }}>›</span>
+                return <button key={section.id} type="button" onClick={() => openConfigSection(section.id)} className="merchant-settings-directory__link">
+                  <span aria-hidden="true" style={{ background: `${tone}15`, color: tone }}>{section.label.slice(0, 2).toUpperCase()}</span>
+                  <span><strong>{section.label}</strong><small>{section.description}</small><em style={{ color: tone }}>{section.detail}</em></span>
+                  <span aria-hidden="true">›</span>
                 </button>;
               })}
             </div>
           </section>)}
+          </div>
         </div>}
 
-        {tab === "edicion" && editTab !== "configuracion" && contextualEditSection && <AppCard sx={{ p: isMobile ? "13px" : "14px 16px", mb: 1.5, borderColor: menuEditMode ? "#99D9BB" : "#C9D8EF", background: menuEditMode ? "#F0FBF5" : "#F7F9FD" }}>
+        {tab === "edicion" && editTab !== "configuracion" && contextualEditSection && <div className={`merchant-context-header${menuEditMode ? " is-editing" : ""}`}>
           <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : editTab === "menu" ? "minmax(0, 1fr) auto" : "auto minmax(0, 1fr) auto", gap: 12, alignItems: "center" }}>
             {editTab !== "menu" && <Btn ghost small full={isMobile} onClick={openConfigurationHome}>← Resumen</Btn>}
             <div style={{ minWidth: 0 }}>
@@ -10071,7 +10069,7 @@ export default function App() {
             </div>
             {!contextualEditSection.readOnly && <Btn small full={isMobile} primary={!menuEditMode} onClick={() => setMenuEditMode(value => !value)}>{menuEditMode ? "Finalizar edición" : editTab === "menu" ? "Editar menú" : "Editar sección"}</Btn>}
           </div>
-        </AppCard>}
+        </div>}
 
     {/* MENU */}
     {tab === "edicion" && editTab === "comercio" && <div style={{ display: "grid", gap: 12 }}>
@@ -10201,8 +10199,8 @@ export default function App() {
       ].filter(Boolean);
       const secondsSinceMenuSave = lastMenuSavedAt ? Math.max(0, Math.floor((menuSaveClock - lastMenuSavedAt) / 1000)) : null;
       const menuSaveLabel = secondsSinceMenuSave == null ? "Guardado automático activo" : secondsSinceMenuSave < 5 ? "Guardado recién" : `Guardado hace ${secondsSinceMenuSave} s`;
-      return <div style={menuEditMode ? { background: "rgba(29,158,117,0.06)", border: "1px solid rgba(29,158,117,0.2)", borderRadius: R.lg, padding: 12 } : {}}>
-        <AppCard sx={{ p: isMobile ? 1.5 : 2, mb: 2 }}>
+      return <div className={`merchant-menu-editor${menuEditMode ? " is-editing" : ""}`}>
+        <section className="merchant-flat-surface merchant-menu-summary">
           <div style={{ display: "flex", alignItems: isMobile ? "stretch" : "center", justifyContent: "space-between", gap: 12, flexDirection: isMobile ? "column" : "row" }}>
             <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: 14, fontWeight: 800, color: "var(--color-text-primary)" }}>Menú</div>
@@ -10221,12 +10219,12 @@ export default function App() {
             <div><strong style={{ fontSize: 13 }}>Tenés {problemasMenu.reduce((total, issue) => total + issue.value, 0)} productos incompletos</strong><div style={{ fontSize: 12, marginTop: 2 }}>{problemasMenu.map(issue => `${issue.value} ${issue.label.toLowerCase()}`).join(" · ")}</div></div>
             <Btn small onClick={() => setMenuItemFilter(problemasMenu[0].filter)}>Resolver</Btn>
           </div> : <div style={{ marginTop: 12, padding: "9px 10px", borderRadius: 10, background: "#F0FBF5", color: "#17744C", fontSize: 12.5, fontWeight: 800 }}>Tu menú está listo para recibir pedidos.</div>}
-        </AppCard>
+        </section>
         {lastDeletedMenuItem && <div role="status" style={{ display: "flex", alignItems: isMobile ? "flex-start" : "center", justifyContent: "space-between", flexDirection: isMobile ? "column" : "row", gap: 10, marginBottom: 14, padding: "11px 12px", borderRadius: R.md, border: "1px solid #B8D3FA", background: "#EEF5FF", color: "#244F91" }}>
           <span style={{ fontSize: 13, fontWeight: 700 }}>Producto eliminado. Podés recuperarlo durante unos segundos.</span>
           <Btn small onClick={restoreDeletedMenuItem}>Deshacer</Btn>
         </div>}
-        <AppCard sx={{ p: isMobile ? 1.5 : 2, mb: 2 }}>
+        <section className="merchant-flat-surface merchant-menu-categories">
           <div style={{ display: "flex", alignItems: isMobile ? "stretch" : "center", justifyContent: "space-between", gap: 12, flexDirection: isMobile ? "column" : "row" }}>
             <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: 14, fontWeight: 800, color: "var(--color-text-primary)" }}>Categorias del menu</div>
@@ -10248,7 +10246,7 @@ export default function App() {
           {menuEditMode && <div style={{ marginTop: 12, padding: "9px 10px", borderRadius: R.md, border: "1px dashed rgba(29,158,117,0.45)", background: "rgba(29,158,117,0.08)", fontSize: 12, color: "#14795B", fontWeight: 700 }}>
             Para ordenar categorias, entra a Administrar categorias y arrastra las filas. Los productos se pueden arrastrar entre categorias desde la lista.
           </div>}
-        </AppCard>
+        </section>
         {false && <div style={{ marginBottom: 14, display: "grid", gap: 8 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: isMobile ? "wrap" : "nowrap", gap: isMobile ? 8 : 0 }}>
             <span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Categorias del menu ({cats.length})</span>

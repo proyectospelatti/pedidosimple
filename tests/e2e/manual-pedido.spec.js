@@ -77,6 +77,8 @@ test('pedido manual con delivery conserva el repartidor al despachar', async ({ 
 
   const comercioCard = page.getByText(COMERCIO_NOMBRE).locator('xpath=../..')
   await comercioCard.getByRole('button', { name: 'Gestionar' }).click()
+  const resumenOperativo = page.getByRole('region', { name: 'Resumen operativo' })
+  const resumenAntes = await resumenOperativo.boundingBox()
   await page.getByRole('button', { name: /^Men/ }).click()
   await page.getByRole('button', { name: 'Más', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Configuración' }).click()
@@ -106,6 +108,12 @@ test('pedido manual con delivery conserva el repartidor al despachar', async ({ 
   const clienteManual = `QA Delivery ${Date.now()}`
   await pedidoDialog.getByPlaceholder('Cliente (ej: Mostrador)').fill(clienteManual)
   await pedidoDialog.getByRole('button', { name: 'Agregar a pedidos', exact: true }).click()
+
+  const notificationStack = page.getByLabel('Notificaciones del panel')
+  await expect(notificationStack).toBeVisible()
+  await expect.poll(() => notificationStack.evaluate(element => getComputedStyle(element).position)).toBe('fixed')
+  const resumenDespues = await resumenOperativo.boundingBox()
+  expect(Math.abs((resumenDespues?.y || 0) - (resumenAntes?.y || 0))).toBeLessThan(1)
 
   const pedidoCard = page.getByText(clienteManual, { exact: true }).locator('xpath=ancestor::article | ancestor::div[contains(@class, "MuiPaper-root")]').first()
   await expect(page.getByText(clienteManual, { exact: true })).toBeVisible({ timeout: 15000 })
