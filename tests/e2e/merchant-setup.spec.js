@@ -1,0 +1,60 @@
+import { expect, test } from '@playwright/test'
+import { loginAsSuperAdmin } from './helpers'
+
+test('la guía inicial simplifica la configuración y se adapta al celular', async ({ page }) => {
+  const suffix = String(Date.now()).slice(-7)
+  const nombre = `Guia QA ${suffix}`
+  const usuario = `guia_qa_${suffix}`
+  const password = 'guia1234'
+  await loginAsSuperAdmin(page)
+  await page.getByRole('button', { name: /nuevo comercio/i }).click()
+  await page.getByPlaceholder('La Parrilla del Sur').fill(nombre)
+  await page.getByPlaceholder('PS').fill('GQ')
+  await page.getByPlaceholder('parrilla_centro').fill(usuario)
+  await page.locator('input[placeholder="Contrasena inicial"]').fill(password)
+  await page.locator('input[placeholder="Repetir contrasena"]').fill(password)
+  await page.getByRole('button', { name: /crear comercio/i }).click()
+  await expect(page.getByText(nombre).first()).toBeVisible()
+  await page.getByRole('button', { name: /cerrar sesion/i }).click()
+  await page.goto('/login')
+  await page.getByPlaceholder('Ej: parrilla').fill(usuario)
+  await page.locator('input[type="password"]').fill(password)
+  await page.getByRole('button', { name: 'Ingresar' }).click()
+  await expect(page.getByText(nombre).first()).toBeVisible()
+
+  const wizard = page.getByRole('dialog', { name: /Contanos lo esencial/i })
+  await expect(wizard).toBeVisible()
+  await expect(wizard.getByText('Configuración inicial')).toBeVisible()
+  await expect(wizard.getByText('Tu comercio, paso a paso')).toBeVisible()
+  await expect(wizard.getByRole('button', { name: 'Cerrar configurador' })).toHaveCount(0)
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(wizard).toBeVisible()
+  const wizardBox = await wizard.boundingBox()
+  expect(wizardBox.width).toBeLessThanOrEqual(390)
+  await expect(wizard.getByRole('button', { name: 'Guardar y continuar' })).toBeVisible()
+  await wizard.getByLabel('WhatsApp o teléfono').fill('1123456789')
+  await wizard.getByRole('button', { name: 'Guardar y continuar' }).click()
+
+  const ordersStep = page.getByRole('dialog', { name: /gestionar tus pedidos/i })
+  await ordersStep.getByRole('button', { name: 'Guardar y continuar' }).click()
+  const shippingStep = page.getByRole('dialog', { name: /entregás los pedidos/i })
+  await shippingStep.getByRole('button', { name: /Retiro en el local/i }).click()
+  await shippingStep.getByRole('button', { name: 'Guardar y continuar' }).click()
+  const scheduleStep = page.getByRole('dialog', { name: /Cuándo recibís pedidos/i })
+  await scheduleStep.getByRole('button', { name: 'Guardar y continuar' }).click()
+  const paymentsStep = page.getByRole('dialog', { name: /Cómo pueden pagarte/i })
+  await paymentsStep.getByRole('button', { name: /Efectivo/i }).click()
+  await paymentsStep.getByRole('button', { name: 'Guardar y continuar' }).click()
+  const menuStep = page.getByRole('dialog', { name: /Empecemos tu menú/i })
+  await menuStep.getByLabel('Nombre del producto').fill('Producto inicial')
+  await menuStep.getByLabel('Precio').fill('2500')
+  await menuStep.getByRole('button', { name: 'Guardar y continuar' }).click()
+  const finishStep = page.getByRole('dialog', { name: /Tu comercio ya tiene una base/i })
+  await finishStep.getByRole('button', { name: 'Entrar a mi comercio' }).click()
+
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Todo guardado' })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('dialog', { name: /Configuración inicial/i })).toHaveCount(0)
+})

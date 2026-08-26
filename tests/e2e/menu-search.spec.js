@@ -28,8 +28,7 @@ async function loginAsComercio(page) {
   await page.getByRole('button', { name: 'Ingresar' }).click()
   await expect(page.getByText(COMERCIO).first()).toBeVisible({ timeout: 8000 })
   await page.getByRole('button', { name: 'Menú', exact: true }).click()
-  await page.getByRole('button', { name: /editar menú/i }).click()
-  await expect(page.getByText(/edición activa/i)).toBeVisible()
+  await expect(page.getByRole('button', { name: /Todo guardado|Guardar cambios/ })).toBeVisible()
 }
 
 async function selectOrCreateCategoria(page, cat) {

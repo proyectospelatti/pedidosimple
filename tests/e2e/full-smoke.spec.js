@@ -33,11 +33,7 @@ async function loginAsComercio(page) {
 }
 
 async function activarModoEdicion(page) {
-  const modoActivado = page.getByText(/^Edición activa$/i)
-  if (await modoActivado.isVisible().catch(() => false)) return
-  const btn = page.getByRole('button', { name: /editar (men|secci)/i })
-  if (await btn.isVisible().catch(() => false)) await btn.click()
-  await expect(modoActivado).toBeVisible({ timeout: 10000 })
+  await expect(page.getByRole('button', { name: /Todo guardado|Guardar cambios/ })).toBeVisible({ timeout: 10000 })
 }
 
 async function openMenuEditor(page) {
@@ -271,6 +267,7 @@ test('CA-11 | Botones de mover visibles en categorias con modo edicion', async (
   await activarModoEdicion(page)
   await ensureCategoria(page, 'Promos')
   await ensureCategoria(page, 'Pizzas')
+  await page.getByText('Categorías y orden', { exact: true }).click()
   await page.getByRole('button', { name: 'Administrar categorias' }).click()
   const arrows = page.getByRole('button', { name: /subir|bajar/i })
   await expect(arrows.first()).toBeVisible({ timeout: 6000 })

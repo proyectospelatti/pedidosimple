@@ -293,6 +293,7 @@ export default function VistaCliente({
   const [qtyTemp, setQtyTemp] = useState(1);
   const [step, setStep] = useState(() => pedidoConfirmadoFromUrl ? "confirmado" : "menu");
   const [sendingPedido, setSendingPedido] = useState(false);
+  const [whatsappOrderUrl, setWhatsappOrderUrl] = useState("");
   const [envioSel, setEnvioSel] = useState(null);
   const [pagoSel, setPagoSel] = useState(null);
   const [efectivoCon, setEfectivoCon] = useState("");
@@ -302,6 +303,9 @@ export default function VistaCliente({
   const [catActiva, setCatActiva] = useState(null);
   const [busqueda, setBusqueda] = useState("");
   const [showHistorial, setShowHistorial] = useState(false);
+  const gestionPedidos = comercio?.contacto?.gestionPedidos === "whatsapp" ? "whatsapp" : "app";
+  const whatsappPedidosNumero = String(comercio?.contacto?.pedidosWhatsapp || comercio?.contacto?.telefono || "").replace(/\D/g, "");
+  const pedidosPorWhatsapp = gestionPedidos === "whatsapp" && Boolean(whatsappPedidosNumero);
 
   // -- Historial de pedidos (localStorage por comercio) --
   const historialStorageKey = comercio?.id ? `historial_${comercio.id}` : null;
@@ -1350,6 +1354,36 @@ export default function VistaCliente({
   const compactCheckoutFieldLabelStyle = { display: "flex", justifyContent: "space-between", gap: 8, fontSize: 12, color: checkoutTextSec, fontWeight: 750 };
   const compactCheckoutFieldHintStyle = { fontWeight: 600, opacity: 0.8 };
 
+  function buildWhatsappOrderUrl({ pagoPedido, comentario }) {
+    const itemLines = carrito.flatMap((item) => {
+      const baseLine = `• ${item.qty}x ${item.nombre} — $ ${formatMoney(item.precio * item.qty)}`;
+      const details = [];
+      if (item.unidad?.nombre) details.push(`  Variedad: ${item.unidad.nombre}`);
+      const extras = (item.ingredientes || []).map((ingredient) => String(ingredient?.nombre || "").trim()).filter(Boolean);
+      if (extras.length) details.push(`  Incluye: ${extras.join(", ")}`);
+      const removed = (item.ingredientesQuitados || []).map((ingredient) => String(ingredient?.nombre || "").trim()).filter(Boolean);
+      if (removed.length) details.push(`  Sin: ${removed.join(", ")}`);
+      return [baseLine, ...details];
+    });
+    const lines = [
+      `*Nuevo pedido para ${comercio.nombre}*`,
+      "",
+      `*Cliente:* ${clienteForm.nombre}`,
+      `*Teléfono:* ${clienteForm.telefono}`,
+      `*Entrega:* ${envioSeleccionado?.tipo || "Sin especificar"}`,
+      ...(clienteForm.direccion ? [`*Dirección:* ${clienteForm.direccion}`] : []),
+      "",
+      "*Pedido:*",
+      ...itemLines,
+      "",
+      `*Pago:* ${pagoPedido?.metodo || "Sin especificar"}`,
+      ...(pagoEsEfectivo && Number(pagoPedido?.montoCon || 0) > 0 ? [`*Paga con:* $ ${formatMoney(pagoPedido.montoCon)}`, `*Cambio:* $ ${formatMoney(pagoPedido.cambio || 0)}`] : []),
+      ...(comentario ? [`*Nota:* ${comentario}`] : []),
+      `*Total:* $ ${formatMoney(total)}`,
+    ];
+    return `https://wa.me/${whatsappPedidosNumero}?text=${encodeURIComponent(lines.join("\n"))}`;
+  }
+
   function handleCuponInputChange(value) {
     const codigo = normalizeCuponCode(value);
     setCuponInput(codigo);
@@ -2013,7 +2047,7 @@ export default function VistaCliente({
     <StepBar />
     <CheckoutHeader title="Metodo de pago" subtitle="Confirmá el pago y revisá el total antes de enviar." backTo="envio" icon="card" />
     <div style={{ display: "grid", gap: 10, marginBottom: 16 }}>
-      {comercio.pagos.filter((p) => p.on).map((p) => {
+      {comercio.pagos.filter((p) => p.on && (!pedidosPorWhatsapp || normalizeText(p.metodo) !== "mercado pago")).map((p) => {
         const metodoTransferencia = isTransferenciaMetodo(p.metodo);
         const metodoMercadoPago = normalizeText(p.metodo) === "mercado pago";
         const transferenciaDisabled = metodoTransferencia && !transferenciaConfigurada;
@@ -2057,7 +2091,8 @@ export default function VistaCliente({
       })}
     </div>
     {!envioSeleccionado && <div style={{ ...checkoutCardBase, padding: "14px 16px", marginBottom: 16, fontSize: 14, color: checkoutTextSec }}>Selecciona un tipo de envio disponible para continuar.</div>}
-    {!orderBackendReady && <div style={{ ...S.card, padding: "14px 16px", marginBottom: 16, fontSize: 14, color: "var(--color-text-danger)", background: "var(--color-background-danger)", border: "1px solid var(--color-border-danger)" }}>Conexion con base de datos no disponible. No se pueden enviar pedidos ahora.</div>}
+    {!orderBackendReady && !pedidosPorWhatsapp && <div style={{ ...S.card, padding: "14px 16px", marginBottom: 16, fontSize: 14, color: "var(--color-text-danger)", background: "var(--color-background-danger)", border: "1px solid var(--color-border-danger)" }}>Conexion con base de datos no disponible. No se pueden enviar pedidos ahora.</div>}
+    {pedidosPorWhatsapp && <div style={{ ...checkoutCardBase, padding: "12px 14px", marginBottom: 14, color: checkoutText, background: checkoutSelectedBg, borderColor: menuAccentBorder }}><strong style={{ display: "block", fontSize: 13 }}>El pedido se enviará por WhatsApp</strong><span style={{ display: "block", marginTop: 3, color: checkoutTextSec, fontSize: 12.5 }}>Abriremos un mensaje listo para revisar. El pedido se considera enviado recién cuando toques “Enviar” en WhatsApp.</span></div>}
     {pagoSel && envioSeleccionado && <><CheckoutSummary includeEnvio />
       {pagoEsEfectivo && <div style={{ marginBottom: 14 }}>
         <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6, alignItems: "baseline", flexWrap: "wrap", gap: 6, color: checkoutPageTextSec }}><span style={{ fontSize: 13, fontWeight: 700 }}>Pagás con ($)</span><span style={{ fontSize: 12 }}>Total: $ {total.toLocaleString("es-AR")}</span></div>
@@ -2074,7 +2109,7 @@ export default function VistaCliente({
       </div>}
       {pagoEsTransferencia && <TransferDetailsCard />}
       {mitadSinCompletar && <div style={{ ...S.card, padding: "12px 16px", marginBottom: 12, fontSize: 13, color: "#7A4F00", background: "#FFF8E1", borderColor: "#F5C842", display: "flex", alignItems: "center", gap: 8 }}>⚠ Te falta 1 mitad para completar el pedido. Volvé al carrito y agregá la otra mitad.</div>}
-      <CheckoutPrimaryButton disabled={sendingPedido || !orderBackendReady || !montoEfectivoValido || transferenciaBloqueada || mercadoPagoBloqueado || mitadSinCompletar} onClick={async () => {
+      <CheckoutPrimaryButton disabled={sendingPedido || (!orderBackendReady && !pedidosPorWhatsapp) || !montoEfectivoValido || transferenciaBloqueada || mercadoPagoBloqueado || mitadSinCompletar} onClick={async () => {
         if (sendingPedido) return;
         if (transferenciaBloqueada) {
           if (typeof notify === "function") {
@@ -2099,6 +2134,16 @@ export default function VistaCliente({
             ? { ...pagoSel, transferencia: transferenciaInfo, comprobanteWhatsapp: transferenciaWhatsapp, recargoPorcentaje: recargoTransferenciaPorcentaje, recargoMonto: recargoTransferencia, estado: "pendiente_comprobante", ...(cuponPedido ? { cupon: cuponPedido, descuentoCupon: descuentoCuponPedido } : {}) }
             : { ...pagoSel, ...(cuponPedido ? { cupon: cuponPedido, descuentoCupon: descuentoCuponPedido } : {}) };
         const comentario = String(comentarioPedido || "").trim();
+        if (pedidosPorWhatsapp) {
+          const whatsappUrl = buildWhatsappOrderUrl({ pagoPedido, comentario });
+          setWhatsappOrderUrl(whatsappUrl);
+          saveClienteFormToStorage(clienteForm);
+          if (carritoStorageKey) try { localStorage.removeItem(carritoStorageKey); } catch {}
+          setStep("whatsapp");
+          setSendingPedido(false);
+          if (typeof window !== "undefined") window.open(whatsappUrl, "_blank", "noopener,noreferrer");
+          return;
+        }
         const result = await onNuevoPedido({ comercioId: comercio.id, estado: "pendiente", hora: new Date().toISOString(),
           cliente: { ...clienteForm, comentario },
           items: carrito.map((c) => ({
@@ -2168,7 +2213,20 @@ export default function VistaCliente({
           }
         }
         setSendingPedido(false);
-      }}>{sendingPedido ? "Guardando..." : "Confirmar pedido"}</CheckoutPrimaryButton></>}
+      }}>{sendingPedido ? "Preparando..." : pedidosPorWhatsapp ? "Enviar pedido por WhatsApp" : "Confirmar pedido"}</CheckoutPrimaryButton></>}
+  </div>;
+
+  if (step === "whatsapp") return <div className="public-confirmed-shell" style={{ ...checkoutShellStyle, padding: "28px 12px 44px" }}>
+    <section className="public-confirmed-hero" style={{ color: checkoutPageText }}>
+      <span className="public-confirmed-hero__icon" style={{ background: checkoutSelectedBg, color: checkoutControlColor, borderColor: menuAccentBorder }}><CheckoutSvgIcon name="phone" size={30} /></span>
+      <div><h1>Tu pedido está listo</h1><p style={{ color: checkoutPageTextSec }}>Abrimos WhatsApp con el pedido armado para <strong>{comercio.nombre}</strong>.</p></div>
+    </section>
+    <section style={{ ...checkoutCardBase, padding: "18px", marginBottom: 14, background: checkoutSoftBg }}>
+      <strong style={{ display: "block", color: checkoutText, fontSize: 15 }}>Falta un último paso</strong>
+      <p style={{ margin: "6px 0 0", color: checkoutTextSec, fontSize: 13.5, lineHeight: 1.5 }}>Revisá el mensaje y tocá <strong>Enviar</strong> dentro de WhatsApp. Hasta entonces, el comercio todavía no recibió el pedido.</p>
+    </section>
+    <CheckoutPrimaryButton onClick={() => { if (whatsappOrderUrl && typeof window !== "undefined") window.open(whatsappOrderUrl, "_blank", "noopener,noreferrer"); }}>Abrir WhatsApp nuevamente</CheckoutPrimaryButton>
+    <button type="button" onClick={() => { setCarrito([]); setWhatsappOrderUrl(""); setStep("menu"); setEnvioSel(null); setPagoSel(null); setEfectivoCon(""); setComentarioPedido(""); }} style={{ width: "100%", minHeight: 44, marginTop: 10, borderRadius: 12, border: checkoutPanelBorder, background: T.bgCard, color: checkoutText, fontWeight: 800, cursor: "pointer" }}>Volver al menú</button>
   </div>;
 
   return <div className="public-confirmed-shell" style={{ ...checkoutShellStyle, padding: "28px 12px 44px" }}>

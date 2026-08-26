@@ -1,16 +1,13 @@
 import { test, expect } from '@playwright/test'
 import { loginAsSuperAdmin } from './helpers'
 
-test('edicion de menu protegida y confirmacion al borrar item', async ({ page }) => {
+test('el menu siempre es editable y conserva deshacer al borrar', async ({ page }) => {
   await loginAsSuperAdmin(page)
   await page.getByRole('button', { name: 'Gestionar' }).first().click()
   await page.getByRole('button', { name: 'Menú', exact: true }).click()
 
-  await expect(page.getByRole('button', { name: '+ Producto', exact: true })).toBeDisabled()
-
-  await page.getByRole('button', { name: 'Editar menú' }).click()
-  await expect(page.getByText('Edición activa')).toBeVisible()
   await expect(page.getByRole('button', { name: '+ Producto', exact: true })).toBeEnabled()
+  await expect(page.getByRole('button', { name: /Todo guardado|Guardar cambios/ })).toBeVisible()
 
   const deleteButtons = page.getByTitle('Eliminar producto')
   await expect(deleteButtons.first()).toBeVisible()
@@ -28,7 +25,6 @@ test('editor de producto conserva acciones accesibles en móvil', async ({ page 
   await loginAsSuperAdmin(page)
   await page.getByRole('button', { name: 'Gestionar' }).first().click()
   await page.getByRole('button', { name: 'Menú', exact: true }).click()
-  await page.getByRole('button', { name: 'Editar menú' }).click()
   await page.getByRole('button', { name: '+ Producto', exact: true }).click()
 
   await expect(page.getByRole('button', { name: '1. Básico' })).toBeVisible()

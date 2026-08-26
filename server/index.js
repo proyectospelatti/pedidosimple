@@ -3710,6 +3710,10 @@ app.post("/api/public-register", async (req, res) => {
           registroEmail: email,
           emailVerificationRequired: true,
           emailVerifiedAt: null,
+          gestionPedidos: "",
+          pedidosWhatsapp: "",
+          onboardingRequired: true,
+          onboardingDismissed: false,
           adminAuth: { usuario, passwordHash, passwordSalt, activo: true },
         },
       };
@@ -3721,6 +3725,10 @@ app.post("/api/public-register", async (req, res) => {
         mesasHabilitadas: selectedPlan.mesasHabilitadas,
         emailVerificationRequired: true,
         emailVerifiedAt: null,
+        gestionPedidos: "",
+        pedidosWhatsapp: "",
+        onboardingRequired: true,
+        onboardingDismissed: false,
       });
       const trialEndsAt = addOneMonth(new Date()).toISOString();
       const insertResult = await execute(
@@ -3876,7 +3884,18 @@ app.post("/api/panel-admin", async (req, res) => {
       const selectedPlan = await getSubscriptionPlan(comercio.planId || "pedidos");
       const safeSlug = publicComercioSlug(comercio.slug || comercio.nombre);
       if (!safeSlug) return fail(res, 400, "No se pudo generar una direccion valida para el comercio.");
-      const row = mapComercioModelToDbRow({ ...comercio, slug: safeSlug, contacto: { ...(comercio.contacto || {}), adminAuth: { usuario, passwordHash, passwordSalt, activo: true } } });
+      const row = mapComercioModelToDbRow({
+        ...comercio,
+        slug: safeSlug,
+        contacto: {
+          ...(comercio.contacto || {}),
+          gestionPedidos: "",
+          pedidosWhatsapp: "",
+          onboardingRequired: true,
+          onboardingDismissed: false,
+          adminAuth: { usuario, passwordHash, passwordSalt, activo: true },
+        },
+      });
       const trialEndsAt = addOneMonth(new Date()).toISOString();
       const comercioId = await transaction(async (execute) => {
         const inserted = await execute(

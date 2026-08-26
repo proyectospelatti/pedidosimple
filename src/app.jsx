@@ -121,6 +121,7 @@ const LazyVistaPedidos = lazy(() => import("./views/VistaPedidos"));
 const LazyVistaCliente = lazy(() => import("./views/VistaCliente"));
 const LazyVistaSeguimiento = lazy(() => import("./views/VistaSeguimiento"));
 const LazyVistaMesas = lazy(() => import("./views/VistaMesas"));
+const MerchantSetupWizard = lazy(() => import("./views/MerchantSetupWizard"));
 const LazyLanding = lazy(() => import("./Landing"));
 
 //  DATA 
@@ -702,6 +703,9 @@ function normalizeComercioContacto(contacto) {
     mesasHabilitadas: base.mesasHabilitadas !== false,
     pedidoDemoradoHabilitado: base.pedidoDemoradoHabilitado === true,
     pedidoDemoradoUmbralMinutos: normalizePedidoDemoradoUmbralMinutos(base.pedidoDemoradoUmbralMinutos, 45),
+    gestionPedidos: base.gestionPedidos === "whatsapp" ? "whatsapp" : (base.gestionPedidos === "app" ? "app" : ""),
+    pedidosWhatsapp: String(base.pedidosWhatsapp || "").trim(),
+    onboardingRequired: base.onboardingRequired === true,
     onboardingDismissed: base.onboardingDismissed === true,
     ...(String(base.registroEmail || "").trim() ? { registroEmail: String(base.registroEmail).trim().toLowerCase() } : {}),
     ...(Object.prototype.hasOwnProperty.call(base, "emailVerificationRequired") ? { emailVerificationRequired: base.emailVerificationRequired === true } : {}),
@@ -4519,7 +4523,9 @@ export default function App() {
   const [cid, setCid] = useState(() => loadPersistedSelectedComercioId());
   const [tab, setTab] = useState("pedidos");
   const [editTab, setEditTab] = useState("menu");
-  const [menuEditMode, setMenuEditMode] = useState(false);
+  const [menuEditMode, setMenuEditMode] = useState(true);
+  const [configurationDirty, setConfigurationDirty] = useState(false);
+  const configurationDraftBaseRef = useRef(null);
   const [menuSortMode, setMenuSortMode] = useState(false);
   const [menuDragData, setMenuDragData] = useState(null);
   const [menuDropTarget, setMenuDropTarget] = useState(null);
@@ -4566,6 +4572,7 @@ export default function App() {
   const [bulkMenuAction, setBulkMenuAction] = useState({ cat: "", sector: "cocina" });
   const [editIngr, setEditIngr] = useState(null);
   const [showAI, setShowAI] = useState(false);
+  const [setupWizardOpen, setSetupWizardOpen] = useState(false);
   const [opcionesTemasOpen, setOpcionesTemasOpen] = useState(false);
   const [newPedidoAlert, setNewPedidoAlert] = useState(false);
   const [notificationsEnabled, setNotificationsEnabled] = useState(() => loadNotificationsEnabled());
@@ -5038,12 +5045,13 @@ export default function App() {
   }, [menuEditMode, tab, editTab]);
 
   useEffect(() => {
-    setMenuEditMode(false);
+    if (tab === "edicion") setMenuEditMode(true);
   }, [tab, editTab]);
 
   useEffect(() => {
+    if (session?.role === "comercio" && configurationDirty) return;
     savePersistedComercios(data);
-  }, [data]);
+  }, [data, configurationDirty, session?.role, tab]);
 
   useEffect(() => {
     savePersistedPedidos(pedidos);
@@ -6020,6 +6028,11 @@ export default function App() {
   }
 
   const upd = (id, fn) => {
+    const deferConfigurationSave = session?.role === "comercio" && tab === "edicion";
+    if (deferConfigurationSave && (!configurationDraftBaseRef.current || Number(configurationDraftBaseRef.current.id) !== Number(id))) {
+      const current = dataRef.current.find(entry => Number(entry.id) === Number(id));
+      configurationDraftBaseRef.current = current ? JSON.parse(JSON.stringify(current)) : null;
+    }
     setData(prev => {
       let previous = null;
       let updated = null;
@@ -6029,12 +6042,33 @@ export default function App() {
         updated = markComercioLocalDirty(fn(c), { computeSignature: false });
         return updated;
       });
-      if (updated && previous) schedulePersistComercio(previous, updated);
+      if (updated && previous && !deferConfigurationSave) schedulePersistComercio(previous, updated);
       return next;
     });
+    if (deferConfigurationSave) setConfigurationDirty(true);
     setLastMenuSavedAt(Date.now());
   };
+
+  function saveMerchantConfiguration() {
+    const current = dataRef.current.find(entry => Number(entry.id) === Number(cid));
+    if (!current) return;
+    const previous = configurationDraftBaseRef.current && Number(configurationDraftBaseRef.current.id) === Number(cid)
+      ? configurationDraftBaseRef.current
+      : current;
+    schedulePersistComercio(previous, current);
+    savePersistedComercios(dataRef.current);
+    configurationDraftBaseRef.current = JSON.parse(JSON.stringify(current));
+    setConfigurationDirty(false);
+    setLastMenuSavedAt(Date.now());
+    notify("Cambios guardados.", "success");
+  }
   const comercio = data.find(c => c.id === cid);
+  useEffect(() => {
+    if (session?.role !== "comercio" || !comercio) return;
+    if (comercio.contacto?.onboardingRequired === true && comercio.contacto?.onboardingDismissed !== true) {
+      setSetupWizardOpen(true);
+    }
+  }, [session?.role, comercio?.id, comercio?.contacto?.onboardingRequired, comercio?.contacto?.onboardingDismissed]);
   const activeMenuColorPresetId = getActiveMenuColorPresetId(comercio);
   const comercioMenuPublicUrl = getPublicMenuUrlFromSlug(comercio?.slug || "");
   useEffect(() => {
@@ -8220,7 +8254,7 @@ export default function App() {
             const lastTrialMonthDay = new Date(trialEndDate.getFullYear(), trialEndDate.getMonth() + 1, 0).getDate();
             trialEndDate.setDate(Math.min(trialStartDay, lastTrialMonthDay));
             const trialEndsAt = trialEndDate.toISOString();
-            const nuevoComercio = { nombre: form.nombre, siglas: form.siglas, slug, descripcion: form.descripcion || "", color: form.color || PALETA[0].color, textColor: form.textColor || PALETA[0].text, activo: true, menu: [], envios: [], pagos: [], subscriptionStatus: "trial", trialEndsAt, planId: "pedidos", billingAmount: getSubscriptionPlanDetails("pedidos", subscriptionPlans).amount, billingCurrency: "ARS", contacto: { instagram: "", telefono: "", direccion: "", banner: "", horarios: [], transferencia: { ...EMPTY_TRANSFERENCIA_INFO } } };
+            const nuevoComercio = { nombre: form.nombre, siglas: form.siglas, slug, descripcion: form.descripcion || "", color: form.color || PALETA[0].color, textColor: form.textColor || PALETA[0].text, activo: true, menu: [], envios: [], pagos: [], subscriptionStatus: "trial", trialEndsAt, planId: "pedidos", billingAmount: getSubscriptionPlanDetails("pedidos", subscriptionPlans).amount, billingCurrency: "ARS", contacto: { instagram: "", telefono: "", direccion: "", banner: "", horarios: [], transferencia: { ...EMPTY_TRANSFERENCIA_INFO }, gestionPedidos: "", pedidosWhatsapp: "", onboardingRequired: true, onboardingDismissed: false } };
             let creds = await createPasswordCredentials(passNuevo);
             let createdWithEdge = false;
             let id = null;
@@ -9618,9 +9652,9 @@ export default function App() {
   ] : [];
   const onboardingCompleted = onboardingSteps.filter(step => step.done).length;
   const onboardingVisible = onboardingSteps.length > 0 && onboardingCompleted < onboardingSteps.length;
-  function openOnboardingStep(stepId) {
-    openConfigSection(stepId === "contacto" || stepId === "horarios" ? "comercio" : stepId);
-  }
+  const setupWizardMandatory = session?.role === "comercio"
+    && comercio?.contacto?.onboardingRequired === true
+    && comercio?.contacto?.onboardingDismissed !== true;
   const visibleGlobalAnnouncements = globalAnnouncements.filter(announcement => {
     const expiry = getGlobalAnnouncementExpiry(announcement, globalAnnouncementClock);
     const noticeKey = `global-${announcement?.id || announcement?.message}`;
@@ -9760,7 +9794,7 @@ export default function App() {
   function openConfigSection(sectionId) {
     setTab("edicion");
     setEditTab(sectionId);
-    setMenuEditMode(false);
+    setMenuEditMode(true);
     setMobileAdminMenuOpen(false);
     setPanelMoreOpen(false);
     if (sectionId === "cuenta") loadMerchantSubscription(Number(cid));
@@ -9773,6 +9807,28 @@ export default function App() {
     {renderModal()}
     {renderMenuQrModal()}
     {renderConfirmActionModal()}
+    {setupWizardOpen && comercio && session?.role === "comercio" && <Suspense fallback={null}>
+      <MerchantSetupWizard
+        open
+        comercio={comercio}
+        mandatory={setupWizardMandatory}
+        onSave={updated => upd(comercio.id, () => normalizeComercioModel(updated))}
+        onClose={() => setSetupWizardOpen(false)}
+        onFinish={() => {
+          upd(comercio.id, current => ({
+            ...current,
+            contacto: {
+              ...normalizeComercioContacto(current.contacto),
+              onboardingRequired: false,
+              onboardingDismissed: true,
+            },
+          }));
+          setSetupWizardOpen(false);
+          openConfigSection("menu");
+          setMenuEditMode(true);
+        }}
+      />
+    </Suspense>}
     {showAI && <AIAgent comercio={comercio} onUpdateComercio={u => { const normalized = normalizeComercioModel(u); setData(p => p.map(c => c.id === cid ? normalized : c)); persistComercio(normalized); }} onClose={() => setShowAI(false)} />}
     {(visibleGlobalAnnouncements.length > 0 || visibleSubscriptionNotice || newPedidoAlert) && <div className="merchant-floating-notices" aria-live="polite" aria-label="Notificaciones del panel">
       {newPedidoAlert && <div role="status" className="merchant-floating-notice" style={{ "--notice-bg": "#EAF6EE", "--notice-border": "#9CCFB1", "--notice-color": "#14522A" }}>
@@ -9805,13 +9861,7 @@ export default function App() {
           <span style={{ flexShrink: 0, padding: "5px 8px", borderRadius: 99, background: "#EAF0FB", color: "#315D99", fontSize: 11, fontWeight: 850 }}>Requerido</span>
         </div>
         <div aria-label="Progreso de configuración" style={{ height: 7, borderRadius: 99, overflow: "hidden", background: "#DCE7F8" }}><div style={{ height: "100%", width: `${Math.round((onboardingCompleted / onboardingSteps.length) * 100)}%`, borderRadius: 99, background: "#315D99", transition: "width .2s ease" }} /></div>
-        <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(4, minmax(0, 1fr))", gap: 8 }}>
-          {onboardingSteps.map((step, index) => <button key={step.id} type="button" onClick={() => openOnboardingStep(step.id)} style={{ minHeight: isMobile ? 52 : 70, display: "grid", gridTemplateColumns: isMobile ? "24px minmax(0, 1fr) auto" : "1fr", alignItems: "center", gap: 7, padding: "9px 10px", borderRadius: 10, border: step.done ? "1px solid #B9E2CB" : "1px solid #C9D8EF", background: step.done ? "#F0FBF5" : "rgba(255,255,255,.9)", color: "var(--color-text-primary)", cursor: "pointer", textAlign: isMobile ? "left" : "center" }}>
-            <span aria-hidden="true" style={{ width: 22, height: 22, borderRadius: 99, display: "inline-flex", alignItems: "center", justifyContent: "center", background: step.done ? "#1D9E75" : "#EAF0FB", color: step.done ? "#fff" : "#315D99", fontSize: 12, fontWeight: 900 }}>{step.done ? "✓" : index + 1}</span>
-            <span style={{ minWidth: 0 }}><span style={{ display: "block", fontSize: 12, fontWeight: 850 }}>{step.label}</span><span style={{ display: "block", marginTop: 2, fontSize: 11, lineHeight: 1.3, color: "var(--color-text-secondary)", fontWeight: 500 }}>{step.done ? "Listo" : step.detail}</span></span>
-            {isMobile && <span aria-hidden="true" style={{ color: "#315D99", fontWeight: 900 }}>›</span>}
-          </button>)}
-        </div>
+        <button type="button" onClick={() => setSetupWizardOpen(true)} style={{ minHeight: 46, borderRadius: 11, border: 0, background: "#315D99", color: "#fff", padding: "0 16px", fontSize: 13, fontWeight: 850, cursor: "pointer" }}>Completar con la guía paso a paso →</button>
       </div>
     </AppCard>}
     {comercio && <AppCard sx={{ position: "sticky", top: 8, zIndex: 60, mb: 1.5, p: isMobile ? "11px 12px" : "12px 14px", borderColor: "rgba(63,111,181,0.22)", background: "rgba(255,255,255,0.94)" }}>
@@ -9823,7 +9873,6 @@ export default function App() {
             <div style={{ display: "flex", gap: 7, alignItems: "center", flexWrap: "wrap" }}>
               <span style={{ fontSize: 15, fontWeight: 850, color: "var(--color-text-primary)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: isMobile ? 190 : 320 }}>{comercio?.nombre || "Comercio"}</span>
               <Chip c={comercioStatusTone} small>{comercioStatusLabel}</Chip>
-              {menuEditMode && tab === "edicion" && <Chip c="green" small>Editando</Chip>}
             </div>
             <div style={{ marginTop: 4, fontSize: 12, color: "var(--color-text-secondary)" }}>{comercioStats.pedidosActivos > 0 ? `${comercioStats.pedidosActivos} pedido${comercioStats.pedidosActivos === 1 ? "" : "s"} activo${comercioStats.pedidosActivos === 1 ? "" : "s"}` : "Sin pedidos activos"}</div>
           </div>
@@ -10064,10 +10113,13 @@ export default function App() {
           <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : editTab === "menu" ? "minmax(0, 1fr) auto" : "auto minmax(0, 1fr) auto", gap: 12, alignItems: "center" }}>
             {editTab !== "menu" && <Btn ghost small full={isMobile} onClick={openConfigurationHome}>← Resumen</Btn>}
             <div style={{ minWidth: 0 }}>
-              <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}><span style={{ fontSize: 16, fontWeight: 900, color: "var(--color-text-primary)" }}>{contextualEditSection.label}</span>{menuEditMode && <Chip c="green" small>Edición activa</Chip>}</div>
-              <div style={{ marginTop: 3, fontSize: 12.5, lineHeight: 1.45, color: "var(--color-text-secondary)" }}>{menuEditMode ? "Los cambios se guardan automáticamente. Finalizá la edición cuando termines." : contextualEditSection.description}</div>
+              <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}><span style={{ fontSize: 16, fontWeight: 900, color: "var(--color-text-primary)" }}>{contextualEditSection.label}</span>{configurationDirty && <Chip c="amber" small>Cambios sin guardar</Chip>}</div>
+              <div style={{ marginTop: 3, fontSize: 12.5, lineHeight: 1.45, color: "var(--color-text-secondary)" }}>{contextualEditSection.readOnly ? contextualEditSection.description : "Todo está listo para editar. Guardá los cambios cuando termines."}</div>
             </div>
-            {!contextualEditSection.readOnly && <Btn small full={isMobile} primary={!menuEditMode} onClick={() => setMenuEditMode(value => !value)}>{menuEditMode ? "Finalizar edición" : editTab === "menu" ? "Editar menú" : "Editar sección"}</Btn>}
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              {editTab === "menu" && <Btn small full={isMobile} onClick={() => setSetupWizardOpen(true)}>Guía paso a paso</Btn>}
+              {!contextualEditSection.readOnly && <Btn small full={isMobile} primary disabled={!configurationDirty} onClick={saveMerchantConfiguration}>{configurationDirty ? "Guardar cambios" : "Todo guardado"}</Btn>}
+            </div>
           </div>
         </div>}
 
@@ -10198,7 +10250,7 @@ export default function App() {
         ocultos > 0 && { label: "Ocultos", value: ocultos, filter: "hidden" },
       ].filter(Boolean);
       const secondsSinceMenuSave = lastMenuSavedAt ? Math.max(0, Math.floor((menuSaveClock - lastMenuSavedAt) / 1000)) : null;
-      const menuSaveLabel = secondsSinceMenuSave == null ? "Guardado automático activo" : secondsSinceMenuSave < 5 ? "Guardado recién" : `Guardado hace ${secondsSinceMenuSave} s`;
+      const menuSaveLabel = configurationDirty ? "Cambios sin guardar" : secondsSinceMenuSave == null ? "Todo guardado" : secondsSinceMenuSave < 5 ? "Guardado recién" : `Guardado hace ${secondsSinceMenuSave} s`;
       return <div className={`merchant-menu-editor${menuEditMode ? " is-editing" : ""}`}>
         <section className="merchant-flat-surface merchant-menu-summary">
           <div style={{ display: "flex", alignItems: isMobile ? "stretch" : "center", justifyContent: "space-between", gap: 12, flexDirection: isMobile ? "column" : "row" }}>
@@ -10224,7 +10276,9 @@ export default function App() {
           <span style={{ fontSize: 13, fontWeight: 700 }}>Producto eliminado. Podés recuperarlo durante unos segundos.</span>
           <Btn small onClick={restoreDeletedMenuItem}>Deshacer</Btn>
         </div>}
-        <section className="merchant-flat-surface merchant-menu-categories">
+        <details className="merchant-flat-surface merchant-menu-categories merchant-menu-tools">
+          <summary><span><strong>Categorías y orden</strong><small>{cats.length} categorías · {(comercio.menu || []).length} productos</small></span><b>Gestionar</b></summary>
+          <div className="merchant-menu-tools__content">
           <div style={{ display: "flex", alignItems: isMobile ? "stretch" : "center", justifyContent: "space-between", gap: 12, flexDirection: isMobile ? "column" : "row" }}>
             <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: 14, fontWeight: 800, color: "var(--color-text-primary)" }}>Categorias del menu</div>
@@ -10246,7 +10300,8 @@ export default function App() {
           {menuEditMode && <div style={{ marginTop: 12, padding: "9px 10px", borderRadius: R.md, border: "1px dashed rgba(29,158,117,0.45)", background: "rgba(29,158,117,0.08)", fontSize: 12, color: "#14795B", fontWeight: 700 }}>
             Para ordenar categorias, entra a Administrar categorias y arrastra las filas. Los productos se pueden arrastrar entre categorias desde la lista.
           </div>}
-        </section>
+          </div>
+        </details>
         {false && <div style={{ marginBottom: 14, display: "grid", gap: 8 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: isMobile ? "wrap" : "nowrap", gap: isMobile ? 8 : 0 }}>
             <span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Categorias del menu ({cats.length})</span>
@@ -10343,7 +10398,7 @@ export default function App() {
             {menuCompactMode ? "Vista compacta" : "Vista normal"}
           </button>
         </div>
-        {menuEditMode && <AppCard sx={{ p: "10px 12px", mb: 2, border: selectedMenuItems.size > 0 ? "1px solid rgba(29,158,117,0.28)" : "1px solid rgba(0,0,0,0.08)", background: selectedMenuItems.size > 0 ? "rgba(29,158,117,0.08)" : "rgba(255,255,255,0.7)" }}>
+        {menuEditMode && selectedMenuItems.size > 0 && <AppCard sx={{ p: "10px 12px", mb: 2, border: "1px solid rgba(29,158,117,0.28)", background: "rgba(29,158,117,0.08)" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, fontWeight: 700, color: "var(--color-text-secondary)", cursor: "pointer" }}>
               <input type="checkbox" checked={allVisibleSelected} onChange={e => setSelectedMenuItems(prev => { const next = new Set(prev); menuItemsFiltrados.forEach(item => { if (e.target.checked) next.add(Number(item.id)); else next.delete(Number(item.id)); }); return next; })} />

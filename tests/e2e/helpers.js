@@ -17,11 +17,7 @@ const PIZZERIA = {
 }
 
 async function activarModoEdicion(page) {
-  const modoActivado = page.getByText(/^Edición activa$/i)
-  if (await modoActivado.isVisible().catch(() => false)) return
-  const btn = page.getByRole('button', { name: /editar (men[uú]|secci[oó]n)/i })
-  if (await btn.isVisible().catch(() => false)) await btn.click()
-  await expect(modoActivado).toBeVisible({ timeout: 10000 })
+  await expect(page.getByRole('button', { name: /Todo guardado|Guardar cambios/ })).toBeVisible({ timeout: 10000 })
 }
 
 async function asegurarEnvio(page, tipo, costo = '0') {
