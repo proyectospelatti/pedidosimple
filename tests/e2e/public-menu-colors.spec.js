@@ -78,3 +78,30 @@ test('fondo oscuro y tarjetas claras usan colores legibles por superficie', asyn
   await expect(productDialog).toHaveCSS('background-color', 'rgb(255, 255, 255)')
   await expect(productDialog.getByText('Empanadas x6', { exact: true })).toHaveCSS('color', 'rgb(23, 35, 61)')
 })
+
+test('los combos se destacan en menu, personalizacion y carrito', async ({ page }) => {
+  await configureHighRiskCustomTheme(page)
+  await page.evaluate((storageKey) => {
+    const comercios = JSON.parse(window.localStorage.getItem(storageKey) || '[]')
+    const comercio = comercios.find((item) => item.slug === 'parrilla-del-sur')
+    const empanadas = comercio?.menu?.find((item) => item.nombre === 'Empanadas x6')
+    if (!empanadas) throw new Error('No se encontro el producto de prueba')
+    empanadas.grupoVolumen = 'empanadas'
+    empanadas.escalaVolumen = [
+      { desde: 6, precioTotal: 2500 },
+      { desde: 12, precioTotal: 4600 },
+    ]
+    window.localStorage.setItem(storageKey, JSON.stringify(comercios))
+  }, COMERCIOS_KEY)
+  await page.reload()
+
+  await expect(page.getByText('Combo', { exact: true }).first()).toBeVisible()
+  await expect(page.getByText('Combiná y ahorrá', { exact: true }).first()).toBeVisible()
+  await page.getByRole('button', { name: 'Agregar Empanadas x6' }).click()
+  const productDialog = page.getByRole('dialog', { name: 'Personalizar Empanadas x6' })
+  await expect(productDialog.getByText('Combiná variedades y ahorrá')).toBeVisible()
+  await productDialog.getByRole('button', { name: /^Agregar / }).click()
+  await page.getByRole('button', { name: /Ver pedido/ }).click()
+  await expect(page.getByText('Combo aplicado')).toBeVisible()
+  await expect(page.getByText(/Ahorrás \$ 300/)).toBeVisible()
+})

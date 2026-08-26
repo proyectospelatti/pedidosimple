@@ -2989,7 +2989,7 @@ function ContactoClientePanel({ contacto, abierto = null, theme = null }) {
   const statusBg = abiertoAhora ? "#E6F8F1" : "#FEF3F2";
   const statusBorder = abiertoAhora ? "#BCE8D6" : "#FECACA";
   return <div style={{ ...S.card, "--color-background-primary": panelBg, "--color-background-secondary": panelSoftBg, "--color-text-primary": panelText, "--color-text-secondary": panelTextSec, "--color-border-secondary": panelBorder, "--color-border-tertiary": panelBorder, overflow: "hidden", marginBottom: 16, borderRadius: 18, border: `0.5px solid ${panelBorder}`, background: panelBg, boxShadow: "0 10px 26px rgba(15,23,42,0.08)" }}>
-    <div onClick={() => setOpen(o => !o)} style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px 16px", cursor: "pointer", userSelect: "none", background: `linear-gradient(180deg, ${panelBg}, ${panelSoftBg})` }}>
+    <div onClick={() => setOpen(o => !o)} style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px 16px", cursor: "pointer", userSelect: "none", background: panelBg }}>
       <div style={{ width: 38, height: 38, borderRadius: 999, background: "#E6F1FB", color: "#0C447C", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><circle cx="12" cy="10" r="3" stroke="currentColor" strokeWidth="1.8" /></svg>
       </div>
@@ -3005,7 +3005,7 @@ function ContactoClientePanel({ contacto, abierto = null, theme = null }) {
       </div>
       <svg width="15" height="15" viewBox="0 0 12 12" fill="none" style={{ transition: "transform .2s", transform: open ? "rotate(180deg)" : "rotate(0)", color: panelTextSec, flexShrink: 0 }}><path d="M2 4l4 4 4-4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg>
     </div>
-    {open && <div style={{ borderTop: `0.5px solid ${panelBorder}`, padding: "12px", background: panelSoftBg, display: "grid", gap: 10 }}>
+    {open && <div style={{ borderTop: `0.5px solid ${panelBorder}`, padding: "12px", background: panelBg, display: "grid", gap: 10 }}>
       {abiertoAhora != null && <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 8, flexWrap: "wrap", padding: "2px 2px 8px", borderBottom: `0.5px solid ${panelBorder}` }}>
         <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
           <span style={{ width: 9, height: 9, borderRadius: 999, background: statusColor }} />

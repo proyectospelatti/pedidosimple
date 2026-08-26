@@ -11,6 +11,7 @@ export default function VistaSeguimiento({ pedido, comercio, estados, ui, utils,
     : { label: "", color: "gray" };
   const ordenEstados = useMemo(() => (estados || []).map((e) => e.id), [estados]);
   const idxActual = Math.max(0, ordenEstados.findIndex((id) => id === estadoActual));
+  const estadoActualInfo = (estados || []).find((estado) => estado.id === estadoActual) || null;
   const total = Number(pedido?.total || 0);
   const calificacionEtiquetas = {
     1: "Muy mala",
@@ -162,6 +163,17 @@ export default function VistaSeguimiento({ pedido, comercio, estados, ui, utils,
     }
   }
 
+  async function copiarDatoTransferencia(value, label) {
+    const text = String(value || "").trim();
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      if (typeof notify === "function") notify(`${label} copiado.`, "success");
+    } catch {
+      if (typeof notify === "function") notify(`No se pudo copiar ${label.toLowerCase()}.`, "error");
+    }
+  }
+
   async function enviarCalificacion() {
     if (!puedeCalificar) return;
     const score = normalizeCalificacion(calificacionSeleccionada);
@@ -209,14 +221,13 @@ export default function VistaSeguimiento({ pedido, comercio, estados, ui, utils,
     );
   }
 
-  return <div style={{ maxWidth: 560, margin: "0 auto", padding: "24px 0" }}>
-    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 14, flexWrap: "wrap" }}>
+  return <div className="public-live-tracking" style={{ maxWidth: 560, margin: "0 auto", padding: "24px 0" }}>
+    <div className="public-live-tracking__topbar">
       <Btn ghost small onClick={onBack}>Volver</Btn>
-      <Chip c="teal" small>Tiempo real</Chip>
+      <span className="public-live-tracking__live"><i />Tiempo real</span>
     </div>
 
-
-    <div style={{ ...S.card, padding: "16px 18px", marginBottom: 12 }}>
+    <section className="public-live-tracking__status" style={{ ...S.card }}>
       <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
         <Avatar siglas={siglas} color={color} textColor={textColor} size={42} />
         <div style={{ flex: 1, minWidth: 0 }}>
@@ -225,6 +236,10 @@ export default function VistaSeguimiento({ pedido, comercio, estados, ui, utils,
         </div>
       </div>
       <Divider m="12px 0" />
+      {!pedidoRechazado && <div className="public-live-tracking__current">
+        <span className="public-live-tracking__current-icon"><i /></span>
+        <div><small>Estado actual</small><strong>Pedido: {estadoActualInfo?.label || String(estadoActual || "Pendiente")}</strong><p>Esta pantalla se actualiza automáticamente.</p></div>
+      </div>}
       {pedidoRechazado ? (
         <div style={{
           border: "1px solid var(--color-border-danger)",
@@ -244,17 +259,12 @@ export default function VistaSeguimiento({ pedido, comercio, estados, ui, utils,
           </div>
         </div>
       ) : (
-        <div style={{ display: "grid", gap: 8 }}>
+        <div className="public-live-tracking__timeline">
           {(estados || []).map((estado, i) => {
             const done = i < idxActual;
             const current = i === idxActual;
-            return <div key={estado.id} style={{
+            return <div className={`public-live-tracking__timeline-step${current ? " is-current" : ""}${done ? " is-done" : ""}`} key={estado.id} style={{
               border: current ? "1px solid var(--color-text-primary)" : "1px solid var(--color-border-tertiary)",
-              borderRadius: 12,
-              padding: "10px 12px",
-              display: "flex",
-              alignItems: "center",
-              gap: 10,
               background: current ? "var(--color-background-secondary)" : "var(--color-background-primary)",
               opacity: done || current ? 1 : 0.65,
             }}>
@@ -267,7 +277,7 @@ export default function VistaSeguimiento({ pedido, comercio, estados, ui, utils,
           })}
         </div>
       )}
-    </div>
+    </section>
 
     <div style={{ ...S.card, padding: "16px 18px", marginBottom: 12 }}>
       <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 8 }}>Cliente</div>
@@ -290,18 +300,18 @@ export default function VistaSeguimiento({ pedido, comercio, estados, ui, utils,
         {pagoInfo?.label ? <Chip c={pagoInfo.color || "gray"} small>{pagoInfo.label}</Chip> : <span>-</span>}
       </div>
       {pedido?.pago?.transferencia && <>
-        <div style={{ marginTop: 12, paddingTop: 12, borderTop: "0.5px solid var(--color-border-tertiary)", padding: "12px", background: "#E6F1FB", borderRadius: 8, borderLeft: "4px solid #0C447C" }}>
-          <div style={{ fontSize: 12, fontWeight: 600, color: "#0C447C", textTransform: "uppercase", letterSpacing: .7, marginBottom: 12 }}>🏦 Datos para transferencia</div>
-          {pedido.pago.transferencia.alias && <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "10px 0", marginBottom: 10, borderBottom: "1px solid rgba(12, 68, 124, 0.2)" }}>
+        <div className="public-live-transfer">
+          <div className="public-live-transfer__title"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 8h14M15 5l3 3-3 3M20 16H6M9 13l-3 3 3 3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg><span>Datos para transferencia</span></div>
+          {pedido.pago.transferencia.alias && <div className="public-live-transfer__row">
             <div>
-              <div style={{ fontSize: 11, fontWeight: 500, color: "#0C447C", textTransform: "uppercase", letterSpacing: .5, marginBottom: 2 }}>Alias</div>
-              <div style={{ fontSize: 16, fontWeight: 700, color: "#0C447C" }}>{pedido.pago.transferencia.alias}</div>
+              <span>Alias</span>
+              <strong>{pedido.pago.transferencia.alias}</strong>
             </div>
-            <button onClick={() => { navigator.clipboard.writeText(pedido.pago.transferencia.alias); }} style={{ flexShrink: 0, background: "#0C447C", color: "#fff", border: "none", borderRadius: 6, padding: "6px 10px", cursor: "pointer", fontSize: 12, fontWeight: 600 }}>📋 Copiar</button>
+            <button onClick={() => copiarDatoTransferencia(pedido.pago.transferencia.alias, "Alias")}>Copiar</button>
           </div>}
-          {pedido.pago.transferencia.cbu && <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: "1px solid rgba(12, 68, 124, 0.2)" }}><span style={{ color: "#0C447C", fontSize: 12, fontWeight: 600 }}>CBU</span><span style={{ textAlign: "right", fontWeight: 500, color: "#0C447C" }}>{pedido.pago.transferencia.cbu}</span></div>}
-          {pedido.pago.transferencia.cuit && <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: "1px solid rgba(12, 68, 124, 0.2)" }}><span style={{ color: "#0C447C", fontSize: 12, fontWeight: 600 }}>CUIT</span><span style={{ textAlign: "right", fontWeight: 500, color: "#0C447C" }}>{pedido.pago.transferencia.cuit}</span></div>}
-          {pedido.pago.transferencia.titular && <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "8px 0" }}><span style={{ color: "#0C447C", fontSize: 12, fontWeight: 600 }}>Titular</span><span style={{ textAlign: "right", fontWeight: 500, color: "#0C447C" }}>{pedido.pago.transferencia.titular}</span></div>}
+          {pedido.pago.transferencia.cbu && <div className="public-live-transfer__row"><div><span>CBU / CVU</span><strong>{pedido.pago.transferencia.cbu}</strong></div><button onClick={() => copiarDatoTransferencia(pedido.pago.transferencia.cbu, "CBU")}>Copiar</button></div>}
+          {pedido.pago.transferencia.cuit && <div className="public-live-transfer__row"><div><span>CUIT</span><strong>{pedido.pago.transferencia.cuit}</strong></div><button onClick={() => copiarDatoTransferencia(pedido.pago.transferencia.cuit, "CUIT")}>Copiar</button></div>}
+          {pedido.pago.transferencia.titular && <div className="public-live-transfer__row"><div><span>Titular</span><strong>{pedido.pago.transferencia.titular}</strong></div></div>}
         </div>
         {pedido.pago.comprobanteWhatsapp && (pedido.pago?.comprobanteTransferenciaRecibido ?
           <div style={{ marginTop: 12, padding: "12px 14px", background: "#E8F5E9", border: "1px solid #4CAF50", borderRadius: 10, display: "flex", alignItems: "center", gap: 12 }}>

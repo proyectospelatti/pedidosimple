@@ -347,6 +347,10 @@ export default function VistaCliente({
     const offset = pillLeft - containerLeft - (el.clientWidth / 2) + (pillWidth / 2);
     el.scrollBy({ left: offset, behavior: "smooth" });
   }, [catActiva]);
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    window.requestAnimationFrame(() => window.scrollTo({ top: 0, left: 0, behavior: "auto" }));
+  }, [step]);
   const [clienteForm, setClienteForm] = useState(() => {
     return loadClienteFormFromStorage();
   });
@@ -868,7 +872,7 @@ export default function VistaCliente({
       ? `1px solid ${colorToRgba(checkoutTintColor, 0.26, "rgba(255,255,255,0.28)")}`
       : "1px solid rgba(15,23,42,0.1)";
   const checkoutInputBg = checkoutCardUsesDarkSurface ? "rgba(0,0,0,0.22)" : T.bgCard;
-  const checkoutPagePaddingX = "2px";
+  const checkoutPagePaddingX = "12px";
   const checkoutPageBase = {
     maxWidth: 600,
     margin: "0 auto",
@@ -877,6 +881,21 @@ export default function VistaCliente({
     color: checkoutPageText,
     fontFamily: fuente.family,
     minHeight: "100vh",
+  };
+  const checkoutShellStyle = {
+    ...checkoutPageBase,
+    "--checkout-bg": T.bg,
+    "--checkout-card": T.bgCard,
+    "--checkout-text": checkoutText,
+    "--checkout-page-text": checkoutPageText,
+    "--checkout-muted": checkoutTextSec,
+    "--checkout-page-muted": checkoutPageTextSec,
+    "--checkout-accent": checkoutControlColor,
+    "--checkout-accent-text": checkoutControlText,
+    "--checkout-border": menuAccentBorder,
+    "--checkout-soft": checkoutSoftBg,
+    "--checkout-page-soft": checkoutPageSoftBg,
+    "--checkout-focus": checkoutControlColor,
   };
   const checkoutCardBase = {
     ...S.card,
@@ -1081,7 +1100,7 @@ export default function VistaCliente({
           ...(unidad.grupoCantidad ? { grupoCantidad: unidad.grupoCantidad } : {}),
           ...(unidad.esMitad ? { esMitad: true } : {}),
         } : null,
-        grupoCantidad: unidad ? getCantidadGrupoPorItem({ unidad }) : 1,
+        grupoCantidad: unidad ? getCantidadGrupoPorItem({ unidad }) : getCantidadGrupoPorItem(menuItem),
         grupoVolumen: menuItem.grupoVolumen || null,
         escalaVolumen: normalizeEscalasVolumen(menuItem.escalaVolumen || []),
       };
@@ -1154,7 +1173,7 @@ export default function VistaCliente({
       const ex = p.find((c) => c.key === key);
       return ex
         ? p.map((c) => c.key === key ? { ...c, qty: c.qty + addQty } : c)
-        : [...p, { key, itemId: item.id, nombre: nombreCarrito, imagen: String(item.imagen || "").trim(), imagenVersion: item?.imagenVersion ?? null, disponibleParaDelivery: item.disponibleParaDelivery !== false, precio: precioUnitario, precioBase, precioExtras: extrasSeleccionados, qty: addQty, ingredientes: ingActivos, ingredientesQuitados: ingQuitados, unidad: unidadSel ? { id: unidadSel.id, nombre: unidadSel.nombre, precio: unidadSel.precio, ...(unidadSel.grupoCantidad ? { grupoCantidad: unidadSel.grupoCantidad } : {}), ...(unidadSel.esMitad ? { esMitad: true } : {}) } : null, grupoCantidad: unidadSel ? getCantidadGrupoPorItem({ unidad: unidadSel }) : 1, grupoVolumen: item.grupoVolumen || null, escalaVolumen: normalizeEscalasVolumen(item.escalaVolumen || []) }];
+        : [...p, { key, itemId: item.id, nombre: nombreCarrito, imagen: String(item.imagen || "").trim(), imagenVersion: item?.imagenVersion ?? null, disponibleParaDelivery: item.disponibleParaDelivery !== false, precio: precioUnitario, precioBase, precioExtras: extrasSeleccionados, qty: addQty, ingredientes: ingActivos, ingredientesQuitados: ingQuitados, unidad: unidadSel ? { id: unidadSel.id, nombre: unidadSel.nombre, precio: unidadSel.precio, ...(unidadSel.grupoCantidad ? { grupoCantidad: unidadSel.grupoCantidad } : {}), ...(unidadSel.esMitad ? { esMitad: true } : {}) } : null, grupoCantidad: unidadSel ? getCantidadGrupoPorItem({ unidad: unidadSel }) : getCantidadGrupoPorItem(item), grupoVolumen: item.grupoVolumen || null, escalaVolumen: normalizeEscalasVolumen(item.escalaVolumen || []) }];
     });
     if (comercio?.mitadItemRequerido && unidadSel && esVarianteMitad(unidadSel)) {
       if (typeof notify === "function") notify("Recordá elegir la otra mitad para completar la pizza.", "info");
@@ -1180,7 +1199,7 @@ export default function VistaCliente({
   const precioPersonalizacion = personalizando ? Math.max(0, Number(precioBasePersonalizacion || 0) + extrasPersonalizacion) : 0;
   const qtyAgregarPersonalizacion = qtyTemp > 0 ? qtyTemp : 1;
   const cantidadGrupoAgregarPersonalizacion = personalizando
-    ? getCantidadGrupoPorItem({ unidad: unidadSeleccionadaPersonalizacion }) * qtyAgregarPersonalizacion
+    ? (unidadSeleccionadaPersonalizacion ? getCantidadGrupoPorItem({ unidad: unidadSeleccionadaPersonalizacion }) : getCantidadGrupoPorItem(personalizando)) * qtyAgregarPersonalizacion
     : 0;
   const totalAgregarPersonalizacion = (() => {
     if (!personalizando) return 0;
@@ -1188,7 +1207,7 @@ export default function VistaCliente({
       precio: precioPersonalizacion,
       qty: qtyAgregarPersonalizacion,
       unidad: unidadSeleccionadaPersonalizacion ? { ...unidadSeleccionadaPersonalizacion } : null,
-      grupoCantidad: unidadSeleccionadaPersonalizacion ? getCantidadGrupoPorItem({ unidad: unidadSeleccionadaPersonalizacion }) : 1,
+      grupoCantidad: unidadSeleccionadaPersonalizacion ? getCantidadGrupoPorItem({ unidad: unidadSeleccionadaPersonalizacion }) : getCantidadGrupoPorItem(personalizando),
       grupoVolumen: personalizando.grupoVolumen || null,
       escalaVolumen: normalizeEscalasVolumen(personalizando.escalaVolumen || []),
     };
@@ -1209,7 +1228,7 @@ export default function VistaCliente({
       precio: precioPersonalizacion,
       qty: qtyAgregarPersonalizacion,
       unidad: unidadSeleccionadaPersonalizacion ? { ...unidadSeleccionadaPersonalizacion } : null,
-      grupoCantidad: unidadSeleccionadaPersonalizacion ? getCantidadGrupoPorItem({ unidad: unidadSeleccionadaPersonalizacion }) : 1,
+      grupoCantidad: unidadSeleccionadaPersonalizacion ? getCantidadGrupoPorItem({ unidad: unidadSeleccionadaPersonalizacion }) : getCantidadGrupoPorItem(personalizando),
       grupoVolumen: personalizando.grupoVolumen || null,
       escalaVolumen: normalizeEscalasVolumen(personalizando.escalaVolumen || []),
     };
@@ -1250,31 +1269,56 @@ export default function VistaCliente({
     </div>;
   }
 
-  function StepBar({ compact = false }) {
-    if (step === "menu" || step === "confirmado") return null;
-    const labels = ["Ped.", "Datos", "Env.", "Pago"];
-    return <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 7, marginBottom: compact ? 10 : 18 }}>
-      {labels.map((l, i) => {
-        const done = i < si - 1;
-        const active = i === si - 1;
-      const markerBg = done ? "#1D9E75" : active ? checkoutControlColor : checkoutPageSoftBg;
-        return <div key={l} style={{ minWidth: 0 }}>
-        <div style={{ height: compact ? 3 : 4, borderRadius: 999, background: markerBg, marginBottom: compact ? 5 : 7 }} />
-        <div style={{ display: "flex", alignItems: "center", gap: 4, minWidth: 0 }}>
-          <div style={{ width: compact ? 18 : 20, height: compact ? 18 : 20, borderRadius: 999, display: "flex", alignItems: "center", justifyContent: "center", fontSize: compact ? 10 : 10.5, fontWeight: 800, background: markerBg, color: done ? "#fff" : active ? checkoutControlText : checkoutPageTextSec, flexShrink: 0 }}>{done ? "✓" : i + 1}</div>
-          <span style={{ fontSize: 10.8, color: active ? checkoutPageText : checkoutPageTextSec, fontWeight: active ? 800 : 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{l}</span>
-        </div>
-      </div>;
-      })}
-    </div>;
+  function CheckoutSvgIcon({ name, size = 20 }) {
+    const common = { width: size, height: size, display: "block" };
+    if (name === "cart") return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><path d="M4 5h2l1.4 9.1a2 2 0 002 1.7h7.8a2 2 0 002-1.6L20.5 8H7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/><circle cx="10" cy="19" r="1.5" fill="currentColor"/><circle cx="18" cy="19" r="1.5" fill="currentColor"/></svg>;
+    if (name === "user") return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><circle cx="12" cy="8" r="4" stroke="currentColor" strokeWidth="1.8"/><path d="M4.5 20c.8-4.2 3.3-6.3 7.5-6.3s6.7 2.1 7.5 6.3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>;
+    if (name === "phone") return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><path d="M7.2 3.5H5.1c-.9 0-1.6.8-1.5 1.7.8 8.1 7.1 14.4 15.2 15.2.9.1 1.7-.6 1.7-1.5v-2.1c0-.7-.5-1.4-1.2-1.5l-3.2-.7c-.6-.1-1.2.1-1.6.6l-.7.9a14.4 14.4 0 01-5.9-5.9l.9-.7c.5-.4.7-1 .6-1.6l-.7-3.2c-.1-.7-.8-1.2-1.5-1.2Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"/></svg>;
+    if (name === "pin") return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><path d="M20 10c0 5.8-8 11-8 11S4 15.8 4 10a8 8 0 1116 0Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"/><circle cx="12" cy="10" r="2.6" stroke="currentColor" strokeWidth="1.8"/></svg>;
+    if (name === "note") return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><path d="M6 3h12a2 2 0 012 2v11a2 2 0 01-2 2h-7l-5 3v-3a2 2 0 01-2-2V5a2 2 0 012-2Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"/><path d="M8 8h8M8 12h5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>;
+    if (name === "truck") return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><circle cx="6" cy="17" r="3" stroke="currentColor" strokeWidth="1.8"/><circle cx="18" cy="17" r="3" stroke="currentColor" strokeWidth="1.8"/><path d="M8.8 17h4.1l2.6-5.2h3.2M9 17l-2.2-6H4.5m5.3 1h4.7l1.6 5M13 8h4l1.7 3.8M10.5 8.2l2.1 1.1" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>;
+    if (name === "store") return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><path d="M4 10h16l-1-5H5l-1 5Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"/><path d="M6 10v9h12v-9M9 19v-5h6v5" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"/></svg>;
+    if (name === "card") return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3" stroke="currentColor" strokeWidth="1.8"/><path d="M3 10h18M7 15h4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>;
+    if (name === "cash") return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2" stroke="currentColor" strokeWidth="1.8"/><circle cx="12" cy="12" r="3" stroke="currentColor" strokeWidth="1.8"/><path d="M6 9h.01M18 15h.01" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/></svg>;
+    if (name === "transfer") return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><path d="M4 8h14M15 5l3 3-3 3M20 16H6M9 13l-3 3 3 3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>;
+    if (name === "coupon") return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><path d="M4 7a2 2 0 012-2h12a2 2 0 012 2v2a3 3 0 000 6v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2a3 3 0 000-6V7Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"/><path d="M9 9h.01M15 15h.01M9 15l6-6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>;
+    if (name === "trash") return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><path d="M5 7h14M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>;
+    if (name === "lock") return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2" stroke="currentColor" strokeWidth="1.8"/><path d="M8 10V7a4 4 0 018 0v3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>;
+    return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="1.8"/><path d="m8 12 2.5 2.5L16 9" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>;
   }
 
-  function CheckoutHeader({ title, subtitle, backTo, backText = "Atras", chip, compact = false }) {
-    return <div style={{ display: "grid", gap: compact ? 8 : 12, marginBottom: compact ? 10 : 18 }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+  function CheckoutChoiceIcon({ kind, selected = false }) {
+    const normalized = normalizeText(kind);
+    const iconColor = selected ? checkoutControlColor : checkoutTextSec;
+    const iconName = normalized.includes("retiro") ? "store" : normalized.includes("delivery") || normalized.includes("envio") ? "truck" : normalized.includes("efectivo") ? "cash" : normalized.includes("transferencia") ? "transfer" : "card";
+    const icon = <CheckoutSvgIcon name={iconName} size={22} />;
+    return <span className="public-checkout-choice__icon" style={{ color: iconColor, background: selected ? checkoutSelectedBg : checkoutSoftBg, borderColor: selected ? checkoutControlColor : menuAccentBorder }}>{icon}</span>;
+  }
+
+  function StepBar({ compact = false }) {
+    if (step === "menu" || step === "confirmado") return null;
+    const steps = [{ label: "Pedido", icon: "cart" }, { label: "Datos", icon: "user" }, { label: "Entrega", icon: "truck" }, { label: "Pago", icon: "card" }];
+    return <nav className={`public-checkout-progress${compact ? " is-compact" : ""}`} aria-label="Progreso del pedido">
+      {steps.map(({ label, icon }, i) => {
+        const done = i < si - 1;
+        const active = i === si - 1;
+        const markerBg = done ? "#1D9E75" : active ? checkoutControlColor : checkoutPageSoftBg;
+        return <div key={label} className={`public-checkout-progress__step${done ? " is-done" : ""}${active ? " is-active" : ""}`} aria-current={active ? "step" : undefined}>
+          <span className="public-checkout-progress__line" style={{ background: markerBg }} />
+          <span className="public-checkout-progress__marker" style={{ background: markerBg, color: done ? "#fff" : active ? checkoutControlText : checkoutPageTextSec }}>{done ? <CheckoutSvgIcon name="check" size={14} /> : <CheckoutSvgIcon name={icon} size={15} />}</span>
+          <span className="public-checkout-progress__label" style={{ color: active ? checkoutPageText : checkoutPageTextSec }}>{label}</span>
+        </div>;
+      })}
+    </nav>;
+  }
+
+  function CheckoutHeader({ title, subtitle, backTo, backText = "Atras", chip, compact = false, icon = "cart" }) {
+    return <header className={`public-checkout-header${compact ? " is-compact" : ""}`}>
+      <div className="public-checkout-header__actions">
         <button
           type="button"
           onClick={() => setStep(backTo)}
+          className="public-checkout-header__back"
           style={{
             minHeight: compact ? 32 : 38,
             border: `1px solid ${T.border}`,
@@ -1288,15 +1332,18 @@ export default function VistaCliente({
             boxShadow: checkoutUsesDarkSurface ? "inset 0 1px 0 rgba(255,255,255,0.06)" : "inset 0 1px 2px rgba(15,23,42,0.04)",
           }}
         >
-          {backText}
+          <span aria-hidden="true">←</span>{backText}
         </button>
         {chip}
       </div>
-      <div style={{ minWidth: 0 }}>
-        <div style={{ fontWeight: 900, fontSize: compact ? 21 : 24, lineHeight: 1.08, color: checkoutPageText, letterSpacing: 0 }}>{title}</div>
-        {subtitle && <div style={{ fontSize: compact ? 12 : 13, color: checkoutPageTextSec, marginTop: compact ? 3 : 6, lineHeight: compact ? 1.3 : 1.42, maxWidth: 360 }}>{subtitle}</div>}
+      <div className="public-checkout-header__main">
+        <span className="public-checkout-header__icon" style={{ background: checkoutPageSoftBg, color: checkoutControlColor, borderColor: menuAccentBorder }}><CheckoutSvgIcon name={icon} size={compact ? 22 : 25} /></span>
+        <div style={{ minWidth: 0 }}>
+          <h1 style={{ color: checkoutPageText }}>{title}</h1>
+          {subtitle && <p style={{ color: checkoutPageTextSec }}>{subtitle}</p>}
+        </div>
       </div>
-    </div>;
+    </header>;
   }
 
   const compactCheckoutFieldWrapStyle = { display: "grid", gap: 4 };
@@ -1355,36 +1402,36 @@ export default function VistaCliente({
     const envioCosto = Number(envioSeleccionado?.costo ?? 0);
     const sinDescuento = carrito.reduce((a, c) => a + c.precio * c.qty, 0);
     const ahorro = sinDescuento - subtotal;
-    return <div style={{ ...checkoutCardBase, padding: compact ? "12px 14px" : "15px 16px", marginBottom: 16, background: checkoutSoftBg, boxShadow: "none" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, fontSize: 13, padding: "3px 0" }}>
+    return <section className={`public-checkout-summary${compact ? " is-compact" : ""}`} style={{ ...checkoutCardBase, background: checkoutSoftBg, boxShadow: "none" }} aria-label="Resumen del pedido">
+      <div className="public-checkout-summary__title" style={{ color: checkoutText }}><CheckoutSvgIcon name="cart" size={17} /><span>Resumen</span></div>
+      <div className="public-checkout-summary__row">
         <span style={{ color: checkoutTextSec, display: "grid", gap: 1 }}>
           <span>Productos</span>
           <span style={{ fontSize: 11, opacity: 0.85 }}>{totalItems} {totalItems === 1 ? "item" : "items"}</span>
         </span>
         <span style={{ fontWeight: 750 }}>$ {formatMoney(subtotal)}</span>
       </div>
-      {ahorro > 0 && <div style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: 13, color: "#16A34A", padding: "3px 0" }}>
+      {ahorro > 0 && <div className="public-checkout-summary__row is-saving" style={{ color: checkoutSuccessText }}>
         <span>Descuento por volumen</span>
         <span style={{ fontWeight: 800 }}>- $ {formatMoney(ahorro)}</span>
       </div>}
-      {cuponResumen && <div style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: 13, color: "#16A34A", padding: "3px 0" }}>
+      {cuponResumen && <div className="public-checkout-summary__row is-saving" style={{ color: checkoutSuccessText }}>
         <span>Cupon {cuponResumen.codigo}</span>
         <span style={{ fontWeight: 800 }}>- $ {formatMoney(cuponResumen.descuento)}</span>
       </div>}
-      {includeEnvio && envioSeleccionado && <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, fontSize: 13, padding: "6px 0 3px" }}>
+      {includeEnvio && envioSeleccionado && <div className="public-checkout-summary__row">
         <span style={{ color: checkoutTextSec }}>{envioSeleccionado.tipo}</span>
         <span style={{ fontWeight: 750 }}>{envioCosto === 0 ? "Gratis" : `$ ${formatMoney(envioCosto)}`}</span>
       </div>}
-      {includeEnvio && pagoEsTransferencia && recargoTransferencia > 0 && <div style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: 13, color: checkoutTextSec, padding: "3px 0" }}>
+      {includeEnvio && pagoEsTransferencia && recargoTransferencia > 0 && <div className="public-checkout-summary__row" style={{ color: checkoutTextSec }}>
         <span>Recargo por transferencia ({recargoTransferenciaPorcentaje}%)</span>
         <span style={{ fontWeight: 750 }}>+ $ {formatMoney(recargoTransferencia)}</span>
       </div>}
-      <Divider m="10px 0" />
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12 }}>
+      <div className="public-checkout-summary__total" style={{ borderColor: menuAccentBorder }}>
         <span style={{ fontSize: 14, color: checkoutTextSec }}>Total</span>
         <span style={{ fontSize: 22, fontWeight: 950, fontVariantNumeric: "tabular-nums", letterSpacing: 0 }}>$ {formatMoney(includeEnvio && envioSeleccionado ? total : Math.max(0, subtotal - descuentoCupon))}</span>
       </div>
-    </div>;
+    </section>;
   }
 
   function CheckoutPrimaryButton({ children, disabled, onClick, surface = "page" }) {
@@ -1392,6 +1439,7 @@ export default function VistaCliente({
     const disabledText = surface === "card" ? checkoutTextSec : checkoutPageTextSec;
     return <button
       type="button"
+      className="public-checkout-primary"
       disabled={disabled}
       onClick={onClick}
       style={{
@@ -1408,10 +1456,46 @@ export default function VistaCliente({
     </button>;
   }
 
-  if (step === "menu") return <div style={{ maxWidth: 480, margin: "0 auto", padding: "12px 4px 100px", boxSizing: "border-box", background: T.bg, color: checkoutText, fontFamily: fuente.family, minHeight: (isDark || hasCustom) ? "100vh" : undefined }}>
-    {personalizando && <div style={{ position: "fixed", inset: 0, zIndex: 100, display: "flex", alignItems: "flex-end", justifyContent: "center", background: "rgba(0,0,0,.4)" }}>
-      <div role="dialog" aria-modal="true" aria-label={`Personalizar ${personalizando.nombre}`} style={{ background: T.bgCard, color: checkoutText, borderRadius: "18px 18px 0 0", width: "100%", maxWidth: 480, maxHeight: "80vh", display: "flex", flexDirection: "column", border: checkoutPanelBorder, boxShadow: "0 -18px 54px rgba(0,0,0,0.28)" }}><div style={{ width: 36, height: 4, borderRadius: 999, background: menuAccentBorder, margin: "12px auto 0" }} />
-        {showPersonalizandoImage && <div style={{ padding: "10px 20px 0" }}>
+  async function copyTransferValue(value, label) {
+    const text = String(value || "").trim();
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      if (typeof notify === "function") notify(`${label} copiado.`, "success");
+    } catch {
+      if (typeof notify === "function") notify(`No se pudo copiar ${label.toLowerCase()}.`, "error");
+    }
+  }
+
+  function TransferDetailsCard({ confirmed = false, whatsappUrl = "" }) {
+    const fields = [
+      { label: "Alias", value: transferenciaInfo.alias, copy: true },
+      { label: "CBU / CVU", value: transferenciaInfo.cbu, copy: true },
+      { label: "CUIT", value: transferenciaInfo.cuit, copy: true },
+      { label: "Titular", value: transferenciaInfo.titular, copy: false },
+    ].filter((field) => String(field.value || "").trim());
+    return <section className="public-transfer-card" style={{ background: checkoutSelectedBg, borderColor: menuAccentBorder, color: checkoutText }}>
+      <div className="public-transfer-card__header">
+        <span style={{ background: T.btnBg, color: checkoutButtonText }}><CheckoutSvgIcon name="transfer" size={22} /></span>
+        <div><strong>{confirmed ? "Completá la transferencia" : "Datos para transferir"}</strong><small style={{ color: checkoutTextSec }}>{confirmed ? "Copiá los datos y enviá el comprobante." : "Podés copiar cada dato con un toque."}</small></div>
+        {confirmed && <em style={{ color: checkoutText }}>$ {formatMoney(Number(pedidoConfirmado?.total || total))}</em>}
+      </div>
+      {fields.length === 0 && <div className="public-transfer-card__empty">Este comercio todavía no configuró alias o CBU/CVU.</div>}
+      {fields.length > 0 && <div className="public-transfer-card__fields">
+        {fields.map((field) => <div className="public-transfer-card__row" key={field.label} style={{ borderColor: menuAccentBorder }}>
+          <div><span style={{ color: checkoutTextSec }}>{field.label}</span><strong>{field.value}</strong></div>
+          {field.copy && <button type="button" onClick={() => copyTransferValue(field.value, field.label)} style={{ color: checkoutControlColor, borderColor: menuAccentBorder, background: checkoutSoftBg }} aria-label={`Copiar ${field.label}`}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="2" stroke="currentColor" strokeWidth="1.8"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2" stroke="currentColor" strokeWidth="1.8"/></svg><span>Copiar</span></button>}
+        </div>)}
+      </div>}
+      {recargoTransferencia > 0 && <div className="public-transfer-card__fee" style={{ borderColor: menuAccentBorder, color: checkoutTextSec }}><span>Recargo ({recargoTransferenciaPorcentaje}%)</span><strong style={{ color: checkoutText }}>+ $ {formatMoney(recargoTransferencia)}</strong></div>}
+      {confirmed && whatsappUrl && <a className="public-transfer-card__whatsapp" href={whatsappUrl} target="_blank" rel="noreferrer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 11.5a8.5 8.5 0 10-15.5 4.8L4 21l4.9-1.3A8.5 8.5 0 1020 11.5Z" stroke="currentColor" strokeWidth="1.8"/><path d="M8.5 8.5c.7 3.5 3.5 6.3 7 7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg><span>Enviar comprobante por WhatsApp</span></a>}
+    </section>;
+  }
+
+  if (step === "menu") return <div className="public-menu-shell" style={{ "--menu-bg": T.bg, "--menu-card": T.bgCard, "--menu-text": checkoutText, "--menu-page-text": checkoutPageText, "--menu-muted": checkoutTextSec, "--menu-page-muted": checkoutPageTextSec, "--menu-accent": T.btnBg, "--menu-accent-text": checkoutButtonText, "--menu-border": menuAccentBorder, "--menu-soft": checkoutSoftBg, background: T.bg, color: checkoutText, fontFamily: fuente.family }}>
+    {personalizando && <div className="public-menu-product-overlay">
+      <div className="public-menu-product-dialog" role="dialog" aria-modal="true" aria-label={`Personalizar ${personalizando.nombre}`} style={{ background: T.bgCard, color: checkoutText, border: checkoutPanelBorder }}><div className="public-menu-product-dialog__handle" style={{ background: menuAccentBorder }} />
+        {showPersonalizandoImage && <div className="public-menu-product-dialog__image-wrap">
           <img
             src={personalizandoImageUrl}
             alt={personalizando.nombre || "Producto"}
@@ -1419,13 +1503,19 @@ export default function VistaCliente({
               if (personalizando?.id == null) return;
               setItemImageErrorMap((prev) => ({ ...prev, [personalizando.id]: true }));
             }}
-            style={{ display: "block", width: "100%", maxHeight: 220, objectFit: "cover", borderRadius: 14, border: `0.5px solid ${T.border}` }}
+            className="public-menu-product-dialog__image"
+            style={{ border: `0.5px solid ${T.border}` }}
           />
         </div>}
-        <div style={{ padding: "14px 20px 0", display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}><div><div style={{ fontWeight: 800, fontSize: 17, color: checkoutText }}>{personalizando.nombre}</div>{personalizando.descripcion && <div style={{ fontSize: 13, color: checkoutTextSec, marginTop: 2 }}>{personalizando.descripcion}</div>}</div><button aria-label="Cerrar" onClick={() => setPersonalizando(null)} style={{ background: checkoutSoftBg, border: checkoutPanelBorder, width: 32, height: 32, borderRadius: 999, cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center", color: checkoutTextSec, flexShrink: 0 }}>x</button></div>
-        {unidadesPersonalizacion.length > 0 && <div style={{ padding: "10px 20px 6px", display: "grid", gap: 8 }}>
-          <div style={{ fontSize: 11, fontWeight: 700, color: checkoutTextSec, textTransform: "uppercase", letterSpacing: .9 }}>Tamaño</div>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <div className="public-menu-product-dialog__header"><div><div className="public-menu-product-dialog__title" style={{ color: checkoutText }}>{personalizando.nombre}</div>{personalizando.descripcion && <div className="public-menu-product-dialog__description" style={{ color: checkoutTextSec }}>{personalizando.descripcion}</div>}</div><button className="public-menu-product-dialog__close" aria-label="Cerrar" onClick={() => setPersonalizando(null)} style={{ background: checkoutSoftBg, border: checkoutPanelBorder, color: checkoutTextSec }}>×</button></div>
+        <div className="public-menu-product-dialog__content">
+        {personalizando.grupoVolumen && normalizeEscalasVolumen(personalizando.escalaVolumen).length > 0 && <div className="public-menu-combo-callout" style={{ background: checkoutSelectedBg, borderColor: menuAccentBorder, color: checkoutText }}>
+          <span style={{ background: T.btnBg, color: checkoutButtonText }}><CheckoutSvgIcon name="coupon" size={20} /></span>
+          <div><strong>Combiná variedades y ahorrá</strong><small style={{ color: checkoutTextSec }}>{getEscalasCompactasTexto(personalizando.escalaVolumen)}</small></div>
+        </div>}
+        {unidadesPersonalizacion.length > 0 && <section className="public-menu-product-dialog__section">
+          <div className="public-menu-product-dialog__section-title" style={{ color: checkoutTextSec }}>Elegí el tamaño</div>
+          <div className="public-menu-product-dialog__options">
             {unidadesPersonalizacion.map((u) => {
               const activo = Number(unidadSeleccionadaPersonalizacion?.id) === Number(u.id);
               return <button
@@ -1433,29 +1523,26 @@ export default function VistaCliente({
                 onClick={() => setUnidadTemp(u)}
                 style={{
                   border: activo ? `1.5px solid ${T.btnBg}` : checkoutPanelBorder,
-                  borderRadius: 12,
+                  borderRadius: 14,
                   background: activo ? checkoutSelectedBg : checkoutSoftBg,
                   color: checkoutText,
-                  padding: "8px 12px",
-                  fontSize: 13,
                   cursor: "pointer",
                 }}
+                className={`public-menu-product-dialog__option${activo ? " is-active" : ""}`}
               >
-                {u.nombre}  $ {formatMoney(u.precio)}
+                <span>{u.nombre}</span><strong>$ {formatMoney(u.precio)}</strong>
               </button>;
             })}
           </div>
-        </div>}
-        {personalizando.ingredientes.length > 0 && <div style={{ padding: "12px 20px", overflowY: "auto", flex: 1 }}>
-          <div style={{ fontSize: 11, fontWeight: 700, color: checkoutTextSec, textTransform: "uppercase", letterSpacing: .9, marginBottom: 4 }}>Personalizar</div>
-          {minimoPersonalizacion && <div style={{ fontSize: 12, color: checkoutTextSec, marginBottom: 6 }}>Minimo {minimoPersonalizacion} ingredientes</div>}
-          {limitePersonalizacion && <div style={{ fontSize: 12, color: checkoutTextSec, marginBottom: 8 }}>Maximo {limitePersonalizacion} ingredientes ({seleccionadosPersonalizacion}/{limitePersonalizacion})</div>}
+        </section>}
+        {personalizando.ingredientes.length > 0 && <section className="public-menu-product-dialog__section">
+          <div className="public-menu-product-dialog__section-heading"><div><div className="public-menu-product-dialog__section-title" style={{ color: checkoutTextSec }}>Personalizá tu pedido</div><div className="public-menu-product-dialog__section-help" style={{ color: checkoutTextSec }}>{minimoPersonalizacion ? `Mínimo ${minimoPersonalizacion}` : "Elegí los ingredientes que querés"}{limitePersonalizacion ? ` · Máximo ${limitePersonalizacion} (${seleccionadosPersonalizacion}/${limitePersonalizacion})` : ""}</div></div></div>
           {personalizando.ingredientes.map((g, i, arr) => {
             const seleccionado = ingrTemp[g.id] !== false;
             const limiteAlcanzado = limitePersonalizacion && seleccionadosPersonalizacion >= limitePersonalizacion;
             const bloqueadoPorLimite = g.removable !== false && !seleccionado && limiteAlcanzado;
-            return <div key={g.id}>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+            return <div key={g.id} className="public-menu-product-dialog__ingredient">
+              <div className="public-menu-product-dialog__ingredient-row">
                 <Checkbox
                   checked={seleccionado}
                   onChange={() => {
@@ -1480,14 +1567,15 @@ export default function VistaCliente({
                 {getIngredienteExtra(g) > 0 && <Chip c="blue" small>+ $ {formatMoney(getIngredienteExtra(g))}</Chip>}
                 {g.removable === false && <Chip c="amber" small>obligatorio</Chip>}
               </div>
-              {i < arr.length - 1 && <div style={{ height: 1, background: menuAccentBorder }} />}
+              {i < arr.length - 1 && <div className="public-menu-product-dialog__divider" style={{ background: menuAccentBorder }} />}
             </div>;
           })}
-        </div>}
-        <div style={{ padding: "14px 20px 20px" }}>
+        </section>}
+        </div>
+        <div className="public-menu-product-dialog__footer" style={{ background: T.bgCard, borderTop: checkoutPanelBorder }}>
           {minimoPersonalizacion && seleccionadosPersonalizacion < minimoPersonalizacion && <div style={{ fontSize: 12, color: "var(--color-text-danger)", marginBottom: 8 }}>Debes seleccionar al menos {minimoPersonalizacion} ingredientes.</div>}
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 0, border: checkoutPanelBorder, borderRadius: 10, overflow: "hidden", flexShrink: 0, background: checkoutSoftBg }}>
+          <div className="public-menu-product-dialog__footer-row">
+            <div className="public-menu-product-dialog__quantity" style={{ border: checkoutPanelBorder, background: checkoutSoftBg }}>
               <button onClick={() => setQtyTemp((q) => Math.max(1, q - 1))} style={{ width: 40, height: 44, background: "transparent", border: "none", cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center", color: checkoutText }}>-</button>
               <span style={{ minWidth: 34, textAlign: "center", fontWeight: 800, fontSize: 15, color: checkoutText }}>{qtyTemp}</span>
               <button onClick={() => setQtyTemp((q) => q + 1)} style={{ width: 40, height: 44, background: "transparent", border: "none", cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center", color: checkoutText }}>+</button>
@@ -1497,31 +1585,31 @@ export default function VistaCliente({
         </div>
       </div>
     </div>}
-    <div style={{ marginBottom: 12, borderRadius: 18, overflow: "hidden", background: heroBackground, backgroundSize: "cover", backgroundPosition: "center", color: "#fff", minHeight: heroMinHeight, position: "relative", boxShadow: isModern ? "0 14px 34px rgba(15,23,42,0.15)" : "none" }}>
+    <header className="public-menu-hero" style={{ background: heroBackground, backgroundSize: "cover", backgroundPosition: "center", "--menu-hero-height": `${Math.min(heroMinHeight, 150)}px` }}>
       {bannerUrl && showBanner && bannerEstilo !== "sin_banner" && <img src={bannerUrl} alt="" onError={() => setShowBanner(false)} style={{ position: "absolute", width: 1, height: 1, opacity: 0, pointerEvents: "none" }} />}
-      <div style={{ position: "absolute", inset: 0, background: bannerUrl && showBanner && bannerEstilo !== "sin_banner" ? "linear-gradient(180deg, rgba(0,0,0,0.18), rgba(0,0,0,0.62))" : "linear-gradient(180deg, rgba(0,0,0,0.05), rgba(0,0,0,0.22))" }} />
-      <div style={{ position: "relative", minHeight: heroMinHeight, padding: "14px 16px", display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 16 }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: hideBack ? "flex-end" : "space-between", gap: 12 }}>
-          {!hideBack && <button onClick={onBack} style={{ border: "1px solid rgba(255,255,255,0.35)", background: "rgba(255,255,255,0.14)", color: "#fff", borderRadius: 999, padding: "7px 10px", fontSize: 12, fontWeight: 750, cursor: "pointer", backdropFilter: "blur(10px)" }}>{backLabel}</button>}
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 7, border: "1px solid rgba(255,255,255,0.35)", background: "rgba(255,255,255,0.18)", color: "#fff", borderRadius: 999, padding: "7px 10px", fontSize: 12, fontWeight: 700, backdropFilter: "blur(10px)" }}>
+      <div className="public-menu-hero__overlay" />
+      <div className="public-menu-hero__content">
+        <div className="public-menu-hero__top" style={{ justifyContent: hideBack ? "flex-end" : "space-between" }}>
+          {!hideBack && <button className="public-menu-hero__button" onClick={onBack}>{backLabel}</button>}
+          <span className="public-menu-hero__status">
             <span style={{ width: 8, height: 8, borderRadius: 99, background: cerrado ? "#FCA5A5" : "#86EFAC", boxShadow: cerrado ? "0 0 0 3px rgba(252,165,165,0.2)" : "0 0 0 3px rgba(134,239,172,0.2)" }} />
             {abiertoLabel}
           </span>
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: logoUrl ? "48px minmax(0, 1fr)" : "minmax(0, 1fr)", alignItems: "end", gap: 12 }}>
-          {logoUrl && <img src={logoUrl} alt="Logo" style={{ width: 48, height: 48, borderRadius: 14, objectFit: "cover", border: "1px solid rgba(255,255,255,0.42)", boxShadow: "0 8px 22px rgba(0,0,0,0.22)" }} />}
-          <div style={{ minWidth: 0, display: "grid", gap: 7 }}>
-            <div style={{ minWidth: 0 }}>
-              <div style={{ fontWeight: 850, fontSize: 26, lineHeight: 1.02, fontFamily: T.headerFont, color: "#fff", textShadow: "0 2px 12px rgba(0,0,0,0.28)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{comercio.nombre}</div>
-              {comercio.descripcion && <div style={{ fontSize: 12.5, color: "rgba(255,255,255,0.86)", marginTop: 4, lineHeight: 1.3, maxWidth: 420, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{comercio.descripcion}</div>}
+        <div className="public-menu-hero__identity" style={{ gridTemplateColumns: logoUrl ? "52px minmax(0, 1fr)" : "minmax(0, 1fr)" }}>
+          {logoUrl && <img className="public-menu-hero__logo" src={logoUrl} alt={`Logo de ${comercio.nombre}`} />}
+          <div className="public-menu-hero__copy">
+            <div>
+              <h1 className="public-menu-hero__name" style={{ fontFamily: T.headerFont }}>{comercio.nombre}</h1>
+              {comercio.descripcion && <p className="public-menu-hero__description">{comercio.descripcion}</p>}
             </div>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              <span style={{ borderRadius: 999, padding: "6px 9px", background: "rgba(255,255,255,0.16)", border: "1px solid rgba(255,255,255,0.24)", color: "#fff", fontSize: 12, fontWeight: 750, backdropFilter: "blur(10px)" }}>{serviciosResumen}</span>
+            <div className="public-menu-hero__services">
+              <span>{serviciosResumen}</span>
             </div>
           </div>
         </div>
       </div>
-    </div>
+    </header>
     {(comercio.deliverySuspendido || limitarDeliveryPorApertura || limitarRetiroPorApertura) && <div style={{ marginBottom: 14, borderRadius: 14, border: "1px solid #BFDBFE", background: "#EFF6FF", padding: "14px 18px", display: "flex", alignItems: "flex-start", gap: 12 }}>
       <span style={{ fontSize: 20, flexShrink: 0, lineHeight: 1 }}>🛵</span>
       <div>
@@ -1544,9 +1632,11 @@ export default function VistaCliente({
       </div>
     </div>}
     {hasContactoCliente && <ContactoClientePanel contacto={comercio.contacto} abierto={comercioAbierto} theme={{ bgCard: T.bgCard, softBg: T.bg, text: checkoutText, textSec: checkoutTextSec, border: T.border }} />}
-    {trackingDisponible&&typeof onOpenTracking==="function"&&<div style={{marginBottom:12}}>
-      <Btn full onClick={() => onOpenTracking(trackingDisponible)}>Seguir ultimo pedido</Btn>
-    </div>}
+    {trackingDisponible&&typeof onOpenTracking==="function"&&<button className="public-menu-tracking-entry" aria-label="Seguir ultimo pedido" onClick={() => onOpenTracking(trackingDisponible)} style={{ background: checkoutSelectedBg, borderColor: menuAccentBorder, color: checkoutText }}>
+      <span className="public-menu-tracking-entry__icon" style={{ background: T.btnBg, color: checkoutButtonText }}><svg width="23" height="23" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 17h3l2-6h5l2 6h4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/><circle cx="7" cy="18" r="2" stroke="currentColor" strokeWidth="1.8"/><circle cx="18" cy="18" r="2" stroke="currentColor" strokeWidth="1.8"/><path d="M10 7h4M12 5v4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg></span>
+      <span className="public-menu-tracking-entry__copy"><strong>Seguí tu pedido en vivo</strong><small style={{ color: checkoutTextSec }}>Consultá su estado y los cambios en tiempo real</small></span>
+      <span className="public-menu-tracking-entry__action" style={{ color: checkoutControlColor }}>Ver seguimiento <b aria-hidden="true">→</b></span>
+    </button>}
     {historialIds.length > 0 && <div style={{ marginBottom: 12 }}>
       <button onClick={() => setShowHistorial(!showHistorial)} style={{ width: "100%", background: T.bgCard, border: checkoutPanelBorder, borderRadius: T.cardRadius, padding: "12px 14px", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", color: checkoutText, fontSize: 14, fontWeight: 700 }}>
         <span>Mis pedidos anteriores ({historialIds.length})</span>
@@ -1599,92 +1689,97 @@ export default function VistaCliente({
         })}
       </div>}
     </div>}
-    <div className={(isDark || hasCustom) ? undefined : "glass-panel"} style={{ position: "sticky", top: 0, zIndex: 40, margin: "0 0 16px", padding: "12px 0 0", borderBottom: isDark ? "1px solid #334155" : `0.5px solid ${T.border}`, background: T.stickyBg || T.bg }}>
-      <div style={{ marginBottom: 12 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, border: `0.5px solid ${T.searchBorder}`, borderRadius: 14, padding: "0 10px", background: T.searchBg, boxShadow: "none" }}>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" style={{ color: checkoutTextSec, flexShrink: 0 }}><circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="1.8" /><path d="M20 20l-3.5-3.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
-          <input aria-label="Buscar productos por nombre" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar productos..." style={{ border: "none", background: "transparent", outline: "none", boxShadow: "none", fontSize: 14, height: 36, flex: 1, minWidth: 0, padding: 0, color: checkoutText }} />
-          {busqueda && <button aria-label="Limpiar busqueda" onClick={() => setBusqueda("")} style={{ border: "none", background: "none", color: checkoutTextSec, cursor: "pointer", fontSize: 16, lineHeight: 1, padding: 2 }}>x</button>}
+    <div className="public-menu-navigation" style={{ background: T.stickyBg || T.bg, borderColor: T.border }}>
+      <div className="public-menu-search" style={{ borderColor: T.searchBorder, background: T.searchBg }}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" style={{ color: checkoutTextSec, flexShrink: 0 }}><circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="1.8" /><path d="M20 20l-3.5-3.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
+          <input aria-label="Buscar productos por nombre" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="¿Qué te gustaría pedir?" style={{ color: checkoutText, "--checkout-placeholder": checkoutTextSec }} />
+          {busqueda && <button className="public-menu-search__clear" aria-label="Limpiar busqueda" onClick={() => setBusqueda("")} style={{ color: checkoutTextSec }}>×</button>}
         </div>
-      </div>
-      <div style={{ position: "relative" }}>
-        <div ref={catsScrollRef} onScroll={(e) => { const el = e.currentTarget; setShowCatsFade(el.scrollLeft + el.clientWidth < el.scrollWidth - 4); }} style={{ display: "flex", gap: 8, overflowX: "auto", paddingBottom: 12, scrollbarWidth: "none" }}>
-          <button data-cat-todo onClick={() => setCatActiva(null)} style={{ flexShrink: 0, background: !catActiva ? T.pillActiveBg : checkoutPageSoftBg, color: !catActiva ? menuActiveControlText : checkoutPageText, border: !catActiva ? "none" : `1px solid ${menuAccentBorder}`, borderRadius: 999, fontSize: 13, fontWeight: !catActiva ? 800 : 650, padding: "9px 16px", cursor: "pointer", boxShadow: !catActiva ? "0 8px 18px rgba(15,23,42,0.16)" : "none", transition: "background 0.15s, color 0.15s, box-shadow 0.15s" }}>Todo</button>
+      <div className="public-menu-categories-wrap">
+        <div className="public-menu-categories" ref={catsScrollRef} onScroll={(e) => { const el = e.currentTarget; setShowCatsFade(el.scrollLeft + el.clientWidth < el.scrollWidth - 4); }}>
+          <button className={`public-menu-category${!catActiva ? " is-active" : ""}`} data-cat-todo onClick={() => setCatActiva(null)} style={{ background: !catActiva ? T.pillActiveBg : checkoutPageSoftBg, color: !catActiva ? menuActiveControlText : checkoutPageText, borderColor: menuAccentBorder }}>Todo</button>
           {cats.map((cat) => {
             const active = catActiva === cat;
-            return <button key={cat} data-cat={cat} onClick={() => setCatActiva(active ? null : cat)} style={{ flexShrink: 0, background: active ? T.pillActiveBg : checkoutPageSoftBg, color: active ? menuActiveControlText : checkoutPageText, border: active ? "none" : `1px solid ${menuAccentBorder}`, borderRadius: 999, fontSize: 13, fontWeight: active ? 800 : 650, padding: "9px 16px", cursor: "pointer", boxShadow: active ? "0 8px 18px rgba(15,23,42,0.16)" : "none", transition: "background 0.15s, color 0.15s, box-shadow 0.15s" }}>{cat}</button>;
+            return <button className={`public-menu-category${active ? " is-active" : ""}`} key={cat} data-cat={cat} onClick={() => setCatActiva(active ? null : cat)} style={{ background: active ? T.pillActiveBg : checkoutPageSoftBg, color: active ? menuActiveControlText : checkoutPageText, borderColor: menuAccentBorder }}>{cat}</button>;
           })}
         </div>
-        {showCatsFade && <div style={{ position: "absolute", top: 0, right: 0, width: 48, height: "calc(100% - 12px)", background: `linear-gradient(to right, transparent, ${T.bg})`, opacity: 0.8, pointerEvents: "none" }} />}
+        {showCatsFade && <div className="public-menu-categories-fade" style={{ background: `linear-gradient(to right, transparent, ${T.bg})` }} />}
       </div>
     </div>
     {menuActivos.length === 0 && !busqueda && <div style={{ ...checkoutCardBase, padding: "16px 18px", marginBottom: 16, fontSize: 14, color: checkoutTextSec }}>
       No hay productos disponibles en este momento.
     </div>}
-    {!catActiva && !busquedaNorm && menuDelDiaItems.length > 0 && <div style={{ marginBottom: 24 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, margin: "0 0 12px 0", background: isDark ? "rgba(96,165,250,0.16)" : "#EFF6FF", border: `1px solid ${isDark ? "rgba(96,165,250,0.34)" : "#BFDBFE"}`, borderRadius: 10, padding: "9px 14px" }}>
-        <span style={{ fontSize: 12, fontWeight: 850, color: isDark ? "#BFDBFE" : "#1E3A8A", textTransform: "uppercase", letterSpacing: 1.4 }}>Menu del dia</span>
+    {!catActiva && !busquedaNorm && menuDelDiaItems.length > 0 && <section className="public-menu-section">
+      <div className="public-menu-section__heading is-featured" style={{ color: isDark ? "#BFDBFE" : "#1E3A8A", background: isDark ? "rgba(96,165,250,0.16)" : "#EFF6FF", borderColor: isDark ? "rgba(96,165,250,0.34)" : "#BFDBFE" }}>
+        <span aria-hidden="true">★</span><div><strong>Menú del día</strong><small>Una selección especial para hoy</small></div>
       </div>
-      <div style={{ display: "grid", gap: 8 }}>
+      <div className="public-menu-product-list">
         {menuDelDiaItems.map((item) => {
           const enC = carrito.filter((c) => c.itemId === item.id).reduce((a, c) => a + c.qty, 0);
           const imageUrl = getVersionedImageSrc(item?.imagen, item?.imagenVersion);
           const showImage = imageUrl && !itemImageErrorMap[item.id];
-          return <div key={`daily-${item.id}`} className="anim-card-hover" style={{ ...S.card, padding: 0, display: "flex", alignItems: "stretch", gap: 0, opacity: cerrado ? .72 : 1, position: "relative", overflow: "hidden", background: checkoutSelectedBg, border: `1px solid ${menuAccentBorder}`, borderRadius: T.cardRadius, boxShadow: isModern ? "0 10px 26px rgba(15,23,42,0.08)" : T.cardShadow, color: checkoutText }}>
-            <div style={{ position: "absolute", top: 0, right: 0, background: "#315D99", color: "#fff", fontSize: 11, fontWeight: 800, padding: "3px 10px", borderBottomLeftRadius: isModern ? 10 : 0, letterSpacing: 0.3 }}>Hoy</div>
-            <div style={{ width: 92, minHeight: 112, flexShrink: 0, background: productImageFallbackBg, display: "flex", alignItems: "center", justifyContent: "center", color: checkoutTextSec, borderRight: `0.5px solid ${T.border}` }}>
+          const comboEscalas = normalizeEscalasVolumen(item.escalaVolumen);
+          const tieneCombo = Boolean(item.grupoVolumen && comboEscalas.length > 0);
+          return <article key={`daily-${item.id}`} className={`public-menu-product-card is-featured anim-card-hover${enC > 0 ? " is-in-cart" : ""}`} style={{ opacity: cerrado ? .72 : 1, background: checkoutSelectedBg, borderColor: menuAccentBorder, borderRadius: T.cardRadius, color: checkoutText }}>
+            <div className="public-menu-product-card__badge">Especial de hoy</div>
+            {tieneCombo && <div className="public-menu-product-card__badge is-combo">Combo</div>}
+            <div className="public-menu-product-card__media" style={{ background: productImageFallbackBg, color: checkoutTextSec, borderColor: T.border }}>
               {showImage
-                ? <img src={imageUrl} alt={item.nombre || "Producto"} onError={() => setItemImageErrorMap(prev => ({ ...prev, [item.id]: true }))} style={{ width: "100%", height: "100%", minHeight: 112, objectFit: "cover", display: "block" }} />
-                : <span style={{ width: 48, height: 48, borderRadius: 999, display: "inline-flex", alignItems: "center", justifyContent: "center", background: productImageFallbackIconBg, color: productImageFallbackIconColor }}>Dia</span>}
+                ? <img src={imageUrl} alt={item.nombre || "Producto"} onError={() => setItemImageErrorMap(prev => ({ ...prev, [item.id]: true }))} />
+                : <span className="public-menu-product-card__placeholder" style={{ background: productImageFallbackIconBg, color: productImageFallbackIconColor }}>Día</span>}
             </div>
-            <div style={{ flex: 1, minWidth: 0, padding: "13px 58px 13px 14px", display: "grid", gap: 7 }}>
-              <div style={{ fontSize: 15.5, lineHeight: 1.25, fontWeight: 800, color: checkoutText }}>{item.nombre}</div>
-              {(item.menuDelDiaNota || item.descripcion) && <div style={{ fontSize: 12.5, color: checkoutTextSec, lineHeight: 1.4, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{item.menuDelDiaNota || item.descripcion}</div>}
-              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                {item.precioOriginal > 0 && <span style={{ fontSize: 13, color: checkoutTextSec, textDecoration: "line-through" }}>$ {formatMoney(item.precioOriginal)}</span>}
-                <span style={{ fontSize: 16, fontWeight: 850, color: item.precioOriginal > 0 ? STATUS.error.urgent : checkoutText }}>{getItemPrecioResumen(item)}</span>
+            <div className="public-menu-product-card__body">
+              <div className="public-menu-product-card__title" style={{ color: checkoutText }}>{item.nombre}</div>
+              {(item.menuDelDiaNota || item.descripcion) && <div className="public-menu-product-card__description" style={{ color: checkoutTextSec }}>{item.menuDelDiaNota || item.descripcion}</div>}
+              <div className="public-menu-product-card__footer">
+                <div className="public-menu-product-card__price"><span style={{ color: item.precioOriginal > 0 ? STATUS.error.urgent : checkoutText }}>{getItemPrecioResumen(item)}</span>{item.precioOriginal > 0 && <del style={{ color: checkoutTextSec }}>$ {formatMoney(item.precioOriginal)}</del>}</div>
                 {enC > 0 && <span style={{ display: "inline-flex", alignItems: "center", minHeight: 22, padding: "3px 8px", borderRadius: 999, background: menuAccentSoft, border: `1px solid ${menuAccentBorder}`, color: checkoutText, fontSize: 11, fontWeight: 850 }}>{enC} en pedido</span>}
               </div>
+              {tieneCombo && <div className="public-menu-product-card__combo" style={{ background: menuAccentSoft, borderColor: menuAccentBorder, color: checkoutText }}><strong>Combiná y ahorrá</strong><span>{getEscalasCompactasTexto(comboEscalas)}</span></div>}
             </div>
-            <button onClick={() => abrirPersonalizar(item)} style={{ position: "absolute", right: 12, bottom: 12, width: 36, height: 36, borderRadius: 99, background: cerrado ? checkoutSoftBg : T.btnBg, color: cerrado ? checkoutTextSec : checkoutButtonText, border: cerrado ? checkoutPanelBorder : T.btnBorder, cursor: cerrado ? "default" : "pointer", fontSize: 20, display: "flex", alignItems: "center", justifyContent: "center" }}>+</button>
-          </div>;
+            <button className="public-menu-product-card__add" aria-label={`Agregar ${item.nombre}`} onClick={() => abrirPersonalizar(item)} style={{ background: cerrado ? checkoutSoftBg : T.btnBg, color: cerrado ? checkoutTextSec : checkoutButtonText, border: cerrado ? checkoutPanelBorder : T.btnBorder, cursor: cerrado ? "default" : "pointer" }}>+</button>
+          </article>;
         })}
       </div>
-    </div>}
+    </section>}
     {menuActivos.length > 0 && menuFiltrado.length === 0 && <div style={{ ...checkoutCardBase, padding: "14px 16px", marginBottom: 16, fontSize: 13, color: checkoutTextSec }}>No encontramos productos para esa busqueda.</div>}
     {menuFiltrado.length > 0 && categoriasVisibles.length === 0 && catActiva && <div style={{ ...checkoutCardBase, padding: "14px 16px", marginBottom: 16, fontSize: 13, color: checkoutTextSec }}>No hay productos en {catActiva} para esa busqueda.</div>}
-    {categoriasVisibles.map((cat) => { const esPromo = isPromocat(cat); return <div key={cat} style={{ marginBottom: 28 }}>
+    {categoriasVisibles.map((cat) => { const esPromo = isPromocat(cat); return <section className="public-menu-section" key={cat}>
       {esPromo
-        ? <div style={{ display: "flex", alignItems: "center", gap: 8, margin: "0 0 12px 0", background: GRADIENTS.firePromo, borderRadius: 10, padding: "8px 14px" }}>
-            <span style={{ fontSize: 15 }}>🔥</span>
-            <span style={{ fontSize: 12, fontWeight: 700, color: "#fff", textTransform: "uppercase", letterSpacing: 1.5 }}>{cat}</span>
+        ? <div className="public-menu-section__heading is-promo" style={{ background: GRADIENTS.firePromo }}>
+            <span aria-hidden="true">%</span><div><strong>{cat}</strong><small>Promociones por tiempo limitado</small></div>
           </div>
-        : <div style={{ fontSize: 11, fontWeight: 700, color: checkoutPageTextSec, textTransform: "uppercase", letterSpacing: 1, margin: "0 0 10px 2px" }}>{cat}</div>
+        : <div className="public-menu-section__heading" style={{ color: checkoutPageTextSec }}><div><strong>{cat}</strong><small style={{ color: checkoutPageTextSec }}>{menuFiltrado.filter((item) => item.cat === cat).length} opciones</small></div></div>
       }
-      <div style={{ display: "grid", gap: 8 }}>
+      <div className="public-menu-product-list">
         {menuFiltrado.filter((i) => i.cat === cat).map((item) => {
           const enC = carrito.filter((c) => c.itemId === item.id).reduce((a, c) => a + c.qty, 0);
           const imageUrl = getVersionedImageSrc(item?.imagen, item?.imagenVersion);
           const showImage = imageUrl && !itemImageErrorMap[item.id];
-          return <div key={item.id} className="anim-card-hover" style={{ ...S.card, padding: 0, display: "flex", alignItems: "stretch", gap: 0, opacity: cerrado ? .72 : 1, position: "relative", overflow: "hidden", background: T.bgCard, border: checkoutPanelBorder, borderRadius: T.cardRadius, boxShadow: isModern ? "0 10px 26px rgba(15,23,42,0.08)" : T.cardShadow, color: checkoutText, ...(esPromo ? { borderColor: "rgba(255,107,0,0.55)", background: isDark ? "rgba(255,107,0,0.12)" : "rgba(255,107,0,0.08)", borderLeft: `3px solid #FF6B00` } : {}) }}>
-            {item.etiqueta && <div style={{ position: "absolute", top: 0, right: 0, background: STATUS.error.urgent, color: "#fff", fontSize: 11, fontWeight: 700, padding: "3px 10px", borderBottomLeftRadius: isModern ? 10 : 0, letterSpacing: 0.3 }}>{item.etiqueta}</div>}
-            <div style={{ width: 92, minHeight: 112, flexShrink: 0, background: productImageFallbackBg, display: "flex", alignItems: "center", justifyContent: "center", color: checkoutTextSec, borderRight: `0.5px solid ${T.border}` }}>
+          const comboEscalas = normalizeEscalasVolumen(item.escalaVolumen);
+          const tieneCombo = Boolean(item.grupoVolumen && comboEscalas.length > 0);
+          const discountPercent = item.precioOriginal > Number(item.precio || 0) && Number(item.precioOriginal || 0) > 0
+            ? Math.max(1, Math.round((1 - (Number(item.precio || 0) / Number(item.precioOriginal))) * 100))
+            : 0;
+          return <article key={item.id} className={`public-menu-product-card anim-card-hover${enC > 0 ? " is-in-cart" : ""}${esPromo ? " is-promo" : ""}`} style={{ opacity: cerrado ? .72 : 1, background: esPromo ? (isDark ? "rgba(255,107,0,0.12)" : "rgba(255,107,0,0.08)") : T.bgCard, borderColor: esPromo ? "rgba(255,107,0,0.55)" : undefined, borderRadius: T.cardRadius, color: checkoutText }}>
+            {(item.etiqueta || discountPercent > 0) && <div className="public-menu-product-card__badge is-promo">{item.etiqueta || `${discountPercent}% OFF`}</div>}
+            {tieneCombo && <div className="public-menu-product-card__badge is-combo">Combo</div>}
+            <div className="public-menu-product-card__media" style={{ background: productImageFallbackBg, color: checkoutTextSec, borderColor: T.border }}>
               {showImage
-                ? <img src={imageUrl} alt={item.nombre || "Producto"} onError={() => setItemImageErrorMap(prev => ({ ...prev, [item.id]: true }))} style={{ width: "100%", height: "100%", minHeight: 112, objectFit: "cover", display: "block" }} />
-                : <span style={{ width: 48, height: 48, borderRadius: 999, display: "inline-flex", alignItems: "center", justifyContent: "center", background: productImageFallbackIconBg, color: productImageFallbackIconColor, boxShadow: isDark ? "none" : "0 8px 18px rgba(15,23,42,0.08)" }}>
+                ? <img src={imageUrl} alt={item.nombre || "Producto"} onError={() => setItemImageErrorMap(prev => ({ ...prev, [item.id]: true }))} />
+                : <span className="public-menu-product-card__placeholder" style={{ background: productImageFallbackIconBg, color: productImageFallbackIconColor }}>
                     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                       <path d="M6 11.5c0-3.04 2.46-5.5 5.5-5.5h1A5.5 5.5 0 0118 11.5V17a1 1 0 01-1 1H7a1 1 0 01-1-1v-5.5z" stroke="currentColor" strokeWidth="1.8" />
                       <path d="M8 14h8M9 9.5h.01M12 8.5h.01M15 9.5h.01" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
                     </svg>
                   </span>}
             </div>
-            <div style={{ flex: 1, minWidth: 0, padding: "13px 58px 13px 14px", display: "grid", gap: 7 }}>
-              <div style={{ fontSize: 15.5, lineHeight: 1.25, fontWeight: 750, paddingRight: item.etiqueta ? 58 : 22, color: checkoutText }}>{item.nombre}</div>
-              {item.descripcion && <div style={{ fontSize: 12.5, color: checkoutTextSec, lineHeight: 1.4, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{item.descripcion}</div>}
-              {(() => { const us = getItemUnidadesActivas(item); return us.length > 1 ? <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 6 }}>{us.map(u => <span key={u.id} style={{ fontSize: 11, padding: "2px 8px", borderRadius: 20, border: `1px solid ${menuAccentBorder}`, color: checkoutTextSec, whiteSpace: "nowrap" }}>{u.nombre} · $ {formatMoney(u.precio)}</span>)}</div> : null; })()}
-              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                {item.precioOriginal > 0 && <span style={{ fontSize: 13, color: checkoutTextSec, textDecoration: "line-through" }}>$ {formatMoney(item.precioOriginal)}</span>}
-                {(() => { const us = getItemUnidadesActivas(item); if (us.length > 1) return null; return <span style={{ fontSize: 16, fontWeight: 800, color: item.precioOriginal > 0 ? STATUS.error.urgent : checkoutText }}>{getItemPrecioResumen(item)}</span>; })()}
+            <div className="public-menu-product-card__body">
+              <div className="public-menu-product-card__title" style={{ color: checkoutText }}>{item.nombre}</div>
+              {item.descripcion && <div className="public-menu-product-card__description" style={{ color: checkoutTextSec }}>{item.descripcion}</div>}
+              {(() => { const us = getItemUnidadesActivas(item); return us.length > 1 ? <div className="public-menu-product-card__variants">{us.slice(0, 3).map(u => <span key={u.id} style={{ borderColor: menuAccentBorder, color: checkoutTextSec }}>{u.nombre} · $ {formatMoney(u.precio)}</span>)}</div> : null; })()}
+              <div className="public-menu-product-card__footer">
+                {(() => { const us = getItemUnidadesActivas(item); if (us.length > 1) return <span className="public-menu-product-card__from" style={{ color: checkoutText }}>Desde $ {formatMoney(Math.min(...us.map((u) => u.precio)))}</span>; return <div className="public-menu-product-card__price"><span style={{ color: item.precioOriginal > 0 ? STATUS.error.urgent : checkoutText }}>{getItemPrecioResumen(item)}</span>{item.precioOriginal > 0 && <del style={{ color: checkoutTextSec }}>$ {formatMoney(item.precioOriginal)}</del>}</div>; })()}
                 {item.menuDelDia === true && <Chip c="blue" small>Hoy</Chip>}
                 {item.disponibleParaDelivery === false && <Chip c="amber" small>Solo retiro</Chip>}
                 {enC > 0 && <span style={{
@@ -1706,15 +1801,13 @@ export default function VistaCliente({
                   {enC} en pedido
                 </span>}
               </div>
-              {item.grupoVolumen && Array.isArray(item.escalaVolumen) && item.escalaVolumen.length > 0 && <div style={{ marginTop: 6, fontSize: 12, color: "#16A34A", lineHeight: 1.35 }}>
-                Combiná: {getEscalasCompactasTexto(item.escalaVolumen)}
-              </div>}
+              {tieneCombo && <div className="public-menu-product-card__combo" style={{ background: menuAccentSoft, borderColor: menuAccentBorder, color: checkoutText }}><strong>Combiná y ahorrá</strong><span>{getEscalasCompactasTexto(comboEscalas)}</span></div>}
             </div>
-            <button disabled={cerrado} aria-label={`Agregar ${item.nombre}`} onClick={() => abrirPersonalizar(item)} style={{ position: "absolute", right: 12, top: "50%", transform: "translateY(-50%)", flexShrink: 0, width: 40, height: 40, borderRadius: 999, background: cerrado ? checkoutSoftBg : T.btnBg, color: cerrado ? checkoutTextSec : checkoutButtonText, border: cerrado ? checkoutPanelBorder : T.btnBorder, cursor: cerrado ? "not-allowed" : "pointer", opacity: cerrado ? 0.82 : 1, fontSize: 23, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center", boxShadow: cerrado ? "none" : `0 10px 22px ${accentColor ? `${accentColor}44` : "rgba(15,23,42,0.2)"}` }}>+</button>
-          </div>;
+            <button className="public-menu-product-card__add" disabled={cerrado} aria-label={`Agregar ${item.nombre}`} onClick={() => abrirPersonalizar(item)} style={{ background: cerrado ? checkoutSoftBg : T.btnBg, color: cerrado ? checkoutTextSec : checkoutButtonText, border: cerrado ? checkoutPanelBorder : T.btnBorder, cursor: cerrado ? "not-allowed" : "pointer" }}>+</button>
+          </article>;
         })}
       </div>
-    </div>; })}
+    </section>; })}
     <div style={{ margin: totalItems > 0 ? "18px 0 10px" : "18px 0 0", padding: "18px 8px 8px", textAlign: "center", fontSize: 11.5, lineHeight: 1.4, color: checkoutPageTextSec, opacity: 0.9 }}>
       creado con{" "}
       <a
@@ -1726,55 +1819,60 @@ export default function VistaCliente({
         PedidoSimple
       </a>
     </div>
-    {cerrado && totalItems === 0 ? <div className={(isDark || hasCustom) ? undefined : "glass-panel"} style={{ position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 50, borderTop: `1px solid ${STATUS.error.border}`, background: (isDark || hasCustom) ? T.bg : undefined }}><div style={{ maxWidth: 480, margin: "0 auto", padding: "16px 20px 32px", display: "flex", alignItems: "center", gap: 12 }}><Dot color={STATUS.error.main} /><div><div style={{ fontSize: 14, fontWeight: 500, color: STATUS.error.darkText }}>No estamos tomando pedidos ahora</div><div style={{ fontSize: 12, color: STATUS.error.text, marginTop: 1 }}>{forzarCierre ? (cierreTemporalNota || "Volvemos pronto. Gracias por tu paciencia!") : formatHorarioHoy(hoy) ? `Horario de pedidos hoy: ${formatHorarioHoy(hoy)}` : "Sin horario de pedidos para hoy"}</div></div></div></div>
-      : totalItems > 0 && <div className={(isDark || hasCustom) ? undefined : "glass-panel"} style={{ position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 50, borderTop: isDark ? "1px solid #334155" : `0.5px solid ${T.border}`, background: T.stickyBg || T.bg }}><div style={{ maxWidth: 480, margin: "0 auto", padding: "12px 14px 24px" }}><button className="anim-card-hover" onClick={() => setStep("carrito")} style={{ width: "100%", background: T.btnBg, color: checkoutButtonText, border: T.btnBorder, borderRadius: 18, padding: "12px 14px", cursor: "pointer", display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: 12, alignItems: "center", textAlign: "left", boxShadow: "0 12px 34px rgba(0,0,0,0.28)" }}>
-        <span style={{ minWidth: 0, display: "grid", gap: 3 }}>
-          <span style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-            <span style={{ width: 32, height: 32, borderRadius: 11, background: "rgba(255,255,255,.18)", border: "1px solid rgba(255,255,255,.24)", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 12, lineHeight: 1, fontWeight: 800, flexShrink: 0, paddingTop: 1 }}>{totalItems}</span>
-            <span style={{ fontSize: 15, fontWeight: 800, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{totalItems === 1 ? "Producto" : "Productos"} en tu pedido</span>
-          </span>
-          <span style={{ fontSize: 12, opacity: 0.78, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>Revisar carrito y continuar</span>
-        </span>
-        <span style={{ display: "grid", justifyItems: "end", gap: 3, flexShrink: 0 }}>
-          <span style={{ fontSize: 18, fontWeight: 900, fontVariantNumeric: "tabular-nums" }}>$ {subtotal.toLocaleString("es-AR")}</span>
-          <span style={{ fontSize: 12, fontWeight: 800, opacity: 0.84 }}>Ver pedido</span>
-        </span>
-      </button></div></div>}
+    {cerrado && totalItems === 0 ? <div className={(isDark || hasCustom) ? undefined : "glass-panel"} style={{ position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 50, borderTop: `1px solid ${STATUS.error.border}`, background: (isDark || hasCustom) ? T.bg : undefined }}><div style={{ maxWidth: 540, margin: "0 auto", padding: "16px 20px calc(18px + env(safe-area-inset-bottom))", display: "flex", alignItems: "center", gap: 12 }}><Dot color={STATUS.error.main} /><div><div style={{ fontSize: 14, fontWeight: 700, color: STATUS.error.darkText }}>No estamos tomando pedidos ahora</div><div style={{ fontSize: 12, color: STATUS.error.text, marginTop: 2 }}>{forzarCierre ? (cierreTemporalNota || "Volvemos pronto. Gracias por tu paciencia!") : formatHorarioHoy(hoy) ? `Horario de pedidos hoy: ${formatHorarioHoy(hoy)}` : "Sin horario de pedidos para hoy"}</div></div></div></div>
+      : totalItems > 0 && <div className="public-menu-cart-dock" style={{ background: T.stickyBg || T.bg, borderColor: T.border }}>
+        <div className="public-menu-cart-dock__inner">
+          <button className="public-menu-cart-dock__button anim-card-hover" onClick={() => setStep("carrito")} style={{ background: T.btnBg, color: checkoutButtonText, border: T.btnBorder }}>
+            <span className="public-menu-cart-dock__summary">
+              <span key={totalItems} className="public-menu-cart-dock__count">{totalItems}</span>
+              <span className="public-menu-cart-dock__copy">
+                <strong>Ver pedido</strong>
+                <small>{totalItems === 1 ? "1 producto listo para revisar" : `${totalItems} productos listos para revisar`}</small>
+              </span>
+            </span>
+            <span className="public-menu-cart-dock__total">
+              <strong>$ {subtotal.toLocaleString("es-AR")}</strong>
+              <span>Continuar →</span>
+            </span>
+          </button>
+        </div>
+      </div>}
   </div>;
 
-  if (step === "carrito") return <div style={{ ...checkoutPageBase, padding: `18px ${checkoutPagePaddingX} 104px` }}>
-    <StepBar />
+  if (step === "carrito") return <div className="public-checkout-shell" style={{ ...checkoutShellStyle, padding: `12px ${checkoutPagePaddingX} 116px` }}>
+    <StepBar compact />
     <CheckoutHeader
       title="Revisa tu pedido"
       subtitle="Ajusta cantidades o elimina productos antes de continuar."
       backTo="menu"
       backText="Seguir eligiendo"
+      icon="cart"
+      compact
       chip={<Chip c="gray">{totalItems} {totalItems === 1 ? "item" : "items"}</Chip>}
     />
-    <div style={{ display: "grid", gap: 10, marginBottom: 14 }}>
-      {carrito.map((c, idx) => <div key={c.key} style={{ ...checkoutCardBase, overflow: "hidden", background: checkoutSoftBg }}>
-        <div style={{ display: "grid", gridTemplateColumns: c.imagen ? "58px minmax(0, 1fr)" : "minmax(0, 1fr)", gap: 12, padding: "16px" }}>
-          {c.imagen && <img src={getVersionedImageSrc(c.imagen, c.imagenVersion)} alt={c.nombre || "Producto"} style={{ width: 58, height: 58, objectFit: "cover", borderRadius: isModern ? 10 : 0, border: `0.5px solid ${T.border}`, flexShrink: 0 }} />}
-          <div style={{ minWidth: 0, display: "grid", gap: 12 }}>
-            <div style={{ minWidth: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: 10, alignItems: "start" }}>
+    <div className="public-checkout-cart-list">
+      {carrito.map((c, idx) => <article key={c.key} className="public-checkout-cart-item" style={{ ...checkoutCardBase, background: T.bgCard }}>
+        <div className="public-checkout-cart-item__main">
+          <div className="public-checkout-cart-item__content">
+            <div className="public-checkout-cart-item__heading">
               <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: 16, fontWeight: 900, lineHeight: 1.2, color: checkoutText }}>{c.nombre}</div>
-                <div style={{ fontSize: 12, color: checkoutTextSec, marginTop: 4, lineHeight: 1.35 }}>{c.ingredientes.map((g) => formatIngredienteTexto(g)).filter(Boolean).join(", ")}</div>
+                <h2 style={{ color: checkoutText }}>{c.nombre}</h2>
+                <p style={{ color: checkoutTextSec }}>{c.ingredientes.map((g) => formatIngredienteTexto(g)).filter(Boolean).join(", ")}</p>
               </div>
-              <span style={{ fontSize: 15, fontWeight: 900, minWidth: 84, textAlign: "right", fontVariantNumeric: "tabular-nums", color: checkoutText }}>$ {formatMoney(c.precio * c.qty)}</span>
+              <strong style={{ color: checkoutText }}>$ {formatMoney(c.precio * c.qty)}</strong>
             {Array.isArray(c.ingredientesQuitados) && c.ingredientesQuitados.length > 0 && (
-              <div style={{ gridColumn: "1 / -1", fontSize: 12, color: checkoutWarningText, marginTop: 2 }}>
+              <div className="public-checkout-cart-item__removed" style={{ color: checkoutWarningText }}>
                 Sin: {c.ingredientesQuitados.map((g) => String(g?.nombre || "").trim()).filter(Boolean).join(", ")}
               </div>
             )}
             </div>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
-              <div style={{ display: "inline-flex", alignItems: "center", border: `1px solid ${T.searchBorder}`, background: checkoutSoftBg, borderRadius: 999, overflow: "hidden", minHeight: 36 }}>
-                <button aria-label={`Disminuir cantidad de ${c.nombre}`} onClick={() => setCarrito((p) => p.map((x) => x.key === c.key ? { ...x, qty: x.qty - 1 } : x).filter((x) => x.qty > 0))} style={{ width: 36, height: 36, border: "none", borderRadius: 0, background: "transparent", color: checkoutText, cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center" }}>-</button>
-                <span style={{ fontSize: 15, fontWeight: 800, minWidth: 28, textAlign: "center" }}>{c.qty}</span>
-                <button aria-label={`Aumentar cantidad de ${c.nombre}`} onClick={() => setCarrito((p) => p.map((x) => x.key === c.key ? { ...x, qty: x.qty + 1 } : x))} style={{ width: 36, height: 36, border: "none", borderRadius: 0, background: "transparent", color: checkoutText, cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center" }}>+</button>
+            <div className="public-checkout-cart-item__actions">
+              <div className="public-checkout-quantity" style={{ borderColor: T.searchBorder, background: checkoutSoftBg }}>
+                <button aria-label={`Disminuir cantidad de ${c.nombre}`} onClick={() => setCarrito((p) => p.map((x) => x.key === c.key ? { ...x, qty: x.qty - 1 } : x).filter((x) => x.qty > 0))} style={{ color: checkoutText }}>−</button>
+                <span>{c.qty}</span>
+                <button aria-label={`Aumentar cantidad de ${c.nombre}`} onClick={() => setCarrito((p) => p.map((x) => x.key === c.key ? { ...x, qty: x.qty + 1 } : x))} style={{ color: checkoutText }}>+</button>
               </div>
-              <button title="Eliminar item" onClick={() => setCarrito((p) => p.filter((x) => x.key !== c.key))} style={{ height: 36, padding: "0 12px", borderRadius: 999, border: "0.5px solid #E5A4A4", background: "#FFF4F4", color: "#B63A3A", cursor: "pointer", fontSize: 12, fontWeight: 800 }}>Quitar</button>
+              <button className="public-checkout-cart-item__remove" title="Eliminar item" onClick={() => setCarrito((p) => p.filter((x) => x.key !== c.key))}><CheckoutSvgIcon name="trash" size={16} /><span>Quitar</span></button>
             </div>
           </div>
         </div>
@@ -1788,20 +1886,24 @@ export default function VistaCliente({
           const activa = escalas.find((e) => totalGrupo >= e.desde);
           const siguiente = escalas.filter((e) => totalGrupo < e.desde).sort((a, b) => a.desde - b.desde)[0];
           if (!activa && !siguiente) return null;
-          return <div style={{ padding: "0 16px 10px", fontSize: 11, display: "grid", gap: 3 }}>
-            {activa && <span style={{ color: checkoutSuccessText, fontWeight: 700 }}>Combo aplicado: {getEscalaTexto(activa)}</span>}
-            {!activa && siguiente && <span style={{ color: checkoutTextSec }}>Llevás {totalGrupo} {totalGrupo === 1 ? "unidad" : "unidades"} en este combo.</span>}
-            {activa && siguiente && <span style={{ color: checkoutTextSec }}>Te faltan {siguiente.desde - totalGrupo} para {getEscalaTexto(siguiente)}.</span>}
-            {!activa && siguiente && <span style={{ color: checkoutTextSec }}>Te faltan {siguiente.desde - totalGrupo} para {getEscalaTexto(siguiente)}.</span>}
-            {activa && !siguiente && <span style={{ color: checkoutTextSec }}>Tenés {totalGrupo} {totalGrupo === 1 ? "unidad" : "unidades"} combinadas en este grupo.</span>}
+          const totalBaseGrupo = grupoItems.reduce((acc, item) => acc + (Number(item.precio || 0) * Math.max(0, Number(item.qty || 0))), 0);
+          const totalComboGrupo = calcularTotalGrupo(grupoItems);
+          const ahorroGrupo = Math.max(0, Math.round((totalBaseGrupo - totalComboGrupo) * 100) / 100);
+          const objetivo = Number(siguiente?.desde || activa?.desde || 0);
+          const progreso = objetivo > 0 ? Math.min(100, Math.max(0, (totalGrupo / objetivo) * 100)) : 100;
+          return <div className="public-checkout-cart-item__combo" style={{ borderColor: menuAccentBorder }}>
+            <div className="public-checkout-cart-item__combo-heading"><span style={{ background: checkoutSelectedBg, color: checkoutControlColor }}><CheckoutSvgIcon name="coupon" size={16} /></span><div><strong style={{ color: activa ? checkoutSuccessText : checkoutText }}>{activa ? "Combo aplicado" : "Completá tu combo"}</strong><small style={{ color: checkoutTextSec }}>{activa ? getEscalaTexto(activa) : `Llevás ${totalGrupo} de ${siguiente.desde} unidades`}</small></div>{ahorroGrupo > 0 && <em style={{ color: checkoutSuccessText }}>Ahorrás $ {formatMoney(ahorroGrupo)}</em>}</div>
+            <div className="public-checkout-cart-item__combo-progress" style={{ background: checkoutSoftBg }}><span style={{ width: `${progreso}%`, background: activa ? "#1D9E75" : checkoutControlColor }} /></div>
+            {siguiente && <span style={{ color: checkoutTextSec }}>Te faltan {siguiente.desde - totalGrupo} para {getEscalaTexto(siguiente)}.</span>}
+            {activa && !siguiente && <span style={{ color: checkoutTextSec }}>Tenés {totalGrupo} {totalGrupo === 1 ? "unidad" : "unidades"} combinadas.</span>}
           </div>;
         })()}
-      </div>)}
+      </article>)}
     </div>
-    {carrito.length === 0 && <div style={{ ...checkoutCardBase, padding: "14px 16px", marginBottom: 16, fontSize: 14, color: checkoutTextSec }}>Tu carrito esta vacio. Agrega productos para continuar.</div>}
+    {carrito.length === 0 && <div className="public-checkout-empty" style={{ ...checkoutCardBase, color: checkoutTextSec }}><span style={{ background: checkoutSoftBg, color: checkoutControlColor }}><CheckoutSvgIcon name="cart" size={28} /></span><strong style={{ color: checkoutText }}>Tu pedido está vacío</strong><p>Agregá productos del menú para continuar.</p></div>}
     {mitadSinCompletar && <div style={{ ...S.card, padding: "12px 16px", marginBottom: 12, fontSize: 13, color: "#7A4F00", background: "#FFF8E1", borderColor: "#F5C842", display: "flex", alignItems: "center", gap: 8 }}>⚠ Te falta 1 mitad para completar la pizza. Agregá otra mitad antes de continuar.</div>}
-    {carrito.length > 0 && cuponesHabilitados && <div style={{ padding: "2px 0 12px", marginBottom: 4, display: "grid", gap: 8 }}>
-      <div style={{ fontSize: 12, color: checkoutTextSec, fontWeight: 800 }}>Cupón de descuento</div>
+    {carrito.length > 0 && cuponesHabilitados && <section className="public-checkout-coupon" style={{ ...checkoutCardBase }}>
+      <div className="public-checkout-coupon__title" style={{ color: checkoutText }}><span style={{ background: checkoutSoftBg, color: checkoutControlColor }}><CheckoutSvgIcon name="coupon" size={18} /></span><div><strong>Cupón de descuento</strong><small style={{ color: checkoutTextSec }}>Ingresá tu código promocional</small></div></div>
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: 8 }}>
         <input className="public-checkout-field" value={cuponInput} onChange={(e) => handleCuponInputChange(e.target.value)} placeholder="PROMO10" style={{ ...checkoutCompactFieldStyle, textTransform: "uppercase" }} />
         <button type="button" disabled={validatingCupon} onClick={aplicarCupon} style={{ border: checkoutPanelBorder, background: checkoutSoftBg, color: checkoutText, borderRadius: 12, padding: "0 12px", fontSize: 12, fontWeight: 850, cursor: validatingCupon ? "wait" : "pointer", opacity: validatingCupon ? 0.72 : 1 }}>{validatingCupon ? "Validando" : "Aplicar"}</button>
@@ -1811,11 +1913,11 @@ export default function VistaCliente({
         <button type="button" onClick={() => { setCuponAplicado(null); setCuponInput(""); }} style={{ border: "none", background: "transparent", color: checkoutTextSec, fontSize: 12, fontWeight: 800, cursor: "pointer", padding: 0 }}>Quitar</button>
       </div>}
       {cuponInvalidoPorMinimo && <div style={{ fontSize: 12, color: "var(--color-text-danger)" }}>El cupón aplicado requiere una compra mínima de $ {Number(cuponVigente.minimo).toLocaleString("es-AR")}.</div>}
-    </div>}
-    {carrito.length > 0 && <CheckoutSummary />}
-    <div className={(isDark || hasCustom) ? undefined : "glass-panel"} style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 60, borderTop: `1px solid ${T.border}`, background: T.stickyBg || T.bg }}>
-      <div style={{ width: "calc(100% - 24px)", maxWidth: 600, margin: "0 auto", boxSizing: "border-box", padding: `12px ${checkoutPagePaddingX} calc(16px + env(safe-area-inset-bottom, 0px))`, display: "grid", gap: 10 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12 }}>
+    </section>}
+    {carrito.length > 0 && <CheckoutSummary compact />}
+    <div className="public-checkout-footer" style={{ borderColor: T.border, background: T.stickyBg || T.bg }}>
+      <div className="public-checkout-footer__inner">
+        <div className="public-checkout-footer__total">
           <span style={{ fontSize: 13, color: checkoutPageTextSec }}>Subtotal</span>
           <span style={{ fontSize: 19, fontWeight: 900, color: checkoutPageText }}>$ {Math.max(0, subtotal - descuentoCupon).toLocaleString("es-AR")}</span>
         </div>
@@ -1824,53 +1926,59 @@ export default function VistaCliente({
     </div>
   </div>;
 
-  if (step === "datos") return <div style={{ ...checkoutPageBase, padding: `10px ${checkoutPagePaddingX} 18px` }}>
+  if (step === "datos") return <div className="public-checkout-shell" style={{ ...checkoutShellStyle, padding: `14px ${checkoutPagePaddingX} 28px` }}>
     <StepBar compact />
     <CheckoutHeader
       title="Tus datos"
       subtitle="Completá lo necesario para coordinar el pedido."
       backTo="carrito"
+      icon="user"
       compact
     />
-    <div style={{ ...checkoutCardBase, padding: "12px", marginBottom: 10, display: "grid", gap: 9 }}>
-      <label style={compactCheckoutFieldWrapStyle}>
-        <span style={compactCheckoutFieldLabelStyle}><span>Nombre completo</span></span>
-        <input className="public-checkout-field" autoComplete="name" value={clienteForm.nombre} onChange={(e) => setClienteForm((f) => ({ ...f, nombre: e.target.value }))} placeholder="Maria Garcia" style={checkoutCompactFieldStyle} />
+    <section className="public-checkout-form" style={{ ...checkoutCardBase }}>
+      <div className="public-checkout-form__intro"><strong style={{ color: checkoutText }}>Datos de contacto</strong><small style={{ color: checkoutTextSec }}>Los usaremos para identificarte y coordinar la entrega.</small></div>
+      <label className="public-checkout-form__field">
+        <span className="public-checkout-form__label" style={{ color: checkoutTextSec }}><span>Nombre completo</span><em>Requerido</em></span>
+        <span className="public-checkout-form__control" style={{ background: checkoutInputBg, borderColor: menuAccentBorder }}><span className="public-checkout-form__control-icon" style={{ color: checkoutControlColor }}><CheckoutSvgIcon name="user" size={19} /></span><input className="public-checkout-field" autoComplete="name" value={clienteForm.nombre} onChange={(e) => setClienteForm((f) => ({ ...f, nombre: e.target.value }))} placeholder="Maria Garcia" style={{ ...checkoutCompactFieldStyle, border: "none", background: "transparent", boxShadow: "none", padding: 0 }} /></span>
       </label>
-      <label style={compactCheckoutFieldWrapStyle}>
-        <span style={compactCheckoutFieldLabelStyle}><span>Telefono</span><span style={compactCheckoutFieldHintStyle}>WhatsApp o celular</span></span>
-        <input className="public-checkout-field" autoComplete="tel" inputMode="tel" type="tel" value={clienteForm.telefono || ""} onChange={(e) => setClienteForm((f) => ({ ...f, telefono: e.target.value }))} placeholder="11 4567-8901" style={checkoutCompactFieldStyle} />
+      <label className="public-checkout-form__field">
+        <span className="public-checkout-form__label" style={{ color: checkoutTextSec }}><span>Teléfono</span><em>WhatsApp o celular</em></span>
+        <span className="public-checkout-form__control" style={{ background: checkoutInputBg, borderColor: menuAccentBorder }}><span className="public-checkout-form__control-icon" style={{ color: checkoutControlColor }}><CheckoutSvgIcon name="phone" size={19} /></span><input className="public-checkout-field" autoComplete="tel" inputMode="tel" type="tel" value={clienteForm.telefono || ""} onChange={(e) => setClienteForm((f) => ({ ...f, telefono: e.target.value }))} placeholder="11 4567-8901" style={{ ...checkoutCompactFieldStyle, border: "none", background: "transparent", boxShadow: "none", padding: 0 }} /></span>
       </label>
-      <label style={compactCheckoutFieldWrapStyle}>
-        <span style={compactCheckoutFieldLabelStyle}><span>Direccion / referencia</span><span style={compactCheckoutFieldHintStyle}>Calle, altura, piso</span></span>
-        <input className="public-checkout-field" autoComplete="street-address" value={clienteForm.direccion} onChange={(e) => setClienteForm((f) => ({ ...f, direccion: e.target.value }))} placeholder="Av. Corrientes 1234, CABA" style={checkoutCompactFieldStyle} />
+      <label className="public-checkout-form__field">
+        <span className="public-checkout-form__label" style={{ color: checkoutTextSec }}><span>Dirección o referencia</span><em>Calle, altura, piso</em></span>
+        <span className="public-checkout-form__control" style={{ background: checkoutInputBg, borderColor: menuAccentBorder }}><span className="public-checkout-form__control-icon" style={{ color: checkoutControlColor }}><CheckoutSvgIcon name="pin" size={19} /></span><input className="public-checkout-field" autoComplete="street-address" value={clienteForm.direccion} onChange={(e) => setClienteForm((f) => ({ ...f, direccion: e.target.value }))} placeholder="Av. Corrientes 1234, CABA" style={{ ...checkoutCompactFieldStyle, border: "none", background: "transparent", boxShadow: "none", padding: 0 }} /></span>
       </label>
-      <label style={compactCheckoutFieldWrapStyle}>
-        <span style={compactCheckoutFieldLabelStyle}><span>Comentario</span><span style={compactCheckoutFieldHintStyle}>Opcional</span></span>
-        <textarea
+      <label className="public-checkout-form__field">
+        <span className="public-checkout-form__label" style={{ color: checkoutTextSec }}><span>Indicaciones para el comercio</span><em>Opcional</em></span>
+        <span className="public-checkout-form__control is-textarea" style={{ background: checkoutInputBg, borderColor: menuAccentBorder }}><span className="public-checkout-form__control-icon" style={{ color: checkoutControlColor }}><CheckoutSvgIcon name="note" size={19} /></span><textarea
           className="public-checkout-field"
           value={comentarioPedido}
           onChange={(e) => setComentarioPedido(e.target.value)}
           placeholder="Ej: Sin cebolla, tocar timbre 2 veces, etc."
           rows={2}
           maxLength={280}
-          style={{ ...checkoutCompactFieldStyle, resize: "none", minHeight: 52, fontFamily: "inherit", lineHeight: 1.35 }}
-        />
+          style={{ ...checkoutCompactFieldStyle, resize: "none", minHeight: 68, fontFamily: "inherit", lineHeight: 1.4, border: "none", background: "transparent", boxShadow: "none", padding: 0 }}
+        /></span>
       </label>
-    </div>
-    {(!clienteForm.nombre.trim() || !clienteForm.telefono?.trim() || !clienteForm.direccion.trim()) && <div style={{ fontSize: 11.5, color: checkoutTextSec, margin: "0 2px 8px", lineHeight: 1.35 }}>Completá nombre, telefono y direccion para seguir.</div>}
-    <CheckoutPrimaryButton disabled={!clienteForm.nombre.trim() || !clienteForm.telefono?.trim() || !clienteForm.direccion.trim()} onClick={() => setStep("envio")}>Elegir entrega</CheckoutPrimaryButton>
+      <div className="public-checkout-form__privacy" style={{ color: checkoutTextSec, borderColor: menuAccentBorder }}><CheckoutSvgIcon name="lock" size={15} /><span>La información se usa únicamente para gestionar este pedido.</span></div>
+    </section>
+    {(!clienteForm.nombre.trim() || !clienteForm.telefono?.trim() || !clienteForm.direccion.trim()) && <div className="public-checkout-form__required" style={{ color: checkoutTextSec }}>Completá nombre, teléfono y dirección para seguir.</div>}
+    <div className="public-checkout-submit"><CheckoutPrimaryButton disabled={!clienteForm.nombre.trim() || !clienteForm.telefono?.trim() || !clienteForm.direccion.trim()} onClick={() => setStep("envio")}>Elegir entrega</CheckoutPrimaryButton></div>
   </div>;
 
-  if (step === "envio") return <div style={{ ...checkoutPageBase, padding: `18px ${checkoutPagePaddingX} 28px` }}>
+  if (step === "envio") return <div className="public-checkout-shell" style={{ ...checkoutShellStyle, padding: `18px ${checkoutPagePaddingX} 32px` }}>
     <StepBar />
-    <CheckoutHeader title="Tipo de envio" subtitle="Elegí cómo querés recibir tu pedido." backTo="datos" />
+    <CheckoutHeader title="Tipo de envio" subtitle="Elegí cómo querés recibir tu pedido." backTo="datos" icon="truck" />
     <div style={{ display: "grid", gap: 10, marginBottom: 16 }}>
       {enviosActivos.map((e) => {
         const estaCerrado = !e.abierto;
-        return <div
+        return <button
+          type="button"
+          className={`public-checkout-choice${envioSelActual?.id === e.id ? " is-selected" : ""}`}
           key={e.id}
           onClick={() => { if (!estaCerrado) setEnvioSel(e); }}
+          disabled={estaCerrado}
           style={{
             ...checkoutCardBase,
             padding: "14px 16px",
@@ -1883,7 +1991,7 @@ export default function VistaCliente({
             background: envioSelActual?.id === e.id ? checkoutSelectedBg : T.bgCard,
           }}
         >
-          <div style={{ width: 20, height: 20, borderRadius: 999, border: `2px solid ${envioSelActual?.id === e.id ? checkoutControlColor : menuAccentBorder}`, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{envioSelActual?.id === e.id && <div style={{ width: 10, height: 10, borderRadius: 999, background: checkoutControlColor }} />}</div>
+          <CheckoutChoiceIcon kind={e.tipo} selected={envioSelActual?.id === e.id} />
           <div style={{ flex: 1 }}>
             <div style={{ fontSize: 15, color: checkoutText, fontWeight: 750 }}>{e.tipo}</div>
             <div style={{ fontSize: 13, color: checkoutTextSec, marginTop: 2 }}>{e.costo === 0 ? "Sin costo adicional" : `+ $ ${e.costo.toLocaleString("es-AR")}`}</div>
@@ -1892,7 +2000,7 @@ export default function VistaCliente({
           </div>
           {envioSelActual?.id === e.id && <Chip c="green">Seleccionado</Chip>}
           {estaCerrado && <Chip c="red">Cerrado</Chip>}
-        </div>;
+        </button>;
       })}
     </div>
     {enviosActivos.length === 0 && <div style={{ ...checkoutCardBase, padding: "14px 16px", marginBottom: 16, fontSize: 14, color: checkoutTextSec }}>No hay tipos de envio activos.</div>}
@@ -1901,9 +2009,9 @@ export default function VistaCliente({
     <CheckoutPrimaryButton disabled={!envioSelActual} onClick={() => setStep("pago")}>Elegir pago</CheckoutPrimaryButton>
   </div>;
 
-  if (step === "pago") return <div style={{ ...checkoutPageBase, padding: `18px ${checkoutPagePaddingX} 28px` }}>
+  if (step === "pago") return <div className="public-checkout-shell" style={{ ...checkoutShellStyle, padding: `18px ${checkoutPagePaddingX} 32px` }}>
     <StepBar />
-    <CheckoutHeader title="Metodo de pago" subtitle="Confirmá el pago y revisá el total antes de enviar." backTo="envio" />
+    <CheckoutHeader title="Metodo de pago" subtitle="Confirmá el pago y revisá el total antes de enviar." backTo="envio" icon="card" />
     <div style={{ display: "grid", gap: 10, marginBottom: 16 }}>
       {comercio.pagos.filter((p) => p.on).map((p) => {
         const metodoTransferencia = isTransferenciaMetodo(p.metodo);
@@ -1911,7 +2019,9 @@ export default function VistaCliente({
         const transferenciaDisabled = metodoTransferencia && !transferenciaConfigurada;
         const mercadoPagoDisabled = metodoMercadoPago && !mercadoPagoConfigurado;
         const disabled = transferenciaDisabled || mercadoPagoDisabled;
-        return <div
+        return <button
+          type="button"
+          className={`public-checkout-choice${pagoSel?.id === p.id ? " is-selected" : ""}`}
           key={p.id}
           onClick={() => {
             if (disabled) {
@@ -1939,13 +2049,11 @@ export default function VistaCliente({
             background: pagoSel?.id === p.id ? checkoutSelectedBg : T.bgCard,
           }}
         >
-          <div style={{ width: 20, height: 20, borderRadius: 999, border: `2px solid ${pagoSel?.id === p.id ? checkoutControlColor : menuAccentBorder}`, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-            {pagoSel?.id === p.id && <div style={{ width: 10, height: 10, borderRadius: 999, background: checkoutControlColor }} />}
-          </div>
+          <CheckoutChoiceIcon kind={p.metodo} selected={pagoSel?.id === p.id} />
           <span style={{ flex: 1, fontSize: 15, color: checkoutText, fontWeight: 750 }}>{p.metodo}</span>
           {disabled && <Chip c="red" small>{mercadoPagoDisabled && mercadoPagoConfigState.loading ? "Verificando" : "No disponible"}</Chip>}
           {pagoSel?.id === p.id && !disabled && <Chip c="green">Seleccionado</Chip>}
-        </div>;
+        </button>;
       })}
     </div>
     {!envioSeleccionado && <div style={{ ...checkoutCardBase, padding: "14px 16px", marginBottom: 16, fontSize: 14, color: checkoutTextSec }}>Selecciona un tipo de envio disponible para continuar.</div>}
@@ -1964,20 +2072,7 @@ export default function VistaCliente({
           {mercadoPagoMensajeBloqueo}
         </div>}
       </div>}
-      {pagoEsTransferencia && <div style={{ marginBottom: 14, ...checkoutCardBase, padding: "12px 14px", background: checkoutSoftBg, boxShadow: "none" }}>
-        <div style={{ fontSize: 12, fontWeight: 600, color: checkoutTextSec, textTransform: "uppercase", letterSpacing: .7, marginBottom: 8 }}>Datos para transferencia</div>
-        {!transferenciaConfigurada && <div style={{ fontSize: 12, color: "var(--color-text-danger)" }}>Este comercio aun no configuro alias o CBU/CVU.</div>}
-        {transferenciaInfo.titular && <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 13, padding: "2px 0" }}><span style={{ color: checkoutTextSec }}>Titular</span><span style={{ textAlign: "right" }}>{transferenciaInfo.titular}</span></div>}
-        {transferenciaInfo.alias && <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 13, padding: "2px 0" }}><span style={{ color: checkoutTextSec }}>Alias</span><span style={{ textAlign: "right" }}>{transferenciaInfo.alias}</span></div>}
-        {transferenciaInfo.cbu && <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 13, padding: "2px 0" }}><span style={{ color: checkoutTextSec }}>CBU</span><span style={{ textAlign: "right" }}>{transferenciaInfo.cbu}</span></div>}
-        {transferenciaInfo.cuit && <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 13, padding: "2px 0" }}><span style={{ color: checkoutTextSec }}>CUIT</span><span style={{ textAlign: "right" }}>{transferenciaInfo.cuit}</span></div>}
-        {recargoTransferencia > 0 && <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 13, color: checkoutTextSec, padding: "6px 0 2px", borderTop: checkoutPanelBorder }}><span>Recargo por transferencia ({recargoTransferenciaPorcentaje}%)</span><span style={{ fontWeight: 750 }}>+ $ {formatMoney(recargoTransferencia)}</span></div>}
-        {transferenciaWhatsapp && <div style={{ marginTop: 8 }}>
-          <a href={transferenciaWhatsapp} target="_blank" rel="noreferrer" style={{ fontSize: 13, textDecoration: "none", color: checkoutSuccessText, fontWeight: 750 }}>
-            Enviar comprobante por WhatsApp
-          </a>
-        </div>}
-      </div>}
+      {pagoEsTransferencia && <TransferDetailsCard />}
       {mitadSinCompletar && <div style={{ ...S.card, padding: "12px 16px", marginBottom: 12, fontSize: 13, color: "#7A4F00", background: "#FFF8E1", borderColor: "#F5C842", display: "flex", alignItems: "center", gap: 8 }}>⚠ Te falta 1 mitad para completar el pedido. Volvé al carrito y agregá la otra mitad.</div>}
       <CheckoutPrimaryButton disabled={sendingPedido || !orderBackendReady || !montoEfectivoValido || transferenciaBloqueada || mercadoPagoBloqueado || mitadSinCompletar} onClick={async () => {
         if (sendingPedido) return;
@@ -2076,28 +2171,29 @@ export default function VistaCliente({
       }}>{sendingPedido ? "Guardando..." : "Confirmar pedido"}</CheckoutPrimaryButton></>}
   </div>;
 
-  return <div style={{ maxWidth: 480, margin: "0 auto", padding: "48px 0", textAlign: "center" }}>
-    <div style={{ width: 72, height: 72, borderRadius: 99, background: "#EAF3DE", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 20px" }}><svg width="32" height="32" viewBox="0 0 24 24" fill="none"><path d="M5 13l4 4L19 7" stroke="#27500A" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" /></svg></div>
-    <div style={{ fontWeight: 500, fontSize: 22, marginBottom: 8 }}>Pedido confirmado!</div>
-    <div style={{ fontSize: 14, color: "var(--color-text-secondary)", marginBottom: 4 }}>Tu pedido en {comercio.nombre} fue recibido.</div>
-    <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 20 }}>El comercio lo esta revisando.</div>
-    <div style={{ ...S.card, padding: "18px 20px", marginBottom: 20, textAlign: "left", border: "1px solid #BBF7D0", background: "#F0FDF4" }}>
-      <div style={{ fontSize: 12, fontWeight: 700, color: "#166534", textTransform: "uppercase", letterSpacing: .7, marginBottom: 10 }}>Estado del pedido</div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 6, marginBottom: 14 }}>
+  return <div className="public-confirmed-shell" style={{ ...checkoutShellStyle, padding: "28px 12px 44px" }}>
+    <section className="public-confirmed-hero" style={{ color: checkoutPageText }}>
+      <span className="public-confirmed-hero__icon"><CheckoutSvgIcon name="check" size={31} /></span>
+      <div><h1>¡Pedido confirmado!</h1><p style={{ color: checkoutPageTextSec }}>Tu pedido en <strong>{comercio.nombre}</strong> fue recibido y el comercio ya puede revisarlo.</p></div>
+    </section>
+    <section className={`public-confirmed-tracking${pedidoConfirmadoRechazado ? " is-rejected" : ""}`} style={{ background: checkoutSelectedBg, borderColor: pedidoConfirmadoRechazado ? "#E5484D" : menuAccentBorder, color: checkoutText }}>
+      <div className="public-confirmed-tracking__header">
+        <div><span className="public-confirmed-tracking__eyebrow" style={{ color: pedidoConfirmadoRechazado ? "#B42318" : checkoutControlColor }}>Seguimiento en vivo</span><h2>Ahora: {seguimientoEstadoLabel}</h2></div>
+        <span className="public-confirmed-tracking__live"><i />Tiempo real</span>
+      </div>
+      <p className="public-confirmed-tracking__description" style={{ color: pedidoConfirmadoRechazado ? "#B42318" : checkoutTextSec }}>{pedidoConfirmadoRechazado ? (pedidoConfirmado?.motivoRechazoTexto || "El comercio no pudo tomar este pedido.") : "Vas a ver cada cambio apenas el comercio acepte, prepare y despache tu pedido."}</p>
+      <div className="public-confirmed-tracking__steps">
         {seguimientoSteps.map((stepInfo, idx) => {
           const active = !pedidoConfirmadoRechazado && idx === seguimientoStepIndex;
           const done = !pedidoConfirmadoRechazado && idx < seguimientoStepIndex;
-          return <div key={stepInfo.label} style={{ minWidth: 0, display: "grid", gap: 6, justifyItems: "center" }}>
-            <div style={{ width: 24, height: 24, borderRadius: 999, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 800, background: active ? "#16A34A" : done ? "#BBF7D0" : "#DCFCE7", color: active ? "#fff" : "#166534", border: `1px solid ${active ? "#16A34A" : "#BBF7D0"}` }}>{done ? "✓" : idx + 1}</div>
-            <div style={{ fontSize: 11, lineHeight: 1.2, textAlign: "center", color: active ? "#14532D" : "#4B5563", fontWeight: active ? 700 : 500 }}>{stepInfo.label}</div>
+          return <div key={stepInfo.label} className={`public-confirmed-tracking__step${active ? " is-active" : ""}${done ? " is-done" : ""}`}>
+            <span style={{ background: active ? checkoutControlColor : done ? "#1D9E75" : checkoutSoftBg, color: active ? checkoutControlText : done ? "#fff" : checkoutTextSec, borderColor: active ? checkoutControlColor : menuAccentBorder }}>{done ? <CheckoutSvgIcon name="check" size={14} /> : idx + 1}</span>
+            <small style={{ color: active ? checkoutText : checkoutTextSec }}>{stepInfo.label}</small>
           </div>;
         })}
       </div>
-      <div style={{ fontSize: 14, fontWeight: 700, color: pedidoConfirmadoRechazado ? "#991B1B" : "#14532D", marginBottom: 4 }}>Ahora: {seguimientoEstadoLabel}</div>
-      <div style={{ fontSize: 13, color: pedidoConfirmadoRechazado ? "#991B1B" : "#166534", lineHeight: 1.45, marginBottom: 14 }}>
-        {pedidoConfirmadoRechazado ? (pedidoConfirmado?.motivoRechazoTexto || "El comercio no pudo tomar este pedido.") : "Desde el seguimiento vas a ver cuando el comercio acepte, prepare y envie tu pedido."}
-      </div>
-    </div>
+      {pedidoConfirmadoId && typeof onOpenTracking === "function" && <button className="public-confirmed-tracking__button" onClick={() => onOpenTracking(getPedidoTrackingKey(pedidoConfirmado) || pedidoConfirmadoId)} style={{ background: T.btnBg, color: checkoutButtonText, border: T.btnBorder }}><span>Ver seguimiento completo</span><b aria-hidden="true">→</b></button>}
+    </section>
     {mostrarCalificacionConfirmado && <div style={{ ...S.card, padding: "16px 18px", marginBottom: 20, textAlign: "left", border: "1px solid #FDE68A", background: "linear-gradient(180deg, #FFFBEB 0%, #FEF3C7 100%)" }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 10, flexWrap: "wrap" }}>
         <div style={{ fontSize: 12, fontWeight: 700, color: "#92400E", textTransform: "uppercase", letterSpacing: .6 }}>Calificacion del pedido</div>
@@ -2173,25 +2269,9 @@ export default function VistaCliente({
             <div style={{ fontSize: 13, color: "#0B5E52", fontWeight: 600 }}>Envía el comprobante para acreditar el pago.</div>
             <div style={{ fontSize: 12, color: "#0F766E", marginTop: 3 }}>Cuando lo validen, este estado cambiará automáticamente.</div>
           </div>
-          {(pedidoConfirmadoId ? getTransferenciaWhatsappConPedido(pedidoConfirmadoId) : transferenciaWhatsapp) && <a href={pedidoConfirmadoId ? getTransferenciaWhatsappConPedido(pedidoConfirmadoId) : transferenciaWhatsapp} target="_blank" rel="noreferrer" style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13, fontWeight: 700, color: "#fff", background: SOCIAL.whatsapp, borderRadius: 8, padding: "10px 14px", textDecoration: "none", flexShrink: 0, whiteSpace: "nowrap", boxShadow: "0 6px 16px rgba(37,211,102,0.25)" }}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M20 11.5a8.5 8.5 0 10-15.5 4.8L4 21l4.9-1.3A8.5 8.5 0 1020 11.5z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none"/><path d="M9.6 8.9c.2-.4.4-.4.6-.4h.5c.2 0 .4 0 .6.4.2.5.8 1.9.9 2 .1.2.1.4 0 .6l-.4.5c-.1.1-.2.3-.1.5.2.3.7 1.2 1.8 1.9 1.4.9 2.5 1.2 2.8 1.3.3.1.5.1.7-.1l.8-.9c.2-.2.4-.3.7-.2.2.1 1.6.8 1.9.9.3.1.4.2.5.3.1.1.1.7-.2 1.3-.3.6-1.6 1.2-2.2 1.3-.6.1-1.4.1-2.3-.2-.5-.2-1.1-.5-1.9-.9-3.4-1.9-5.6-5.1-5.8-5.3-.2-.2-1.4-1.8-1.4-3.4 0-1.6.8-2.4 1.1-2.7z" fill="currentColor" /></svg>
-            Enviar comprobante
-          </a>}
         </div>
       )}
-      {pagoEsTransferencia && <div style={{ marginBottom: 16, ...S.card, padding: "16px 18px", background: "#E6F1FB", borderLeft: "4px solid #0C447C" }}>
-        <div style={{ fontSize: 12, fontWeight: 600, color: "#0C447C", textTransform: "uppercase", letterSpacing: .7, marginBottom: 12 }}>🏦 Datos para transferencia</div>
-        {transferenciaInfo.alias && <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "10px 0", marginBottom: 10, borderBottom: "1px solid rgba(12, 68, 124, 0.2)" }}>
-          <div>
-            <div style={{ fontSize: 11, fontWeight: 500, color: "#0C447C", textTransform: "uppercase", letterSpacing: .5, marginBottom: 2 }}>Alias</div>
-            <div style={{ fontSize: 16, fontWeight: 700, color: "#0C447C" }}>{transferenciaInfo.alias}</div>
-          </div>
-          <button onClick={() => { navigator.clipboard.writeText(transferenciaInfo.alias); typeof notify === "function" && notify("Alias copiado!", "success"); }} style={{ flexShrink: 0, background: "#0C447C", color: "#fff", border: "none", borderRadius: 6, padding: "6px 10px", cursor: "pointer", fontSize: 12, fontWeight: 600 }}>📋 Copiar</button>
-        </div>}
-        {transferenciaInfo.cbu && <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: "1px solid rgba(12, 68, 124, 0.2)" }}><span style={{ color: "#0C447C", fontSize: 12, fontWeight: 600 }}>CBU</span><span style={{ textAlign: "right", fontWeight: 500, color: "#0C447C" }}>{transferenciaInfo.cbu}</span></div>}
-        {transferenciaInfo.cuit && <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: "1px solid rgba(12, 68, 124, 0.2)" }}><span style={{ color: "#0C447C", fontSize: 12, fontWeight: 600 }}>CUIT</span><span style={{ textAlign: "right", fontWeight: 500, color: "#0C447C" }}>{transferenciaInfo.cuit}</span></div>}
-        {transferenciaInfo.titular && <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "8px 0" }}><span style={{ color: "#0C447C", fontSize: 12, fontWeight: 600 }}>Titular</span><span style={{ textAlign: "right", fontWeight: 500, color: "#0C447C" }}>{transferenciaInfo.titular}</span></div>}
-      </div>}
+      {pagoEsTransferencia && <TransferDetailsCard confirmed whatsappUrl={pedidoConfirmadoId ? getTransferenciaWhatsappConPedido(pedidoConfirmadoId) : transferenciaWhatsapp} />}
       {carrito.map((c) => <div key={c.key} style={{ display: "flex", justifyContent: "space-between", fontSize: 14, padding: "4px 0" }}><span>{c.nombre} {c.qty}</span><span style={{ color: "var(--color-text-secondary)" }}>$ {formatMoney(c.precio * c.qty)}</span></div>)}
       <Divider m="10px 0" />
       {Number(pedidoConfirmado?.pago?.descuentoCupon || 0) > 0 && <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, padding: "3px 0", color: "#16A34A" }}><span>Cupón {pedidoConfirmado?.pago?.cupon?.codigo || ""}</span><span>- $ {Number(pedidoConfirmado.pago.descuentoCupon).toLocaleString("es-AR")}</span></div>}
