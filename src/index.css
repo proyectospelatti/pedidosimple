@@ -2555,6 +2555,24 @@ textarea {
   box-sizing: border-box;
 }
 
+.public-live-tracking > * {
+  width: 100%;
+  max-width: 560px;
+  margin-inline: auto;
+  box-sizing: border-box;
+}
+
+.public-live-tracking button {
+  font-family: inherit;
+}
+
+.public-live-tracking__divider {
+  height: 1px;
+  margin: 12px 0;
+  background: var(--tracking-border);
+  opacity: 0.78;
+}
+
 .public-live-tracking__topbar {
   display: flex;
   align-items: center;
@@ -2564,16 +2582,68 @@ textarea {
   flex-wrap: wrap;
 }
 
+.public-live-tracking__back,
+.public-live-tracking__copy-link,
+.public-live-tracking__primary {
+  min-height: 44px;
+  border-radius: calc(var(--tracking-radius) - 4px);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 900;
+  cursor: pointer;
+  transition: transform 140ms ease, box-shadow 140ms ease, opacity 140ms ease;
+}
+
+.public-live-tracking__back {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 13px;
+  border: 1px solid var(--tracking-border);
+  background: var(--tracking-card);
+  color: var(--tracking-page-text);
+}
+
+.public-live-tracking__copy-link,
+.public-live-tracking__primary {
+  width: 100%;
+  padding: 0 16px;
+  border: 1px solid var(--tracking-accent-border);
+  background: var(--tracking-accent);
+  color: var(--tracking-accent-text);
+  box-shadow: 0 10px 24px var(--tracking-soft);
+}
+
+.public-live-tracking__back:hover,
+.public-live-tracking__copy-link:hover,
+.public-live-tracking__primary:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.public-live-tracking__primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.public-live-tracking__back:focus-visible,
+.public-live-tracking__copy-link:focus-visible,
+.public-live-tracking__primary:focus-visible,
+.public-live-transfer__row button:focus-visible {
+  outline: 3px solid var(--tracking-soft);
+  outline-offset: 2px;
+}
+
 .public-live-tracking__live {
   min-height: 30px;
   display: inline-flex;
   align-items: center;
   gap: 7px;
   padding: 0 10px;
-  border: 1px solid #9ee2c2;
+  border: 1px solid var(--tracking-accent-border);
   border-radius: 999px;
-  background: #e7f8ef;
-  color: #08783e;
+  background: var(--tracking-soft);
+  color: var(--tracking-text);
   font-size: 10.5px;
   font-weight: 900;
 }
@@ -2583,15 +2653,15 @@ textarea {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #18a66a;
-  box-shadow: 0 0 0 4px rgba(24, 166, 106, 0.14);
+  background: var(--tracking-accent);
+  box-shadow: 0 0 0 4px var(--tracking-soft);
 }
 
 .public-live-tracking__status {
   margin-bottom: 12px;
   padding: 16px 18px !important;
-  border-radius: 19px !important;
-  box-shadow: 0 12px 30px rgba(12, 28, 55, 0.08) !important;
+  border-radius: var(--tracking-radius) !important;
+  box-shadow: var(--tracking-shadow) !important;
 }
 
 .public-live-tracking__current {
@@ -2601,10 +2671,10 @@ textarea {
   gap: 10px;
   margin-bottom: 12px;
   padding: 12px;
-  border: 1px solid #a7e3c6;
+  border: 1px solid var(--tracking-accent-border);
   border-radius: 15px;
-  background: linear-gradient(135deg, #eefbf4, #e1f5ec);
-  color: #075f39;
+  background: var(--tracking-soft);
+  color: var(--tracking-text);
 }
 
 .public-live-tracking__current-icon {
@@ -2657,7 +2727,7 @@ textarea {
 }
 
 .public-live-tracking__timeline-step.is-current {
-  box-shadow: inset 3px 0 0 #1d9e75, 0 6px 18px rgba(12, 28, 55, 0.05);
+  box-shadow: inset 3px 0 0 var(--tracking-accent), 0 6px 18px rgba(12, 28, 55, 0.05);
 }
 
 .public-live-transfer {
@@ -2665,9 +2735,9 @@ textarea {
   gap: 0;
   margin-top: 13px;
   overflow: hidden;
-  border: 1px solid var(--color-border-secondary);
+  border: 1px solid var(--tracking-border);
   border-radius: 15px;
-  background: var(--color-background-secondary);
+  background: var(--tracking-soft);
 }
 
 .public-live-transfer__title {
@@ -2675,8 +2745,8 @@ textarea {
   align-items: center;
   gap: 8px;
   padding: 12px;
-  border-bottom: 1px solid var(--color-border-tertiary);
-  color: var(--color-text-primary);
+  border-bottom: 1px solid var(--tracking-border);
+  color: var(--tracking-text);
   font-size: 12px;
   font-weight: 900;
 }
@@ -2691,7 +2761,7 @@ textarea {
 }
 
 .public-live-transfer__row + .public-live-transfer__row {
-  border-top: 1px solid var(--color-border-tertiary);
+  border-top: 1px solid var(--tracking-border);
 }
 
 .public-live-transfer__row div {
@@ -2705,7 +2775,7 @@ textarea {
 
 .public-live-transfer__row span {
   margin-bottom: 3px;
-  color: var(--color-text-tertiary);
+  color: var(--tracking-muted);
   font-size: 9.5px;
   font-weight: 850;
   letter-spacing: 0.05em;
