@@ -4532,8 +4532,8 @@ export default function App() {
   const [editTab, setEditTab] = useState("menu");
   const [menuEditMode, setMenuEditMode] = useState(true);
   const [configurationDirty, setConfigurationDirty] = useState(false);
+  const [configurationChangeVersion, setConfigurationChangeVersion] = useState(0);
   const configurationDraftBaseRef = useRef(null);
-  const [pendingPanelNavigation, setPendingPanelNavigation] = useState(null);
   const [menuSortMode, setMenuSortMode] = useState(false);
   const [menuDragData, setMenuDragData] = useState(null);
   const [menuDropTarget, setMenuDropTarget] = useState(null);
@@ -6053,11 +6053,14 @@ export default function App() {
       if (updated && previous && !deferConfigurationSave) schedulePersistComercio(previous, updated);
       return next;
     });
-    if (deferConfigurationSave) setConfigurationDirty(true);
+    if (deferConfigurationSave) {
+      setConfigurationDirty(true);
+      setConfigurationChangeVersion(version => version + 1);
+    }
     setLastMenuSavedAt(Date.now());
   };
 
-  function saveMerchantConfiguration() {
+  function saveMerchantConfiguration({ silent = false } = {}) {
     const current = dataRef.current.find(entry => Number(entry.id) === Number(cid));
     if (!current) return;
     const previous = configurationDraftBaseRef.current && Number(configurationDraftBaseRef.current.id) === Number(cid)
@@ -6068,17 +6071,13 @@ export default function App() {
     configurationDraftBaseRef.current = JSON.parse(JSON.stringify(current));
     setConfigurationDirty(false);
     setLastMenuSavedAt(Date.now());
-    notify("Cambios guardados.", "success");
+    if (!silent) notify("Cambios guardados.", "success");
   }
-
-  function discardMerchantConfiguration() {
-    const previous = configurationDraftBaseRef.current;
-    if (previous && Number(previous.id) === Number(cid)) {
-      setData(current => current.map(entry => Number(entry.id) === Number(cid) ? normalizeComercioModel(JSON.parse(JSON.stringify(previous))) : entry));
-    }
-    configurationDraftBaseRef.current = null;
-    setConfigurationDirty(false);
-  }
+  useEffect(() => {
+    if (session?.role !== "comercio" || !configurationDirty || configurationChangeVersion <= 0) return undefined;
+    const timeoutId = window.setTimeout(() => saveMerchantConfiguration({ silent: true }), 700);
+    return () => window.clearTimeout(timeoutId);
+  }, [configurationChangeVersion, configurationDirty, session?.role, cid]);
   const comercio = data.find(c => c.id === cid);
   useEffect(() => {
     if (session?.role !== "comercio" || !comercio) return;
@@ -9806,10 +9805,7 @@ export default function App() {
   function requestPanelNavigation(target) {
     const changesSection = (target.tab && target.tab !== tab) || (target.editTab && target.editTab !== editTab) || Boolean(target.appView);
     if (configurationDirty && changesSection) {
-      setPendingPanelNavigation(target);
-      setMobileAdminMenuOpen(false);
-      setPanelMoreOpen(false);
-      return;
+      saveMerchantConfiguration({ silent: true });
     }
     performPanelNavigation(target);
   }
@@ -9848,19 +9844,6 @@ export default function App() {
     {renderModal()}
     {renderMenuQrModal()}
     {renderConfirmActionModal()}
-    {pendingPanelNavigation && <Modal title="Tenés cambios sin guardar" onClose={() => setPendingPanelNavigation(null)} size={460}>
-      <div style={{ display: "grid", gap: 16 }}>
-        <div style={{ display: "grid", gridTemplateColumns: "44px minmax(0, 1fr)", alignItems: "start", gap: 12 }}>
-          <span aria-hidden="true" style={{ width: 42, height: 42, display: "grid", placeItems: "center", borderRadius: 12, background: "#FFF4E5", color: "#9A5B00", fontSize: 21, fontWeight: 900 }}>!</span>
-          <div><strong style={{ display: "block", color: "var(--color-text-primary)", fontSize: 15 }}>¿Querés guardar antes de salir?</strong><p style={{ margin: "5px 0 0", color: "var(--color-text-secondary)", fontSize: 13, lineHeight: 1.5 }}>Si salís sin guardar, se descartarán los cambios realizados en esta sección.</p></div>
-        </div>
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, flexWrap: "wrap" }}>
-          <Btn onClick={() => setPendingPanelNavigation(null)}>Seguir editando</Btn>
-          <Btn danger onClick={() => { const target = pendingPanelNavigation; discardMerchantConfiguration(); setPendingPanelNavigation(null); performPanelNavigation(target); }}>Salir sin guardar</Btn>
-          <Btn primary onClick={() => { const target = pendingPanelNavigation; saveMerchantConfiguration(); setPendingPanelNavigation(null); performPanelNavigation(target); }}>Guardar y salir</Btn>
-        </div>
-      </div>
-    </Modal>}
     {setupWizardOpen && comercio && session?.role === "comercio" && <Suspense fallback={null}>
       <MerchantSetupWizard
         open
@@ -10155,12 +10138,12 @@ export default function App() {
           <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : editTab === "menu" ? "minmax(0, 1fr) auto" : "auto minmax(0, 1fr) auto", gap: 12, alignItems: "center" }}>
             {editTab !== "menu" && <Btn ghost small full={isMobile} onClick={openConfigurationHome}>← Resumen</Btn>}
             <div style={{ minWidth: 0 }}>
-              <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}><span style={{ fontSize: 16, fontWeight: 900, color: "var(--color-text-primary)" }}>{contextualEditSection.label}</span>{configurationDirty && <Chip c="amber" small>Cambios sin guardar</Chip>}</div>
-              <div style={{ marginTop: 3, fontSize: 12.5, lineHeight: 1.45, color: "var(--color-text-secondary)" }}>{contextualEditSection.readOnly ? contextualEditSection.description : "Todo está listo para editar. Guardá los cambios cuando termines."}</div>
+              <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}><span style={{ fontSize: 16, fontWeight: 900, color: "var(--color-text-primary)" }}>{contextualEditSection.label}</span>{configurationDirty && <Chip c="amber" small>Guardando automáticamente…</Chip>}</div>
+              <div style={{ marginTop: 3, fontSize: 12.5, lineHeight: 1.45, color: "var(--color-text-secondary)" }}>{contextualEditSection.readOnly ? contextualEditSection.description : "Los cambios se guardan automáticamente mientras editás."}</div>
             </div>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               {editTab === "menu" && comercio?.contacto?.onboardingDismissed !== true && <Btn small full={isMobile} onClick={() => setSetupWizardOpen(true)}>Guía paso a paso</Btn>}
-              {!contextualEditSection.readOnly && <Btn small full={isMobile} primary disabled={!configurationDirty} onClick={saveMerchantConfiguration}>{configurationDirty ? "Guardar cambios" : "Todo guardado"}</Btn>}
+              {!contextualEditSection.readOnly && <Btn small full={isMobile} primary disabled>{configurationDirty ? "Guardando…" : "Guardado automáticamente"}</Btn>}
             </div>
           </div>
         </div>}
@@ -10302,7 +10285,7 @@ export default function App() {
         ocultos > 0 && { label: "Ocultos", value: ocultos, filter: "hidden" },
       ].filter(Boolean);
       const secondsSinceMenuSave = lastMenuSavedAt ? Math.max(0, Math.floor((menuSaveClock - lastMenuSavedAt) / 1000)) : null;
-      const menuSaveLabel = configurationDirty ? "Cambios sin guardar" : secondsSinceMenuSave == null ? "Todo guardado" : secondsSinceMenuSave < 5 ? "Guardado recién" : `Guardado hace ${secondsSinceMenuSave} s`;
+      const menuSaveLabel = configurationDirty ? "Guardando automáticamente…" : secondsSinceMenuSave == null ? "Guardado automáticamente" : secondsSinceMenuSave < 5 ? "Guardado recién" : `Guardado hace ${secondsSinceMenuSave} s`;
       return <div className={`merchant-menu-editor${menuEditMode ? " is-editing" : ""}`}>
         <section className="merchant-flat-surface merchant-menu-summary">
           <div style={{ display: "flex", alignItems: isMobile ? "stretch" : "center", justifyContent: "space-between", gap: 12, flexDirection: isMobile ? "column" : "row" }}>

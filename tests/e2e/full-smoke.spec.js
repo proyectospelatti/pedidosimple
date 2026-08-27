@@ -34,7 +34,7 @@ async function loginAsComercio(page) {
 }
 
 async function activarModoEdicion(page) {
-  await expect(page.getByRole('button', { name: /Todo guardado|Guardar cambios/ })).toBeVisible({ timeout: 10000 })
+  await expect(page.getByRole('button', { name: /Guardado automáticamente|Guardando/ })).toBeVisible({ timeout: 10000 })
 }
 
 async function openMenuEditor(page) {

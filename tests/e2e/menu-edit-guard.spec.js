@@ -7,7 +7,7 @@ test('el menu siempre es editable y conserva deshacer al borrar', async ({ page 
   await page.getByRole('button', { name: 'Menú', exact: true }).click()
 
   await expect(page.getByRole('button', { name: /Añadir producto/i }).first()).toBeEnabled()
-  await expect(page.getByRole('button', { name: /Todo guardado|Guardar cambios/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Guardado automáticamente|Guardando/ })).toBeVisible()
 
   const deleteButtons = page.getByTitle('Eliminar producto')
   await expect(deleteButtons.first()).toBeVisible()

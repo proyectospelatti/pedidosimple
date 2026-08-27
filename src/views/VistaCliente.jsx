@@ -1355,7 +1355,7 @@ export default function VistaCliente({
   const compactCheckoutFieldHintStyle = { fontWeight: 600, opacity: 0.8 };
 
   function buildWhatsappOrderUrl({ pagoPedido, comentario }) {
-    const itemLines = carrito.flatMap((item) => {
+    const itemLines = carrito.flatMap((item, index) => {
       const baseLine = `• ${item.qty}x ${item.nombre} — $ ${formatMoney(item.precio * item.qty)}`;
       const details = [];
       if (item.unidad?.nombre) details.push(`  Variedad: ${item.unidad.nombre}`);
@@ -1363,7 +1363,8 @@ export default function VistaCliente({
       if (extras.length) details.push(`  Incluye: ${extras.join(", ")}`);
       const removed = (item.ingredientesQuitados || []).map((ingredient) => String(ingredient?.nombre || "").trim()).filter(Boolean);
       if (removed.length) details.push(`  Sin: ${removed.join(", ")}`);
-      return [baseLine, ...details];
+      const lines = [baseLine, ...details];
+      return index < carrito.length - 1 ? [...lines, "___________"] : lines;
     });
     const lines = [
       `*Nuevo pedido para ${comercio.nombre}*`,
