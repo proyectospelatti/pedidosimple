@@ -8,8 +8,9 @@ import {
 import { STATUS, SOCIAL } from "../ui/colors";
 import { isMenuItemAvailableNow } from "../lib/itemAvailability";
 
-/** Esquinas poco redondeadas: cajas más cuadradas y formales */
+/** Escala compartida: controles compactos y todas las cajas principales a 14 px. */
 const R = "8px";
+const BOX_R = "14px";
 const PEDIDO_RECHAZO_MOTIVOS = [
   { code: "sin_stock", label: "Sin stock del producto solicitado" },
   { code: "fuera_zona", label: "Fuera de zona de entrega" },
@@ -158,7 +159,7 @@ function SkeletonCard() {
     borderRadius: R,
   };
   return (
-    <AppCard sx={{ borderRadius: R, p: "14px 16px", display: "grid", gap: 1.2 }}>
+    <AppCard sx={{ borderRadius: BOX_R, p: "14px 16px", display: "grid", gap: 1.2 }}>
       <style>{`@keyframes skeletonPulse { 0%{background-position:200% 0} 100%{background-position:-200% 0} }`}</style>
       <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
         <div style={{ ...pulse, width: 52, height: 16 }} />
@@ -2660,7 +2661,7 @@ export default function VistaPedidos({
       <AppCard
         key={ped.id}
         sx={{
-          borderRadius: R,
+          borderRadius: BOX_R,
           overflow: "hidden",
           /* En Kanban el contenedor es flex column; sin esto las tarjetas se encogen y el contenido se corta */
           ...(compact ? { flexShrink: 0 } : {}),
@@ -3091,7 +3092,7 @@ export default function VistaPedidos({
     {/* ── Page header + tabs ── */}
     <AppCard
       sx={{
-        borderRadius: R,
+        borderRadius: BOX_R,
         p: 0,
         mb: 1.25,
         overflow: "hidden",
@@ -3183,7 +3184,7 @@ export default function VistaPedidos({
 
     {/* ── Historial date picker ── */}
     {filtro === "historial" && (
-      <AppCard sx={{ borderRadius: R, p: isMobile ? "9px" : "7px 10px", mb: 1.25, background: "var(--color-background-secondary)", position: "sticky", top: 8, zIndex: 7, boxShadow: (theme) => theme.palette.mode === "dark" ? "0 8px 24px rgba(0,0,0,0.28)" : "0 6px 14px rgba(15, 23, 42, 0.06)" }}>
+      <AppCard sx={{ borderRadius: BOX_R, p: isMobile ? "9px" : "7px 10px", mb: 1.25, background: "var(--color-background-secondary)", position: "sticky", top: 8, zIndex: 7, boxShadow: (theme) => theme.palette.mode === "dark" ? "0 8px 24px rgba(0,0,0,0.28)" : "0 6px 14px rgba(15, 23, 42, 0.06)" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           {!isMobile && <div style={{ marginRight: "auto", fontSize: 12, fontWeight: 750, color: "var(--color-text-primary)" }}>Historial</div>}
           <div style={{ display: "flex", alignItems: "center", gap: 7, width: isMobile ? "100%" : "auto", flexWrap: isMobile ? "wrap" : "nowrap" }}>
@@ -3248,7 +3249,7 @@ export default function VistaPedidos({
                 key={card.id}
                 onClick={() => setFiltroEstado(isActive && card.id !== "todos" ? "todos" : card.id)}
                 sx={{
-                  borderRadius: R,
+                  borderRadius: BOX_R,
                   p: "7px 10px",
                   display: "flex",
                   alignItems: "center",
@@ -3285,7 +3286,7 @@ export default function VistaPedidos({
           { label: "En camino",  value: enCaminoHoy,   tone: "teal",  accent: "#0D9488" },
           { label: "Entregados", value: entregadosHoy, tone: "green", accent: STATUS.success.main },
         ].map((card) => (
-          <AppCard key={card.label} sx={{ borderRadius: R, p: "7px 10px", minHeight: 38, display: "flex", alignItems: "center", gap: 0.8, flex: "0 0 auto" }}>
+          <AppCard key={card.label} sx={{ borderRadius: BOX_R, p: "7px 10px", minHeight: 38, display: "flex", alignItems: "center", gap: 0.8, flex: "0 0 auto" }}>
             <span style={{ width: 7, height: 7, borderRadius: 99, background: card.accent }} />
             <span style={{ fontSize: 12, fontWeight: 650, color: "var(--color-text-secondary)", whiteSpace: "nowrap" }}>{card.label}</span>
             <strong style={{ minWidth: 18, fontSize: 13, color: card.accent, fontVariantNumeric: "tabular-nums" }}>{card.value}</strong>
@@ -3376,7 +3377,7 @@ export default function VistaPedidos({
 
     {/* ── Empty state ── */}
     {!modoKanban && visibles.length === 0 && (
-      <AppCard sx={{ borderRadius: R, p: "48px 24px", textAlign: "center", background: "var(--color-background-secondary)", border: "1px dashed var(--color-border-secondary)" }}>
+      <AppCard sx={{ borderRadius: BOX_R, p: "48px 24px", textAlign: "center", background: "var(--color-background-secondary)", border: "1px dashed var(--color-border-secondary)" }}>
         <div style={{
           width: 80,
           height: 80,
@@ -3776,7 +3777,7 @@ export default function VistaPedidos({
     {showInforme && <Modal title={`Informe ${rangoInformeTexto}`} onClose={() => setShowInforme(false)} size={isMobile ? 460 : 680}>
       <div style={{ display: "flex", flexDirection: "column", gap: isMobile ? 8 : 10, minWidth: 0 }}>
         <AppCard sx={{
-          borderRadius: R,
+          borderRadius: BOX_R,
           p: isMobile ? "10px 10px" : "12px 12px",
           border: "1px solid rgba(96, 177, 255, 0.35)",
           background: "linear-gradient(135deg, rgba(29, 158, 117, 0.13), rgba(110, 165, 255, 0.14))",
@@ -3804,7 +3805,7 @@ export default function VistaPedidos({
           <SecondaryButton small onClick={imprimirInforme}>Imprimir / PDF</SecondaryButton>
         </div>
 
-        <AppCard sx={{ borderRadius: R, p: isMobile ? "10px 10px" : "11px 11px" }}>
+        <AppCard sx={{ borderRadius: BOX_R, p: isMobile ? "10px 10px" : "11px 11px" }}>
           <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginBottom: 6, textTransform: "uppercase", letterSpacing: .8 }}>
             Metricas principales
           </div>
@@ -3833,7 +3834,7 @@ export default function VistaPedidos({
           </div>
         </AppCard>
 
-        <AppCard sx={{ borderRadius: R, p: isMobile ? "10px 10px" : "11px 11px", display: "grid", gap: 8 }}>
+        <AppCard sx={{ borderRadius: BOX_R, p: isMobile ? "10px 10px" : "11px 11px", display: "grid", gap: 8 }}>
           <div style={{ fontSize: 12, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: .8 }}>
             Facturacion por metodo de pago
           </div>
@@ -3870,7 +3871,7 @@ export default function VistaPedidos({
           )}
         </AppCard>
 
-        <AppCard sx={{ borderRadius: R, p: isMobile ? "10px 10px" : "11px 11px", display: "grid", gap: 8 }}>
+        <AppCard sx={{ borderRadius: BOX_R, p: isMobile ? "10px 10px" : "11px 11px", display: "grid", gap: 8 }}>
           <div style={{ fontSize: 12, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: .8 }}>
             Pedidos por tipo de envio
           </div>
@@ -3895,14 +3896,14 @@ export default function VistaPedidos({
         </AppCard>
 
         <div style={{ display: "grid", gap: 6, gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr" }}>
-          <AppCard sx={{ borderRadius: R, p: isMobile ? "10px 10px" : "11px 11px", display: "grid", gap: 6 }}>
+          <AppCard sx={{ borderRadius: BOX_R, p: isMobile ? "10px 10px" : "11px 11px", display: "grid", gap: 6 }}>
             <div style={{ fontSize: 12, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: .8 }}>Comportamiento</div>
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}><span style={{ color: "var(--color-text-secondary)" }}>Entregados</span><strong>{informeEntregados}</strong></div>
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}><span style={{ color: "var(--color-text-secondary)" }}>Ticket promedio</span><strong>$ {informeTicketPromedio.toLocaleString("es-AR")}</strong></div>
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}><span style={{ color: "var(--color-text-secondary)" }}>Tasa de rechazo</span><strong>{informeTasaRechazo}%</strong></div>
             {informeRangoHorario && <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}><span style={{ color: "var(--color-text-secondary)" }}>Horario</span><strong>{informeRangoHorario.desde} – {informeRangoHorario.hasta}</strong></div>}
           </AppCard>
-          <AppCard sx={{ borderRadius: R, p: isMobile ? "10px 10px" : "11px 11px", display: "grid", gap: 6 }}>
+          <AppCard sx={{ borderRadius: BOX_R, p: isMobile ? "10px 10px" : "11px 11px", display: "grid", gap: 6 }}>
             <div style={{ fontSize: 12, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: .8 }}>Preferencias</div>
             <div style={{ display: "grid", gap: 3 }}>
               <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Pago mas usado</div>
@@ -3918,7 +3919,7 @@ export default function VistaPedidos({
           </AppCard>
         </div>
 
-        <AppCard sx={{ borderRadius: R, p: isMobile ? "10px 10px" : "11px 11px", display: "grid", gap: 6 }}>
+        <AppCard sx={{ borderRadius: BOX_R, p: isMobile ? "10px 10px" : "11px 11px", display: "grid", gap: 6 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Conversion del periodo</div>
             <div style={{ fontSize: 13, fontWeight: 700 }}>{informeTasaAceptacion}% aceptacion</div>

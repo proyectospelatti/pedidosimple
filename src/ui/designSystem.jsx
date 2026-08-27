@@ -1,6 +1,11 @@
 import { Badge, Box, Button, Chip, Paper, Stack, Tab, Tabs, Typography } from "@mui/material";
 import { alpha } from "@mui/material/styles";
 
+// Escala visual compartida: controles 10 px, cajas 14 px y diálogos 18 px.
+// Los elementos circulares (avatares, estados y pills) conservan su forma propia.
+const CONTROL_RADIUS = 1.25;
+const CARD_RADIUS = 1.75;
+
 export function PrimaryButton({ children, small, full, disabled, onClick, sx, ...rest }) {
   return (
     <Button
@@ -13,7 +18,7 @@ export function PrimaryButton({ children, small, full, disabled, onClick, sx, ..
       sx={{
         minHeight: small ? 40 : 44,
         fontWeight: 700,
-        borderRadius: 1.5,
+        borderRadius: CONTROL_RADIUS,
         px: small ? 2 : 2.5,
         boxShadow: "0 10px 24px rgba(37, 80, 138, 0.22)",
         ...sx,
@@ -39,7 +44,7 @@ export function SecondaryButton({ children, small, full, disabled, onClick, sx, 
         color: "text.primary",
         borderColor: "divider",
         fontWeight: 650,
-        borderRadius: 1.5,
+        borderRadius: CONTROL_RADIUS,
         px: small ? 2 : 2.5,
         backgroundColor: (theme) => theme.palette.mode === "dark" ? alpha("#fff", 0.06) : "rgba(255,255,255,0.72)",
         '&:hover': {
@@ -65,7 +70,7 @@ export function DangerButton({ children, small, full, disabled, onClick, ghost, 
         fullWidth={!!full}
         disabled={disabled}
         onClick={onClick}
-        sx={{ minHeight: small ? 40 : 44, fontWeight: 700, borderRadius: 1.25, ...sx }}
+        sx={{ minHeight: small ? 40 : 44, fontWeight: 700, borderRadius: CONTROL_RADIUS, ...sx }}
         {...rest}
       >
         {children}
@@ -83,7 +88,7 @@ export function DangerButton({ children, small, full, disabled, onClick, ghost, 
       onClick={onClick}
       sx={{
         minHeight: small ? 40 : 44,
-        borderRadius: 1.5,
+        borderRadius: CONTROL_RADIUS,
         backgroundColor: (theme) => alpha(theme.palette.error.main, theme.palette.mode === "dark" ? 0.16 : 0.1),
         borderColor: (theme) => alpha(theme.palette.error.main, 0.45),
         color: "error.main",
@@ -138,7 +143,7 @@ export function AppCard({ children, sx, ...rest }) {
     <Paper
       elevation={0}
       sx={{
-        borderRadius: 2,
+        borderRadius: CARD_RADIUS,
         border: "1px solid",
         borderColor: "divider",
         backgroundColor: (theme) => theme.palette.mode === "dark" ? "rgba(26,26,24,0.9)" : "rgba(255,255,255,0.92)",
@@ -187,22 +192,22 @@ export function ResponsiveTabs({ tabs, value, onChange, sx }) {
     <Tabs
       value={activeIndex}
       onChange={(_, i) => onChange(tabs[i].id)}
-      variant="scrollable"
-      scrollButtons="auto"
-      allowScrollButtonsMobile
+      variant="standard"
       sx={{
         minHeight: 42,
         border: "1px solid",
         borderColor: "divider",
-        borderRadius: 1.5,
+        borderRadius: CONTROL_RADIUS,
         backgroundColor: (theme) => theme.palette.mode === "dark" ? alpha("#fff", 0.06) : "rgba(255,255,255,0.72)",
         px: 0.6,
         py: 0.5,
         '& .MuiTabs-indicator': { display: "none" },
-        '& .MuiTabs-flexContainer': { gap: 0.5 },
+        '& .MuiTabs-flexContainer': { gap: 0.5, minHeight: 36 },
+        '& .MuiTabs-scroller': { overflow: "visible !important" },
+        '& .MuiTabs-scrollButtons': { display: "none !important" },
         '& .MuiTab-root': {
           minHeight: 36,
-          borderRadius: 1,
+          borderRadius: CONTROL_RADIUS,
           px: 1.7,
           color: "text.secondary",
         },
