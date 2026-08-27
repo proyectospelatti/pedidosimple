@@ -1432,6 +1432,22 @@ export default function VistaCliente({
     if (typeof notify === "function") notify("Cupon aplicado.", "success");
   }
 
+  function CouponControl() {
+    if (!cuponesHabilitados || carrito.length === 0) return null;
+    return <section className="public-checkout-coupon is-prominent" style={{ ...checkoutCardBase }} aria-label="Cupón del pedido">
+      <div className="public-checkout-coupon__title" style={{ color: checkoutText }}><span style={{ background: checkoutSelectedBg, color: checkoutControlColor }}><CheckoutSvgIcon name="coupon" size={18} /></span><div><strong>¿Tenés un código de descuento?</strong><small style={{ color: checkoutTextSec }}>Ingresalo acá antes de continuar</small></div></div>
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: 8 }}>
+        <input aria-label="Código de descuento" className="public-checkout-field" value={cuponInput} onChange={(event) => handleCuponInputChange(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); aplicarCupon(); } }} placeholder="Ej: PROMO10" style={{ ...checkoutCompactFieldStyle, textTransform: "uppercase" }} />
+        <button type="button" disabled={validatingCupon || !cuponInput.trim()} onClick={aplicarCupon} style={{ minWidth: 82, border: `1px solid ${menuAccentBorder}`, background: validatingCupon || !cuponInput.trim() ? checkoutSoftBg : checkoutControlColor, color: validatingCupon || !cuponInput.trim() ? checkoutTextSec : "#fff", borderRadius: 12, padding: "0 13px", fontSize: 12, fontWeight: 850, cursor: validatingCupon ? "wait" : !cuponInput.trim() ? "not-allowed" : "pointer" }}>{validatingCupon ? "Validando" : "Aplicar"}</button>
+      </div>
+      {cuponResumen && <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "8px 10px", borderRadius: 10, background: checkoutSelectedBg, fontSize: 13, color: checkoutSuccessText }}>
+        <span><strong>{cuponResumen.codigo}</strong> aplicado: - $ {formatMoney(cuponResumen.descuento)}</span>
+        <button type="button" onClick={() => { setCuponAplicado(null); setCuponInput(""); }} style={{ border: "none", background: "transparent", color: checkoutTextSec, fontSize: 12, fontWeight: 800, cursor: "pointer", padding: 0 }}>Quitar</button>
+      </div>}
+      {cuponInvalidoPorMinimo && <div style={{ fontSize: 12, color: "var(--color-text-danger)" }}>El cupón aplicado requiere una compra mínima de $ {Number(cuponVigente.minimo).toLocaleString("es-AR")}.</div>}
+    </section>;
+  }
+
   function CheckoutSummary({ includeEnvio = false, compact = false }) {
     const envioCosto = Number(envioSeleccionado?.costo ?? 0);
     const sinDescuento = carrito.reduce((a, c) => a + c.precio * c.qty, 0);
@@ -1884,6 +1900,7 @@ export default function VistaCliente({
       compact
       chip={<Chip c="gray">{totalItems} {totalItems === 1 ? "item" : "items"}</Chip>}
     />
+    <CouponControl />
     <div className="public-checkout-cart-list">
       {carrito.map((c, idx) => <article key={c.key} className="public-checkout-cart-item" style={{ ...checkoutCardBase, background: T.bgCard }}>
         <div className="public-checkout-cart-item__main">
@@ -1936,18 +1953,6 @@ export default function VistaCliente({
     </div>
     {carrito.length === 0 && <div className="public-checkout-empty" style={{ ...checkoutCardBase, color: checkoutTextSec }}><span style={{ background: checkoutSoftBg, color: checkoutControlColor }}><CheckoutSvgIcon name="cart" size={28} /></span><strong style={{ color: checkoutText }}>Tu pedido está vacío</strong><p>Agregá productos del menú para continuar.</p></div>}
     {mitadSinCompletar && <div style={{ ...S.card, padding: "12px 16px", marginBottom: 12, fontSize: 13, color: "#7A4F00", background: "#FFF8E1", borderColor: "#F5C842", display: "flex", alignItems: "center", gap: 8 }}>⚠ Te falta 1 mitad para completar la pizza. Agregá otra mitad antes de continuar.</div>}
-    {carrito.length > 0 && cuponesHabilitados && <section className="public-checkout-coupon" style={{ ...checkoutCardBase }}>
-      <div className="public-checkout-coupon__title" style={{ color: checkoutText }}><span style={{ background: checkoutSoftBg, color: checkoutControlColor }}><CheckoutSvgIcon name="coupon" size={18} /></span><div><strong>Cupón de descuento</strong><small style={{ color: checkoutTextSec }}>Ingresá tu código promocional</small></div></div>
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: 8 }}>
-        <input className="public-checkout-field" value={cuponInput} onChange={(e) => handleCuponInputChange(e.target.value)} placeholder="PROMO10" style={{ ...checkoutCompactFieldStyle, textTransform: "uppercase" }} />
-        <button type="button" disabled={validatingCupon} onClick={aplicarCupon} style={{ border: checkoutPanelBorder, background: checkoutSoftBg, color: checkoutText, borderRadius: 12, padding: "0 12px", fontSize: 12, fontWeight: 850, cursor: validatingCupon ? "wait" : "pointer", opacity: validatingCupon ? 0.72 : 1 }}>{validatingCupon ? "Validando" : "Aplicar"}</button>
-      </div>
-      {cuponResumen && <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, fontSize: 13, color: checkoutSuccessText }}>
-        <span>{cuponResumen.codigo} aplicado: - $ {formatMoney(cuponResumen.descuento)}</span>
-        <button type="button" onClick={() => { setCuponAplicado(null); setCuponInput(""); }} style={{ border: "none", background: "transparent", color: checkoutTextSec, fontSize: 12, fontWeight: 800, cursor: "pointer", padding: 0 }}>Quitar</button>
-      </div>}
-      {cuponInvalidoPorMinimo && <div style={{ fontSize: 12, color: "var(--color-text-danger)" }}>El cupón aplicado requiere una compra mínima de $ {Number(cuponVigente.minimo).toLocaleString("es-AR")}.</div>}
-    </section>}
     {carrito.length > 0 && <CheckoutSummary compact />}
     <div className="public-checkout-footer" style={{ borderColor: T.border, background: T.stickyBg || T.bg }}>
       <div className="public-checkout-footer__inner">

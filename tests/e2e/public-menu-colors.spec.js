@@ -25,6 +25,7 @@ async function configureHighRiskCustomTheme(page, themeOverrides = {}) {
     })
     comercio.envios = (comercio.envios || []).map((envio) => ({ ...envio, on: true, horarios: [] }))
     comercio.pagos = (comercio.pagos || []).map((pago) => ({ ...pago, on: pago.metodo === 'Efectivo' }))
+    comercio.contacto = { ...(comercio.contacto || {}), cuponesHabilitados: true, cupones: [{ id: 99001, codigo: 'PROMO10', tipo: 'porcentaje', valor: 10, minimo: 0, activo: true }] }
     window.localStorage.setItem(storageKey, JSON.stringify(comercios))
   }, { storageKey: COMERCIOS_KEY, themeOverrides })
   await page.reload()
@@ -48,6 +49,11 @@ test('menu, personalizacion y checkout conservan contraste con una paleta person
 
   await page.getByRole('button', { name: /Ver pedido/ }).click()
   await expect(page.getByText('Revisa tu pedido')).toHaveCSS('color', 'rgb(248, 250, 252)')
+  const couponInput = page.getByRole('textbox', { name: 'Código de descuento' })
+  await expect(couponInput).toBeVisible()
+  await couponInput.fill('PROMO10')
+  await page.getByRole('button', { name: 'Aplicar' }).click()
+  await expect(page.getByText(/PROMO10.*aplicado/i)).toBeVisible()
   await page.getByRole('button', { name: 'Continuar con mis datos' }).click()
   await expect(page.getByText('Tus datos')).toHaveCSS('color', 'rgb(248, 250, 252)')
 

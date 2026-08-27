@@ -6,7 +6,7 @@ test('el menu siempre es editable y conserva deshacer al borrar', async ({ page 
   await page.getByRole('button', { name: 'Gestionar' }).first().click()
   await page.getByRole('button', { name: 'Menú', exact: true }).click()
 
-  await expect(page.getByRole('button', { name: '+ Producto', exact: true })).toBeEnabled()
+  await expect(page.getByRole('button', { name: /Añadir producto/i }).first()).toBeEnabled()
   await expect(page.getByRole('button', { name: /Todo guardado|Guardar cambios/ })).toBeVisible()
 
   const deleteButtons = page.getByTitle('Eliminar producto')
@@ -25,7 +25,7 @@ test('editor de producto conserva acciones accesibles en móvil', async ({ page 
   await loginAsSuperAdmin(page)
   await page.getByRole('button', { name: 'Gestionar' }).first().click()
   await page.getByRole('button', { name: 'Menú', exact: true }).click()
-  await page.getByRole('button', { name: '+ Producto', exact: true }).click()
+  await page.getByRole('button', { name: /Añadir producto/i }).first().click()
 
   await expect(page.getByRole('button', { name: '1. Básico' })).toBeVisible()
   await expect(page.getByRole('button', { name: '2. Venta' })).toBeVisible()

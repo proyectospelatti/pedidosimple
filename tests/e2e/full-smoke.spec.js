@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { loginAsSuperAdmin } from './helpers.js'
+import { completeMerchantSetupIfVisible, loginAsSuperAdmin } from './helpers.js'
 
 const COMERCIO = 'Pizzeria Test QA'
 const COMERCIO_SIGLAS = 'PT'
@@ -30,6 +30,7 @@ async function loginAsComercio(page) {
   await page.getByRole('button', { name: 'Ingresar' }).click()
   await expect(page.getByText(COMERCIO).first()).toBeVisible({ timeout: 8000 })
   await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
+  await completeMerchantSetupIfVisible(page)
 }
 
 async function activarModoEdicion(page) {
@@ -37,7 +38,7 @@ async function activarModoEdicion(page) {
 }
 
 async function openMenuEditor(page) {
-  await page.getByRole('button', { name: /^Men/ }).click()
+  await page.getByRole('button', { name: 'Menú', exact: true }).click()
   await expect(page.getByText('Menú y productos')).toBeVisible()
 }
 
@@ -49,7 +50,7 @@ async function ensureCategoria(page, cat) {
   const chip = page.getByText(categoriaRegex(cat)).first()
   if (await chip.isVisible().catch(() => false)) return
   const productName = `Producto base ${cat}`
-  await page.getByRole('button', { name: '+ Producto', exact: true }).click()
+  await page.getByRole('button', { name: /Añadir producto/i }).first().click()
   await page.getByPlaceholder('Milanesa napolitana').fill(productName)
   await selectOrCreateCategoria(page, cat)
   await page.locator('input[type="number"]').first().fill('1000')
@@ -122,7 +123,7 @@ test('CA-04 | Crear producto en Pizzas con precio Media', async ({ page }) => {
   await activarModoEdicion(page)
   await ensureCategoria(page, 'Pizzas')
   if (await page.getByText('Pizza Mozzarella', { exact: true }).isVisible().catch(() => false)) return
-  await page.getByRole('button', { name: '+ Producto', exact: true }).click()
+  await page.getByRole('button', { name: /Añadir producto/i }).first().click()
 
   await page.getByPlaceholder('Milanesa napolitana').fill('Pizza Mozzarella')
   await selectOrCreateCategoria(page, 'Pizzas')
@@ -138,7 +139,7 @@ test('CA-05 | Crear producto en Promos con etiqueta y precio original', async ({
   await activarModoEdicion(page)
   await ensureCategoria(page, 'Promos')
   if (await page.getByText('2 Pizzas grandes', { exact: true }).isVisible().catch(() => false)) return
-  await page.getByRole('button', { name: '+ Producto', exact: true }).click()
+  await page.getByRole('button', { name: /Añadir producto/i }).first().click()
 
   await page.getByPlaceholder('Milanesa napolitana').fill('2 Pizzas grandes')
   await selectOrCreateCategoria(page, 'Promos')
@@ -241,7 +242,7 @@ test('CA-09 | No permite precio original menor al actual', async ({ page }) => {
   await loginAsComercio(page)
   await openMenuEditor(page)
   await activarModoEdicion(page)
-  await page.getByRole('button', { name: '+ Producto', exact: true }).click()
+  await page.getByRole('button', { name: /Añadir producto/i }).first().click()
 
   await page.getByPlaceholder('Milanesa napolitana').fill('Test precio invalido')
   await page.locator('select').first().selectOption({ index: 0 })

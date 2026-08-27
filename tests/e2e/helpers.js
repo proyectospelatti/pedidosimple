@@ -20,6 +20,33 @@ async function activarModoEdicion(page) {
   await expect(page.getByRole('button', { name: /Todo guardado|Guardar cambios/ })).toBeVisible({ timeout: 10000 })
 }
 
+export async function completeMerchantSetupIfVisible(page) {
+  const overlay = page.locator('.merchant-setup-overlay')
+  const appeared = await overlay.waitFor({ state: 'visible', timeout: 15000 }).then(() => true).catch(() => false)
+  if (!appeared) return
+  const firstStep = overlay.getByRole('dialog')
+  const phone = firstStep.getByLabel('WhatsApp o teléfono')
+  if (!await phone.inputValue()) await phone.fill('1123456789')
+  await firstStep.getByRole('button', { name: 'Guardar y continuar' }).click()
+  const orders = page.getByRole('dialog', { name: /gestionar tus pedidos/i })
+  await orders.getByRole('button', { name: 'Guardar y continuar' }).click()
+  const shipping = page.getByRole('dialog', { name: /entregás los pedidos/i })
+  await shipping.getByRole('button', { name: /Retiro en el local/i }).click()
+  await shipping.getByRole('button', { name: 'Guardar y continuar' }).click()
+  const schedule = page.getByRole('dialog', { name: /Cuándo recibís pedidos/i })
+  await schedule.getByRole('button', { name: 'Todos los días' }).click()
+  await schedule.getByRole('button', { name: 'Guardar y continuar' }).click()
+  const payments = page.getByRole('dialog', { name: /Cómo pueden pagarte/i })
+  await payments.getByRole('button', { name: /Efectivo/i }).click()
+  await payments.getByRole('button', { name: 'Guardar y continuar' }).click()
+  const menu = page.getByRole('dialog', { name: /Empecemos tu menú/i })
+  await menu.getByLabel('Nombre del producto').fill('Producto inicial QA')
+  await menu.getByLabel('Precio').fill('1000')
+  await menu.getByRole('button', { name: 'Guardar y continuar' }).click()
+  await page.getByRole('dialog', { name: /Tu comercio ya tiene una base/i }).getByRole('button', { name: 'Entrar a mi comercio' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+}
+
 async function asegurarEnvio(page, tipo, costo = '0') {
   const envios = page.getByRole('button', { name: 'Eliminar envio' })
   const enviosAntes = await envios.count()
@@ -131,12 +158,13 @@ export async function setupPizzeriaTestQA(page) {
   await page.getByRole('button', { name: 'Ingresar' }).click()
   await expect(page.getByText(PIZZERIA.nombre).first()).toBeVisible({ timeout: 8000 })
   await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
+  await completeMerchantSetupIfVisible(page)
 
   await page.getByRole('button', { name: /^Men[uú]$/i }).click()
   await activarModoEdicion(page)
   const hayProducto = await page.getByText('Pizza Mozzarella').isVisible().catch(() => false)
   if (!hayProducto) {
-    await page.getByRole('button', { name: '+ Producto' }).click()
+    await page.getByRole('button', { name: /Añadir producto/i }).first().click()
     await page.getByPlaceholder('Milanesa napolitana').fill('Pizza Mozzarella')
     const select = page.locator('select').first()
     await expect(select).toBeVisible({ timeout: 5000 })

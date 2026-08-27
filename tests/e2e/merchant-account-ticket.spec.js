@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { loginAsSuperAdmin } from './helpers'
+import { completeMerchantSetupIfVisible, loginAsSuperAdmin } from './helpers'
 
 const COMERCIO = {
   nombre: 'Pizzeria Ticket QA',
@@ -27,6 +27,7 @@ async function loginAsCommerceQa(page) {
   await page.locator('input[type="password"]').fill(COMERCIO.password)
   await page.getByRole('button', { name: 'Ingresar' }).click()
   await expect(page.getByText(COMERCIO.nombre).first()).toBeVisible()
+  await completeMerchantSetupIfVisible(page)
 }
 
 test('el comercio puede consultar su cuenta y personalizar el ticket', async ({ page }) => {
