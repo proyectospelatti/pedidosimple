@@ -69,7 +69,7 @@ function useReveal() {
     const observer = new IntersectionObserver((entries) => {
       entries.forEach((entry) => {
         if (entry.isIntersecting) {
-          entry.target.classList.add("is-visible");
+          entry.target.classList.add("is-visible", "reveal-enter");
           observer.unobserve(entry.target);
         }
       });
@@ -120,7 +120,7 @@ function Hero() {
     <div className="hero-orb hero-orb-one" /><div className="hero-orb hero-orb-two" />
     <div className="ps-shell hero-grid">
       <div className="hero-copy" data-reveal>
-        <span className="eyebrow">Para restaurantes y comercios gastronómicos</span>
+        <span className="eyebrow"><span className="live-dot" aria-hidden="true" /> Para restaurantes y comercios gastronómicos</span>
         <h1>Tu <em>menú digital con QR.</em> Tus pedidos, más simples.</h1>
         <p>Tus clientes eligen desde el celular. Vos recibís el pedido armado por WhatsApp o lo gestionás en PedidoSimple, con delivery, retiro y seguimiento.</p>
         <div className="hero-buttons"><a className="button-primary" href="/crear-comercio">Probar 1 mes gratis <Arrow /></a><a className="button-text" href="#demo">Ver demo sin registrarme <span>↓</span></a></div>
@@ -136,7 +136,8 @@ function Hero() {
             <div className="preview-bottom"><b>$ 12.500</b><a href="#demo" aria-label="Probar el menú de demostración">Ver demo →</a></div>
           </div>
         </div>
-        <div className="order-toast"><span>✓</span><div><small>Nuevo pedido</small><strong>#0482 · Para preparar</strong></div></div>
+        <div className="order-toast"><span>✓</span><div><small>Así se ve en tu panel</small><strong>Pedido recibido · Para preparar</strong></div></div>
+        <div className="preview-caption">Tu marca. Tu menú. Una experiencia más simple.</div>
       </div>
     </div>
   </section>;
@@ -158,6 +159,10 @@ function HowItWorks() {
       <li data-reveal><span>3</span><div><h3>Gestioná cada pedido</h3><p>Elegí recibir el resumen por WhatsApp o usar el panel para preparar, despachar y seguir cada pedido.</p></div></li>
     </ol>
   </div></section>;
+}
+
+function VisualJourney() {
+  return <section className="visual-journey" aria-label="Del menú al pedido"><div className="ps-shell journey-grid">{[['menu', '01', 'Compartí tu menú', 'Un link y un QR para tu local.'], ['orders', '02', 'Recibí cada pedido', 'Por WhatsApp o en la aplicación.'], ['delivery', '03', 'Prepará y entregá', 'Retiro, delivery o atención en mesas.']].map(([icon, step, title, description]) => <article key={step} data-reveal><FeatureIcon name={icon} /><div><span className="journey-step">{step}</span><h2>{title}</h2><p>{description}</p></div></article>)}</div></section>;
 }
 
 function MenuDigital() {
@@ -301,7 +306,7 @@ export default function Landing({ subscriptionPlans, catalog = false }) {
       const link = event.target.closest('a');
       if (link?.getAttribute('href')?.startsWith('/crear-comercio')) trackAcquisition('registration_cta', { placement: link.closest('section')?.id || 'landing' });
     }}>
-      {catalog ? <><div className="ps-shell catalog-title"><a href="/">← Volver al inicio</a><h1>Herramientas para cada parte de tu comercio</h1></div><FeatureCatalog /><TablesShowcase /><UseCases /><Closing /></> : <><Hero /><OrderChannels /><DemoMenu /><HowItWorks /><section className="ps-shell feature-link"><h2>Del primer menú a un salón completo.</h2><p>Fotos y variantes, cupones, pedidos manuales, delivery, reportes y tickets. Sumá mesas y reservas con el plan de salón.</p><a className="button-text" href="/funciones/">Explorar todas las funciones →</a></section><Plan subscriptionPlans={subscriptionPlans} /><Faq /><Closing /></>}
+      {catalog ? <><div className="ps-shell catalog-title"><a href="/">← Volver al inicio</a><h1>Herramientas para cada parte de tu comercio</h1></div><FeatureCatalog /><TablesShowcase /><UseCases /><Closing /></> : <><Hero /><VisualJourney /><OrderChannels /><DemoMenu /><HowItWorks /><section className="ps-shell feature-link"><h2>Del primer menú a un salón completo.</h2><p>Fotos y variantes, cupones, pedidos manuales, delivery, reportes y tickets. Sumá mesas y reservas con el plan de salón.</p><a className="button-text" href="/funciones/">Explorar todas las funciones →</a></section><Plan subscriptionPlans={subscriptionPlans} /><Faq /><Closing /></>}
     </main>
     <Footer />
   </div>;
