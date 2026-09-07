@@ -1,5 +1,6 @@
 import { Suspense, lazy, useState, useEffect, useRef } from "react";
 import { useLayoutEffect } from "react";
+import { trackAcquisition } from './lib/acquisition';
 import {
   canUseDb,
   authenticatePanelUser,
@@ -3779,6 +3780,7 @@ function PublicSignupScreen({ subscriptionPlans = SUBSCRIPTION_PLAN_DETAILS }) {
         return;
       }
       setSuccess(data || { nombre: normalizedName });
+      trackAcquisition('registration_completed', { plan: planId });
     } finally {
       setLoading(false);
     }
@@ -3928,6 +3930,7 @@ function EmailVerificationScreen() {
       } else {
         setStatus("success");
         setMessage("Tu correo quedó verificado. Ya podés ingresar a tu panel.");
+        trackAcquisition('email_verified');
       }
     }
     verify();

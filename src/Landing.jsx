@@ -1,4 +1,25 @@
 import { useEffect, useState } from "react";
+import { trackAcquisition } from './lib/acquisition';
+import './landing-conversion.css';
+
+function DemoMenu() {
+  const [quantities, setQuantities] = useState([0, 0, 0]);
+  const [channel, setChannel] = useState('app');
+  const [sent, setSent] = useState(false);
+  const products = [{ name: 'Pizza mozzarella', price: 12500 }, { name: 'Hamburguesa doble', price: 10500 }, { name: 'Papas fritas', price: 4500 }];
+  const total = products.reduce((sum, item, i) => sum + item.price * quantities[i], 0);
+  const money = value => `$ ${value.toLocaleString('es-AR')}`;
+  return <section id="demo" className="demo-section"><div className="ps-shell">
+    <span className="eyebrow">Probalo ahora</span><h2>Armá un pedido. Mirá cómo llega.</h2>
+    <p>Demostración con productos y precios de ejemplo. No se envían pedidos ni se realizan cobros.</p>
+    <div className="demo-grid"><div className="demo-card"><h3>Lo que ve tu cliente</h3>{products.map((item, index) => <div className="demo-product" key={item.name}><div><strong>{item.name}</strong><span>{money(item.price)}</span></div><div className="demo-quantity"><button type="button" aria-label={`Quitar ${item.name}`} disabled={!quantities[index]} onClick={() => { setSent(false); setQuantities(q => q.map((value, i) => i === index ? Math.max(0, value - 1) : value)); }}>−</button><output aria-label={`Cantidad de ${item.name}`}>{quantities[index]}</output><button type="button" aria-label={`Añadir ${item.name}`} onClick={() => { setSent(false); setQuantities(q => q.map((value, i) => i === index ? value + 1 : value)); trackAcquisition('demo_product_added'); }}>+</button></div></div>)}</div>
+    <div className="demo-card"><h3>Lo que recibe tu comercio</h3><div className="demo-modes" role="group" aria-label="Modalidad de la demo">{[['app', 'Aplicación'], ['whatsapp', 'WhatsApp']].map(([id, label]) => <button type="button" key={id} aria-pressed={channel === id} onClick={() => { setChannel(id); setSent(false); trackAcquisition('demo_channel_selected', { channel: id }); }}>{label}</button>)}</div>
+    <div className="demo-receipt" aria-live="polite">{!total ? <p>Sumá un producto para ver el pedido.</p> : <><strong>{channel === 'app' ? 'Pedido #DEMO · Pendiente' : '¡Hola! Quiero hacer este pedido:'}</strong>{products.map((item, index) => quantities[index] > 0 && <p key={item.name}>{quantities[index]} × {item.name} · {money(item.price * quantities[index])}</p>)}<strong>Total: {money(total)}</strong><p>Retiro en local · Pago en efectivo</p></>}</div>
+    <button type="button" className="button-primary" disabled={!total} onClick={() => { setSent(true); trackAcquisition('demo_completed', { channel }); }}>{channel === 'app' ? 'Simular recepción en el panel' : 'Ver mensaje listo para enviar'}</button>
+    {sent && <p role="status">{channel === 'app' ? 'Así comienza el pedido en tu panel. Luego podés prepararlo y marcarlo como entregado.' : 'El cliente abre WhatsApp con este resumen y toca Enviar para mandarlo a tu comercio.'}</p>}
+    </div></div><a className="button-text" href="/crear-comercio">Ahora crear mi propio menú →</a>
+  </div></section>;
+}
 
 const SUPPORT_URL = "https://wa.me/542352487435?text=Hola%2C%20quiero%20conocer%20PedidoSimple.";
 const TRANSFER_URL = "https://wa.me/542352487435?text=Hola%2C%20quiero%20pagar%20mi%20plan%20de%20PedidoSimple%20por%20transferencia.";
@@ -9,7 +30,7 @@ const BENEFITS = [
   { number: "03", title: "Delivery en ruta", text: "Asigná pedidos a tus repartidores y seguí cada entrega hasta que llega al cliente." },
 ];
 
-const FAQS = [
+export const FAQS = [
   ["¿Qué es un menú digital?", "Es un menú que tus clientes abren desde un link o QR. En PedidoSimple también pueden hacer el pedido desde ahí."],
   ["¿Es lo mismo que un menú online o menú virtual?", "Sí. Son distintas formas de nombrar el menú que compartís por internet; la diferencia está en que además te ayuda a gestionar los pedidos."],
   ["¿Sirve para restaurantes, bares y rotiserías?", "Sí. Podés adaptar categorías, horarios, retiro, delivery y formas de pago a restaurantes, bares, cafeterías, pizzerías, rotiserías, panaderías y otros comercios gastronómicos."],
@@ -86,11 +107,11 @@ function Header() {
   return <header className="ps-header">
     <div className="ps-shell header-inner">
       <a href="/" onClick={close}><Logo /></a>
-      <nav className="desktop-nav" aria-label="Principal"><a href="#como-funciona">Cómo funciona</a><a href="#funciones">Funciones</a><a href="/recursos/">Recursos</a><a href="#plan">Planes</a></nav>
+      <nav className="desktop-nav" aria-label="Principal"><a href="/#como-funciona">Cómo funciona</a><a href="/funciones/">Funciones</a><a href="/recursos/">Recursos</a><a href="/#plan">Planes</a></nav>
       <div className="header-actions"><a className="login-link" href="/login">Ingresar</a><a className="header-cta" href="/crear-comercio">Probar gratis <Arrow /></a></div>
       <button type="button" className={`menu-toggle${open ? " is-open" : ""}`} aria-label={open ? "Cerrar menú" : "Abrir menú"} aria-expanded={open} aria-controls="mobile-navigation" onClick={() => setOpen((value) => !value)}><span /><span /></button>
     </div>
-    {open && <nav id="mobile-navigation" className="mobile-nav ps-shell" aria-label="Navegación móvil"><a href="#como-funciona" onClick={close}>Cómo funciona</a><a href="#funciones" onClick={close}>Funciones</a><a href="/recursos/" onClick={close}>Recursos</a><a href="#plan" onClick={close}>Planes</a><a href="/login" onClick={close}>Ingresar</a><a className="mobile-cta" href="/crear-comercio" onClick={close}>Empezar 1 mes gratis</a></nav>}
+    {open && <nav id="mobile-navigation" className="mobile-nav ps-shell" aria-label="Navegación móvil"><a href="/#como-funciona" onClick={close}>Cómo funciona</a><a href="/funciones/" onClick={close}>Funciones</a><a href="/recursos/" onClick={close}>Recursos</a><a href="/#plan" onClick={close}>Planes</a><a href="/login" onClick={close}>Ingresar</a><a className="mobile-cta" href="/crear-comercio" onClick={close}>Empezar 1 mes gratis</a></nav>}
   </header>;
 }
 
@@ -100,9 +121,9 @@ function Hero() {
     <div className="ps-shell hero-grid">
       <div className="hero-copy" data-reveal>
         <span className="eyebrow">Para restaurantes y comercios gastronómicos</span>
-        <h1><em>Menú digital</em> y pedidos para tu restaurante.</h1>
-        <p>Creá un menú online con tu marca, compartilo por QR o WhatsApp y recibí pedidos directos. Organizá cocina, delivery, retiro y mesas desde un solo panel.</p>
-        <div className="hero-buttons"><a className="button-primary" href="/crear-comercio">Crear mi comercio <Arrow /></a><a className="button-text" href="#plan">Ver el plan <span>↓</span></a></div>
+        <h1>Tu <em>menú digital con QR.</em> Tus pedidos, más simples.</h1>
+        <p>Tus clientes eligen desde el celular. Vos recibís el pedido armado por WhatsApp o lo gestionás en PedidoSimple, con delivery, retiro y seguimiento.</p>
+        <div className="hero-buttons"><a className="button-primary" href="/crear-comercio">Probar 1 mes gratis <Arrow /></a><a className="button-text" href="#demo">Ver demo sin registrarme <span>↓</span></a></div>
         <div className="hero-proof"><span><b>1 mes</b> de prueba gratis</span><span><b>0%</b> de comisión por pedido</span><span><b>QR incluido</b> listo para imprimir</span></div>
       </div>
       <div className="hero-preview" data-reveal>
@@ -110,9 +131,9 @@ function Hero() {
           <div className="preview-bar"><span /><span /><span /><i>pedidosimple.online/menu</i></div>
           <div className="preview-content">
             <div className="preview-store"><div className="preview-logo">BR</div><div><strong>Brasa Restaurante</strong><small>Abierto ahora</small></div></div>
-            <img src="/landing-pizza.jpg" alt="Ejemplo de menú digital para restaurante" />
+            <img src="/landing-pizza.jpg" width="420" height="188" fetchpriority="high" alt="Ejemplo de menú digital para restaurante" />
             <div className="preview-title"><span>Especialidades</span><strong>Pizza de masa madre</strong><p>Mozzarella, albahaca fresca y tomate.</p></div>
-            <div className="preview-bottom"><b>$ 12.500</b><button type="button" aria-label="Agregar producto">+</button></div>
+            <div className="preview-bottom"><b>$ 12.500</b><a href="#demo" aria-label="Probar el menú de demostración">Ver demo →</a></div>
           </div>
         </div>
         <div className="order-toast"><span>✓</span><div><small>Nuevo pedido</small><strong>#0482 · Para preparar</strong></div></div>
@@ -129,12 +150,12 @@ function Intro() {
 }
 
 function HowItWorks() {
-  return <section className="process-section"><div className="ps-shell">
+  return <section id="como-funciona" className="process-section"><div className="ps-shell">
     <div className="process-heading" data-reveal><span className="eyebrow dark">Cómo funciona PedidoSimple</span><h2>Del menú online al pedido preparado, sin mensajes cruzados.</h2><p>Configurás el comercio una vez y tu equipo trabaja todos los días desde un flujo simple.</p></div>
     <ol className="process-grid">
-      <li data-reveal><span>1</span><div><h3>Creá y personalizá tu menú</h3><p>Cargá categorías, productos, fotos, precios, variantes, ingredientes, promociones y horarios.</p></div></li>
+      <li data-reveal><span>1</span><div><h3>Creá y personalizá tu menú</h3><p>La guía inicial te acompaña para cargar tu primer producto, elegir cómo recibir pedidos y preparar tu comercio.</p></div></li>
       <li data-reveal><span>2</span><div><h3>Descargá y colocá tu QR</h3><p>PedidoSimple te da un código QR listo para imprimir y usar en mesas, mostrador, vidriera o packaging. También podés compartir el enlace por WhatsApp, Instagram o Google.</p></div></li>
-      <li data-reveal><span>3</span><div><h3>Gestioná cada pedido</h3><p>Recibí la orden en el panel, preparala, asigná el delivery y mantené informado al cliente hasta la entrega.</p></div></li>
+      <li data-reveal><span>3</span><div><h3>Gestioná cada pedido</h3><p>Elegí recibir el resumen por WhatsApp o usar el panel para preparar, despachar y seguir cada pedido.</p></div></li>
     </ol>
   </div></section>;
 }
@@ -200,13 +221,14 @@ function UseCases() {
 const DEFAULT_PLAN_PRICES = { pedidos: 25000, pedidos_mesas: 50000 };
 
 function formatPlanPrice(value) {
+  if (value == null) return 'Consultar';
   const amount = Number(value);
   return `$${(Number.isFinite(amount) ? amount : 0).toLocaleString("es-AR")}`;
 }
 
 function Plan({ subscriptionPlans }) {
-  const pedidosPrice = subscriptionPlans?.pedidos?.amount ?? DEFAULT_PLAN_PRICES.pedidos;
-  const mesasPrice = subscriptionPlans?.pedidos_mesas?.amount ?? DEFAULT_PLAN_PRICES.pedidos_mesas;
+  const pedidosPrice = subscriptionPlans?.pedidos?.amount ?? null;
+  const mesasPrice = subscriptionPlans?.pedidos_mesas?.amount ?? null;
   return <section id="plan" className="plan-section"><div className="ps-shell plan-layout">
     <div className="plan-copy" data-reveal><span className="eyebrow">Planes simples</span><h2>Elegí cómo trabaja tu local.</h2><p>Ambos planes incluyen 1 mes gratis, sin contratos largos y sin comisión por pedido. El abono mensual se paga por transferencia.</p></div>
     <div className="plan-cards">
@@ -228,16 +250,16 @@ function Footer() {
   return <footer className="ps-footer"><div className="ps-shell footer-inner"><Logo /><div className="footer-links"><a href="/menu-digital/">Menú digital</a><a href="/menu-online/">Menú online</a><a href="/menu-virtual/">Menú virtual</a><a href="/recursos/">Recursos</a><a href="/login">Ingresar</a><a href={SUPPORT_URL} target="_blank" rel="noreferrer">Soporte</a></div><small>© {new Date().getFullYear()} PedidoSimple</small></div></footer>;
 }
 
-export default function Landing({ subscriptionPlans }) {
+export default function Landing({ subscriptionPlans, catalog = false }) {
   useReveal();
   useEffect(() => {
-    document.title = "Menú digital y pedidos para restaurantes | PedidoSimple";
+    document.title = catalog ? "Funciones para tu comercio | PedidoSimple" : "Menú digital con QR y pedidos por WhatsApp | PedidoSimple";
     document.body.classList.add("landing-route-active");
     return () => document.body.classList.remove("landing-route-active");
-  }, []);
+  }, [catalog]);
   useEffect(() => {
     const script = document.getElementById("pedidosimple-structured-data");
-    if (!script) return;
+    if (!script || !subscriptionPlans || catalog) return;
     try {
       const structuredData = JSON.parse(script.textContent || "{}");
       const application = structuredData?.["@graph"]?.find((entry) => ["WebApplication", "SoftwareApplication"].includes(entry?.["@type"]));
@@ -275,7 +297,12 @@ export default function Landing({ subscriptionPlans }) {
       @media(max-width:640px){.features-section,.tables-showcase,.process-section,.use-cases-section,.channels-section{padding:58px 0}.features-grid,.process-grid,.use-cases-grid,.channels-grid{grid-template-columns:1fr;margin-top:28px}.features-grid article{padding:18px;gap:14px}.feature-icon{width:42px;height:42px}.process-grid li{padding:19px}.use-cases-grid{margin-top:0}.use-cases-grid article{min-height:0}.channels-layout{gap:0}.channels-heading{grid-template-columns:1fr;gap:14px}.official-brand-logo{width:112px;height:112px;margin:-12px auto 0}.channels-heading>div{text-align:center}.channels-heading p{font-size:.96rem}.channel-card{padding:22px}.channels-note{margin-top:16px;text-align:left}.showcase-grid{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:12px;margin:28px -14px 0;padding:0 14px 10px;scrollbar-width:none}.showcase-grid::-webkit-scrollbar{display:none}.showcase-card,.showcase-card-main{flex:0 0:min(88vw,440px);scroll-snap-align:center}.showcase-image,.showcase-card-main .showcase-image{aspect-ratio:1.43/1}.showcase-copy{padding:17px}.faq-list summary{min-height:48px}.plan-payment-links a,.footer-links a{display:flex;align-items:center;min-height:44px}.footer-links{gap:4px 18px}}
     `}</style>
     <Header />
-    <main><Hero /><Intro /><HowItWorks /><MenuDigital /><OrderChannels /><FeatureCatalog /><UseCases /><TablesShowcase /><Plan subscriptionPlans={subscriptionPlans} /><Faq /><Closing /></main>
+    <main onClick={(event) => {
+      const link = event.target.closest('a');
+      if (link?.getAttribute('href')?.startsWith('/crear-comercio')) trackAcquisition('registration_cta', { placement: link.closest('section')?.id || 'landing' });
+    }}>
+      {catalog ? <><div className="ps-shell catalog-title"><a href="/">← Volver al inicio</a><h1>Herramientas para cada parte de tu comercio</h1></div><FeatureCatalog /><TablesShowcase /><UseCases /><Closing /></> : <><Hero /><OrderChannels /><DemoMenu /><HowItWorks /><section className="ps-shell feature-link"><h2>Del primer menú a un salón completo.</h2><p>Fotos y variantes, cupones, pedidos manuales, delivery, reportes y tickets. Sumá mesas y reservas con el plan de salón.</p><a className="button-text" href="/funciones/">Explorar todas las funciones →</a></section><Plan subscriptionPlans={subscriptionPlans} /><Faq /><Closing /></>}
+    </main>
     <Footer />
   </div>;
 }

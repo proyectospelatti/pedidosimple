@@ -4228,7 +4228,7 @@ if (fs.existsSync(distDir)) {
     if (reqPath.startsWith("/assets/") || path.extname(reqPath)) {
       return res.status(404).end();
     }
-    res.sendFile(path.join(distDir, "index.html"));
+    res.sendFile(path.join(distDir, fs.existsSync(path.join(distDir, "app-shell.html")) ? "app-shell.html" : "index.html"));
   });
 }
 
