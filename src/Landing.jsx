@@ -123,7 +123,7 @@ function Hero() {
         <span className="eyebrow"><span className="live-dot" aria-hidden="true" /> Para restaurantes y comercios gastronómicos</span>
         <h1>Tu <em>menú digital con QR.</em> Tus pedidos, más simples.</h1>
         <p>Tus clientes eligen desde el celular. Vos recibís el pedido armado por WhatsApp o lo gestionás en PedidoSimple, con delivery, retiro y seguimiento.</p>
-        <div className="hero-buttons"><a className="button-primary" href="/crear-comercio">Probar 1 mes gratis <Arrow /></a><a className="button-text" href="#demo">Ver demo sin registrarme <span>↓</span></a></div>
+        <div className="hero-buttons"><a className="button-primary" href="/crear-comercio">Probar 1 mes gratis <Arrow /></a><a className="button-text button-demo-glass" href="#demo">Ver demo sin registrarme <span>↓</span></a></div>
         <div className="hero-trust-badges">
           <span><i className="badge-check">✓</i> Sin tarjeta de crédito</span>
           <span><i className="badge-check">✓</i> Listo en 10 min</span>
@@ -133,13 +133,44 @@ function Hero() {
         <div className="hero-proof"><span><b>1 mes</b> de prueba gratis</span><span><b>0%</b> de comisión por pedido</span><span><b>QR incluido</b> listo para imprimir</span></div>
       </div>
       <div className="hero-preview" data-reveal>
-        <div className="preview-window">
-          <div className="preview-bar"><span /><span /><span /><i>pedidosimple.online/menu</i></div>
-          <div className="preview-content">
-            <div className="preview-store"><div className="preview-logo">BR</div><div><strong>Brasa Restaurante</strong><small>Abierto ahora</small></div></div>
-            <img src="/landing-pizza.jpg" width="420" height="188" fetchpriority="high" alt="Ejemplo de menú digital para restaurante" />
-            <div className="preview-title"><span>Especialidades</span><strong>Pizza de masa madre</strong><p>Mozzarella, albahaca fresca y tomate.</p></div>
-            <div className="preview-bottom"><b>$ 12.500</b><a href="#demo" aria-label="Probar el menú de demostración">Ver demo →</a></div>
+        <div className="preview-phone">
+          <div className="phone-notch"><span className="notch-speaker" /><span className="notch-cam" /></div>
+          <div className="preview-window">
+            <div className="preview-content">
+              <div className="preview-store">
+                <div className="preview-logo">BR</div>
+                <div>
+                  <strong>Brasa Restaurante</strong>
+                  <small><span className="live-dot-sm" /> Abierto ahora · 15-25 min</small>
+                </div>
+              </div>
+              <div className="phone-pills" aria-hidden="true">
+                <span className="phone-pill active">🔥 Populares</span>
+                <span className="phone-pill">🍕 Pizzas</span>
+                <span className="phone-pill">🍔 Burgers</span>
+              </div>
+              <div className="phone-dish-card">
+                <div className="phone-dish-img-wrap">
+                  <img src="/landing-pizza.jpg" width="420" height="190" fetchpriority="high" alt="Ejemplo de menú digital para restaurante" />
+                  <span className="phone-dish-badge">Especialidad</span>
+                </div>
+                <div className="preview-title">
+                  <div className="phone-title-row">
+                    <strong>Pizza de masa madre</strong>
+                    <span className="phone-price-tag">$ 12.500</span>
+                  </div>
+                  <p>Mozzarella fior di latte, albahaca fresca y tomate San Marzano.</p>
+                </div>
+                <div className="preview-bottom">
+                  <b>$ 12.500</b>
+                  <a href="#demo" className="phone-add-btn" aria-label="Probar el menú de demostración">+ Agregar</a>
+                </div>
+              </div>
+              <div className="phone-floating-cart" aria-hidden="true">
+                <span>🛍️ Ver pedido (1 producto)</span>
+                <b>$ 12.500 →</b>
+              </div>
+            </div>
           </div>
         </div>
         <div className="whatsapp-floating-bubble">
@@ -272,7 +303,10 @@ function ComparisonTable() {
           </div>
           <div className="comparison-column comparison-column-good">
             <div className="comparison-col-header">
-              <span className="comparison-badge good">✓ Con PedidoSimple</span>
+              <div className="comparison-badges-wrap">
+                <span className="comparison-badge good">✓ Con PedidoSimple</span>
+                <span className="comparison-star-badge">⭐ Recomendado</span>
+              </div>
               <h3>Simple, ordenado y 100% rentable</h3>
             </div>
             <ul>
