@@ -2396,7 +2396,8 @@ export default function VistaPedidos({
     const rawId = String(pedido?.id || "");
     const pedidoIdDisplay = rawId.length > 8 ? rawId.slice(-4) : rawId.padStart(4, "0");
     const rawNombre = String(pedido.cliente?.nombre || "").trim();
-    const clienteNombre = rawNombre.replace(/^\.+/, "").trim() || rawNombre || "-";
+    const tieneNombreReal = rawNombre.replace(/[\s.\-_/]/g, "").length > 0;
+    const clienteNombre = tieneNombreReal ? rawNombre.replace(/^\.+/, "").trim() : "-";
     const rawTel = String(pedido.cliente?.telefono || "").trim();
     const telLimpio = rawTel.replace(/^\.+/, "").trim();
     const tieneTelValido = telLimpio.replace(/[\s.\-_/]/g, "").length >= 3;
@@ -2440,8 +2441,8 @@ export default function VistaPedidos({
       const ingredientesQuitadosResumen = String(it?._ingredientesQuitadosResumen || "");
       return `
         <div class="item">
-          <div class="row strong"><span>${esc(it.nombre)} x${esc(it.qty)}</span><span>${fmtPrice(subtotal)}</span></div>
-          ${Number(it.qty || 0) > 1 ? `<div class="row muted"><span>Unitario</span><span>${fmtPrice(it.precio)}</span></div>` : ""}
+          <div class="row strong"><span class="item-name">${esc(it.nombre)} x${esc(it.qty)}</span><span class="price">${fmtPrice(subtotal)}</span></div>
+          ${Number(it.qty || 0) > 1 ? `<div class="row muted"><span class="item-name">Unitario</span><span class="price">${fmtPrice(it.precio)}</span></div>` : ""}
           ${ingredientesResumen ? `<div class="ing">${esc(ingredientesResumen)}</div>` : ""}
           ${ingredientesQuitadosResumen ? `<div class="ing">Sin: ${esc(ingredientesQuitadosResumen)}</div>` : ""}
         </div>
@@ -2472,9 +2473,12 @@ export default function VistaPedidos({
       .strong { font-weight: 700; }
       .muted { color: #222; }
       .sep { border-top: 1px dashed #000; margin: 7px 0; }
-      .row { display: flex; justify-content: space-between; gap: 8px; line-height: 1.25; }
-      .item { margin-bottom: 4px; padding-bottom: 4px; border-bottom: 1px dashed #777; }
-      .item:last-child { margin-bottom: 0; padding-bottom: 0; border-bottom: none; }
+      .row { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; line-height: 1.25; }
+      .item-name { flex: 1; min-width: 0; word-break: break-word; }
+      .price { white-space: nowrap; flex-shrink: 0; text-align: right; }
+      .items-wrap { margin: 0; padding: 0; }
+      .items-wrap .item { margin-bottom: 4px; padding-bottom: 4px; border-bottom: 1px dashed #777; }
+      .items-wrap .item:last-child { margin-bottom: 0; padding-bottom: 0; border-bottom: none; }
       .ing { font-size: ${detailFontSizePx}px; color: #222; margin-top: 1px; line-height: 1.15; }
       .total { font-size: ${totalFontSizePx}px; font-weight: 700; margin-top: 4px; }
       .foot { margin-top: 10px; text-align: center; font-size: ${detailFontSizePx}px; }
@@ -2491,17 +2495,17 @@ export default function VistaPedidos({
     ${ticketShowAddress && tieneDireccionValida ? `<div class="muted"><span class="strong">Dirección:</span> ${esc(direccionLimpia)}</div>` : ""}
     ${ticketShowOrderNote && tieneComentarioValido ? `<div class="muted"><span class="strong">Comentario:</span> ${esc(comentarioLimpio)}</div>` : ""}
     <div class="sep"></div>
-    <div class="row"><span>Items</span><span>${totalItems}</span></div>
-    ${itemsHtml}
+    <div class="row"><span>Items</span><span class="price">${totalItems}</span></div>
+    <div class="items-wrap">${itemsHtml}</div>
     <div class="sep"></div>
-    <div class="row"><span>Envio</span><span>${esc(pedido.envio?.tipo || "-")}</span></div>
-    <div class="row"><span>Costo envio</span><span>${pedido.envio?.costo === 0 ? "Gratis" : fmtPrice(pedido.envio?.costo)}</span></div>
-    <div class="row"><span>Pago</span><span>${esc(pedido.pago?.metodo || "-")}</span></div>
-    ${Number(pedido.pago?.montoCon) > 0 ? `<div class="row"><span>Paga con</span><span>${fmtPrice(pedido.pago?.montoCon)}</span></div>` : ""}
-    ${Number(pedido.pago?.cambio) > 0 ? `<div class="row"><span>Cambio</span><span>${fmtPrice(pedido.pago?.cambio)}</span></div>` : ""}
+    <div class="row"><span>Envio</span><span class="price">${esc(pedido.envio?.tipo || "-")}</span></div>
+    <div class="row"><span>Costo envio</span><span class="price">${pedido.envio?.costo === 0 ? "Gratis" : fmtPrice(pedido.envio?.costo)}</span></div>
+    <div class="row"><span>Pago</span><span class="price">${esc(pedido.pago?.metodo || "-")}</span></div>
+    ${Number(pedido.pago?.montoCon) > 0 ? `<div class="row"><span>Paga con</span><span class="price">${fmtPrice(pedido.pago?.montoCon)}</span></div>` : ""}
+    ${Number(pedido.pago?.cambio) > 0 ? `<div class="row"><span>Cambio</span><span class="price">${fmtPrice(pedido.pago?.cambio)}</span></div>` : ""}
     <div class="sep"></div>
-    <div class="row total"><span>Total</span><span>${fmtPrice(pedido.total)}</span></div>
-    ${horaEntrega ? `<div class="sep"></div><div class="row"><span class="strong">Entregado</span><span>${esc(horaEntrega)}</span></div>` : ""}
+    <div class="row total"><span>Total</span><span class="price">${fmtPrice(pedido.total)}</span></div>
+    ${horaEntrega ? `<div class="sep"></div><div class="row"><span class="strong">Entregado</span><span class="price">${esc(horaEntrega)}</span></div>` : ""}
     <div class="foot">${esc(ticketFooter)}</div>
   </body>
 </html>`);
