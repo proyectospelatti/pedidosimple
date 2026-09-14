@@ -2,6 +2,7 @@
 import { STATUS, SOCIAL, GRADIENTS, MENU_FONTS } from "../ui/colors";
 import { isMenuItemAvailableNow } from "../lib/itemAvailability";
 import { validatePublicCuponBySlug } from "../lib/db";
+import { formatCommercePrice, commerceCurrency } from "../lib/commerceCurrency";
 
 export default function VistaCliente({
   comercio,
