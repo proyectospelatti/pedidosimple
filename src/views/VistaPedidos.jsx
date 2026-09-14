@@ -2393,6 +2393,18 @@ export default function VistaPedidos({
     const fecha = commerceDateTime(pedido.hora, comercioLocation);
     const tsEntrega = pedido.deliveryAt || (pedido.estado === "entregado" ? pedido.updatedAt : null);
     const horaEntrega = tsEntrega ? commerceDateTime(tsEntrega, comercioLocation) : null;
+    const rawId = String(pedido?.id || "");
+    const pedidoIdDisplay = rawId.length > 8 ? rawId.slice(-4) : rawId.padStart(4, "0");
+    const rawNombre = String(pedido.cliente?.nombre || "").trim();
+    const clienteNombre = rawNombre.replace(/^\.+/, "").trim() || rawNombre || "-";
+    const rawTel = String(pedido.cliente?.telefono || "").trim();
+    const telLimpio = rawTel.replace(/^\.+/, "").trim();
+    const tieneTelValido = telLimpio.replace(/[\s.\-_/]/g, "").length >= 3;
+    const rawDireccion = String(pedido.cliente?.direccion || "").trim();
+    const direccionLimpia = rawDireccion.replace(/^\.+/, "").trim();
+    const tieneDireccionValida = direccionLimpia.replace(/[\s.\-_/]/g, "").length > 0;
+    const comentarioLimpio = String(pedido.cliente?.comentario || "").trim().replace(/^\.+/, "").trim();
+    const tieneComentarioValido = comentarioLimpio.length > 0;
     const itemsAgrupados = Array.from((pedido.items || []).reduce((acc, it) => {
       const qty = Math.max(0, Number(it?.qty || 0));
       if (qty <= 0) return acc;
@@ -2440,40 +2452,44 @@ export default function VistaPedidos({
 <html>
   <head>
     <meta charset="utf-8" />
-    <title>Ticket Pedido #${String(pedido.id).padStart(4, "0")}</title>
+    <title>Ticket Pedido #${esc(pedidoIdDisplay)}</title>
     <style>
       @page { size: ${ticketAnchoMm}mm auto; margin: ${pageMarginMm}mm; }
       * { box-sizing: border-box; }
       body {
         margin: 0;
+        padding: 0 3.5mm;
         width: ${bodyWidthMm}mm;
-        font-family: "Courier New", monospace;
+        font-family: "Courier New", Courier, monospace;
         font-size: ${fontSizePx}px;
-        color: #111;
+        color: #000;
+        background: #fff;
+        word-break: break-word;
       }
       .t { text-align: center; }
+      .header-title { font-size: ${fontSizePx + 2}px; font-weight: 700; letter-spacing: 0.5px; margin-bottom: 2px; }
       .logo { display: block; width: auto; max-width: 100%; max-height: 58px; object-fit: contain; margin: 0 auto 7px; }
       .strong { font-weight: 700; }
-      .muted { color: #444; }
-      .sep { border-top: 1px dashed #000; margin: 8px 0; }
-      .row { display: flex; justify-content: space-between; gap: 8px; line-height: 1.15; }
-      .item { margin-bottom: 3px; padding-bottom: 3px; border-bottom: 1px dotted #bbb; }
+      .muted { color: #222; }
+      .sep { border-top: 1px dashed #000; margin: 7px 0; }
+      .row { display: flex; justify-content: space-between; gap: 8px; line-height: 1.25; }
+      .item { margin-bottom: 4px; padding-bottom: 4px; border-bottom: 1px dashed #777; }
       .item:last-child { margin-bottom: 0; padding-bottom: 0; border-bottom: none; }
-      .ing { font-size: ${detailFontSizePx}px; color: #333; margin-top: 1px; line-height: 1.1; }
+      .ing { font-size: ${detailFontSizePx}px; color: #222; margin-top: 1px; line-height: 1.15; }
       .total { font-size: ${totalFontSizePx}px; font-weight: 700; margin-top: 4px; }
       .foot { margin-top: 10px; text-align: center; font-size: ${detailFontSizePx}px; }
     </style>
   </head>
   <body>
     ${ticketLogoUrl ? `<img class="logo" src="${esc(ticketLogoUrl)}" alt="" />` : ""}
-    <div class="t strong">${esc(ticketHeader)}</div>
-    <div class="t">Ticket pedido #${String(pedido.id).padStart(4, "0")}</div>
+    <div class="t strong header-title">${esc(ticketHeader)}</div>
+    <div class="t strong">Ticket pedido #${esc(pedidoIdDisplay)}</div>
     <div class="t muted">${esc(fecha)}</div>
     <div class="sep"></div>
-    <div><span class="strong">Cliente:</span> ${esc(pedido.cliente?.nombre || "-")}</div>
-    ${ticketShowPhone ? `<div class="muted">Tel: ${esc(pedido.cliente?.telefono || "-")}</div>` : ""}
-    ${ticketShowAddress ? `<div class="muted">${esc(pedido.cliente?.direccion || "-")}</div>` : ""}
-    ${ticketShowOrderNote && String(pedido.cliente?.comentario || "").trim() ? `<div class="muted"><span class="strong">Comentario:</span> ${esc(String(pedido.cliente?.comentario || "").trim())}</div>` : ""}
+    <div><span class="strong">Cliente:</span> ${esc(clienteNombre)}</div>
+    ${ticketShowPhone && tieneTelValido ? `<div class="muted"><span class="strong">Tel:</span> ${esc(telLimpio)}</div>` : ""}
+    ${ticketShowAddress && tieneDireccionValida ? `<div class="muted"><span class="strong">Dirección:</span> ${esc(direccionLimpia)}</div>` : ""}
+    ${ticketShowOrderNote && tieneComentarioValido ? `<div class="muted"><span class="strong">Comentario:</span> ${esc(comentarioLimpio)}</div>` : ""}
     <div class="sep"></div>
     <div class="row"><span>Items</span><span>${totalItems}</span></div>
     ${itemsHtml}
