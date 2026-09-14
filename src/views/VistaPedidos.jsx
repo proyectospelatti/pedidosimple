@@ -322,6 +322,7 @@ export default function VistaPedidos({
   const getWhatsAppUrl = (phone, message) => utils.getWhatsAppUrl(phone, message, comercioLocation);
   const currency = commerceCurrency(comercioLocation);
   const formatPrice = (value, options = {}) => formatCommercePrice(value, comercioLocation, options);
+  const fmtPrice = (value, options = {}) => formatPrice(value, options);
   const menuActivos = useMemo(
     () => (Array.isArray(comercioMenu) ? comercioMenu : []).filter((i) => isMenuItemAvailableNow(i, { requireOnline: false, timeZone: commerceZone(comercioLocation) })),
     [comercioMenu, comercioLocation.pais, comercioLocation.zonaHoraria],

@@ -38,6 +38,7 @@ export const FAQS = [
   ["¿Puedo usar PedidoSimple desde el celular?", "Sí. El panel, el menú online, el acceso de mozos y el de delivery se adaptan a celulares, tablets y computadoras."],
   ["¿Los pedidos pueden llegar por WhatsApp?", "Sí. Elegís si querés gestionar los pedidos dentro de PedidoSimple o recibir por WhatsApp un mensaje armado con productos, cantidades, datos del cliente y total. Podés cambiar esta opción cuando lo necesites."],
   ["¿PedidoSimple cobra comisión por venta?", "No. El plan es mensual y tu comercio no paga comisión por cada pedido recibido."],
+  ["¿Se puede utilizar en cualquier país de Sudamérica?", "Sí. PedidoSimple está listo para funcionar en toda Sudamérica (Argentina, Chile, Uruguay, Paraguay, Bolivia, Perú, Colombia, Ecuador y más). Podés configurar la moneda local de tu país ($ ARS, CLP, UYU, COP, USD), la zona horaria y tu número de WhatsApp."],
   ["¿Cómo funciona la prueba?", "Tenés 1 mes gratis para probar el sistema. Luego podés continuar el plan pagando por transferencia."],
 ];
 
@@ -107,11 +108,11 @@ function Header() {
   return <header className="ps-header">
     <div className="ps-shell header-inner">
       <a href="/" onClick={close}><Logo /></a>
-      <nav className="desktop-nav" aria-label="Principal"><a href="/#como-funciona">Cómo funciona</a><a href="/funciones/">Funciones</a><a href="/recursos/">Recursos</a><a href="/#plan">Planes</a></nav>
+      <nav className="desktop-nav" aria-label="Principal"><a href="/#como-funciona">Cómo funciona</a><a href="/#funciones">Funciones</a><a href="/#demo">Demostración</a><a href="/#plan">Planes</a></nav>
       <div className="header-actions"><a className="login-link" href="/login">Ingresar</a><a className="header-cta" href="/crear-comercio">Probar gratis <Arrow /></a></div>
       <button type="button" className={`menu-toggle${open ? " is-open" : ""}`} aria-label={open ? "Cerrar menú" : "Abrir menú"} aria-expanded={open} aria-controls="mobile-navigation" onClick={() => setOpen((value) => !value)}><span /><span /></button>
     </div>
-    {open && <nav id="mobile-navigation" className="mobile-nav ps-shell" aria-label="Navegación móvil"><a href="/#como-funciona" onClick={close}>Cómo funciona</a><a href="/funciones/" onClick={close}>Funciones</a><a href="/recursos/" onClick={close}>Recursos</a><a href="/#plan" onClick={close}>Planes</a><a href="/login" onClick={close}>Ingresar</a><a className="mobile-cta" href="/crear-comercio" onClick={close}>Empezar 1 mes gratis</a></nav>}
+    {open && <nav id="mobile-navigation" className="mobile-nav ps-shell" aria-label="Navegación móvil"><a href="/#como-funciona" onClick={close}>Cómo funciona</a><a href="/#funciones" onClick={close}>Funciones</a><a href="/#demo" onClick={close}>Demostración</a><a href="/#plan" onClick={close}>Planes</a><a href="/login" onClick={close}>Ingresar</a><a className="mobile-cta" href="/crear-comercio" onClick={close}>Empezar 1 mes gratis</a></nav>}
   </header>;
 }
 
@@ -120,7 +121,7 @@ function Hero() {
     <div className="hero-orb hero-orb-one" /><div className="hero-orb hero-orb-two" />
     <div className="ps-shell hero-grid">
       <div className="hero-copy" data-reveal>
-        <span className="eyebrow"><span className="live-dot" aria-hidden="true" /> Para restaurantes y comercios gastronómicos</span>
+        <span className="eyebrow"><span className="live-dot" aria-hidden="true" /> Para restaurantes en Argentina y toda Sudamérica</span>
         <h1>Tu <em>menú digital con QR.</em> Tus pedidos, más simples.</h1>
         <p>Tus clientes eligen desde el celular. Vos recibís el pedido armado por WhatsApp o lo gestionás en PedidoSimple, con delivery, retiro y seguimiento.</p>
         <div className="hero-buttons"><a className="button-primary" href="/crear-comercio">Probar 1 mes gratis <Arrow /></a><a className="button-text button-demo-glass" href="#demo">Ver demo sin registrarme <span>↓</span></a></div>
@@ -129,8 +130,9 @@ function Hero() {
           <span><i className="badge-check">✓</i> Listo en 10 min</span>
           <span><i className="badge-check">✓</i> 1 mes gratis</span>
           <span><i className="badge-check">✓</i> Cancelás cuando quieras</span>
+          <span><i className="badge-check">🌎</i> Toda Sudamérica</span>
         </div>
-        <div className="hero-proof"><span><b>1 mes</b> de prueba gratis</span><span><b>0%</b> de comisión por pedido</span><span><b>QR incluido</b> listo para imprimir</span></div>
+        <div className="hero-proof"><span><b>1 mes</b> de prueba gratis</span><span><b>0%</b> de comisión por pedido</span><span><b>QR incluido</b> listo para imprimir</span><span><b>🌎 Sudamérica:</b> Monedas y husos horarios locales</span></div>
       </div>
       <div className="hero-preview" data-reveal>
         <div className="preview-phone">
@@ -589,7 +591,7 @@ export default function Landing({ subscriptionPlans, catalog = false }) {
       const link = event.target.closest('a');
       if (link?.getAttribute('href')?.startsWith('/crear-comercio')) trackAcquisition('registration_cta', { placement: link.closest('section')?.id || 'landing' });
     }}>
-      {catalog ? <><div className="ps-shell catalog-title"><a href="/">← Volver al inicio</a><h1>Herramientas para cada parte de tu comercio</h1></div><FeatureCatalog /><TablesShowcase /><UseCases /><Closing /></> : <><Hero /><VisualJourney /><ComparisonTable /><SavingsCalculator /><OrderChannels /><DemoMenu /><HowItWorks /><SocialProofSection /><section className="ps-shell feature-link"><h2>Del primer menú a un salón completo.</h2><p>Fotos y variantes, cupones, pedidos manuales, delivery, reportes y tickets. Sumá mesas y reservas con el plan de salón.</p><a className="button-text" href="/funciones/">Explorar todas las funciones →</a></section><Plan subscriptionPlans={subscriptionPlans} /><Faq /><Closing /></>}
+      {catalog ? <><div className="ps-shell catalog-title"><a href="/">← Volver al inicio</a><h1>Herramientas para cada parte de tu comercio</h1></div><FeatureCatalog /><TablesShowcase /><UseCases /><Closing /></> : <><Hero /><VisualJourney /><ComparisonTable /><SavingsCalculator /><OrderChannels /><DemoMenu /><FeatureCatalog /><TablesShowcase /><HowItWorks /><SocialProofSection /><section className="ps-shell feature-link"><h2>Del primer menú a un salón completo.</h2><p>Fotos y variantes, cupones, pedidos manuales, delivery, reportes y tickets. Sumá mesas y reservas con el plan de salón.</p><a className="button-text" href="/funciones/">Explorar todas las funciones →</a></section><Plan subscriptionPlans={subscriptionPlans} /><Faq /><Closing /></>}
     </main>
     <StickyMobileCta />
     <Footer />
