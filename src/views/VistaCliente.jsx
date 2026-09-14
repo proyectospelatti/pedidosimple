@@ -294,6 +294,7 @@ export default function VistaCliente({
   const [ingrTemp, setIngrTemp] = useState({});
   const [unidadTemp, setUnidadTemp] = useState(null);
   const [qtyTemp, setQtyTemp] = useState(1);
+  const [customizationStep, setCustomizationStep] = useState(1);
   const [step, setStep] = useState(() => pedidoConfirmadoFromUrl ? "confirmado" : "menu");
   const [sendingPedido, setSendingPedido] = useState(false);
   const [whatsappOrderUrl, setWhatsappOrderUrl] = useState("");
@@ -333,6 +334,7 @@ export default function VistaCliente({
     if (!personalizando) {
       setIngrTemp({});
       setUnidadTemp(null);
+      setCustomizationStep(1);
     }
   }, [personalizando?.id]);
 
@@ -1153,6 +1155,7 @@ export default function VistaCliente({
     setUnidadTemp(unidades[0] || null);
     setIngrTemp(inicial);
     setQtyTemp(1);
+    setCustomizationStep(1);
     setPersonalizando(item);
   }
 
@@ -1187,6 +1190,7 @@ export default function VistaCliente({
     }
     setUnidadTemp(null);
     setQtyTemp(1);
+    setCustomizationStep(1);
     setPersonalizando(null);
   }
 
@@ -1567,76 +1571,136 @@ export default function VistaCliente({
           <span style={{ background: T.btnBg, color: checkoutButtonText }}><CheckoutSvgIcon name="coupon" size={20} /></span>
           <div><strong>Combiná variedades y ahorrá</strong><small style={{ color: checkoutTextSec }}>{getEscalasCompactasTexto(personalizando.escalaVolumen)}</small></div>
         </div>}
-        {unidadesPersonalizacion.length > 0 && <section className="public-menu-product-dialog__section">
-          <div className="public-menu-product-dialog__section-title" style={{ color: checkoutTextSec }}>Elegí el tamaño</div>
-          <div className="public-menu-product-dialog__options">
-            {unidadesPersonalizacion.map((u) => {
-              const activo = Number(unidadSeleccionadaPersonalizacion?.id) === Number(u.id);
-              return <button
-                key={u.id}
-                onClick={() => setUnidadTemp(u)}
-                style={{
-                  border: activo ? `1.5px solid ${T.btnBg}` : checkoutPanelBorder,
-                  borderRadius: 14,
-                  background: activo ? checkoutSelectedBg : checkoutSoftBg,
-                  color: checkoutText,
-                  cursor: "pointer",
-                }}
-                className={`public-menu-product-dialog__option${activo ? " is-active" : ""}`}
-              >
-                <span>{u.nombre}</span><strong>{formatPrice(u.precio)}</strong>
-              </button>;
-            })}
-          </div>
-        </section>}
-        {personalizando.ingredientes.length > 0 && <section className="public-menu-product-dialog__section">
-          <div className="public-menu-product-dialog__section-heading"><div><div className="public-menu-product-dialog__section-title" style={{ color: checkoutTextSec }}>Personalizá tu pedido</div><div className="public-menu-product-dialog__section-help" style={{ color: checkoutTextSec }}>{minimoPersonalizacion ? `Mínimo ${minimoPersonalizacion}` : "Elegí los ingredientes que querés"}{limitePersonalizacion ? ` · Máximo ${limitePersonalizacion} (${seleccionadosPersonalizacion}/${limitePersonalizacion})` : ""}</div></div></div>
-          {personalizando.ingredientes.map((g, i, arr) => {
-            const seleccionado = ingrTemp[g.id] !== false;
-            const limiteAlcanzado = limitePersonalizacion && seleccionadosPersonalizacion >= limitePersonalizacion;
-            const bloqueadoPorLimite = g.removable !== false && !seleccionado && limiteAlcanzado;
-            return <div key={g.id} className="public-menu-product-dialog__ingredient">
-              <div className="public-menu-product-dialog__ingredient-row">
-                <Checkbox
-                  checked={seleccionado}
-                  onChange={() => {
-                    if (g.removable === false) return;
-                    setIngrTemp((prev) => {
-                      const estabaSeleccionado = prev[g.id] !== false;
-                      if (estabaSeleccionado) return { ...prev, [g.id]: false };
-                      const seleccionadosPrev = personalizando.ingredientes.reduce((acc, x) => acc + (prev[x.id] !== false ? 1 : 0), 0);
-                      if (limitePersonalizacion && seleccionadosPrev >= limitePersonalizacion) return prev;
-                      return { ...prev, [g.id]: true };
-                    });
-                  }}
-                  label={g.nombre}
-                  muted={!seleccionado}
-                  disabled={g.removable === false || bloqueadoPorLimite}
-                  accentColor={T.btnBg}
-                  checkColor={checkoutButtonText}
-                  labelColor={checkoutText}
-                  mutedColor={checkoutTextSec}
-                  borderColor={menuAccentBorder}
-                />
-                {getIngredienteExtra(g) > 0 && <Chip c="blue" small>+ {formatPrice(getIngredienteExtra(g))}</Chip>}
-                {g.removable === false && <Chip c="amber" small>obligatorio</Chip>}
+        {(() => {
+          const tieneTamanos = unidadesPersonalizacion.length > 0;
+          const tieneIngredientes = personalizando.ingredientes.length > 0;
+          const tienePasosMultiples = tieneTamanos && tieneIngredientes;
+          const enPasoTamanos = tienePasosMultiples ? customizationStep === 1 : tieneTamanos;
+          const enPasoIngredientes = tienePasosMultiples ? customizationStep === 2 : tieneIngredientes;
+
+          return <>
+            {tienePasosMultiples && customizationStep === 1 && <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "4px 0 10px", borderBottom: `1px solid ${menuAccentBorder}`, marginBottom: 12 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <span style={{ fontSize: 11, fontWeight: 900, textTransform: "uppercase", letterSpacing: 0.5, padding: "3px 9px", borderRadius: 99, background: T.btnBg, color: checkoutButtonText }}>Paso 1 de 2</span>
+                <strong style={{ fontSize: 13, color: checkoutText }}>Elegí el tamaño</strong>
               </div>
-              {i < arr.length - 1 && <div className="public-menu-product-dialog__divider" style={{ background: menuAccentBorder }} />}
+              <span style={{ fontSize: 12, color: checkoutTextSec }}>Siguiente: Ingredientes</span>
+            </div>}
+
+            {tienePasosMultiples && customizationStep === 2 && <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "4px 0 10px", borderBottom: `1px solid ${menuAccentBorder}`, marginBottom: 12, flexWrap: "wrap" }}>
+              <button
+                type="button"
+                onClick={() => setCustomizationStep(1)}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 5,
+                  border: "none",
+                  background: "transparent",
+                  color: T.btnBg,
+                  fontSize: 13,
+                  fontWeight: 800,
+                  cursor: "pointer",
+                  padding: 0,
+                }}
+              >
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+                <span>{`Cambiar tamaño (${unidadSeleccionadaPersonalizacion?.nombre || ""})`}</span>
+              </button>
+              <span style={{ fontSize: 11, fontWeight: 900, textTransform: "uppercase", letterSpacing: 0.5, padding: "3px 9px", borderRadius: 99, background: checkoutSelectedBg, color: T.btnBg, border: `1px solid ${menuAccentBorder}` }}>Paso 2 de 2</span>
+            </div>}
+
+            {enPasoTamanos && <section className="public-menu-product-dialog__section" style={{ borderTop: tienePasosMultiples ? "none" : undefined, paddingTop: tienePasosMultiples ? 0 : undefined }}>
+              {!tienePasosMultiples && <div className="public-menu-product-dialog__section-title" style={{ color: checkoutTextSec }}>Elegí el tamaño</div>}
+              <div className="public-menu-product-dialog__options">
+                {unidadesPersonalizacion.map((u) => {
+                  const activo = Number(unidadSeleccionadaPersonalizacion?.id) === Number(u.id);
+                  return <button
+                    key={u.id}
+                    onClick={() => setUnidadTemp(u)}
+                    style={{
+                      border: activo ? `1.5px solid ${T.btnBg}` : checkoutPanelBorder,
+                      borderRadius: 14,
+                      background: activo ? checkoutSelectedBg : checkoutSoftBg,
+                      color: checkoutText,
+                      cursor: "pointer",
+                    }}
+                    className={`public-menu-product-dialog__option${activo ? " is-active" : ""}`}
+                  >
+                    <span>{u.nombre}</span><strong>{formatPrice(u.precio)}</strong>
+                  </button>;
+                })}
+              </div>
+            </section>}
+
+            {enPasoIngredientes && <section className="public-menu-product-dialog__section" style={{ borderTop: tienePasosMultiples ? "none" : undefined, paddingTop: tienePasosMultiples ? 0 : undefined }}>
+              <div className="public-menu-product-dialog__section-heading"><div><div className="public-menu-product-dialog__section-title" style={{ color: checkoutTextSec }}>Personalizá tu pedido</div><div className="public-menu-product-dialog__section-help" style={{ color: checkoutTextSec }}>{minimoPersonalizacion ? `Mínimo ${minimoPersonalizacion}` : "Elegí los ingredientes que querés"}{limitePersonalizacion ? ` · Máximo ${limitePersonalizacion} (${seleccionadosPersonalizacion}/${limitePersonalizacion})` : ""}</div></div></div>
+              {personalizando.ingredientes.map((g, i, arr) => {
+                const seleccionado = ingrTemp[g.id] !== false;
+                const limiteAlcanzado = limitePersonalizacion && seleccionadosPersonalizacion >= limitePersonalizacion;
+                const bloqueadoPorLimite = g.removable !== false && !seleccionado && limiteAlcanzado;
+                return <div key={g.id} className="public-menu-product-dialog__ingredient">
+                  <div className="public-menu-product-dialog__ingredient-row">
+                    <Checkbox
+                      checked={seleccionado}
+                      onChange={() => {
+                        if (g.removable === false) return;
+                        setIngrTemp((prev) => {
+                          const estabaSeleccionado = prev[g.id] !== false;
+                          if (estabaSeleccionado) return { ...prev, [g.id]: false };
+                          const seleccionadosPrev = personalizando.ingredientes.reduce((acc, x) => acc + (prev[x.id] !== false ? 1 : 0), 0);
+                          if (limitePersonalizacion && seleccionadosPrev >= limitePersonalizacion) return prev;
+                          return { ...prev, [g.id]: true };
+                        });
+                      }}
+                      label={g.nombre}
+                      muted={!seleccionado}
+                      disabled={g.removable === false || bloqueadoPorLimite}
+                      accentColor={T.btnBg}
+                      checkColor={checkoutButtonText}
+                      labelColor={checkoutText}
+                      mutedColor={checkoutTextSec}
+                      borderColor={menuAccentBorder}
+                    />
+                    {getIngredienteExtra(g) > 0 && <Chip c="blue" small>+ {formatPrice(getIngredienteExtra(g))}</Chip>}
+                    {g.removable === false && <Chip c="amber" small>obligatorio</Chip>}
+                  </div>
+                  {i < arr.length - 1 && <div className="public-menu-product-dialog__divider" style={{ background: menuAccentBorder }} />}
+                </div>;
+              })}
+            </section>}
+          </>;
+        })()}
+        </div>
+        {(() => {
+          const tieneTamanos = unidadesPersonalizacion.length > 0;
+          const tieneIngredientes = personalizando.ingredientes.length > 0;
+          const tienePasosMultiples = tieneTamanos && tieneIngredientes;
+
+          if (tienePasosMultiples && customizationStep === 1) {
+            return <div className="public-menu-product-dialog__footer" style={{ background: T.bgCard, borderTop: checkoutPanelBorder }}>
+              <div className="public-menu-product-dialog__footer-row">
+                <div style={{ flex: 1 }}>
+                  <CheckoutPrimaryButton surface="card" onClick={() => setCustomizationStep(2)}>
+                    {`Siguiente: Personalizar (${formatPrice(precioPersonalizacion)}) →`}
+                  </CheckoutPrimaryButton>
+                </div>
+              </div>
             </div>;
-          })}
-        </section>}
-        </div>
-        <div className="public-menu-product-dialog__footer" style={{ background: T.bgCard, borderTop: checkoutPanelBorder }}>
-          {minimoPersonalizacion && seleccionadosPersonalizacion < minimoPersonalizacion && <div style={{ fontSize: 12, color: "var(--color-text-danger)", marginBottom: 8 }}>Debes seleccionar al menos {minimoPersonalizacion} ingredientes.</div>}
-          <div className="public-menu-product-dialog__footer-row">
-            <div className="public-menu-product-dialog__quantity" style={{ border: checkoutPanelBorder, background: checkoutSoftBg }}>
-              <button onClick={() => setQtyTemp((q) => Math.max(1, q - 1))} style={{ width: 40, height: 44, background: "transparent", border: "none", cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center", color: checkoutText }}>-</button>
-              <span style={{ minWidth: 34, textAlign: "center", fontWeight: 800, fontSize: 15, color: checkoutText }}>{qtyTemp}</span>
-              <button onClick={() => setQtyTemp((q) => q + 1)} style={{ width: 40, height: 44, background: "transparent", border: "none", cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center", color: checkoutText }}>+</button>
+          }
+
+          return <div className="public-menu-product-dialog__footer" style={{ background: T.bgCard, borderTop: checkoutPanelBorder }}>
+            {minimoPersonalizacion && seleccionadosPersonalizacion < minimoPersonalizacion && <div style={{ fontSize: 12, color: "var(--color-text-danger)", marginBottom: 8 }}>Debes seleccionar al menos {minimoPersonalizacion} ingredientes.</div>}
+            <div className="public-menu-product-dialog__footer-row">
+              <div className="public-menu-product-dialog__quantity" style={{ border: checkoutPanelBorder, background: checkoutSoftBg }}>
+                <button onClick={() => setQtyTemp((q) => Math.max(1, q - 1))} style={{ width: 40, height: 44, background: "transparent", border: "none", cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center", color: checkoutText }}>-</button>
+                <span style={{ minWidth: 34, textAlign: "center", fontWeight: 800, fontSize: 15, color: checkoutText }}>{qtyTemp}</span>
+                <button onClick={() => setQtyTemp((q) => q + 1)} style={{ width: 40, height: 44, background: "transparent", border: "none", cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center", color: checkoutText }}>+</button>
+              </div>
+              <div style={{ flex: 1 }}><CheckoutPrimaryButton surface="card" disabled={Boolean(minimoPersonalizacion && seleccionadosPersonalizacion < minimoPersonalizacion)} onClick={() => agregarAlCarrito(personalizando, personalizando.ingredientes.length > 0 ? ingrTemp : personalizando.ingredientes.reduce((a, g) => ({ ...a, [g.id]: true }), {}))}>{textoBotonAgregarPersonalizacion}</CheckoutPrimaryButton></div>
             </div>
-            <div style={{ flex: 1 }}><CheckoutPrimaryButton surface="card" disabled={Boolean(minimoPersonalizacion && seleccionadosPersonalizacion < minimoPersonalizacion)} onClick={() => agregarAlCarrito(personalizando, personalizando.ingredientes.length > 0 ? ingrTemp : personalizando.ingredientes.reduce((a, g) => ({ ...a, [g.id]: true }), {}))}>{textoBotonAgregarPersonalizacion}</CheckoutPrimaryButton></div>
-          </div>
-        </div>
+          </div>;
+        })()}
       </div>
     </div>}
     <header className="public-menu-hero" style={{ background: heroBackground, backgroundSize: "cover", backgroundPosition: "center", "--menu-hero-height": `${Math.min(heroMinHeight, 150)}px` }}>
