@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { commerceLocation } from '../lib/commerceTime';
+import CommerceLocationFields from './CommerceLocationFields';
 
 const STEP_DEFINITIONS = [
   { id: "local", eyebrow: "Tu comercio", title: "Contanos lo esencial", description: "Estos datos ayudan a que tus clientes te reconozcan y puedan contactarte." },
@@ -38,6 +40,7 @@ function createDraft(comercio) {
   return {
     nombre: String(comercio?.nombre || ""),
     descripcion: String(comercio?.descripcion || ""),
+    ...commerceLocation(contacto),
     telefono: String(contacto.telefono || ""),
     direccion: String(contacto.direccion || ""),
     orderMode: contacto.gestionPedidos === "whatsapp" ? "whatsapp" : "app",
@@ -203,7 +206,7 @@ export default function MerchantSetupWizard({ open, comercio, mandatory = false,
         ...comercio,
         nombre: draft.nombre.trim(),
         descripcion: draft.descripcion.trim(),
-        contacto: { ...contacto, telefono: draft.telefono.trim(), direccion: draft.direccion.trim() },
+        contacto: { ...contacto, ...commerceLocation(draft), ...(draft.moneda ? { moneda: draft.moneda } : {}), telefono: draft.telefono.trim(), direccion: draft.direccion.trim() },
       };
     }
     if (current.id === "pedidos") {
@@ -320,6 +323,7 @@ export default function MerchantSetupWizard({ open, comercio, mandatory = false,
             </div>
           </div>}
 
+          {current.id === "local" && <CommerceLocationFields value={draft} onChange={location => setDraft(d => ({ ...d, ...location }))} />}
           {current.id === "pedidos" && <div className="merchant-setup-choice-grid">
             <ChoiceCard active={draft.orderMode === "app"} onClick={() => update("orderMode", "app")} icon="app" title="Desde PedidoSimple" detail="Recibís pedidos en el panel, con estados, historial, reportes y seguimiento." />
             <ChoiceCard active={draft.orderMode === "whatsapp"} onClick={() => update("orderMode", "whatsapp")} icon="whatsapp" title="Por WhatsApp" detail="El cliente arma el pedido y abre un mensaje listo para enviarte." />

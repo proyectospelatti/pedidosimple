@@ -29,7 +29,7 @@ async function loginAsComercio(page) {
   await expect(page.getByText(COMERCIO).first()).toBeVisible({ timeout: 8000 })
   await completeMerchantSetupIfVisible(page)
   await page.getByRole('button', { name: 'Menú', exact: true }).click()
-  await expect(page.getByRole('button', { name: /Guardado automáticamente|Guardando/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Guardado automáticamente|Guardando|Guardado en este dispositivo/ })).toBeVisible()
 }
 
 async function selectOrCreateCategoria(page, cat) {

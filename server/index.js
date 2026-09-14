@@ -1,4 +1,6 @@
 import fs from "node:fs";
+import { commerceZone } from '../src/lib/commerceTime.js';
+import { isAbiertoAhora } from '../src/lib/itemAvailability.js';
 import path from "node:path";
 import crypto from "node:crypto";
 import express from "express";
@@ -302,7 +304,6 @@ const DIAS_RANGO = {
   "fines de semana": [6, 0],
   "todos los dias": [0, 1, 2, 3, 4, 5, 6],
 };
-const COMERCIO_TIME_ZONE = "America/Argentina/Buenos_Aires";
 
 function sanitizeHorarios(horarios) {
   if (!Array.isArray(horarios)) return [];
@@ -331,49 +332,7 @@ function isMinutesWithinRange(mins, open, close) {
   return close < open ? mins >= open || mins < close : mins >= open && mins < close;
 }
 
-function getZonedDayAndMinutes(now = new Date()) {
-  try {
-    const parts = new Intl.DateTimeFormat("en-US", {
-      timeZone: COMERCIO_TIME_ZONE,
-      weekday: "short",
-      hour: "2-digit",
-      minute: "2-digit",
-      hourCycle: "h23",
-    }).formatToParts(now);
-    const get = (type) => parts.find((part) => part.type === type)?.value || "";
-    const weekdayMap = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
-    const dow = weekdayMap[get("weekday")] ?? now.getDay();
-    const hour = Number(get("hour"));
-    const minute = Number(get("minute"));
-    if (Number.isFinite(hour) && Number.isFinite(minute)) return { dow, mins: hour * 60 + minute };
-  } catch {
-    // Fall back to the server timezone if Intl timezone data is unavailable.
-  }
-  return { dow: now.getDay(), mins: now.getHours() * 60 + now.getMinutes() };
-}
 
-function getHorarioHoy(horarios, now = new Date()) {
-  const { dow, mins } = getZonedDayAndMinutes(now);
-  const dayLabel = DIAS_SEMANA[dow];
-  const candidates = [];
-  for (const horario of sanitizeHorarios(horarios)) {
-    const dia = normalizeText(horario.dia);
-    if (!dia) continue;
-    const aplica = dia === dayLabel || DIAS_RANGO[dia]?.includes(dow) || dia.includes(dayLabel);
-    if (!aplica) continue;
-    const parsed = parseHorario(horario.hora);
-    if (parsed) candidates.push(parsed);
-  }
-  if (candidates.length === 0) return null;
-  return candidates.find((parsed) => isMinutesWithinRange(mins, parsed.open, parsed.close)) || candidates[0];
-}
-
-function isAbiertoAhora(horarios, now = new Date()) {
-  const parsed = getHorarioHoy(horarios, now);
-  if (!parsed) return false;
-  const { mins } = getZonedDayAndMinutes(now);
-  return isMinutesWithinRange(mins, parsed.open, parsed.close);
-}
 
 function isRetiroTipo(value) {
   return normalizeText(value).includes("retiro");
@@ -730,7 +689,7 @@ function sanitizePedidoItemsForPersist(items = [], comercio = null, options = {}
       throw new Error(`El item "${menuItem.nombre}" no esta disponible en el menu online.`);
     }
     const itemHorarios = sanitizeHorarios(menuItem?.horarios);
-    if (!allowManualItems && itemHorarios.length > 0 && !isAbiertoAhora(itemHorarios)) {
+    if (!allowManualItems && itemHorarios.length > 0 && !isAbiertoAhora(itemHorarios, new Date(), commerceZone(comercio))) {
       throw new Error(`El item "${menuItem.nombre}" no esta disponible en este horario.`);
     }
     const qty = Math.max(1, Math.floor(toNumber(rawItem?.qty, 1)));
@@ -906,7 +865,7 @@ async function sanitizePedidoPayloadForPersist(payload = {}, comercio = null) {
   const forzarCierre = Boolean(comercio?.forzarCierre);
   const forzarApertura = Boolean(comercio?.forzarApertura);
   const forzarAperturaModo = getForzarAperturaModo(comercio);
-  const comercioAbierto = !forzarCierre && (forzarApertura || horariosComercio.length === 0 || isAbiertoAhora(horariosComercio));
+  const comercioAbierto = !forzarCierre && (forzarApertura || horariosComercio.length === 0 || isAbiertoAhora(horariosComercio, new Date(), commerceZone(comercio)));
   if (!isManualPanelPedido && !comercioAbierto) {
     throw new Error("El comercio esta cerrado en este momento.");
   }
@@ -934,7 +893,7 @@ async function sanitizePedidoPayloadForPersist(payload = {}, comercio = null) {
     throw new Error("El delivery no esta disponible en este momento.");
   }
   const horariosEnvio = sanitizeHorarios(envioConfig?.horarios);
-  if (!isManualPanelPedido && !forzarApertura && horariosEnvio.length > 0 && !isAbiertoAhora(horariosEnvio)) {
+  if (!isManualPanelPedido && !forzarApertura && horariosEnvio.length > 0 && !isAbiertoAhora(horariosEnvio, new Date(), commerceZone(comercio))) {
     throw new Error("El tipo de envio seleccionado no esta disponible en este horario.");
   }
   const envio = {
@@ -3054,6 +3013,9 @@ const COMERCIO_PATCH_FIELDS = new Set([
   "colorBordeBtn",
 ]);
 const COMERCIO_CONTACTO_PATCH_FIELDS = new Set([
+  "pais",
+  "zonaHoraria",
+  "moneda",
   "instagram",
   "telefono",
   "direccion",

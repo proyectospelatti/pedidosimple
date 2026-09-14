@@ -1,4 +1,6 @@
-﻿import crypto from "node:crypto";
+import crypto from "node:crypto";
+
+import { commerceLocation } from '../../src/lib/commerceTime.js';
 
 export function toNumber(value, fallback = 0) {
   const parsed = Number(value);
@@ -126,6 +128,8 @@ export function normalizeComercioContacto(contacto) {
   const transferencia = base.transferencia || {};
   const recargoTransferencia = Number(transferencia.recargoPorcentaje || 0);
   return {
+    ...commerceLocation(base),
+    moneda: String(base.moneda || "").trim(),
     instagram: String(base.instagram || ""),
     telefono: String(base.telefono || ""),
     direccion: String(base.direccion || "").trim(),

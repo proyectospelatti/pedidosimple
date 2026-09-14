@@ -29,6 +29,9 @@ jobs:
       - name: Validate backend syntax
         run: node --check server/index.js
 
+      - name: Validate commerce schedules, currency and save states
+        run: node --test tests/commerce-time.test.js tests/commerce-save.test.js tests/commerce-currency.test.js
+
       - name: Install Gestor de mesas dependencies
         run: npm ci
         working-directory: Gestor de mesas

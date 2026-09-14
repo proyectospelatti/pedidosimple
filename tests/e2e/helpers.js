@@ -17,7 +17,7 @@ const PIZZERIA = {
 }
 
 async function activarModoEdicion(page) {
-  await expect(page.getByRole('button', { name: /Guardado automáticamente|Guardando/ })).toBeVisible({ timeout: 10000 })
+  await expect(page.getByRole('button', { name: /Guardado automáticamente|Guardando|Guardado en este dispositivo/ })).toBeVisible({ timeout: 10000 })
 }
 
 export async function completeMerchantSetupIfVisible(page) {

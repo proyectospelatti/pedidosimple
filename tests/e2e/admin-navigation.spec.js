@@ -22,7 +22,7 @@ test('superadmin puede navegar admin y cerrar sesion', async ({ page }) => {
   await expect(page.getByRole('navigation', { name: 'Secciones de configuración' })).toBeVisible()
 
   await page.getByRole('button', { name: /Perfil del comercio/ }).first().click()
-  await expect(page.getByRole('button', { name: 'Guardado automáticamente' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Guardado automáticamente|Guardado en este dispositivo/ })).toBeVisible()
 
   await page.getByRole('button', { name: 'Más', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Salir', exact: true }).click()

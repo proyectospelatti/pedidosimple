@@ -34,7 +34,12 @@ test('la guía inicial simplifica la configuración y se adapta al celular', asy
   expect(wizardBox.width).toBeLessThanOrEqual(390)
   await expect(wizard.getByRole('button', { name: 'Guardar y continuar' })).toBeVisible()
   await wizard.getByLabel('WhatsApp o teléfono').fill('1123456789')
+  await expect(wizard.getByLabel('País del comercio')).toHaveValue('AR')
+  await wizard.getByLabel('País del comercio').selectOption('EC')
+  await wizard.getByLabel('Zona horaria / región').selectOption('Pacific/Galapagos')
   await wizard.getByRole('button', { name: 'Guardar y continuar' }).click()
+  const savedLocation = await page.evaluate(() => JSON.parse(localStorage.getItem('delivery_admin_comercios_cache_v2') || '[]').find(c => c.contacto?.zonaHoraria === 'Pacific/Galapagos')?.contacto)
+  expect(savedLocation?.pais).toBe('EC')
 
   const ordersStep = page.getByRole('dialog', { name: /gestionar tus pedidos/i })
   await ordersStep.getByRole('button', { name: 'Guardar y continuar' }).click()
@@ -64,7 +69,7 @@ test('la guía inicial simplifica la configuración y se adapta al celular', asy
   await finishStep.getByRole('button', { name: 'Entrar a mi comercio' }).click()
 
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Guardado automáticamente' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Guardado automáticamente|Guardado en este dispositivo/ })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Guía paso a paso' })).toHaveCount(0)
   await page.reload()
   await expect(page.getByRole('dialog', { name: /Configuración inicial/i })).toHaveCount(0)

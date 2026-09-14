@@ -1,3 +1,4 @@
+import { commerceZone, zonedClock } from './commerceTime.js';
 const DIAS = ["domingo", "lunes", "martes", "miercoles", "jueves", "viernes", "sabado"];
 
 const DIAS_RANGO = {
@@ -55,36 +56,36 @@ function isMinutesWithinRange(mins, open, close) {
   return close < open ? mins >= open || mins < close : mins >= open && mins < close;
 }
 
-function getHorarioHoy(horarios, now = new Date()) {
-  const dow = now.getDay();
-  const dayLabel = DIAS[dow];
-  const mins = now.getHours() * 60 + now.getMinutes();
+export function getScheduleToday(horarios, now = new Date(), timeZone = commerceZone()) {
+  const { dow, mins } = zonedClock(now, timeZone);
   const candidatas = [];
   for (const horario of sanitizeHorarios(horarios)) {
     const dia = normalizeText(horario.dia);
     if (!dia) continue;
-    const aplica = dia === dayLabel || DIAS_RANGO[dia]?.includes(dow) || dia.includes(dayLabel);
-    if (!aplica) continue;
     const parsed = parseHorario(horario.hora);
     if (!parsed) continue;
-    candidatas.push(parsed);
+    const applies = day => dia === DIAS[day] || DIAS_RANGO[dia]?.includes(day) || dia.includes(DIAS[day]);
+    if (applies(dow)) candidatas.push({ franja: horario, parsed: { open: parsed.open, close: parsed.close < parsed.open ? 1440 : parsed.close } });
+    if (parsed.close < parsed.open && parsed.close > 0 && applies((dow + 6) % 7)) {
+      candidatas.push({ franja: horario, parsed: { open: 0, close: parsed.close }, fromPreviousDay: true });
+    }
   }
   if (candidatas.length === 0) return null;
-  return candidatas.find((parsed) => isMinutesWithinRange(mins, parsed.open, parsed.close)) || candidatas[0];
+  const selected = candidatas.find(({ parsed }) => isMinutesWithinRange(mins, parsed.open, parsed.close)) || candidatas[0];
+  return { ...selected, franjas: candidatas.map(c => c.franja), parsedFranjas: candidatas.map(c => c.parsed) };
 }
 
-export function isAbiertoAhora(horarios, now = new Date()) {
-  const parsed = getHorarioHoy(horarios, now);
-  if (!parsed) return false;
-  const mins = now.getHours() * 60 + now.getMinutes();
-  const { open, close } = parsed;
-  return isMinutesWithinRange(mins, open, close);
+export function isAbiertoAhora(horarios, now = new Date(), timeZone = commerceZone()) {
+  const today = getScheduleToday(horarios, now, timeZone);
+  if (!today) return false;
+  const { mins } = zonedClock(now, timeZone);
+  return today.parsedFranjas.some(({ open, close }) => isMinutesWithinRange(mins, open, close));
 }
 
-export function isMenuItemAvailableNow(item, { requireOnline = false, now = new Date() } = {}) {
+export function isMenuItemAvailableNow(item, { requireOnline = false, now = new Date(), timeZone = commerceZone() } = {}) {
   if (item?.on === false) return false;
   if (requireOnline && item?.disponibleEnApp === false) return false;
   const horarios = sanitizeHorarios(item?.horarios);
   if (horarios.length === 0) return true;
-  return isAbiertoAhora(horarios, now);
+  return isAbiertoAhora(horarios, now, timeZone);
 }

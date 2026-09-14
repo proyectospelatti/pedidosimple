@@ -23,7 +23,7 @@ test('panel del comerciante prioriza operación y agrupa su configuración', asy
   await page.getByRole('button', { name: 'Menú', exact: true }).click()
   await expect(page.getByText('Menú y productos')).toBeVisible()
 
-  await expect(page.getByRole('button', { name: 'Guardado automáticamente' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Guardado automáticamente|Guardado en este dispositivo/ })).toBeVisible()
   await expect(page.getByRole('button', { name: /Producto activo\. Cambiar a producto pausado/ }).first()).toBeVisible()
   await expect(page.getByRole('button', { name: /Visible en menú\. Cambiar a oculto del menú/ }).first()).toBeVisible()
   await expect(page.getByRole('button', { name: /Con delivery\. Cambiar a sin delivery/ }).first()).toBeVisible()

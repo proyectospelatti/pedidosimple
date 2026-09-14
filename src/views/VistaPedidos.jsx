@@ -7,6 +7,8 @@ import {
 } from "../ui/designSystem";
 import { STATUS, SOCIAL } from "../ui/colors";
 import { isMenuItemAvailableNow } from "../lib/itemAvailability";
+import { commerceZone, commerceDateKey, commerceDateTime } from '../lib/commerceTime';
+import { formatCommercePrice, commerceCurrency } from '../lib/commerceCurrency';
 
 /** Escala compartida: controles compactos y todas las cajas principales a 14 px. */
 const R = "8px";
@@ -181,6 +183,7 @@ function SkeletonCard() {
 export default function VistaPedidos({
   comercioId,
   comercioNombre,
+  comercioLocation = {},
   comercioTicketAnchoMm = 80,
   comercioTicket = {},
   pedidoDemoradoHabilitado = false,
@@ -309,20 +312,19 @@ export default function VistaPedidos({
     }
   }
   const getTodayDateKey = () => {
-    const now = new Date();
-    const y = now.getFullYear();
-    const m = String(now.getMonth() + 1).padStart(2, "0");
-    const d = String(now.getDate()).padStart(2, "0");
-    return `${y}-${m}-${d}`;
+    return commerceDateKey(new Date(), comercioLocation);
   };
   const [historialDesde, setHistorialDesde] = useState(getTodayDateKey);
   const [historialHasta, setHistorialHasta] = useState(getTodayDateKey);
   const ESTADOS = estados || [];
   const { Avatar, Btn, Chip, Divider, Modal, notify, askConfirm } = ui;
-  const { timeAgo, getPagoEstadoInfo, getWhatsAppUrl, normalizeText, parsePositiveInt } = utils;
+  const { timeAgo, getPagoEstadoInfo, normalizeText, parsePositiveInt } = utils;
+  const getWhatsAppUrl = (phone, message) => utils.getWhatsAppUrl(phone, message, comercioLocation);
+  const currency = commerceCurrency(comercioLocation);
+  const formatPrice = (value, options = {}) => formatCommercePrice(value, comercioLocation, options);
   const menuActivos = useMemo(
-    () => (Array.isArray(comercioMenu) ? comercioMenu : []).filter((i) => isMenuItemAvailableNow(i, { requireOnline: false })),
-    [comercioMenu],
+    () => (Array.isArray(comercioMenu) ? comercioMenu : []).filter((i) => isMenuItemAvailableNow(i, { requireOnline: false, timeZone: commerceZone(comercioLocation) })),
+    [comercioMenu, comercioLocation.pais, comercioLocation.zonaHoraria],
   );
   const enviosActivos = useMemo(
     () => (Array.isArray(comercioEnvios) ? comercioEnvios : []).filter((e) => e?.on !== false),
@@ -389,7 +391,7 @@ export default function VistaPedidos({
     if (!base) return "";
     const fecha = new Date(base);
     if (Number.isNaN(fecha.getTime())) return "";
-    return fecha.toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" });
+    return commerceDateTime(fecha, comercioLocation);
   };
   const isTransferenciaPago = (pago) => displayValue(pago?.metodo, "").toLowerCase().includes("transfer");
   const transferenciaComprobanteValidado = (pago) => {
@@ -415,12 +417,7 @@ export default function VistaPedidos({
   };
 
   const toDateKey = (value) => {
-    const d = new Date(value);
-    if (Number.isNaN(d.getTime())) return "";
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, "0");
-    const day = String(d.getDate()).padStart(2, "0");
-    return `${y}-${m}-${day}`;
+    return commerceDateKey(value, comercioLocation);
   };
   const normalizeDateRange = (desde, hasta) => {
     if (!desde || !hasta) return { desde: "", hasta: "" };
@@ -594,14 +591,8 @@ export default function VistaPedidos({
   };
 
   const pedidosHoy = useMemo(() => misPedidos.filter((p) => {
-    const fecha = new Date(p.hora);
-    const hoy = new Date();
-    return (
-      fecha.getFullYear() === hoy.getFullYear() &&
-      fecha.getMonth() === hoy.getMonth() &&
-      fecha.getDate() === hoy.getDate()
-    );
-  }), [misPedidos]);
+    return toDateKey(p.hora) === getTodayDateKey();
+  }), [misPedidos, comercioLocation.pais, comercioLocation.zonaHoraria]);
   const nuevosHoy = pedidosHoy.filter((p) => p.estado === "pendiente").length;
   const enCursoHoy = pedidosHoy.filter((p) => p.estado === "preparado" || p.estado === "listo").length;
   const enCaminoHoy = pedidosHoy.filter((p) => p.estado === "en_camino").length;
@@ -637,7 +628,7 @@ export default function VistaPedidos({
     return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
   };
   const detalleCalificacion = normalizePedidoCalificacion(detalle?.calificacion);
-  const formatManualMoney = (value) => Number(value || 0).toLocaleString("es-AR");
+  const formatManualMoney = (value) => formatCommercePrice(value, comercioLocation, { withoutSymbol: true });
   const roundManualMoney = (value) => Math.round(Number(value || 0));
   const normalizeTextSafe = (value) => {
     if (typeof normalizeText === "function") return normalizeText(value);
@@ -1438,7 +1429,7 @@ export default function VistaPedidos({
               </div>
               <Btn small danger full={isMobile} onClick={() => removePedidoEditItem(item._editKey)}>Quitar</Btn>
             </div>
-            <div style={{ display: "flex", justifyContent: "space-between", gap: 10, color: "var(--color-text-secondary)", fontSize: 12 }}><span>{Array.isArray(item.ingredientes) && item.ingredientes.length ? `${item.ingredientes.length} ingredientes seleccionados` : "Sin personalización"}</span><strong style={{ color: "var(--color-text-primary)", whiteSpace: "nowrap" }}>$ {(Number(item.precio || 0) * Number(item.qty || 0)).toLocaleString("es-AR")}</strong></div>
+            <div style={{ display: "flex", justifyContent: "space-between", gap: 10, color: "var(--color-text-secondary)", fontSize: 12 }}><span>{Array.isArray(item.ingredientes) && item.ingredientes.length ? `${item.ingredientes.length} ingredientes seleccionados` : "Sin personalización"}</span><strong style={{ color: "var(--color-text-primary)", whiteSpace: "nowrap" }}>{formatPrice(Number(item.precio || 0) * Number(item.qty || 0))}</strong></div>
           </article>)}
         </section>
         </div>
@@ -1494,23 +1485,23 @@ export default function VistaPedidos({
                   <span style={{ display: "block", fontSize: 13, fontWeight: 750, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{displayValue(menuItem.nombre, "Producto")}</span>
                   <span style={{ display: "block", marginTop: 2, fontSize: 11, color: "var(--color-text-secondary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{displayValue(menuItem.cat, "Sin categoría")}{units.length > 1 ? ` · ${units.length} variantes` : ""}</span>
                 </span>
-                <strong style={{ fontSize: 12, whiteSpace: "nowrap" }}>{price > 0 ? `$ ${Number(price).toLocaleString("es-AR")}` : "Sin precio"}</strong>
+                <strong style={{ fontSize: 12, whiteSpace: "nowrap" }}>{price > 0 ? formatPrice(price) : "Sin precio"}</strong>
               </button>;
             })}
             {catalogResults.length === 0 && <div style={{ gridColumn: "1 / -1", padding: 18, border: "1px dashed var(--color-border-secondary)", borderRadius: R, textAlign: "center", color: "var(--color-text-secondary)", fontSize: 13 }}>No encontramos productos con esa búsqueda.</div>}
           </div>
 
           {selectedCatalogItem && <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 8, alignItems: "end", paddingTop: 2 }}>
-            {selectedCatalogUnits.length > 1 ? <label style={{ display: "grid", gap: 5 }}><span style={{ fontSize: 11, color: "var(--color-text-secondary)", fontWeight: 700 }}>Variante</span><select aria-label="Variante del producto seleccionado" value={pedidoEditor.addUnidadId || ""} onChange={(event) => setPedidoEditor((current) => current ? { ...current, addUnidadId: event.target.value } : current)} style={fieldStyle}>{selectedCatalogUnits.map((unidad) => <option key={unidad.id} value={unidad.id}>{unidad.nombre} · $ {Number(unidad.precio || 0).toLocaleString("es-AR")}</option>)}</select></label> : <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Seleccionado: <strong style={{ color: "var(--color-text-primary)" }}>{displayValue(selectedCatalogItem.nombre, "Producto")}</strong></div>}
+            {selectedCatalogUnits.length > 1 ? <label style={{ display: "grid", gap: 5 }}><span style={{ fontSize: 11, color: "var(--color-text-secondary)", fontWeight: 700 }}>Variante</span><select aria-label="Variante del producto seleccionado" value={pedidoEditor.addUnidadId || ""} onChange={(event) => setPedidoEditor((current) => current ? { ...current, addUnidadId: event.target.value } : current)} style={fieldStyle}>{selectedCatalogUnits.map((unidad) => <option key={unidad.id} value={unidad.id}>{unidad.nombre} · {formatPrice(unidad.precio || 0)}</option>)}</select></label> : <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Seleccionado: <strong style={{ color: "var(--color-text-primary)" }}>{displayValue(selectedCatalogItem.nombre, "Producto")}</strong></div>}
             <Btn primary full onClick={addPedidoEditItem}>{replaceTarget ? "Confirmar reemplazo" : "Agregar al pedido"}</Btn>
           </div>}
         </section>
 
         <section style={{ display: "grid", gap: 7, padding: 13, borderRadius: R, border: "1px solid var(--color-border-secondary)", background: "var(--color-background-primary)", fontSize: 13 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span style={{ color: "var(--color-text-secondary)" }}>Productos</span><span>$ {subtotalSinPromociones.toLocaleString("es-AR")}</span></div>
-          {descuentoCombos > 0 && <div style={{ display: "flex", justifyContent: "space-between", gap: 12, color: "#17744C", fontWeight: 700 }}><span>Promoción por combo aplicada</span><span>− $ {descuentoCombos.toLocaleString("es-AR")}</span></div>}
-          {Number(adjustment || 0) !== 0 && <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span style={{ color: "var(--color-text-secondary)" }}>{adjustment > 0 ? "Envío y otros cargos" : "Descuentos y ajustes"}</span><span>{adjustment > 0 ? "+ " : "− "}$ {Math.abs(adjustment).toLocaleString("es-AR")}</span></div>}
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, paddingTop: 9, borderTop: "1px solid var(--color-border-tertiary)" }}><strong>Total actualizado</strong><strong style={{ fontSize: 20 }}>$ {total.toLocaleString("es-AR")}</strong></div>
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span style={{ color: "var(--color-text-secondary)" }}>Productos</span><span>{formatPrice(subtotalSinPromociones)}</span></div>
+          {descuentoCombos > 0 && <div style={{ display: "flex", justifyContent: "space-between", gap: 12, color: "#17744C", fontWeight: 700 }}><span>Promoción por combo aplicada</span><span>− {formatPrice(descuentoCombos)}</span></div>}
+          {Number(adjustment || 0) !== 0 && <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span style={{ color: "var(--color-text-secondary)" }}>{adjustment > 0 ? "Envío y otros cargos" : "Descuentos y ajustes"}</span><span>{adjustment > 0 ? "+ " : "− "}{formatPrice(Math.abs(adjustment))}</span></div>}
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, paddingTop: 9, borderTop: "1px solid var(--color-border-tertiary)" }}><strong>Total actualizado</strong><strong style={{ fontSize: 20 }}>{formatPrice(total)}</strong></div>
         </section>
 
         <div style={{ position: isMobile ? "sticky" : "static", bottom: 0, zIndex: 2, display: "grid", gridTemplateColumns: isMobile ? "1fr" : "auto minmax(180px, 1fr)", gap: 8, padding: isMobile ? "10px 0 calc(4px + env(safe-area-inset-bottom))" : 0, background: "var(--color-background-primary)", boxShadow: isMobile ? "0 -8px 18px rgba(15,23,42,.08)" : "none" }}>
@@ -2267,7 +2258,7 @@ export default function VistaPedidos({
       <tr>
         <td>${esc(item.label)}</td>
         <td style="text-align:center">${item.cantidad}</td>
-        <td style="text-align:right;font-weight:700">$ ${item.monto.toLocaleString("es-AR")}</td>
+        <td style="text-align:right;font-weight:700">${fmtPrice(item.monto)}</td>
       </tr>`).join("");
     const pedidoRows = informePedidos.map((p) => {
       const estado = isRejected(p) ? "Rechazado" : (ESTADOS.find((e) => e.id === p.estado)?.label || p.estado);
@@ -2278,7 +2269,7 @@ export default function VistaPedidos({
         <td>#${String(p.id).padStart(4, "0")}</td>
         <td>${esc(p.cliente?.nombre || "-")}</td>
         <td>${esc(items)}</td>
-        <td style="text-align:right${isRejected(p) ? ";color:#aaa;text-decoration:line-through" : ""}">${isRejected(p) ? "—" : `$ ${Number(p.total || 0).toLocaleString("es-AR")}`}</td>
+        <td style="text-align:right${isRejected(p) ? ";color:#aaa;text-decoration:line-through" : ""}">${isRejected(p) ? "—" : fmtPrice(p.total || 0)}</td>
         <td>${isRejected(p) ? "—" : esc(p.pago?.metodo || "-")}</td>
         <td style="color:${isRejected(p) ? "#E24B4A" : "inherit"}">${esc(estado)}</td>
         <td style="text-align:center">${esc(fechaPedido || "-")}</td>
@@ -2321,8 +2312,8 @@ export default function VistaPedidos({
 
   <div class="hero">
     <div>
-      <div class="amount">$ ${informeMontoFacturado.toLocaleString("es-AR")}</div>
-      <div class="lbl">Facturado en ${informeCantidadFacturados} pedido${informeCantidadFacturados === 1 ? "" : "s"} — Ticket promedio $ ${informeTicketPromedio.toLocaleString("es-AR")}</div>
+      <div class="amount">${fmtPrice(informeMontoFacturado)}</div>
+      <div class="lbl">Facturado en ${informeCantidadFacturados} pedido${informeCantidadFacturados === 1 ? "" : "s"} — Ticket promedio ${fmtPrice(informeTicketPromedio)}</div>
     </div>
     <div style="text-align:right;font-size:12px;color:#555">
       <div>Entregados: <strong>${informeEntregados}</strong></div>
@@ -2354,7 +2345,7 @@ export default function VistaPedidos({
     </table>
   </div>
 
-  <div class="foot">Generado por Gestor de Pedidos — ${new Date().toLocaleString("es-AR")}</div>
+  <div class="foot">Generado por Gestor de Pedidos — ${commerceDateTime(new Date(), comercioLocation)}</div>
 </body>
 </html>`);
     win.document.close();
@@ -2398,9 +2389,9 @@ export default function VistaPedidos({
       return;
     }
 
-    const fecha = new Date(pedido.hora).toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" });
+    const fecha = commerceDateTime(pedido.hora, comercioLocation);
     const tsEntrega = pedido.deliveryAt || (pedido.estado === "entregado" ? pedido.updatedAt : null);
-    const horaEntrega = tsEntrega ? new Date(tsEntrega).toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" }) : null;
+    const horaEntrega = tsEntrega ? commerceDateTime(tsEntrega, comercioLocation) : null;
     const itemsAgrupados = Array.from((pedido.items || []).reduce((acc, it) => {
       const qty = Math.max(0, Number(it?.qty || 0));
       if (qty <= 0) return acc;
@@ -2436,8 +2427,8 @@ export default function VistaPedidos({
       const ingredientesQuitadosResumen = String(it?._ingredientesQuitadosResumen || "");
       return `
         <div class="item">
-          <div class="row strong"><span>${esc(it.nombre)} x${esc(it.qty)}</span><span>$ ${fmtMoney(subtotal)}</span></div>
-          ${Number(it.qty || 0) > 1 ? `<div class="row muted"><span>Unitario</span><span>$ ${fmtMoney(it.precio)}</span></div>` : ""}
+          <div class="row strong"><span>${esc(it.nombre)} x${esc(it.qty)}</span><span>${fmtPrice(subtotal)}</span></div>
+          ${Number(it.qty || 0) > 1 ? `<div class="row muted"><span>Unitario</span><span>${fmtPrice(it.precio)}</span></div>` : ""}
           ${ingredientesResumen ? `<div class="ing">${esc(ingredientesResumen)}</div>` : ""}
           ${ingredientesQuitadosResumen ? `<div class="ing">Sin: ${esc(ingredientesQuitadosResumen)}</div>` : ""}
         </div>
@@ -2487,12 +2478,12 @@ export default function VistaPedidos({
     ${itemsHtml}
     <div class="sep"></div>
     <div class="row"><span>Envio</span><span>${esc(pedido.envio?.tipo || "-")}</span></div>
-    <div class="row"><span>Costo envio</span><span>${pedido.envio?.costo === 0 ? "Gratis" : `$ ${fmtMoney(pedido.envio?.costo)}`}</span></div>
+    <div class="row"><span>Costo envio</span><span>${pedido.envio?.costo === 0 ? "Gratis" : fmtPrice(pedido.envio?.costo)}</span></div>
     <div class="row"><span>Pago</span><span>${esc(pedido.pago?.metodo || "-")}</span></div>
-    ${Number(pedido.pago?.montoCon) > 0 ? `<div class="row"><span>Paga con</span><span>$ ${fmtMoney(pedido.pago?.montoCon)}</span></div>` : ""}
-    ${Number(pedido.pago?.cambio) > 0 ? `<div class="row"><span>Cambio</span><span>$ ${fmtMoney(pedido.pago?.cambio)}</span></div>` : ""}
+    ${Number(pedido.pago?.montoCon) > 0 ? `<div class="row"><span>Paga con</span><span>${fmtPrice(pedido.pago?.montoCon)}</span></div>` : ""}
+    ${Number(pedido.pago?.cambio) > 0 ? `<div class="row"><span>Cambio</span><span>${fmtPrice(pedido.pago?.cambio)}</span></div>` : ""}
     <div class="sep"></div>
-    <div class="row total"><span>Total</span><span>$ ${fmtMoney(pedido.total)}</span></div>
+    <div class="row total"><span>Total</span><span>${fmtPrice(pedido.total)}</span></div>
     ${horaEntrega ? `<div class="sep"></div><div class="row"><span class="strong">Entregado</span><span>${esc(horaEntrega)}</span></div>` : ""}
     <div class="foot">${esc(ticketFooter)}</div>
   </body>
@@ -2727,7 +2718,7 @@ export default function VistaPedidos({
               {totalItemsCount} item{totalItemsCount === 1 ? "" : "s"} · {displayValue(ped.envio?.tipo, "Sin envio")}
             </span>
             <span style={{ fontSize: 22, fontWeight: 800, color: "var(--color-text-primary)", letterSpacing: -0.5, fontVariantNumeric: "tabular-nums" }}>
-              $ {ped.total.toLocaleString("es-AR")}
+              {formatPrice(ped.total)}
             </span>
           </div>
 
@@ -2764,7 +2755,7 @@ export default function VistaPedidos({
             {ped.items.map((it, idx) => (
               <div key={idx} style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", padding: "3px 0", fontSize: 13, borderTop: idx > 0 ? "1px solid var(--color-border-tertiary)" : "none" }}>
                 <span style={{ color: "var(--color-text-secondary)" }}>{displayValue(it.nombre, "Producto")} <span style={{ fontWeight: 600, color: "var(--color-text-primary)" }}>×{it.qty}</span></span>
-                <span style={{ fontWeight: 600, fontVariantNumeric: "tabular-nums", color: "var(--color-text-primary)", fontSize: 12.5 }}>$ {(Number(it.precio || 0) * Number(it.qty || 0)).toLocaleString("es-AR")}</span>
+                <span style={{ fontWeight: 600, fontVariantNumeric: "tabular-nums", color: "var(--color-text-primary)", fontSize: 12.5 }}>{formatPrice(Number(it.precio || 0) * Number(it.qty || 0))}</span>
               </div>
             ))}
           </div>
@@ -3539,7 +3530,7 @@ export default function VistaPedidos({
                   <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", background: "var(--color-background-secondary)", border: "1px solid var(--color-border-tertiary)", borderRadius: R, fontSize: 12, fontWeight: 700, color: "var(--color-text-primary)", minWidth: 26, height: 22, padding: "0 6px", flexShrink: 0 }}>{it.qty}x</span>
                   <span style={{ fontSize: 14, fontWeight: 500, color: "var(--color-text-primary)", overflow: "hidden", textOverflow: isMobile ? "clip" : "ellipsis", whiteSpace: isMobile ? "normal" : "nowrap", overflowWrap: "anywhere", lineHeight: 1.4 }}>{displayValue(it.nombre, "Producto")}</span>
                 </div>
-                <span style={{ fontSize: 14, fontWeight: 600, color: "var(--color-text-primary)", fontVariantNumeric: "tabular-nums", flexShrink: 0, lineHeight: 1.4, whiteSpace: "nowrap" }}>$ {(it.precio * it.qty).toLocaleString("es-AR")}</span>
+                <span style={{ fontSize: 14, fontWeight: 600, color: "var(--color-text-primary)", fontVariantNumeric: "tabular-nums", flexShrink: 0, lineHeight: 1.4, whiteSpace: "nowrap" }}>{formatPrice(it.precio * it.qty)}</span>
               </div>
               {it.ingredientes?.length > 0 && (
                 <div style={{ display: "flex", gap: 4, flexWrap: "wrap", paddingLeft: 34 }}>
@@ -3562,7 +3553,7 @@ export default function VistaPedidos({
               <div style={{ fontSize: 11, fontWeight: 600, color: "var(--color-text-tertiary)", textTransform: "uppercase", letterSpacing: 1 }}>Resumen</div>
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}>
                 <span style={{ color: "var(--color-text-secondary)" }}>Envio · {displayValue(detalle.envio?.tipo, "-")}</span>
-                <span style={{ color: "var(--color-text-primary)", fontWeight: 500, fontVariantNumeric: "tabular-nums" }}>{detalle.envio.costo === 0 ? "Gratis" : `$ ${detalle.envio.costo.toLocaleString("es-AR")}`}</span>
+                <span style={{ color: "var(--color-text-primary)", fontWeight: 500, fontVariantNumeric: "tabular-nums" }}>{detalle.envio.costo === 0 ? "Gratis" : formatPrice(detalle.envio.costo)}</span>
               </div>
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}>
                 <span style={{ color: "var(--color-text-secondary)" }}>Metodo de pago</span>
@@ -3611,19 +3602,19 @@ export default function VistaPedidos({
               {Number(detalle.pago?.montoCon) > 0 && (
                 <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}>
                   <span style={{ color: "var(--color-text-secondary)" }}>Paga con</span>
-                  <span style={{ color: "var(--color-text-primary)", fontWeight: 500, fontVariantNumeric: "tabular-nums" }}>$ {Number(detalle.pago.montoCon).toLocaleString("es-AR")}</span>
+                  <span style={{ color: "var(--color-text-primary)", fontWeight: 500, fontVariantNumeric: "tabular-nums" }}>{formatPrice(detalle.pago.montoCon)}</span>
                 </div>
               )}
               {Number(detalle.pago?.cambio) > 0 && (
                 <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}>
                   <span style={{ color: "var(--color-text-secondary)" }}>Cambio</span>
-                  <span style={{ color: "var(--color-text-primary)", fontWeight: 500, fontVariantNumeric: "tabular-nums" }}>$ {Number(detalle.pago.cambio).toLocaleString("es-AR")}</span>
+                  <span style={{ color: "var(--color-text-primary)", fontWeight: 500, fontVariantNumeric: "tabular-nums" }}>{formatPrice(detalle.pago.cambio)}</span>
                 </div>
               )}
               {Number(detalle.pago?.descuentoCupon || 0) > 0 && (
                 <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}>
                   <span style={{ color: "var(--color-text-secondary)" }}>Descuento cupón{getPedidoCuponCodigo(detalle) ? ` ${getPedidoCuponCodigo(detalle)}` : ""}</span>
-                  <span style={{ color: "#16A34A", fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>- $ {Number(detalle.pago.descuentoCupon).toLocaleString("es-AR")}</span>
+                  <span style={{ color: "#16A34A", fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>- {formatPrice(detalle.pago.descuentoCupon)}</span>
                 </div>
               )}
             </div>
@@ -3646,7 +3637,7 @@ export default function VistaPedidos({
             {/* Total */}
             <div style={{ borderTop: "1px solid var(--color-border-tertiary)", padding: "12px 14px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <span style={{ fontSize: 14, fontWeight: 600, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: .6 }}>Total</span>
-              <span style={{ fontSize: 20, fontWeight: 700, color: "var(--color-text-primary)", fontVariantNumeric: "tabular-nums" }}>$ {detalle.total.toLocaleString("es-AR")}</span>
+              <span style={{ fontSize: 20, fontWeight: 700, color: "var(--color-text-primary)", fontVariantNumeric: "tabular-nums" }}>{formatPrice(detalle.total)}</span>
             </div>
           </div>
         </div>
@@ -3786,7 +3777,7 @@ export default function VistaPedidos({
             <div>
               <div style={{ fontSize: 11, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: 1 }}>Resumen del periodo</div>
               <div style={{ marginTop: 3, fontSize: isMobile ? 26 : 30, fontWeight: 800, lineHeight: 1, fontVariantNumeric: "tabular-nums" }}>
-                $ {informeMontoFacturado.toLocaleString("es-AR")}
+                {formatPrice(informeMontoFacturado)}
               </div>
               <div style={{ marginTop: 4, fontSize: 12, color: "var(--color-text-secondary)" }}>
                 Facturado en {informeCantidadFacturados} pedido{informeCantidadFacturados === 1 ? "" : "s"}
@@ -3795,7 +3786,7 @@ export default function VistaPedidos({
             <div style={{ display: "flex", gap: 4, flexWrap: "wrap", justifyContent: isMobile ? "flex-start" : "flex-end" }}>
               <Chip c="green" small>{informeEntregados} entregados</Chip>
               <Chip c="red" small>{informeRechazados} rechazados</Chip>
-              <Chip c="gray" small>Ticket $ {informeTicketPromedio.toLocaleString("es-AR")}</Chip>
+              <Chip c="gray" small>Ticket {formatPrice(informeTicketPromedio)}</Chip>
             </div>
           </div>
         </AppCard>
@@ -3863,7 +3854,7 @@ export default function VistaPedidos({
                     <div><Chip c="gray" small>{item.cantidad} pedido{item.cantidad === 1 ? "" : "s"}</Chip></div>
                   </div>
                   <div style={{ fontSize: 16, fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>
-                    $ {item.monto.toLocaleString("es-AR")}
+                    {formatPrice(item.monto)}
                   </div>
                 </div>
               ))}
@@ -3899,7 +3890,7 @@ export default function VistaPedidos({
           <AppCard sx={{ borderRadius: BOX_R, p: isMobile ? "10px 10px" : "11px 11px", display: "grid", gap: 6 }}>
             <div style={{ fontSize: 12, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: .8 }}>Comportamiento</div>
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}><span style={{ color: "var(--color-text-secondary)" }}>Entregados</span><strong>{informeEntregados}</strong></div>
-            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}><span style={{ color: "var(--color-text-secondary)" }}>Ticket promedio</span><strong>$ {informeTicketPromedio.toLocaleString("es-AR")}</strong></div>
+            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}><span style={{ color: "var(--color-text-secondary)" }}>Ticket promedio</span><strong>{formatPrice(informeTicketPromedio)}</strong></div>
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}><span style={{ color: "var(--color-text-secondary)" }}>Tasa de rechazo</span><strong>{informeTasaRechazo}%</strong></div>
             {informeRangoHorario && <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}><span style={{ color: "var(--color-text-secondary)" }}>Horario</span><strong>{informeRangoHorario.desde} – {informeRangoHorario.hasta}</strong></div>}
           </AppCard>

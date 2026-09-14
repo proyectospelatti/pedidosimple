@@ -38,14 +38,16 @@ export default function VistaCliente({
     if (!Number.isFinite(parsed) || parsed <= 0) return 0;
     return Math.round(parsed * 100) / 100;
   };
-  const formatMoney = (value) => Number(value || 0).toLocaleString("es-AR");
+  const currency = commerceCurrency(comercio);
+  const formatPrice = (value, options = {}) => formatCommercePrice(value, comercio, options);
+  const formatMoney = (value, options = {}) => formatCommercePrice(value, comercio, { withoutSymbol: true, ...options });
   const normalizeCuponCode = (value) => String(value || "").trim().toUpperCase().replace(/\s+/g, "");
   const formatIngredienteTexto = (ing) => {
     const nombre = String(ing?.nombre || "").trim();
     const extra = getIngredienteExtra(ing);
     if (!nombre) return "";
     if (extra <= 0) return nombre;
-    return `${nombre} (+$ ${formatMoney(extra)})`;
+    return `${nombre} (+${formatPrice(extra)})`;
   };
   const getIngredientesQuitados = (item, selectionMap = {}) => {
     const ingredientes = Array.isArray(item?.ingredientes) ? item.ingredientes : [];
@@ -93,8 +95,8 @@ export default function VistaCliente({
   };
   const getItemPrecioResumen = (item) => {
     const unidades = getItemUnidadesActivas(item);
-    if (unidades.length === 0) return `$ ${formatMoney(item?.precio || 0)}`;
-    return unidades.map((u) => `${u.nombre}: $ ${formatMoney(u.precio)}`).join("  ·  ");
+    if (unidades.length === 0) return formatPrice(item?.precio || 0);
+    return unidades.map((u) => `${u.nombre}: ${formatPrice(u.precio)}`).join("  ·  ");
   };
 
   const inferirCantidadGrupoDesdeNombre = (nombre) => {
@@ -178,15 +180,15 @@ export default function VistaCliente({
     if (!escala) return "";
     const precioTotal = Number(escala?.precioTotal || 0);
     if (Number.isFinite(precioTotal) && precioTotal > 0) {
-      return `${getEscalaLabel(escala)} por $ ${formatMoney(precioTotal)}`;
+      return `${getEscalaLabel(escala)} por ${formatPrice(precioTotal)}`;
     }
-    return `${getEscalaLabel(escala)} a $ ${formatMoney(escala?.precioPorUnidad || 0)} c/u`;
+    return `${getEscalaLabel(escala)} a ${formatPrice(escala?.precioPorUnidad || 0)} c/u`;
   };
   const getEscalasCompactasTexto = (escalas) => normalizeEscalasVolumen(escalas).map((escala) => {
     const desde = Number(escala?.desde || 0);
     const precioTotal = Number(escala?.precioTotal || 0);
-    if (desde > 0 && precioTotal > 0) return `${desde} x $${formatMoney(precioTotal)}`;
-    if (desde > 0 && Number(escala?.precioPorUnidad || 0) > 0) return `${desde} x $${formatMoney(escala.precioPorUnidad)}`;
+    if (desde > 0 && precioTotal > 0) return `${desde} x ${formatPrice(precioTotal)}`;
+    if (desde > 0 && Number(escala?.precioPorUnidad || 0) > 0) return `${desde} x ${formatPrice(escala.precioPorUnidad)}`;
     return getEscalaTexto(escala);
   }).join(" · ");
   const calcularTotalGrupoConEscalaPorUnidad = (items, escalas) => {
@@ -1226,7 +1228,7 @@ export default function VistaCliente({
   const textoBotonAgregarPersonalizacion = (() => {
     if (!personalizando) return "Agregar";
     const cantidadTexto = `${cantidadGrupoAgregarPersonalizacion} ${cantidadGrupoAgregarPersonalizacion === 1 ? "ud" : "uds"}`;
-    const totalTexto = `$ ${formatMoney(totalAgregarPersonalizacion)}`;
+    const totalTexto = formatPrice(totalAgregarPersonalizacion);
     const totalSinCombo = precioPersonalizacion * qtyAgregarPersonalizacion;
     const itemPreview = {
       precio: precioPersonalizacion,
@@ -1378,9 +1380,9 @@ export default function VistaCliente({
       ...itemLines,
       "",
       `*Pago:* ${pagoPedido?.metodo || "Sin especificar"}`,
-      ...(pagoEsEfectivo && Number(pagoPedido?.montoCon || 0) > 0 ? [`*Paga con:* $ ${formatMoney(pagoPedido.montoCon)}`, `*Cambio:* $ ${formatMoney(pagoPedido.cambio || 0)}`] : []),
+      ...(pagoEsEfectivo && Number(pagoPedido?.montoCon || 0) > 0 ? [`*Paga con:* ${formatPrice(pagoPedido.montoCon)}`, `*Cambio:* ${formatPrice(pagoPedido.cambio || 0)}`] : []),
       ...(comentario ? [`*Nota:* ${comentario}`] : []),
-      `*Total:* $ ${formatMoney(total)}`,
+      `*Total:* ${formatPrice(total)}`,
     ];
     return `https://wa.me/${whatsappPedidosNumero}?text=${encodeURIComponent(lines.join("\n"))}`;
   }
@@ -1442,7 +1444,7 @@ export default function VistaCliente({
         <button type="button" disabled={validatingCupon || !cuponInput.trim()} onClick={aplicarCupon} style={{ minWidth: 82, border: `1px solid ${menuAccentBorder}`, background: validatingCupon || !cuponInput.trim() ? checkoutSoftBg : checkoutControlColor, color: validatingCupon || !cuponInput.trim() ? checkoutTextSec : "#fff", borderRadius: 12, padding: "0 13px", fontSize: 12, fontWeight: 850, cursor: validatingCupon ? "wait" : !cuponInput.trim() ? "not-allowed" : "pointer" }}>{validatingCupon ? "Validando" : "Aplicar"}</button>
       </div>
       {cuponResumen && <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "8px 10px", borderRadius: 10, background: checkoutSelectedBg, fontSize: 13, color: checkoutSuccessText }}>
-        <span><strong>{cuponResumen.codigo}</strong> aplicado: - $ {formatMoney(cuponResumen.descuento)}</span>
+        <span><strong>{cuponResumen.codigo}</strong> aplicado: - {formatPrice(cuponResumen.descuento)}</span>
         <button type="button" onClick={() => { setCuponAplicado(null); setCuponInput(""); }} style={{ border: "none", background: "transparent", color: checkoutTextSec, fontSize: 12, fontWeight: 800, cursor: "pointer", padding: 0 }}>Quitar</button>
       </div>}
       {cuponInvalidoPorMinimo && <div style={{ fontSize: 12, color: "var(--color-text-danger)" }}>El cupón aplicado requiere una compra mínima de $ {Number(cuponVigente.minimo).toLocaleString("es-AR")}.</div>}
@@ -1460,27 +1462,27 @@ export default function VistaCliente({
           <span>Productos</span>
           <span style={{ fontSize: 11, opacity: 0.85 }}>{totalItems} {totalItems === 1 ? "item" : "items"}</span>
         </span>
-        <span style={{ fontWeight: 750 }}>$ {formatMoney(subtotal)}</span>
+        <span style={{ fontWeight: 750 }}>{formatPrice(subtotal)}</span>
       </div>
       {ahorro > 0 && <div className="public-checkout-summary__row is-saving" style={{ color: checkoutSuccessText }}>
         <span>Descuento por volumen</span>
-        <span style={{ fontWeight: 800 }}>- $ {formatMoney(ahorro)}</span>
+        <span style={{ fontWeight: 800 }}>- {formatPrice(ahorro)}</span>
       </div>}
       {cuponResumen && <div className="public-checkout-summary__row is-saving" style={{ color: checkoutSuccessText }}>
         <span>Cupon {cuponResumen.codigo}</span>
-        <span style={{ fontWeight: 800 }}>- $ {formatMoney(cuponResumen.descuento)}</span>
+        <span style={{ fontWeight: 800 }}>- {formatPrice(cuponResumen.descuento)}</span>
       </div>}
       {includeEnvio && envioSeleccionado && <div className="public-checkout-summary__row">
         <span style={{ color: checkoutTextSec }}>{envioSeleccionado.tipo}</span>
-        <span style={{ fontWeight: 750 }}>{envioCosto === 0 ? "Gratis" : `$ ${formatMoney(envioCosto)}`}</span>
+        <span style={{ fontWeight: 750 }}>{envioCosto === 0 ? "Gratis" : formatPrice(envioCosto)}</span>
       </div>}
       {includeEnvio && pagoEsTransferencia && recargoTransferencia > 0 && <div className="public-checkout-summary__row" style={{ color: checkoutTextSec }}>
         <span>Recargo por transferencia ({recargoTransferenciaPorcentaje}%)</span>
-        <span style={{ fontWeight: 750 }}>+ $ {formatMoney(recargoTransferencia)}</span>
+        <span style={{ fontWeight: 750 }}>+ {formatPrice(recargoTransferencia)}</span>
       </div>}
       <div className="public-checkout-summary__total" style={{ borderColor: menuAccentBorder }}>
         <span style={{ fontSize: 14, color: checkoutTextSec }}>Total</span>
-        <span style={{ fontSize: 22, fontWeight: 950, fontVariantNumeric: "tabular-nums", letterSpacing: 0 }}>$ {formatMoney(includeEnvio && envioSeleccionado ? total : Math.max(0, subtotal - descuentoCupon))}</span>
+        <span style={{ fontSize: 22, fontWeight: 950, fontVariantNumeric: "tabular-nums", letterSpacing: 0 }}>{formatPrice(includeEnvio && envioSeleccionado ? total : Math.max(0, subtotal - descuentoCupon))}</span>
       </div>
     </section>;
   }
@@ -1529,7 +1531,7 @@ export default function VistaCliente({
       <div className="public-transfer-card__header">
         <span style={{ background: T.btnBg, color: checkoutButtonText }}><CheckoutSvgIcon name="transfer" size={22} /></span>
         <div><strong>{confirmed ? "Completá la transferencia" : "Datos para transferir"}</strong><small style={{ color: checkoutTextSec }}>{confirmed ? "Copiá los datos y enviá el comprobante." : "Podés copiar cada dato con un toque."}</small></div>
-        {confirmed && <em style={{ color: checkoutText }}>$ {formatMoney(Number(pedidoConfirmado?.total || total))}</em>}
+        {confirmed && <em style={{ color: checkoutText }}>{formatPrice(Number(pedidoConfirmado?.total || total))}</em>}
       </div>
       {fields.length === 0 && <div className="public-transfer-card__empty">Este comercio todavía no configuró alias o CBU/CVU.</div>}
       {fields.length > 0 && <div className="public-transfer-card__fields">
@@ -1538,7 +1540,7 @@ export default function VistaCliente({
           {field.copy && <button type="button" onClick={() => copyTransferValue(field.value, field.label)} style={{ color: checkoutControlColor, borderColor: menuAccentBorder, background: checkoutSoftBg }} aria-label={`Copiar ${field.label}`}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="2" stroke="currentColor" strokeWidth="1.8"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2" stroke="currentColor" strokeWidth="1.8"/></svg><span>Copiar</span></button>}
         </div>)}
       </div>}
-      {recargoTransferencia > 0 && <div className="public-transfer-card__fee" style={{ borderColor: menuAccentBorder, color: checkoutTextSec }}><span>Recargo ({recargoTransferenciaPorcentaje}%)</span><strong style={{ color: checkoutText }}>+ $ {formatMoney(recargoTransferencia)}</strong></div>}
+      {recargoTransferencia > 0 && <div className="public-transfer-card__fee" style={{ borderColor: menuAccentBorder, color: checkoutTextSec }}><span>Recargo ({recargoTransferenciaPorcentaje}%)</span><strong style={{ color: checkoutText }}>+ {formatPrice(recargoTransferencia)}</strong></div>}
       {confirmed && whatsappUrl && <a className="public-transfer-card__whatsapp" href={whatsappUrl} target="_blank" rel="noreferrer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 11.5a8.5 8.5 0 10-15.5 4.8L4 21l4.9-1.3A8.5 8.5 0 1020 11.5Z" stroke="currentColor" strokeWidth="1.8"/><path d="M8.5 8.5c.7 3.5 3.5 6.3 7 7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg><span>Enviar comprobante por WhatsApp</span></a>}
     </section>;
   }
@@ -1581,7 +1583,7 @@ export default function VistaCliente({
                 }}
                 className={`public-menu-product-dialog__option${activo ? " is-active" : ""}`}
               >
-                <span>{u.nombre}</span><strong>$ {formatMoney(u.precio)}</strong>
+                <span>{u.nombre}</span><strong>{formatPrice(u.precio)}</strong>
               </button>;
             })}
           </div>
@@ -1615,7 +1617,7 @@ export default function VistaCliente({
                   mutedColor={checkoutTextSec}
                   borderColor={menuAccentBorder}
                 />
-                {getIngredienteExtra(g) > 0 && <Chip c="blue" small>+ $ {formatMoney(getIngredienteExtra(g))}</Chip>}
+                {getIngredienteExtra(g) > 0 && <Chip c="blue" small>+ {formatPrice(getIngredienteExtra(g))}</Chip>}
                 {g.removable === false && <Chip c="amber" small>obligatorio</Chip>}
               </div>
               {i < arr.length - 1 && <div className="public-menu-product-dialog__divider" style={{ background: menuAccentBorder }} />}
@@ -1733,7 +1735,7 @@ export default function VistaCliente({
               )}
             </div>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
-              <div style={{ fontSize: 18, fontWeight: 700, color: checkoutText }}>$ {formatMoney(p.total || 0)}</div>
+              <div style={{ fontSize: 18, fontWeight: 700, color: checkoutText }}>{formatPrice(p.total || 0)}</div>
               {typeof onOpenTracking === "function" && <button onClick={() => onOpenTracking(getPedidoTrackingKey(p))} style={{ minHeight: 40, minWidth: 84, background: checkoutSoftBg, color: checkoutText, border: checkoutPanelBorder, borderRadius: isModern ? 10 : 0, padding: "8px 14px", cursor: "pointer", fontSize: 12, fontWeight: 700 }}>Ver detalle</button>}
             </div>
           </div>;
@@ -1783,7 +1785,7 @@ export default function VistaCliente({
               <div className="public-menu-product-card__title" style={{ color: checkoutText }}>{item.nombre}</div>
               {(item.menuDelDiaNota || item.descripcion) && <div className="public-menu-product-card__description" style={{ color: checkoutTextSec }}>{item.menuDelDiaNota || item.descripcion}</div>}
               <div className="public-menu-product-card__footer">
-                <div className="public-menu-product-card__price"><span style={{ color: item.precioOriginal > 0 ? STATUS.error.urgent : checkoutText }}>{getItemPrecioResumen(item)}</span>{item.precioOriginal > 0 && <del style={{ color: checkoutTextSec }}>$ {formatMoney(item.precioOriginal)}</del>}</div>
+                <div className="public-menu-product-card__price"><span style={{ color: item.precioOriginal > 0 ? STATUS.error.urgent : checkoutText }}>{getItemPrecioResumen(item)}</span>{item.precioOriginal > 0 && <del style={{ color: checkoutTextSec }}>{formatPrice(item.precioOriginal)}</del>}</div>
                 {enC > 0 && <span style={{ display: "inline-flex", alignItems: "center", minHeight: 22, padding: "3px 8px", borderRadius: 999, background: menuAccentSoft, border: `1px solid ${menuAccentBorder}`, color: checkoutText, fontSize: 11, fontWeight: 850 }}>{enC} en pedido</span>}
               </div>
               {tieneCombo && <div className="public-menu-product-card__combo" style={{ background: menuAccentSoft, borderColor: menuAccentBorder, color: checkoutText }}><strong>Combiná y ahorrá</strong><span>{getEscalasCompactasTexto(comboEscalas)}</span></div>}
@@ -1828,9 +1830,9 @@ export default function VistaCliente({
             <div className="public-menu-product-card__body">
               <div className="public-menu-product-card__title" style={{ color: checkoutText }}>{item.nombre}</div>
               {item.descripcion && <div className="public-menu-product-card__description" style={{ color: checkoutTextSec }}>{item.descripcion}</div>}
-              {(() => { const us = getItemUnidadesActivas(item); return us.length > 1 ? <div className="public-menu-product-card__variants">{us.slice(0, 3).map(u => <span key={u.id} style={{ borderColor: menuAccentBorder, color: checkoutTextSec }}>{u.nombre} · $ {formatMoney(u.precio)}</span>)}</div> : null; })()}
+              {(() => { const us = getItemUnidadesActivas(item); return us.length > 1 ? <div className="public-menu-product-card__variants">{us.slice(0, 3).map(u => <span key={u.id} style={{ borderColor: menuAccentBorder, color: checkoutTextSec }}>{u.nombre} · {formatPrice(u.precio)}</span>)}</div> : null; })()}
               <div className="public-menu-product-card__footer">
-                {(() => { const us = getItemUnidadesActivas(item); if (us.length > 1) return <span className="public-menu-product-card__from" style={{ color: checkoutText }}>Desde $ {formatMoney(Math.min(...us.map((u) => u.precio)))}</span>; return <div className="public-menu-product-card__price"><span style={{ color: item.precioOriginal > 0 ? STATUS.error.urgent : checkoutText }}>{getItemPrecioResumen(item)}</span>{item.precioOriginal > 0 && <del style={{ color: checkoutTextSec }}>$ {formatMoney(item.precioOriginal)}</del>}</div>; })()}
+                {(() => { const us = getItemUnidadesActivas(item); if (us.length > 1) return <span className="public-menu-product-card__from" style={{ color: checkoutText }}>Desde {formatPrice(Math.min(...us.map((u) => u.precio)))}</span>; return <div className="public-menu-product-card__price"><span style={{ color: item.precioOriginal > 0 ? STATUS.error.urgent : checkoutText }}>{getItemPrecioResumen(item)}</span>{item.precioOriginal > 0 && <del style={{ color: checkoutTextSec }}>$ {formatMoney(item.precioOriginal)}</del>}</div>; })()}
                 {item.menuDelDia === true && <Chip c="blue" small>Hoy</Chip>}
                 {item.disponibleParaDelivery === false && <Chip c="amber" small>Solo retiro</Chip>}
                 {enC > 0 && <span style={{
@@ -1911,7 +1913,7 @@ export default function VistaCliente({
                 <h2 style={{ color: checkoutText }}>{c.nombre}</h2>
                 <p style={{ color: checkoutTextSec }}>{c.ingredientes.map((g) => formatIngredienteTexto(g)).filter(Boolean).join(", ")}</p>
               </div>
-              <strong style={{ color: checkoutText }}>$ {formatMoney(c.precio * c.qty)}</strong>
+              <strong style={{ color: checkoutText }}>{formatPrice(c.precio * c.qty)}</strong>
             {Array.isArray(c.ingredientesQuitados) && c.ingredientesQuitados.length > 0 && (
               <div className="public-checkout-cart-item__removed" style={{ color: checkoutWarningText }}>
                 Sin: {c.ingredientesQuitados.map((g) => String(g?.nombre || "").trim()).filter(Boolean).join(", ")}
@@ -1944,7 +1946,7 @@ export default function VistaCliente({
           const objetivo = Number(siguiente?.desde || activa?.desde || 0);
           const progreso = objetivo > 0 ? Math.min(100, Math.max(0, (totalGrupo / objetivo) * 100)) : 100;
           return <div className="public-checkout-cart-item__combo" style={{ borderColor: menuAccentBorder }}>
-            <div className="public-checkout-cart-item__combo-heading"><span style={{ background: checkoutSelectedBg, color: checkoutControlColor }}><CheckoutSvgIcon name="coupon" size={16} /></span><div><strong style={{ color: activa ? checkoutSuccessText : checkoutText }}>{activa ? "Combo aplicado" : "Completá tu combo"}</strong><small style={{ color: checkoutTextSec }}>{activa ? getEscalaTexto(activa) : `Llevás ${totalGrupo} de ${siguiente.desde} unidades`}</small></div>{ahorroGrupo > 0 && <em style={{ color: checkoutSuccessText }}>Ahorrás $ {formatMoney(ahorroGrupo)}</em>}</div>
+            <div className="public-checkout-cart-item__combo-heading"><span style={{ background: checkoutSelectedBg, color: checkoutControlColor }}><CheckoutSvgIcon name="coupon" size={16} /></span><div><strong style={{ color: activa ? checkoutSuccessText : checkoutText }}>{activa ? "Combo aplicado" : "Completá tu combo"}</strong><small style={{ color: checkoutTextSec }}>{activa ? getEscalaTexto(activa) : `Llevás ${totalGrupo} de ${siguiente.desde} unidades`}</small></div>{ahorroGrupo > 0 && <em style={{ color: checkoutSuccessText }}>Ahorrás {formatPrice(ahorroGrupo)}</em>}</div>
             <div className="public-checkout-cart-item__combo-progress" style={{ background: checkoutSoftBg }}><span style={{ width: `${progreso}%`, background: activa ? "#1D9E75" : checkoutControlColor }} /></div>
             {siguiente && <span style={{ color: checkoutTextSec }}>Te faltan {siguiente.desde - totalGrupo} para {getEscalaTexto(siguiente)}.</span>}
             {activa && !siguiente && <span style={{ color: checkoutTextSec }}>Tenés {totalGrupo} {totalGrupo === 1 ? "unidad" : "unidades"} combinadas.</span>}
@@ -2336,11 +2338,11 @@ export default function VistaCliente({
         </div>
       )}
       {pagoEsTransferencia && <TransferDetailsCard confirmed whatsappUrl={pedidoConfirmadoId ? getTransferenciaWhatsappConPedido(pedidoConfirmadoId) : transferenciaWhatsapp} />}
-      {carrito.map((c) => <div key={c.key} style={{ display: "flex", justifyContent: "space-between", fontSize: 14, padding: "4px 0" }}><span>{c.nombre} {c.qty}</span><span style={{ color: "var(--color-text-secondary)" }}>$ {formatMoney(c.precio * c.qty)}</span></div>)}
+      {carrito.map((c) => <div key={c.key} style={{ display: "flex", justifyContent: "space-between", fontSize: 14, padding: "4px 0" }}><span>{c.nombre} {c.qty}</span><span style={{ color: "var(--color-text-secondary)" }}>{formatPrice(c.precio * c.qty)}</span></div>)}
       <Divider m="10px 0" />
-      {Number(pedidoConfirmado?.pago?.descuentoCupon || 0) > 0 && <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, padding: "3px 0", color: "#16A34A" }}><span>Cupón {pedidoConfirmado?.pago?.cupon?.codigo || ""}</span><span>- $ {Number(pedidoConfirmado.pago.descuentoCupon).toLocaleString("es-AR")}</span></div>}
-      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, padding: "3px 0" }}><span style={{ color: "var(--color-text-secondary)" }}>{(envioSeleccionado || pedidoConfirmado?.envio)?.tipo || "Envio"}</span><span>{Number((envioSeleccionado || pedidoConfirmado?.envio)?.costo ?? 0) === 0 ? "Gratis" : `$ ${Number((envioSeleccionado || pedidoConfirmado?.envio)?.costo ?? 0).toLocaleString("es-AR")}`}</span></div>
-      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 16, fontWeight: 500, paddingTop: 8 }}><span>Total</span><span>$ {Number(pedidoConfirmado?.total || total).toLocaleString("es-AR")}</span></div>
+      {Number(pedidoConfirmado?.pago?.descuentoCupon || 0) > 0 && <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, padding: "3px 0", color: "#16A34A" }}><span>Cupón {pedidoConfirmado?.pago?.cupon?.codigo || ""}</span><span>- {formatPrice(pedidoConfirmado.pago.descuentoCupon)}</span></div>}
+      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, padding: "3px 0" }}><span style={{ color: "var(--color-text-secondary)" }}>{(envioSeleccionado || pedidoConfirmado?.envio)?.tipo || "Envio"}</span><span>{Number((envioSeleccionado || pedidoConfirmado?.envio)?.costo ?? 0) === 0 ? "Gratis" : formatPrice((envioSeleccionado || pedidoConfirmado?.envio)?.costo ?? 0)}</span></div>
+      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 16, fontWeight: 500, paddingTop: 8 }}><span>Total</span><span>{formatPrice(pedidoConfirmado?.total || total)}</span></div>
     </div>
     {pagoEsMercadoPago && pedidoConfirmadoId && typeof onCreateMercadoPagoCheckout === "function" && (
       <Btn full primary onClick={async () => {

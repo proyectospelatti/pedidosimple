@@ -75,7 +75,11 @@ import {
   StatusChip,
 } from "./ui/designSystem";
 import { BRAND_PALETTE, STATUS, SOCIAL, ALERTS, NEUTRAL, GRADIENTS, MENU_THEMES, MENU_FONTS, BANNER_STYLES } from "./ui/colors";
-import { isMenuItemAvailableNow } from "./lib/itemAvailability";
+import { isMenuItemAvailableNow, getScheduleToday } from "./lib/itemAvailability";
+import { commerceLocation, commerceZone, zonedClock, commerceDateKey } from './lib/commerceTime';
+import { formatCommercePrice, commerceCurrency } from './lib/commerceCurrency';
+import { whatsappNumber } from './lib/commercePhone';
+import CommerceLocationFields from './views/CommerceLocationFields';
 import QRCode from "qrcode";
 import KeyboardArrowUpRoundedIcon from "@mui/icons-material/KeyboardArrowUpRounded";
 import KeyboardArrowDownRoundedIcon from "@mui/icons-material/KeyboardArrowDownRounded";
@@ -550,10 +554,10 @@ function getItemPrecioBase(item) {
   return normalizeMoney(item?.precio);
 }
 
-function getPrecioResumen(item) {
+function getPrecioResumen(item, commerce) {
   const units = getItemUnidadesActivas(item);
-  if (units.length === 0) return `$ ${getItemPrecioBase(item).toLocaleString("es-AR")}`;
-  return units.map(u => `${u.nombre}: $ ${Number(u.precio || 0).toLocaleString("es-AR")}`).join("  ·  ");
+  if (units.length === 0) return formatCommercePrice(getItemPrecioBase(item), commerce);
+  return units.map(u => `${u.nombre}: ${formatCommercePrice(u.precio, commerce)}`).join("  ·  ");
 }
 
 function getUnidadPrecio(item, nombre) {
@@ -664,8 +668,8 @@ function normalizeMenuModel(menu) {
   return menu.map(normalizeMenuItemModel);
 }
 
-function isMenuItemAvailableInApp(item) {
-  return isMenuItemAvailableNow(item, { requireOnline: true });
+function isMenuItemAvailableInApp(item, comercio) {
+  return isMenuItemAvailableNow(item, { requireOnline: true, timeZone: commerceZone(comercio) });
 }
 
 function normalizePedidoDemoradoUmbralMinutos(value, fallback = 45) {
@@ -691,6 +695,8 @@ function pedidoDemoradoValueToMinutes(value, unidad) {
 function normalizeComercioContacto(contacto) {
   const base = contacto || {};
   return {
+    ...commerceLocation(base),
+    moneda: String(base.moneda || "").trim(),
     instagram: String(base.instagram || ""),
     telefono: String(base.telefono || ""),
     direccion: String(base.direccion || "").trim(),
@@ -2041,28 +2047,8 @@ function generateTrackingToken() {
 function isMinutesWithinRange(mins, open, close) {
   return close < open ? mins >= open || mins < close : mins >= open && mins < close;
 }
-function getHorarioHoy(hs) {
-  if (!hs?.length) return null;
-  const now = new Date();
-  const dow = now.getDay(), dh = DIAS_ES[dow];
-  const mins = now.getHours() * 60 + now.getMinutes();
-  const candidatas = [];
-  for (const h of hs) {
-    const dl = normalizeText(h?.dia);
-    const aplica = dl === dh || DIAS_RANGO[dl]?.includes(dow) || dl.includes(dh);
-    if (!aplica) continue;
-    const parsed = parseHorario(h?.hora);
-    if (!parsed) continue;
-    candidatas.push({ franja: h, parsed });
-  }
-  if (candidatas.length === 0) return null;
-  const abierta = candidatas.find(({ parsed }) => isMinutesWithinRange(mins, parsed.open, parsed.close));
-  const seleccionada = abierta || candidatas[0];
-  return {
-    ...seleccionada,
-    franjas: candidatas.map(({ franja }) => franja),
-    parsedFranjas: candidatas.map(({ parsed }) => parsed),
-  };
+function getHorarioHoy(hs, timeZone = commerceZone()) {
+  return getScheduleToday(hs, new Date(), timeZone);
 }
 
 function buildComercioSyncSignature(comercio) {
@@ -2159,6 +2145,9 @@ const COMERCIO_PATCH_FIELDS = [
   "colorBordeBtn",
 ];
 const COMERCIO_CONTACTO_PATCH_FIELDS = [
+  "pais",
+  "zonaHoraria",
+  "moneda",
   "instagram",
   "telefono",
   "direccion",
@@ -2205,14 +2194,14 @@ function getHorarioHoyDisplay(hoy) {
     .filter(Boolean);
   return labels.join("  |  ");
 }
-function isAbierto(hs) {
-  const hoy = getHorarioHoy(hs);
+function isAbierto(hs, timeZone = commerceZone()) {
+  const hoy = getHorarioHoy(hs, timeZone);
   const parsedFranjas = Array.isArray(hoy?.parsedFranjas) && hoy.parsedFranjas.length > 0
     ? hoy.parsedFranjas
     : (hoy?.parsed ? [hoy.parsed] : []);
   if (parsedFranjas.length === 0) return false;
   const now = new Date();
-  const mins = now.getHours() * 60 + now.getMinutes();
+  const { mins } = zonedClock(now, timeZone);
   return parsedFranjas.some(({ open, close }) => isMinutesWithinRange(mins, open, close));
 }
 function timeAgo(iso) { const diff = Math.floor((Date.now() - new Date(iso)) / 1000); if (diff < 60) return `hace ${diff}s`; if (diff < 3600) return `hace ${Math.floor(diff / 60)}min`; return `hace ${Math.floor(diff / 3600)}h`; }
@@ -2224,16 +2213,11 @@ function getInstagramUrl(handle) {
   if (!clean) return "";
   return `https://www.instagram.com/${encodeURIComponent(clean)}`;
 }
-function getWhatsAppUrl(phone, message) {
-  let digits = String(phone || "").replace(/\D+/g, "");
-  if (!digits) return "";
-  if (digits.startsWith("00")) digits = digits.slice(2);
-  if (!digits.startsWith("54") && (digits.length === 10 || digits.length === 11)) {
-    digits = `54${digits.replace(/^0+/, "")}`;
-  }
-  if (digits.length < 8) return "";
-  const text = String(message || "Hola! Quiero hacer una consulta.").trim();
-  return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
+function getWhatsAppUrl(phone, message, commerce) {
+  const normalized = whatsappNumber(phone, commerce);
+  if (!normalized) return "";
+  const base = `https://wa.me/${normalized}`;
+  return message ? `${base}?text=${encodeURIComponent(message)}` : base;
 }
 function getWhatsAppComprobanteUrl(value, message) {
   const raw = String(value || "").trim();
@@ -2921,6 +2905,7 @@ function ContactoPanel({ comercio, onSave, isMobile, editEnabled = false }) {
       <Field label="Instagram"><div style={{ display: "flex", border: "0.5px solid var(--color-border-secondary)", borderRadius: R.md, overflow: "hidden", background: "var(--color-background-primary)" }}><span style={{ padding: "0 10px", fontSize: 14, color: "var(--color-text-secondary)", borderRight: "0.5px solid var(--color-border-tertiary)", height: 36, display: "flex", alignItems: "center" }}>@</span><input value={draft.instagram || ""} onChange={e => setDraft(d => ({ ...d, instagram: e.target.value.replace("@", "") }))} placeholder="nombrecomercio" style={{ border: "none", flex: 1, padding: "0 10px", fontSize: 14, background: "transparent", outline: "none", height: 36 }} /></div></Field>
       <Field label="Telefono"><input value={draft.telefono || ""} onChange={e => setDraft(d => ({ ...d, telefono: e.target.value }))} placeholder="11 XXXX-XXXX" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
       <Field label="Direccion del comercio"><input value={draft.direccion || ""} onChange={e => setDraft(d => ({ ...d, direccion: e.target.value }))} placeholder="Ej: Av. Corrientes 1234, CABA" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
+      <CommerceLocationFields value={draft} onChange={location => setDraft(d => ({ ...d, ...location }))} />
       <Field label="Cómo querés recibir los pedidos" hint="Podés cambiar esta opción cuando lo necesites">
         <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(2, minmax(0, 1fr))", gap: 8 }}>
           <button type="button" aria-pressed={draft.gestionPedidos !== "whatsapp"} onClick={() => setDraft(current => ({ ...current, gestionPedidos: "app" }))} style={{ minHeight: 70, padding: "10px 12px", display: "grid", gap: 3, textAlign: "left", border: draft.gestionPedidos !== "whatsapp" ? "2px solid #315D99" : "1px solid var(--color-border-secondary)", borderRadius: 11, background: draft.gestionPedidos !== "whatsapp" ? "#F1F6FF" : "var(--color-background-primary)", color: "var(--color-text-primary)", cursor: "pointer" }}><strong style={{ fontSize: 13 }}>Desde PedidoSimple</strong><span style={{ color: "var(--color-text-secondary)", fontSize: 11.5, lineHeight: 1.4 }}>Panel, estados, historial y seguimiento.</span></button>
@@ -4655,6 +4640,9 @@ export default function App() {
   const pedidoUpdateInFlightRef = useRef(0);
   const dirtyPedidoStateRef = useRef(new Map());
   const comercioUpdateInFlightRef = useRef(0);
+  const commerceSavePendingRef = useRef(new Map());
+  const commerceSaveFailedRef = useRef(new Map());
+  const [commerceSaveStates, setCommerceSaveStates] = useState({});
   const lastPersistComercioErrorAtRef = useRef(0);
   const dirtyComercioIdsRef = useRef(new Set());
   const dirtyComercioStateRef = useRef(new Map());
@@ -5815,8 +5803,14 @@ export default function App() {
 
   function persistComercio(comercio, changes = null, options = {}) {
     const normalized = options?.alreadyMarked ? normalizeComercioModel(comercio) : markComercioLocalDirty(comercio);
-    if (!dbEnabled || !dbReady) return;
     const comercioId = Number(normalized?.id);
+    const reportSaveState = (state) => setCommerceSaveStates(prev => ({ ...prev, [comercioId]: state }));
+    if (!dbEnabled || !dbReady) {
+      reportSaveState('local');
+      return;
+    }
+    commerceSavePendingRef.current.set(comercioId, (commerceSavePendingRef.current.get(comercioId) || 0) + 1);
+    reportSaveState('saving');
     const signature = buildComercioSyncSignature(normalized);
     const hasPatch = Number.isFinite(comercioId) && comercioId > 0 && isPlainObject(changes) && Object.keys(changes).length > 0;
     if (Number.isFinite(comercioId) && comercioId > 0) {
@@ -5840,9 +5834,19 @@ export default function App() {
         return result;
       })
       : upsertComercio(normalized);
-    persistRequest
-      .then(({ error }) => {
+    const rememberFailure = () => {
+      const existingFailed = commerceSaveFailedRef.current.get(comercioId) || {};
+      const currentFailure = changes || normalized;
+      commerceSaveFailedRef.current.set(comercioId, {
+        ...existingFailed,
+        ...currentFailure,
+        ...(currentFailure?.contacto ? { contacto: { ...(existingFailed?.contacto || {}), ...currentFailure.contacto } } : {}),
+      });
+    };
+    return persistRequest
+      .then(({ error } = {}) => {
         if (error) {
+          rememberFailure();
           console.error("Error guardando comercio:", error.message);
           const now = Date.now();
           if (now - lastPersistComercioErrorAtRef.current > 3500) {
@@ -5863,22 +5867,51 @@ export default function App() {
               lastSaveOk: false,
             });
           }
-        } else if (Number.isFinite(comercioId) && comercioId > 0) {
-          const currentState = dirtyComercioStateRef.current.get(comercioId) || {};
-          dirtyComercioStateRef.current.set(comercioId, {
-            ...currentState,
-            signature,
-            mismatchCount: 0,
-            warned: false,
-            lastSaveOk: true,
-          });
-          setLastMenuSavedAt(Date.now());
+        } else {
+          if (options?.retryFailed) {
+            commerceSaveFailedRef.current.delete(comercioId);
+          }
+          if (Number.isFinite(comercioId) && comercioId > 0) {
+            const currentState = dirtyComercioStateRef.current.get(comercioId) || {};
+            dirtyComercioStateRef.current.set(comercioId, {
+              ...currentState,
+              signature,
+              mismatchCount: 0,
+              warned: false,
+              lastSaveOk: true,
+            });
+            setLastMenuSavedAt(Date.now());
+          }
         }
       })
+      .catch((error) => {
+        rememberFailure();
+        notify(`No se pudo guardar en servidor: ${error?.message || 'Error de conexión'}`, 'error');
+      })
       .finally(() => {
+        const remaining = Math.max(0, (commerceSavePendingRef.current.get(comercioId) || 1) - 1);
+        commerceSavePendingRef.current.set(comercioId, remaining);
+        reportSaveState(remaining ? 'saving' : commerceSaveFailedRef.current.has(comercioId) ? 'error' : 'saved');
         comercioUpdateInFlightRef.current = Math.max(0, comercioUpdateInFlightRef.current - 1);
         syncComerciosNowRef.current?.({ force: forceSync, delayMs: syncDelayMs });
       });
+  }
+
+  function retryCommerceSave() {
+    const current = dataRef.current.find(c => Number(c.id) === Number(cid));
+    if (!current || commerceSavePendingRef.current.get(Number(cid))) return;
+    const failed = commerceSaveFailedRef.current.get(Number(cid));
+    const changes = failed ? Object.fromEntries(Object.keys(failed).map(key => [key, key === 'contacto'
+      ? Object.fromEntries(Object.keys(failed.contacto || {}).map(field => [field, current.contacto?.[field]]))
+      : current[key]])) : null;
+    persistComercio(current, changes, { retryFailed: true });
+  }
+
+  function commerceSaveLabel() {
+    if (configurationDirty || commerceSaveStates[cid] === 'saving') return 'Guardando…';
+    if (commerceSaveStates[cid] === 'error') return 'No se pudo guardar · Reintentar';
+    if (commerceSaveStates[cid] === 'local') return 'Guardado en este dispositivo';
+    return 'Guardado automáticamente';
   }
 
   async function persistPedido(pedido) {
@@ -6029,6 +6062,7 @@ export default function App() {
   }, []);
 
   function schedulePersistComercio(prevComercio, nextComercio) {
+    setCommerceSaveStates(previous => ({ ...previous, [Number(nextComercio?.id)]: 'saving' }));
     const runPersist = () => {
       const normalized = markComercioLocalDirty(nextComercio);
       const changes = buildComercioPatch(prevComercio, normalized);
@@ -6074,7 +6108,7 @@ export default function App() {
     configurationDraftBaseRef.current = JSON.parse(JSON.stringify(current));
     setConfigurationDirty(false);
     setLastMenuSavedAt(Date.now());
-    if (!silent) notify("Cambios guardados.", "success");
+    if (!silent) notify("Guardando cambios…", "info");
   }
   useEffect(() => {
     if (session?.role !== "comercio" || !configurationDirty || configurationChangeVersion <= 0) return undefined;
@@ -9558,7 +9592,7 @@ export default function App() {
             contacto: { ...normalizeComercioContacto(current.contacto), mesasHabilitadas: value },
           }))} />
         </div>}
-        {c.contacto?.telefono && <a href={getWhatsAppUrl(c.contacto.telefono, `Hola ${c.nombre}, te escribo desde PedidoSimple.`)} target="_blank" rel="noreferrer" aria-label={`Contactar a ${c.nombre} por WhatsApp`} style={{ minHeight: 34, display: "inline-flex", alignItems: "center", gap: 6, padding: "5px 10px", borderRadius: 999, border: "1px solid #8bd9ad", background: "#e9f9f0", color: "#137a42", fontSize: 12, fontWeight: 750, textDecoration: "none" }}><PhoneRoundedIcon sx={{ fontSize: 16 }} />WhatsApp · {c.contacto.telefono}</a>}
+        {c.contacto?.telefono && <a href={getWhatsAppUrl(c.contacto.telefono, `Hola ${c.nombre}, te escribo desde PedidoSimple.`, c)} target="_blank" rel="noreferrer" aria-label={`Contactar a ${c.nombre} por WhatsApp`} style={{ minHeight: 34, display: "inline-flex", alignItems: "center", gap: 6, padding: "5px 10px", borderRadius: 999, border: "1px solid #8bd9ad", background: "#e9f9f0", color: "#137a42", fontSize: 12, fontWeight: 750, textDecoration: "none" }}><PhoneRoundedIcon sx={{ fontSize: 16 }} />WhatsApp · {c.contacto.telefono}</a>}
         <Btn small onClick={() => { setForm({ nombre: c.nombre, siglas: c.siglas, descripcion: c.descripcion || "", color: c.color, textColor: c.textColor, menuTema: c.menuTema || "clasico", menuFuente: c.menuFuente || "default", bannerEstilo: c.bannerEstilo || "completo", logoUrl: c.logoUrl || "", colorPrimario: c.colorPrimario || null, colorTexto: c.colorTexto || null, colorFondo: c.colorFondo || null, colorCard: c.colorCard || null, colorTextoGeneral: c.colorTextoGeneral || null, colorBordeBtn: c.colorBordeBtn || null }); setEditId(c.id); setModal("editComercio"); }}>Editar</Btn>
         <Btn small onClick={() => openSubscriptionModal(c.id)}>Suscripcion</Btn>
         <Btn small onClick={() => openPasswordModal(c.id)}>Contrasena</Btn>
@@ -9622,7 +9656,7 @@ export default function App() {
     pedidosActivos: pedidos.filter(p => Number(p.comercioId) === Number(cid) && !isPedidoFinalizado(p)).length,
     productos: (comercio.menu || []).length,
     productosActivos: (comercio.menu || []).filter(i => i.on).length,
-    productosVisibles: (comercio.menu || []).filter(i => i.on && isMenuItemAvailableInApp(i)).length,
+    productosVisibles: (comercio.menu || []).filter(i => i.on && isMenuItemAvailableInApp(i, comercio)).length,
     productosSinImagen: (comercio.menu || []).filter(i => !String(i.imagen || "").trim()).length,
     enviosActivos: (comercio.envios || []).filter(i => i.on).length,
     pagosActivos: (comercio.pagos || []).filter(i => i.on).length,
@@ -9676,7 +9710,7 @@ export default function App() {
   const pedidosActivos = pedidosComercio.filter(p => !isPedidoFinalizado(p));
   const pedidosPendientes = pedidosActivos.filter(p => normalizePedidoEstado(p?.estado) === "pendiente");
   const pedidosEnDelivery = pedidosActivos.filter(p => normalizePedidoEstado(p?.estado) === "en_camino");
-  const pedidosHoy = pedidosComercio.filter(p => toLocalDateKey(p?.createdAt || p?.hora) === toLocalDateKey(new Date()));
+  const pedidosHoy = pedidosComercio.filter(p => commerceDateKey(p?.createdAt || p?.hora, comercio) === commerceDateKey(new Date(), comercio));
   const totalHoy = pedidosHoy.filter(p => !isPedidoRechazado(p)).reduce((total, p) => total + (Number(p?.total) || 0), 0);
   const getReportShippingKey = (pedido) => {
     const tipo = normalizeText(pedido?.envio?.tipo || pedido?.envio?.metodo || "");
@@ -10010,7 +10044,7 @@ export default function App() {
         { label: "Pendientes", value: pedidosPendientes.length, detail: pedidosPendientes.length === 1 ? "requiere atención" : "requieren atención", tone: pedidosPendientes.length > 0 ? "#9A5B00" : "#315D99", primary: true },
         { label: "En delivery", value: pedidosEnDelivery.length, detail: pedidosEnDelivery.length === 1 ? "pedido en ruta" : "pedidos en ruta", tone: "#087E8B" },
         { label: "Más antiguo", value: pedidoMasAntiguo ? `${minutosPedidoMasAntiguo} min` : "—", detail: pedidoMasAntiguo ? "pedido activo" : "sin pedidos activos", tone: minutosPedidoMasAntiguo >= 45 ? "#B5453D" : "#315D99", primary: true },
-        { label: "Ventas hoy", value: `$ ${totalHoy.toLocaleString("es-AR")}`, detail: `${pedidosHoy.length} pedido${pedidosHoy.length === 1 ? "" : "s"}`, tone: "#17744C" },
+        { label: "Ventas hoy", value: formatCommercePrice(totalHoy, comercio), detail: `${pedidosHoy.length} pedido${pedidosHoy.length === 1 ? "" : "s"}`, tone: "#17744C" },
       ].map((metric, index) => <div key={metric.label} style={{ minWidth: 0, padding: isMobile ? "8px 9px" : "7px 12px", borderLeft: index % (isMobile ? 2 : 4) === 0 ? 0 : "1px solid var(--color-border-tertiary)", borderTop: isMobile && index >= 2 ? "1px solid var(--color-border-tertiary)" : 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "center", gap: 7 }}>
         <div style={{ minWidth: 0 }}>
           <span style={{ display: "block", fontSize: 10.5, textTransform: "uppercase", letterSpacing: .5, fontWeight: 850, color: "var(--color-text-secondary)" }}>{metric.label}</span>
@@ -10047,6 +10081,7 @@ export default function App() {
       <LazyVistaPedidos
         comercioId={cid}
         comercioNombre={comercio?.nombre}
+        comercioLocation={comercio?.contacto}
         comercioTicketAnchoMm={comercio?.ticketAnchoMm || 80}
         comercioTicket={normalizeTicketSettings(comercio?.contacto?.ticket)}
         pedidoDemoradoHabilitado={Boolean(comercio?.pedidoDemoradoHabilitado ?? comercio?.contacto?.pedidoDemoradoHabilitado)}
@@ -10146,7 +10181,7 @@ export default function App() {
             </div>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               {editTab === "menu" && comercio?.contacto?.onboardingDismissed !== true && <Btn small full={isMobile} onClick={() => setSetupWizardOpen(true)}>Guía paso a paso</Btn>}
-              {!contextualEditSection.readOnly && <Btn small full={isMobile} primary disabled>{configurationDirty ? "Guardando…" : "Guardado automáticamente"}</Btn>}
+              {!contextualEditSection.readOnly && <Btn small full={isMobile} primary={commerceSaveStates[cid] !== "error"} disabled={configurationDirty || commerceSaveStates[cid] !== "error"} onClick={retryCommerceSave}>{commerceSaveLabel()}</Btn>}
             </div>
           </div>
         </div>}
@@ -10288,20 +10323,20 @@ export default function App() {
         ocultos > 0 && { label: "Ocultos", value: ocultos, filter: "hidden" },
       ].filter(Boolean);
       const secondsSinceMenuSave = lastMenuSavedAt ? Math.max(0, Math.floor((menuSaveClock - lastMenuSavedAt) / 1000)) : null;
-      const menuSaveLabel = configurationDirty ? "Guardando automáticamente…" : secondsSinceMenuSave == null ? "Guardado automáticamente" : secondsSinceMenuSave < 5 ? "Guardado recién" : `Guardado hace ${secondsSinceMenuSave} s`;
+      const menuSaveLabel = commerceSaveLabel();
       return <div className={`merchant-menu-editor${menuEditMode ? " is-editing" : ""}`}>
         <section className="merchant-flat-surface merchant-menu-summary">
           <div style={{ display: "flex", alignItems: isMobile ? "stretch" : "center", justifyContent: "space-between", gap: 12, flexDirection: isMobile ? "column" : "row" }}>
             <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: 14, fontWeight: 800, color: "var(--color-text-primary)" }}>Menú</div>
               <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 3 }}>
-                Edita precios, visibilidad y disponibilidad sin abrir cada producto. <span aria-live="polite" style={{ color: "#17744C", fontWeight: 800 }}>{menuSaveLabel}</span>
+                Añadí productos o abrí uno para editar sus detalles. <span aria-live="polite" style={{ color: commerceSaveStates[cid] === "error" ? "#B42318" : "var(--color-text-secondary)", fontWeight: 800 }}>{menuSaveLabel}</span>
               </div>
             </div>
             <span style={{ fontSize: 12, color: "var(--color-text-secondary)", fontWeight: 750 }}>{(comercio.menu || []).length} productos</span>
           </div>
           <div style={{ display: "flex", gap: 7, flexWrap: "wrap", marginTop: 10 }}>
-            <Chip c="green" small>{(comercio.menu || []).filter(i => i.on && isMenuItemAvailableInApp(i)).length} visibles</Chip>
+            <Chip c="green" small>{(comercio.menu || []).filter(i => i.on && isMenuItemAvailableInApp(i, comercio)).length} visibles</Chip>
             <Chip c="gray" small>{(comercio.menu || []).filter(i => i.on === false).length} pausados</Chip>
             <Chip c="blue" small>{(comercio.menu || []).filter(i => i.menuDelDia === true).length} del día</Chip>
           </div>
@@ -10415,7 +10450,7 @@ export default function App() {
         </div>}
 
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 16 }}>
-          <span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>{comercio.menu.length} productos  {comercio.menu.filter(i => i.on).length} activos  {comercio.menu.filter(i => i.on && isMenuItemAvailableInApp(i)).length} visibles en app{menuSearchNorm ? `  ${menuItemsFiltrados.length} encontrados` : ""}</span>
+          <span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>{comercio.menu.length} productos  {comercio.menu.filter(i => i.on).length} activos  {comercio.menu.filter(i => i.on && isMenuItemAvailableInApp(i, comercio)).length} visibles en app{menuSearchNorm ? `  ${menuItemsFiltrados.length} encontrados` : ""}</span>
           <div style={{ display: "flex", alignItems: "center", gap: 8, width: isMobile ? "100%" : "auto", justifyContent: isMobile ? "flex-end" : "flex-start", flexWrap: "wrap" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, border: "0.5px solid var(--color-border-secondary)", borderRadius: 12, padding: "0 10px", background: "var(--color-background-primary)", height: 36, width: isMobile ? "100%" : 280, boxSizing: "border-box" }}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" style={{ color: "var(--color-text-secondary)", flexShrink: 0 }}><circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="1.8" /><path d="M20 20l-3.5-3.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
@@ -10578,7 +10613,7 @@ export default function App() {
                       <div style={{ flex: 1, width: "100%", minWidth: 0 }}>
                         <div style={{ fontSize: menuCompactMode ? 13 : 14, color: item.on ? "var(--color-text-primary)" : "var(--color-text-secondary)", fontWeight: 700 }}>{item.nombre}</div>
                         <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 3, flexWrap: "wrap" }}>
-                          <span title="El precio se modifica desde Editar producto" style={{ display: "inline-flex", alignItems: "center", gap: 5, minHeight: 28, padding: "0 8px", borderRadius: 8, background: "var(--color-background-secondary)", color: "var(--color-text-primary)", fontSize: 13, fontWeight: 750 }}><svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7M4.2 7h7.6v6H4.2z" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>{getPrecioResumen(item)}</span>
+                          <span title="El precio se modifica desde Editar producto" style={{ display: "inline-flex", alignItems: "center", gap: 5, minHeight: 28, padding: "0 8px", borderRadius: 8, background: "var(--color-background-secondary)", color: "var(--color-text-primary)", fontSize: 13, fontWeight: 750 }}><svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7M4.2 7h7.6v6H4.2z" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>{getPrecioResumen(item, comercio)}</span>
                           {item.minIngredientes > 0 && <Chip c="amber" small>min {item.minIngredientes}</Chip>}
                           {item.maxIngredientes > 0 && <Chip c="blue" small>max {item.maxIngredientes}</Chip>}
                           {!menuCompactMode && item.descripcion && <span style={{ fontSize: 12, color: "var(--color-text-tertiary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: isMobile ? "100%" : 180 }}>{item.descripcion}</span>}

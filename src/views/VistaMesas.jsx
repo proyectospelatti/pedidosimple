@@ -9,6 +9,8 @@ import {
   upsertMesasState,
 } from "../lib/db";
 import { isMenuItemAvailableNow } from "../lib/itemAvailability";
+import { commerceDateKey, commerceDateTime, commerceTime } from "../lib/commerceTime";
+import { formatCommercePrice, commerceCurrency } from "../lib/commerceCurrency";
 
 const ESTADOS_MESA = {
   libre: { label: "Libre", color: "#16A34A", bg: "#E8F5E9" },
@@ -293,29 +295,18 @@ function tiempoDesde(iso) {
   return `${Math.floor(diff / 60)}h ${diff % 60}m`;
 }
 
-function formatFechaHora(iso) {
+function formatFechaHora(iso, commerce) {
   if (!iso) return "-";
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "-";
-  return date.toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" });
+  return commerceDateTime(iso, commerce);
 }
 
-function formatDateInputValue(value) {
-  const date = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+function formatDateInputValue(value, commerce) {
+  return commerceDateKey(value, commerce);
 }
 
-function formatHoraCorta(value) {
+function formatHoraCorta(value, commerce) {
   if (!value) return "";
-  try {
-    return new Date(value).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-  } catch {
-    return "";
-  }
+  return commerceTime(value, commerce);
 }
 
 function getHistorialEntryKey(entry) {
@@ -402,12 +393,12 @@ function getDeselectedDefaultIngredientes(item, selectionMap = {}) {
     .filter((ingrediente) => ingrediente.nombre);
 }
 
-function getIngredientesResumen(ingredientes = []) {
+function getIngredientesResumen(ingredientes = [], commerce) {
   if (!Array.isArray(ingredientes) || ingredientes.length === 0) return "";
   return ingredientes.map((ingrediente) => {
     const extra = Number(ingrediente?.extra || 0);
     return extra > 0
-      ? `${ingrediente.nombre} (+$ ${extra.toLocaleString("es-AR")})`
+      ? `${ingrediente.nombre} (+${formatCommercePrice(extra, commerce)})`
       : ingrediente.nombre;
   }).join(", ");
 }
@@ -839,6 +830,13 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   const { Btn, Chip, Divider, Field, Modal, notify, S, R } = ui;
   const { normalizeText } = utils;
   const cId = comercio?.id;
+  const comercioLocation = comercio?.contacto || comercio || {};
+  const currency = commerceCurrency(comercioLocation);
+  const formatMoney = (v) => formatCommercePrice(v, comercioLocation, { withoutSymbol: true });
+  const formatPrice = (v) => formatCommercePrice(v, comercioLocation);
+  const formatFechaHora = (iso) => commerceDateTime(iso, comercioLocation);
+  const formatDateInputValue = (value) => commerceDateKey(value, comercioLocation);
+  const formatHoraCorta = (value) => commerceTime(value, comercioLocation);
   const viewportPreferencesRef = useRef(readMesasViewportPreferences(cId));
   const editorActiveSectorRef = useRef(null);
   const mapaActiveSectorRef = useRef(null);
@@ -2748,7 +2746,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         estadoCierre: "cerrada",
         cierreNota: cierre?.cierreNota || "",
         reserva: mesaActual?.reserva || cuenta?.reserva || null,
-        actividad: [...(cuenta.actividad || []), createActividad("cierre", `Cuenta cobrada por $ ${totalCobrado.toLocaleString("es-AR")}`, actorOwnerLabel)].slice(-300),
+        actividad: [...(cuenta.actividad || []), createActividad("cierre", `Cuenta cobrada por ${formatCommercePrice(totalCobrado, comercioLocation)}`, actorOwnerLabel)].slice(-300),
       }, ...(currentState.historial || [])].slice(0, 5000);
     }
     const nextCuentas = { ...(currentState.cuentas || {}) };
@@ -3554,7 +3552,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       </thead>
       <tbody>${rows || "<tr><td colspan='9' style='color:#999'>Sin registros</td></tr>"}</tbody>
     </table>
-    <div class="foot">Generado por Gestor de Pedidos - ${esc(new Date().toLocaleString("es-AR"))}</div>
+    <div class="foot">Generado por Gestor de Pedidos - ${esc(commerceDateTime(new Date(), comercioLocation))}</div>
   </body>
 </html>`);
     win.document.close();
@@ -3575,7 +3573,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;")
       .replace(/'/g, "&#39;");
-    const hora = new Date().toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" });
+    const hora = commerceDateTime(new Date(), comercioLocation);
     const totalItems = items.reduce((acc, item) => acc + Number(item.qty || 0), 0);
     const groupedItems = MENU_SECTOR_ENTRIES.map((sector) => ({
       ...sector,
@@ -3847,7 +3845,6 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   const mesaActivaObj = mesas.find(m => m.id === mesaActiva);
   const mesaEditandoObj = mesas.find(m => m.id === mesaEditando) || null;
   const cuentaActiva = mesaActiva ? cuentas[mesaActiva] : null;
-  const formatMoney = (v) => Number(v || 0).toLocaleString("es-AR");
   const personalizacionLimite = parsePositiveInt(personalizandoItem?.maxIngredientes);
   const personalizacionMinimo = parsePositiveInt(personalizandoItem?.minIngredientes);
   const seleccionadosPersonalizacion = personalizandoItem
