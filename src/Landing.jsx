@@ -124,6 +124,12 @@ function Hero() {
         <h1>Tu <em>menú digital con QR.</em> Tus pedidos, más simples.</h1>
         <p>Tus clientes eligen desde el celular. Vos recibís el pedido armado por WhatsApp o lo gestionás en PedidoSimple, con delivery, retiro y seguimiento.</p>
         <div className="hero-buttons"><a className="button-primary" href="/crear-comercio">Probar 1 mes gratis <Arrow /></a><a className="button-text" href="#demo">Ver demo sin registrarme <span>↓</span></a></div>
+        <div className="hero-trust-badges">
+          <span><i className="badge-check">✓</i> Sin tarjeta de crédito</span>
+          <span><i className="badge-check">✓</i> Listo en 10 min</span>
+          <span><i className="badge-check">✓</i> 1 mes gratis</span>
+          <span><i className="badge-check">✓</i> Cancelás cuando quieras</span>
+        </div>
         <div className="hero-proof"><span><b>1 mes</b> de prueba gratis</span><span><b>0%</b> de comisión por pedido</span><span><b>QR incluido</b> listo para imprimir</span></div>
       </div>
       <div className="hero-preview" data-reveal>
@@ -136,11 +142,254 @@ function Hero() {
             <div className="preview-bottom"><b>$ 12.500</b><a href="#demo" aria-label="Probar el menú de demostración">Ver demo →</a></div>
           </div>
         </div>
+        <div className="whatsapp-floating-bubble">
+          <span className="wa-bubble-icon" aria-hidden="true">💬</span>
+          <div>
+            <small>Notificación en WhatsApp</small>
+            <strong>Nuevo pedido #142 · Burger + Papas ($ 14.500)</strong>
+          </div>
+        </div>
         <div className="order-toast"><span>✓</span><div><small>Así se ve en tu panel</small><strong>Pedido recibido · Para preparar</strong></div></div>
         <div className="preview-caption">Tu marca. Tu menú. Una experiencia más simple.</div>
       </div>
     </div>
   </section>;
+}
+
+
+function SavingsCalculator() {
+  const [sales, setSales] = useState(2500000);
+  const commissionRate = 0.27;
+  const commissionLost = Math.round(sales * commissionRate);
+  const fixedPlan = 25000;
+  const netSavings = Math.max(0, commissionLost - fixedPlan);
+  const money = (val) => `$ ${val.toLocaleString('es-AR')}`;
+
+  return (
+    <section id="calculadora-ahorro" className="savings-section">
+      <div className="ps-shell">
+        <div className="savings-heading" data-reveal>
+          <span className="eyebrow dark">Ahorrá en cada pedido</span>
+          <h2>Dejá de regalar hasta un 30% de tus ventas en comisiones.</h2>
+          <p>Las aplicaciones tradicionales te cobran entre 25% y 35% de comisión por cada plato que vendés. Con PedidoSimple pagás un abono mensual fijo y el 100% de la ganancia queda en tu negocio.</p>
+        </div>
+        <div className="savings-card" data-reveal>
+          <div className="savings-slider-block">
+            <div className="savings-slider-header">
+              <label htmlFor="sales-range">¿Cuánto facturás por mes en pedidos / delivery?</label>
+              <strong>{money(sales)}</strong>
+            </div>
+            <input
+              id="sales-range"
+              type="range"
+              min="500000"
+              max="6000000"
+              step="100000"
+              value={sales}
+              onChange={(e) => setSales(Number(e.target.value))}
+              aria-label="Ventas mensuales estimadas"
+            />
+            <div className="savings-slider-ticks">
+              <span>$ 500k</span>
+              <span>$ 3M</span>
+              <span>$ 6M+</span>
+            </div>
+          </div>
+          <div className="savings-comparison-grid">
+            <div className="savings-comp-box savings-comp-traditional">
+              <span className="savings-comp-tag">En apps tradicionales</span>
+              <div className="savings-comp-amount">{money(commissionLost)}</div>
+              <p>Se van todos los meses en comisiones del 27%.</p>
+            </div>
+            <div className="savings-comp-divider">vs</div>
+            <div className="savings-comp-box savings-comp-simple">
+              <span className="savings-comp-tag positive">Con PedidoSimple</span>
+              <div className="savings-comp-amount">{money(fixedPlan)}</div>
+              <p>Abono mensual fijo sin importar cuántos pedidos vendas.</p>
+            </div>
+          </div>
+          <div className="savings-result-banner">
+            <div className="savings-result-text">
+              <span>Ahorro estimado en tu bolsillo:</span>
+              <strong>{money(netSavings)} / mes</strong>
+            </div>
+            <a className="button-primary" href="/crear-comercio">
+              Empezar a ahorrar hoy mismo <Arrow />
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function ComparisonTable() {
+  const comparisons = [
+    {
+      pain: "Audios interminables de WhatsApp para tomar un pedido",
+      solution: "Menú interactivo donde el cliente arma su pedido en 3 toques con variantes exactas",
+    },
+    {
+      pain: "Clientes pidiendo platos o sabores que ya se quedaron sin stock",
+      solution: "Pausá o activá cualquier producto al instante desde tu celular en 5 segundos",
+    },
+    {
+      pain: "Comisiones abusivas del 25% al 35% que se comen tu rentabilidad",
+      solution: "0% de comisión. Cobrás directo por tu cuenta bancaria o en efectivo",
+    },
+    {
+      pain: "Cartas de papel rotas, manchadas o con precios tachados a mano",
+      solution: "Código QR elegante siempre actualizado y listo para imprimir",
+    },
+    {
+      pain: "Mozo corriendo a la cocina con papelitos ilegibles",
+      solution: "Comandas claras directo al panel de cocina o gestión rápida de mesas",
+    },
+  ];
+
+  return (
+    <section id="comparativa" className="comparison-section">
+      <div className="ps-shell">
+        <div className="comparison-heading" data-reveal>
+          <span className="eyebrow dark">La diferencia es total</span>
+          <h2>El caos de todos los días vs. la tranquilidad con PedidoSimple.</h2>
+          <p>Un local gastronómico funciona al ritmo de los despachos. Mirá cómo cambia la rutina de tu negocio:</p>
+        </div>
+        <div className="comparison-grid" data-reveal>
+          <div className="comparison-column comparison-column-bad">
+            <div className="comparison-col-header">
+              <span className="comparison-badge bad">✕ El método tradicional</span>
+              <h3>Complicado y con fugas de dinero</h3>
+            </div>
+            <ul>
+              {comparisons.map((c, i) => (
+                <li key={i}>
+                  <span className="comparison-icon bad">✕</span>
+                  <p>{c.pain}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="comparison-column comparison-column-good">
+            <div className="comparison-col-header">
+              <span className="comparison-badge good">✓ Con PedidoSimple</span>
+              <h3>Simple, ordenado y 100% rentable</h3>
+            </div>
+            <ul>
+              {comparisons.map((c, i) => (
+                <li key={i}>
+                  <span className="comparison-icon good">✓</span>
+                  <p>{c.solution}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function SocialProofSection() {
+  const testimonials = [
+    {
+      name: "Martín V.",
+      role: "Dueño de Pizzería Napolitana",
+      city: "Buenos Aires",
+      text: "Los viernes y sábados a la noche era imposible atender los audios de WhatsApp. Con PedidoSimple el cliente manda el pedido ordenado con tamaño, agregados y dirección. Se acabaron los errores.",
+      tag: "Pizzería",
+    },
+    {
+      name: "Esteban R.",
+      role: "Fundador de Fuego Burgers",
+      city: "Rosario",
+      text: "Nos cansamos de regalar el 28% de cada ticket a las apps de delivery. Pusimos el QR en el packaging y ahora el 80% de nuestros clientes recurrentes nos pide directo sin pagar comisiones.",
+      tag: "Hamburguesería",
+    },
+    {
+      name: "Sofía M.",
+      role: "Gerente en Café & Bistró",
+      city: "Córdoba",
+      text: "El plano visual de mesas nos cambió la dinámica del salón. Los mozos toman los pedidos desde su teléfono y cocina los ve al instante. El sistema se amortiza solo en una semana.",
+      tag: "Café & Restó",
+    },
+  ];
+
+  return (
+    <section id="testimonios" className="social-proof-section">
+      <div className="ps-shell">
+        <div className="social-proof-heading" data-reveal>
+          <span className="eyebrow dark">Locales reales</span>
+          <h2>Gastronómicos que ya recuperaron el control de su negocio.</h2>
+          <p>Unite a cientos de dueños de restaurantes, hamburgueserías y pizzerías que atienden más rápido todos los días.</p>
+        </div>
+        <div className="social-proof-stats" data-reveal>
+          <div className="stat-card">
+            <strong>+200</strong>
+            <span>Locales gastronómicos</span>
+          </div>
+          <div className="stat-card">
+            <strong>0%</strong>
+            <span>Comisiones por pedido</span>
+          </div>
+          <div className="stat-card">
+            <strong>10 min</strong>
+            <span>Puesta en marcha</span>
+          </div>
+          <div className="stat-card">
+            <strong>100%</strong>
+            <span>Tu marca y clientes</span>
+          </div>
+        </div>
+        <div className="social-proof-grid" data-reveal>
+          {testimonials.map((t, idx) => (
+            <article className="testimonial-card" key={idx}>
+              <div className="testimonial-header">
+                <span className="testimonial-tag">{t.tag}</span>
+                <span className="testimonial-stars">★★★★★</span>
+              </div>
+              <p className="testimonial-quote">“{t.text}”</p>
+              <div className="testimonial-author">
+                <div className="testimonial-avatar">{t.name.slice(0, 2)}</div>
+                <div>
+                  <strong>{t.name}</strong>
+                  <small>{t.role} · {t.city}</small>
+                </div>
+              </div>
+            </article>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function StickyMobileCta() {
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const handleScroll = () => {
+      const scrollY = window.scrollY || document.documentElement.scrollTop || 0;
+      setVisible(scrollY > 250);
+    };
+    handleScroll();
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, []);
+
+  return (
+    <aside className={`sticky-mobile-cta${visible ? " is-visible" : ""}`} aria-label="Acceso rápido para probar gratis">
+      <div className="sticky-mobile-inner">
+        <a className="sticky-mobile-button" href="/crear-comercio">
+          Probar 1 mes gratis <Arrow />
+        </a>
+        <a className="sticky-mobile-wa" href={SUPPORT_URL} target="_blank" rel="noreferrer" aria-label="Consultar por WhatsApp">
+          💬
+        </a>
+      </div>
+    </aside>
+  );
 }
 
 function Intro() {
@@ -306,8 +555,9 @@ export default function Landing({ subscriptionPlans, catalog = false }) {
       const link = event.target.closest('a');
       if (link?.getAttribute('href')?.startsWith('/crear-comercio')) trackAcquisition('registration_cta', { placement: link.closest('section')?.id || 'landing' });
     }}>
-      {catalog ? <><div className="ps-shell catalog-title"><a href="/">← Volver al inicio</a><h1>Herramientas para cada parte de tu comercio</h1></div><FeatureCatalog /><TablesShowcase /><UseCases /><Closing /></> : <><Hero /><VisualJourney /><OrderChannels /><DemoMenu /><HowItWorks /><section className="ps-shell feature-link"><h2>Del primer menú a un salón completo.</h2><p>Fotos y variantes, cupones, pedidos manuales, delivery, reportes y tickets. Sumá mesas y reservas con el plan de salón.</p><a className="button-text" href="/funciones/">Explorar todas las funciones →</a></section><Plan subscriptionPlans={subscriptionPlans} /><Faq /><Closing /></>}
+      {catalog ? <><div className="ps-shell catalog-title"><a href="/">← Volver al inicio</a><h1>Herramientas para cada parte de tu comercio</h1></div><FeatureCatalog /><TablesShowcase /><UseCases /><Closing /></> : <><Hero /><VisualJourney /><ComparisonTable /><SavingsCalculator /><OrderChannels /><DemoMenu /><HowItWorks /><SocialProofSection /><section className="ps-shell feature-link"><h2>Del primer menú a un salón completo.</h2><p>Fotos y variantes, cupones, pedidos manuales, delivery, reportes y tickets. Sumá mesas y reservas con el plan de salón.</p><a className="button-text" href="/funciones/">Explorar todas las funciones →</a></section><Plan subscriptionPlans={subscriptionPlans} /><Faq /><Closing /></>}
     </main>
+    <StickyMobileCta />
     <Footer />
   </div>;
 }
