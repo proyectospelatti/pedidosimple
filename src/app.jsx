@@ -714,7 +714,7 @@ function normalizeComercioContacto(contacto) {
     pedidosWhatsapp: String(base.pedidosWhatsapp || "").trim(),
     onboardingRequired: base.onboardingRequired === true,
     onboardingDismissed: base.onboardingDismissed === true,
-    ...(String(base.registroEmail || "").trim() ? { registroEmail: String(base.registroEmail).trim().toLowerCase() } : {}),
+    ...(String(base.registroEmail || base.email || base.mail || "").trim() ? { registroEmail: String(base.registroEmail || base.email || base.mail).trim().toLowerCase(), email: String(base.registroEmail || base.email || base.mail).trim().toLowerCase() } : {}),
     ...(Object.prototype.hasOwnProperty.call(base, "emailVerificationRequired") ? { emailVerificationRequired: base.emailVerificationRequired === true } : {}),
     ...(base.emailVerifiedAt ? { emailVerifiedAt: String(base.emailVerifiedAt) } : {}),
     ...(base._deleted ? { _deleted: true } : {}),
@@ -764,6 +764,7 @@ function normalizeComercioModel(comercio) {
     pedidoDemoradoUmbralMinutos,
     menu: normalizeMenuModel(comercio.menu),
     envios: normalizeEnviosModel(comercio.envios),
+    email: comercio?.email || contacto?.registroEmail || null,
     contacto: {
       ...contacto,
       pedidoDemoradoHabilitado,
@@ -2896,6 +2897,7 @@ function ContactoPanel({ comercio, onSave, isMobile, editEnabled = false }) {
         {c.instagram && <InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><rect x="2" y="2" width="20" height="20" rx="5" stroke="#72243E" strokeWidth="1.8" /><circle cx="12" cy="12" r="5" stroke="#72243E" strokeWidth="1.8" /><circle cx="17.5" cy="6.5" r="1" fill="#72243E" /></svg>} bg="#FBEAF0" label={`@${c.instagram}`} actions={<InfoActionLink href={instagramUrl} label="Instagram" tone="pink" icon={<svg width="12" height="12" viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="18" height="18" rx="4" stroke="currentColor" strokeWidth="2" /><circle cx="12" cy="12" r="4" stroke="currentColor" strokeWidth="2" /><circle cx="17.5" cy="6.5" r="1" fill="currentColor" /></svg>} />} />}
         {c.telefono && <InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07A19.5 19.5 0 013.85 13 19.79 19.79 0 01.77 4.38 2 2 0 012.76 2.2h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L6.91 9.91a16 16 0 006.06 6.06l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z" stroke="#085041" strokeWidth="1.8" /></svg>} bg="#E1F5EE" label={c.telefono} actions={<InfoActionLink href={whatsappUrl} label="WhatsApp" tone="green" icon={<svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M20 11.5a8.5 8.5 0 10-15.5 4.8L4 21l4.9-1.3A8.5 8.5 0 1020 11.5z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /><path d="M9.6 8.9c.2-.4.4-.4.6-.4h.5c.2 0 .4 0 .6.4.2.5.8 1.9.9 2 .1.2.1.4 0 .6l-.4.5c-.1.1-.2.3-.1.5.2.3.7 1.2 1.8 1.9 1.4.9 2.5 1.2 2.8 1.3.3.1.5.1.7-.1l.8-.9c.2-.2.4-.3.7-.2.2.1 1.6.8 1.9.9.3.1.4.2.5.3.1.1.1.7-.2 1.3-.3.6-1.6 1.2-2.2 1.3-.6.1-1.4.1-2.3-.2-.5-.2-1.1-.5-1.9-.9-3.4-1.9-5.6-5.1-5.8-5.3-.2-.2-1.4-1.8-1.4-3.4 0-1.6.8-2.4 1.1-2.7z" fill="currentColor" /></svg>} />} />}
         {c.direccion && <InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" stroke="#0C447C" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><circle cx="12" cy="10" r="3" stroke="#0C447C" strokeWidth="1.8" /></svg>} bg="#E6F1FB" label={c.direccion} actions={<InfoActionLink href={mapsUrl} label="Ver mapa" tone="gray" icon={<svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2V6z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /><path d="M9 4v14M15 6v14" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>} />} />}
+        {c.registroEmail && <InfoRow icon={<EmailRoundedIcon sx={{ fontSize: 16 }} />} bg="#EAF0FB" label={c.registroEmail} />}
         {c.banner && <InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><rect x="3" y="5" width="18" height="14" rx="2" stroke="#0C447C" strokeWidth="1.8" /><circle cx="9" cy="10" r="1.5" fill="#0C447C" /><path d="M5 16l4-4 3 3 3-2 4 3" stroke="#0C447C" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>} bg="#E6F1FB" label="Banner cargado" />}
         {c.horarios?.length > 0 && <div style={{ display: "flex", gap: 10 }}><div style={{ width: 28, height: 28, borderRadius: 8, background: "#E6F1FB", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, marginTop: 1 }}><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="#0C447C" strokeWidth="1.8" /><path d="M12 6v6l4 2" stroke="#0C447C" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></div><div style={{ display: "grid", gap: 2 }}>{c.horarios.map((h, i) => <div key={i} style={{ fontSize: 13 }}><span style={{ color: "var(--color-text-secondary)" }}>{h.dia}: </span><span>{formatHorarioDisplay(h.hora)}</span></div>)}</div></div>}
       </div>}
@@ -2905,6 +2907,7 @@ function ContactoPanel({ comercio, onSave, isMobile, editEnabled = false }) {
       <Field label="Instagram"><div style={{ display: "flex", border: "0.5px solid var(--color-border-secondary)", borderRadius: R.md, overflow: "hidden", background: "var(--color-background-primary)" }}><span style={{ padding: "0 10px", fontSize: 14, color: "var(--color-text-secondary)", borderRight: "0.5px solid var(--color-border-tertiary)", height: 36, display: "flex", alignItems: "center" }}>@</span><input value={draft.instagram || ""} onChange={e => setDraft(d => ({ ...d, instagram: e.target.value.replace("@", "") }))} placeholder="nombrecomercio" style={{ border: "none", flex: 1, padding: "0 10px", fontSize: 14, background: "transparent", outline: "none", height: 36 }} /></div></Field>
       <Field label="Telefono"><input value={draft.telefono || ""} onChange={e => setDraft(d => ({ ...d, telefono: e.target.value }))} placeholder="11 XXXX-XXXX" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
       <Field label="Direccion del comercio"><input value={draft.direccion || ""} onChange={e => setDraft(d => ({ ...d, direccion: e.target.value }))} placeholder="Ej: Av. Corrientes 1234, CABA" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
+      <Field label="Correo electrónico (Email)" hint="Para notificaciones y recuperación de acceso"><input type="email" value={draft.registroEmail || draft.email || ""} onChange={e => setDraft(d => ({ ...d, registroEmail: e.target.value.trim().toLowerCase(), email: e.target.value.trim().toLowerCase() }))} placeholder="contacto@comercio.com" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
       <CommerceLocationFields value={draft} onChange={location => setDraft(d => ({ ...d, ...location }))} />
       <Field label="Cómo querés recibir los pedidos" hint="Podés cambiar esta opción cuando lo necesites">
         <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(2, minmax(0, 1fr))", gap: 8 }}>
@@ -7251,6 +7254,7 @@ export default function App() {
         trialEndsAt: updated.trialEndsAt ? String(updated.trialEndsAt).slice(0, 10) : "",
         paidUntil: updated.paidUntil ? String(updated.paidUntil).slice(0, 10) : "",
         planId: normalizeSubscriptionPlanId(updated.planId),
+        comercioEmail: updated.contacto?.registroEmail || updated.contacto?.email || updated.email || "",
         billingAmount: String(updated.billingAmount || getSubscriptionPlanDetails(updated.planId, subscriptionPlans).amount),
         billingCurrency: updated.billingCurrency || "ARS",
         subscriptionNotes: updated.subscriptionNotes || "",
@@ -7280,6 +7284,21 @@ export default function App() {
     });
     setSubscriptionBusy(false);
     if (error) { notify(error.message || "No se pudo guardar la suscripcion.", "error"); return; }
+    if (form.comercioEmail !== undefined) {
+      const normEmail = String(form.comercioEmail || "").trim().toLowerCase();
+      upd(editId, c => {
+        const currentContacto = normalizeComercioContacto(c.contacto);
+        return {
+          ...c,
+          email: normEmail,
+          contacto: {
+            ...currentContacto,
+            registroEmail: normEmail,
+            email: normEmail,
+          },
+        };
+      });
+    }
     if (result?.comercio) setData(prev => prev.map(c => Number(c.id) === Number(editId) ? normalizeComercioModel(result.comercio) : c));
     notify("Suscripcion actualizada.", "success");
   }
@@ -8129,6 +8148,7 @@ export default function App() {
             <div style={{ padding: "9px 11px", borderRadius: 9, background: "var(--color-background-secondary)", color: "var(--color-text-secondary)", fontSize: 12, lineHeight: 1.4 }}>
               {getSubscriptionPlanDetails(form.planId, subscriptionPlans).mesasHabilitadas ? "Al guardar, el comercio tendrá habilitados el menú online y la gestión de mesas." : "Al guardar, el comercio tendrá el menú online y la gestión de mesas quedará deshabilitada."}
             </div>
+            <Field label="Email del comercio (contacto y pagos)"><input type="email" value={form.comercioEmail || ""} onChange={e => setForm(prev => ({ ...prev, comercioEmail: e.target.value }))} placeholder="correo@comercio.com" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
             <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 10 }}>
               <Field label="Estado"><select value={form.subscriptionStatus || "active"} onChange={e => setForm(prev => ({ ...prev, subscriptionStatus: e.target.value }))} style={{ width: "100%" }}><option value="trial">Prueba</option><option value="active">Activa</option><option value="past_due">Vencida</option><option value="suspended">Suspendida</option><option value="cancelled">Cancelada</option></select></Field>
               <Field label="Fin de prueba"><input type="date" value={form.trialEndsAt || ""} onChange={e => setForm(prev => ({ ...prev, trialEndsAt: e.target.value }))} style={{ width: "100%", boxSizing: "border-box" }} /></Field>
@@ -8184,6 +8204,7 @@ export default function App() {
       return <Modal title={isEdit ? "Editar comercio" : "Nuevo comercio"} onClose={() => setModal(null)}>
         <Field label="Nombre"><input value={form.nombre || ""} onChange={e => setForm(f => ({ ...f, nombre: e.target.value }))} placeholder="La Parrilla del Sur" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
         <Field label="Siglas" hint="2 letras"><input value={form.siglas || ""} onChange={e => setForm(f => ({ ...f, siglas: e.target.value.toUpperCase().slice(0, 2) }))} placeholder="PS" style={{ width: 72 }} /></Field>
+        <Field label="Correo electrónico (Email)" hint="Para recuperación de cuenta, avisos y pagos"><input type="email" aria-label="Correo electrónico" value={form.email || ""} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} placeholder="contacto@comercio.com" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
         <Field label="Descripcion"><input value={form.descripcion || ""} onChange={e => setForm(f => ({ ...f, descripcion: e.target.value }))} placeholder="Breve descripcion" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
         {!isEdit && <>
           <Field label="Usuario administrador" hint="Único dentro del comercio"><input value={form.usuario || ""} onChange={e => setForm(f => ({ ...f, usuario: e.target.value.toLowerCase() }))} placeholder="parrilla_centro" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
@@ -8282,8 +8303,23 @@ export default function App() {
         <Btn primary full disabled={!form.nombre || !form.siglas || invalidNewUser} onClick={async () => {
           if (!form.nombre || !form.siglas) return;
           const slug = createSafeComercioSlug(form.nombre);
+          const normalizedEmail = String(form.email || "").trim().toLowerCase();
           if (isEdit) {
-            upd(editId, c => ({ ...c, ...form }));
+            upd(editId, c => {
+              const currentContacto = normalizeComercioContacto(c.contacto);
+              return {
+                ...c,
+                ...form,
+                email: normalizedEmail,
+                contacto: {
+                  ...currentContacto,
+                  registroEmail: normalizedEmail,
+                  email: normalizedEmail,
+                },
+              };
+            });
+            setModal(null);
+            notify("Comercio actualizado correctamente.", "success");
           } else {
             if (invalidNewUser) return;
             const trialEndDate = new Date();
@@ -8293,7 +8329,7 @@ export default function App() {
             const lastTrialMonthDay = new Date(trialEndDate.getFullYear(), trialEndDate.getMonth() + 1, 0).getDate();
             trialEndDate.setDate(Math.min(trialStartDay, lastTrialMonthDay));
             const trialEndsAt = trialEndDate.toISOString();
-            const nuevoComercio = { nombre: form.nombre, siglas: form.siglas, slug, descripcion: form.descripcion || "", color: form.color || PALETA[0].color, textColor: form.textColor || PALETA[0].text, activo: true, menu: [], envios: [], pagos: [], subscriptionStatus: "trial", trialEndsAt, planId: "pedidos", billingAmount: getSubscriptionPlanDetails("pedidos", subscriptionPlans).amount, billingCurrency: "ARS", contacto: { instagram: "", telefono: "", direccion: "", banner: "", horarios: [], transferencia: { ...EMPTY_TRANSFERENCIA_INFO }, gestionPedidos: "", pedidosWhatsapp: "", onboardingRequired: true, onboardingDismissed: false } };
+            const nuevoComercio = { nombre: form.nombre, siglas: form.siglas, slug, email: normalizedEmail, descripcion: form.descripcion || "", color: form.color || PALETA[0].color, textColor: form.textColor || PALETA[0].text, activo: true, menu: [], envios: [], pagos: [], subscriptionStatus: "trial", trialEndsAt, planId: "pedidos", billingAmount: getSubscriptionPlanDetails("pedidos", subscriptionPlans).amount, billingCurrency: "ARS", contacto: { instagram: "", telefono: "", direccion: "", banner: "", horarios: [], transferencia: { ...EMPTY_TRANSFERENCIA_INFO }, gestionPedidos: "", pedidosWhatsapp: "", onboardingRequired: true, onboardingDismissed: false, registroEmail: normalizedEmail, email: normalizedEmail } };
             let creds = await createPasswordCredentials(passNuevo);
             let createdWithEdge = false;
             let id = null;
@@ -9528,7 +9564,7 @@ export default function App() {
     }
     return withToasts(<div style={{ padding: isMobile ? "16px 0" : "24px", width: "100%", maxWidth: "100%", boxSizing: "border-box" }}>
     {renderModal()}{renderMenuQrModal()}{renderConfirmActionModal()}<Topbar />
-    <SectionHeader title="Comercios" subtitle={`${comerciosVisibles.length} comercios registrados, ${pedidosVisibles.length} pedidos totales`} sx={{ mb: 2.25 }} actions={<div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><SecondaryButton small onClick={() => openAuditLog(null, false)}>Actividad</SecondaryButton><SecondaryButton small onClick={() => { setForm({ currentPassword: "", newPassword: "", confirmPassword: "" }); setModal("ownPassword"); }}>Mi cuenta</SecondaryButton><SecondaryButton small onClick={openSubscriptionPlansModal}>Precios de planes</SecondaryButton><PrimaryButton small onClick={() => { setForm({ nombre: "", siglas: "", descripcion: "", color: PALETA[0].color, textColor: PALETA[0].text }); setModal("addComercio"); }}>+ Nuevo comercio</PrimaryButton></div>} />
+    <SectionHeader title="Comercios" subtitle={`${comerciosVisibles.length} comercios registrados, ${pedidosVisibles.length} pedidos totales`} sx={{ mb: 2.25 }} actions={<div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><SecondaryButton small onClick={() => openAuditLog(null, false)}>Actividad</SecondaryButton><SecondaryButton small onClick={() => { setForm({ currentPassword: "", newPassword: "", confirmPassword: "" }); setModal("ownPassword"); }}>Mi cuenta</SecondaryButton><SecondaryButton small onClick={openSubscriptionPlansModal}>Precios de planes</SecondaryButton><PrimaryButton small onClick={() => { setForm({ nombre: "", siglas: "", descripcion: "", email: "", color: PALETA[0].color, textColor: PALETA[0].text }); setModal("addComercio"); }}>+ Nuevo comercio</PrimaryButton></div>} />
     <AppCard sx={{ p: isMobile ? "15px" : "18px", mb: 2.25, borderColor: "rgba(49, 93, 153, .22)", background: "linear-gradient(135deg, #f8fbff 0%, #ffffff 72%)" }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "flex-start", flexWrap: "wrap", marginBottom: 13 }}>
         <div>
@@ -9578,7 +9614,9 @@ export default function App() {
     </AppCard>
     <div style={{ display: "grid", gap: 10, marginBottom: 24 }}>{comerciosVisibles.map(c => <AppCard key={c.id} sx={{ p: "16px 18px", display: "flex", alignItems: isMobile ? "flex-start" : "center", flexWrap: isMobile ? "wrap" : "nowrap", gap: 1.75 }}>
       <Avatar siglas={c.siglas} color={c.color} textColor={c.textColor} />
-      <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 500, fontSize: 15, marginBottom: 5 }}>{c.nombre}</div><div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}><Chip c="gray" small>{c.menu.length} productos</Chip><Chip c="gray" small>{pedidosVisibles.filter(p => p.comercioId === c.id && !isPedidoFinalizado(p)).length} pedidos activos</Chip><Chip c={c.activo ? "green" : "red"} small>{c.activo ? "Activo" : "Inactivo"}</Chip>{MESAS_FEATURE_ENABLED && <Chip c={getSubscriptionPlanDetails(c.planId || c.subscription?.planId, subscriptionPlans).mesasHabilitadas ? "blue" : "gray"} small>{getSubscriptionPlanDetails(c.planId || c.subscription?.planId, subscriptionPlans).name}</Chip>}<Chip c={(c.subscription?.status || c.subscriptionStatus) === "active" ? "green" : (c.subscription?.status || c.subscriptionStatus) === "trial" ? "blue" : "red"} small>{{ trial: "Prueba", active: "Suscripcion activa", past_due: "Suscripcion vencida", suspended: "Suspendida", cancelled: "Cancelada" }[c.subscription?.status || c.subscriptionStatus] || "Suscripcion activa"}</Chip></div></div>
+      <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 500, fontSize: 15, marginBottom: 5 }}>{c.nombre}</div><div style={{ display: "flex", gap: 5, flexWrap: "wrap", alignItems: "center" }}>
+          {(c.contacto?.registroEmail || c.email) ? <Chip c="blue" small title={c.contacto?.registroEmail || c.email}>✉ {c.contacto?.registroEmail || c.email}</Chip> : <Chip c="gray" small title="Sin correo asignado">Sin email</Chip>}
+          <Chip c="gray" small>{c.menu.length} productos</Chip><Chip c="gray" small>{pedidosVisibles.filter(p => p.comercioId === c.id && !isPedidoFinalizado(p)).length} pedidos activos</Chip><Chip c={c.activo ? "green" : "red"} small>{c.activo ? "Activo" : "Inactivo"}</Chip>{MESAS_FEATURE_ENABLED && <Chip c={getSubscriptionPlanDetails(c.planId || c.subscription?.planId, subscriptionPlans).mesasHabilitadas ? "blue" : "gray"} small>{getSubscriptionPlanDetails(c.planId || c.subscription?.planId, subscriptionPlans).name}</Chip>}<Chip c={(c.subscription?.status || c.subscriptionStatus) === "active" ? "green" : (c.subscription?.status || c.subscriptionStatus) === "trial" ? "blue" : "red"} small>{{ trial: "Prueba", active: "Suscripcion activa", past_due: "Suscripcion vencida", suspended: "Suspendida", cancelled: "Cancelada" }[c.subscription?.status || c.subscriptionStatus] || "Suscripcion activa"}</Chip></div></div>
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0, flexWrap: "wrap", width: isMobile ? "100%" : "auto", justifyContent: "flex-start" }}>
         <div style={{ display: "inline-flex", alignItems: "center", gap: 7, minHeight: 36, padding: "4px 9px", borderRadius: 999, border: "1px solid var(--color-border-secondary)", background: "var(--color-background-primary)" }}>
           <span style={{ fontSize: 11.5, fontWeight: 800, color: "var(--color-text-secondary)" }}>Comercio</span>
@@ -9593,7 +9631,7 @@ export default function App() {
           }))} />
         </div>}
         {c.contacto?.telefono && <a href={getWhatsAppUrl(c.contacto.telefono, `Hola ${c.nombre}, te escribo desde PedidoSimple.`, c)} target="_blank" rel="noreferrer" aria-label={`Contactar a ${c.nombre} por WhatsApp`} style={{ minHeight: 34, display: "inline-flex", alignItems: "center", gap: 6, padding: "5px 10px", borderRadius: 999, border: "1px solid #8bd9ad", background: "#e9f9f0", color: "#137a42", fontSize: 12, fontWeight: 750, textDecoration: "none" }}><PhoneRoundedIcon sx={{ fontSize: 16 }} />WhatsApp · {c.contacto.telefono}</a>}
-        <Btn small onClick={() => { setForm({ nombre: c.nombre, siglas: c.siglas, descripcion: c.descripcion || "", color: c.color, textColor: c.textColor, menuTema: c.menuTema || "clasico", menuFuente: c.menuFuente || "default", bannerEstilo: c.bannerEstilo || "completo", logoUrl: c.logoUrl || "", colorPrimario: c.colorPrimario || null, colorTexto: c.colorTexto || null, colorFondo: c.colorFondo || null, colorCard: c.colorCard || null, colorTextoGeneral: c.colorTextoGeneral || null, colorBordeBtn: c.colorBordeBtn || null }); setEditId(c.id); setModal("editComercio"); }}>Editar</Btn>
+        <Btn small onClick={() => { setForm({ nombre: c.nombre, siglas: c.siglas, descripcion: c.descripcion || "", email: c.contacto?.registroEmail || c.contacto?.email || c.email || "", color: c.color, textColor: c.textColor, menuTema: c.menuTema || "clasico", menuFuente: c.menuFuente || "default", bannerEstilo: c.bannerEstilo || "completo", logoUrl: c.logoUrl || "", colorPrimario: c.colorPrimario || null, colorTexto: c.colorTexto || null, colorFondo: c.colorFondo || null, colorCard: c.colorCard || null, colorTextoGeneral: c.colorTextoGeneral || null, colorBordeBtn: c.colorBordeBtn || null }); setEditId(c.id); setModal("editComercio"); }}>Editar</Btn>
         <Btn small onClick={() => openSubscriptionModal(c.id)}>Suscripcion</Btn>
         <Btn small onClick={() => openPasswordModal(c.id)}>Contrasena</Btn>
         <Btn small danger onClick={() => openDeleteComercioModal(c.id)}>Eliminar</Btn>

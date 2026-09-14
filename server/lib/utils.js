@@ -155,7 +155,7 @@ export function normalizeComercioContacto(contacto) {
     pedidosWhatsapp: String(base.pedidosWhatsapp || "").trim(),
     onboardingRequired: base.onboardingRequired === true,
     onboardingDismissed: base.onboardingDismissed === true,
-    ...(String(base.registroEmail || "").trim() ? { registroEmail: String(base.registroEmail).trim().toLowerCase() } : {}),
+    ...(String(base.registroEmail || base.email || base.mail || "").trim() ? { registroEmail: String(base.registroEmail || base.email || base.mail).trim().toLowerCase(), email: String(base.registroEmail || base.email || base.mail).trim().toLowerCase() } : {}),
     ...(Object.prototype.hasOwnProperty.call(base, "emailVerificationRequired") ? { emailVerificationRequired: base.emailVerificationRequired === true } : {}),
     ...(base.emailVerifiedAt ? { emailVerifiedAt: String(base.emailVerifiedAt) } : {}),
     ...(base._deleted ? { _deleted: true } : {}),
