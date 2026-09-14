@@ -3327,7 +3327,7 @@ app.patch("/api/pedidos/:id", async (req, res) => {
         return fail(res, 400, "Los productos, cantidades, precios o el total no son válidos.");
       }
     }
-    if (expectedUpdatedAt && current.updatedAt) {
+    if (editsOrderContent && expectedUpdatedAt && current.updatedAt) {
       const expectedMs = new Date(expectedUpdatedAt).getTime();
       const currentMs = new Date(current.updatedAt).getTime();
       if (Number.isFinite(expectedMs) && Number.isFinite(currentMs) && Math.abs(expectedMs - currentMs) > 999) {

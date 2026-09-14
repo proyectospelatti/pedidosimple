@@ -5947,7 +5947,7 @@ export default function App() {
       return { ok: false, error };
     }
     syncPedidosNowRef.current?.();
-    return { ok: true };
+    return { ok: true, data };
   }
 
   async function persistDeletePedido(id) {
@@ -6795,7 +6795,7 @@ export default function App() {
 
   async function onUpdatePedido(id, changes) {
     const pedidoIdKey = String(id || "");
-    const snapshot = pedidos.find(x => x.id === id);
+    const snapshot = pedidos.find(x => String(x.id) === String(id));
     const localUpdatedAt = new Date().toISOString();
     const localUpdatedAtMs = new Date(localUpdatedAt).getTime();
     if (pedidoIdKey) {
@@ -6889,13 +6889,13 @@ export default function App() {
           normalizedChanges.pago = normalizePagoModel({ ...pedidoActual.pago, estado: "cobrado" });
         }
       }
-      setPedidos(p => p.map(x => x.id === id ? normalizePedidoModel({ ...x, ...normalizedChanges }) : x));
+      setPedidos(p => p.map(x => String(x.id) === String(id) ? normalizePedidoModel({ ...x, ...normalizedChanges }) : x));
       const result = await persistPedidoChanges(id, {
         ...normalizedChanges,
         ...(expectedUpdatedAt ? { _expectedUpdatedAt: expectedUpdatedAt } : {}),
       });
       if (!result.ok) {
-        if (snapshot) setPedidos(p => p.map(x => x.id === id ? snapshot : x));
+        if (snapshot) setPedidos(p => p.map(x => String(x.id) === String(id) ? snapshot : x));
         if (pedidoIdKey) dirtyPedidoStateRef.current.delete(pedidoIdKey);
         if (Number(result.error?.status || 0) === 409) {
           notify("Otro usuario actualizó este pedido primero. Se cargará la versión más reciente.", "warning");
