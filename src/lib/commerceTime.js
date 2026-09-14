@@ -4,6 +4,7 @@ export const SOUTH_AMERICA = [
   ['BR', 'Brasil', [['America/Sao_Paulo', 'Brasilia / São Paulo'], ['America/Manaus', 'Manaus / Amazonas'], ['America/Cuiaba', 'Cuiabá'], ['America/Campo_Grande', 'Campo Grande'], ['America/Porto_Velho', 'Porto Velho'], ['America/Boa_Vista', 'Boa Vista'], ['America/Rio_Branco', 'Acre'], ['America/Eirunepe', 'Amazonas occidental'], ['America/Noronha', 'Fernando de Noronha']]],
   ['CL', 'Chile', [['America/Santiago', 'Santiago / Chile continental'], ['America/Punta_Arenas', 'Magallanes'], ['America/Coyhaique', 'Aysén'], ['Pacific/Easter', 'Isla de Pascua']]],
   ['CO', 'Colombia', [['America/Bogota', 'Bogotá']]],
+  ['CR', 'Costa Rica', [['America/Costa_Rica', 'Costa Rica / San José']]],
   ['EC', 'Ecuador', [['America/Guayaquil', 'Ecuador continental'], ['Pacific/Galapagos', 'Galápagos']]],
   ['GY', 'Guyana', [['America/Guyana', 'Georgetown']]],
   ['PY', 'Paraguay', [['America/Asuncion', 'Asunción']]],

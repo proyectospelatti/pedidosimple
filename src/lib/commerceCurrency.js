@@ -6,6 +6,7 @@ export const COUNTRY_CURRENCIES = {
   BR: { code: 'BRL', symbol: 'R$', prefix: 'R$ ', decimals: 2, locale: 'pt-BR' },
   CL: { code: 'CLP', symbol: '$', prefix: '$ ', decimals: 0, locale: 'es-CL' },
   CO: { code: 'COP', symbol: '$', prefix: '$ ', decimals: 0, locale: 'es-CO' },
+  CR: { code: 'CRC', symbol: '₡', prefix: '₡ ', decimals: 0, locale: 'es-CR' },
   EC: { code: 'USD', symbol: '$', prefix: '$ ', decimals: 2, locale: 'es-EC' },
   GY: { code: 'GYD', symbol: 'G$', prefix: 'G$ ', decimals: 0, locale: 'en-GY' },
   PY: { code: 'PYG', symbol: '₲', prefix: '₲ ', decimals: 0, locale: 'es-PY' },

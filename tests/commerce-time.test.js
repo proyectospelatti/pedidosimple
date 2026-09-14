@@ -5,8 +5,8 @@ import { whatsappNumber } from '../src/lib/commercePhone.js';
 import { isAbiertoAhora, isMenuItemAvailableNow } from '../src/lib/itemAvailability.js';
 import { normalizeComercioContacto } from '../server/lib/utils.js';
 
-test('12 países y todas las regiones seleccionables producen una hora válida', () => {
-  assert.equal(SOUTH_AMERICA.length, 12);
+test('13 países y todas las regiones seleccionables producen una hora válida', () => {
+  assert.equal(SOUTH_AMERICA.length, 13);
   for (const [pais, , zones] of SOUTH_AMERICA) for (const [zonaHoraria] of zones) {
     assert.equal(commerceZone({ contacto: { pais, zonaHoraria } }), zonaHoraria);
     for (const date of ['2026-01-15T12:00:00Z', '2026-07-15T12:00:00Z']) {
@@ -55,6 +55,7 @@ test('cambio de día, horario de verano y regiones independientes', () => {
   assert.equal(zonedClock(new Date('2026-07-15T12:00:00Z'), 'America/Asuncion').mins, 540);
   assert.equal(zonedClock(new Date('2026-07-15T12:00:00Z'), 'America/Coyhaique').mins, 540);
   assert.equal(zonedClock(date, 'Pacific/Galapagos').mins, 1200);
+  assert.equal(zonedClock(new Date('2026-09-14T18:00:00Z'), 'America/Costa_Rica').mins, 720);
 });
 
 test('horario nocturno pertenece al día en que abre, incluyendo cambio de semana', () => {

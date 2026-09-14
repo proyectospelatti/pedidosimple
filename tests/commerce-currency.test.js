@@ -2,12 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { COUNTRY_CURRENCIES, commerceCurrency, formatCommercePrice } from '../src/lib/commerceCurrency.js';
 
-test('cada uno de los 12 países tiene su moneda oficial definida', () => {
+test('cada uno de los 13 países tiene su moneda oficial definida', () => {
   const codes = Object.keys(COUNTRY_CURRENCIES);
-  assert.equal(codes.length, 12);
+  assert.equal(codes.length, 13);
   assert.equal(COUNTRY_CURRENCIES.AR.code, 'ARS');
   assert.equal(COUNTRY_CURRENCIES.BR.code, 'BRL');
   assert.equal(COUNTRY_CURRENCIES.CL.code, 'CLP');
+  assert.equal(COUNTRY_CURRENCIES.CR.code, 'CRC');
   assert.equal(COUNTRY_CURRENCIES.PE.code, 'PEN');
   assert.equal(COUNTRY_CURRENCIES.UY.code, 'UYU');
   assert.equal(COUNTRY_CURRENCIES.PY.code, 'PYG');
@@ -38,6 +39,11 @@ test('formateo respeta símbolos y decimales propios de cada país', () => {
   // Brasil: R$ con 2 decimales
   const brasil = { contacto: { pais: 'BR' } };
   assert.equal(commerceCurrency(brasil).prefix, 'R$ ');
+
+  // Costa Rica: Colones sin decimales
+  const costaRica = { contacto: { pais: 'CR' } };
+  assert.equal(commerceCurrency(costaRica).prefix, '₡ ');
+  assert.equal(formatCommercePrice(5000, costaRica), `₡ ${(5000).toLocaleString('es-CR')}`);
 
   // Opción USD explícita
   const comercioUsd = { contacto: { pais: 'AR', moneda: 'USD' } };
