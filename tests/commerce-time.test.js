@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SOUTH_AMERICA, commerceLocation, commerceZone, zonedClock, commerceDateKey } from '../src/lib/commerceTime.js';
 import { whatsappNumber } from '../src/lib/commercePhone.js';
-import { isAbiertoAhora, isMenuItemAvailableNow } from '../src/lib/itemAvailability.js';
+import { isAbiertoAhora, isMenuItemAvailableNow, getScheduleToday } from '../src/lib/itemAvailability.js';
 import { normalizeComercioContacto } from '../server/lib/utils.js';
 
 test('13 países y todas las regiones seleccionables producen una hora válida', () => {
@@ -78,4 +78,13 @@ test('fechas de reportes y teléfonos respetan el país sin alterar datos guarda
   assert.equal(whatsappNumber('542352487435'), '542352487435');
   assert.equal(whatsappNumber('0051 912345678'), '51912345678');
   assert.equal(whatsappNumber('123'), '');
+});
+
+test('horario que cruza medianoche no duplica franjas para display', () => {
+  const schedule = [{ dia: 'lunes a domingo', hora: '07:00 a 01:45' }];
+  const today = getScheduleToday(schedule, new Date('2026-09-15T18:00:00Z'), 'America/Costa_Rica');
+  assert.ok(today);
+  assert.equal(today.franjas.length, 1);
+  assert.equal(today.franjas[0].hora, '07:00 a 01:45');
+  assert.equal(today.parsedFranjas.length, 2);
 });

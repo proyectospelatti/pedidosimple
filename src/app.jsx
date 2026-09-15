@@ -2268,7 +2268,7 @@ function getHorarioHoyDisplay(hoy) {
   const labels = franjas
     .map((franja) => formatHorarioDisplay(franja?.hora))
     .filter(Boolean);
-  return labels.join("  |  ");
+  return Array.from(new Set(labels)).join("  |  ");
 }
 function isAbierto(hs, timeZone = commerceZone()) {
   const hoy = getHorarioHoy(hs, timeZone);

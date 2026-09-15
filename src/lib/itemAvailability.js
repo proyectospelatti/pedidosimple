@@ -78,7 +78,9 @@ export function getScheduleToday(horarios, now = new Date(), timeZone = commerce
   }
   if (candidatas.length === 0) return null;
   const selected = candidatas.find(({ parsed }) => isMinutesWithinRange(mins, parsed.open, parsed.close)) || candidatas[0];
-  return { ...selected, franjas: candidatas.map(c => c.franja), parsedFranjas: candidatas.map(c => c.parsed) };
+  const displayCandidatas = candidatas.filter(c => !c.fromPreviousDay || isMinutesWithinRange(mins, c.parsed.open, c.parsed.close));
+  const franjas = (displayCandidatas.length > 0 ? displayCandidatas : candidatas).map(c => c.franja);
+  return { ...selected, franjas, parsedFranjas: candidatas.map(c => c.parsed) };
 }
 
 export function isAbiertoAhora(horarios, now = new Date(), timeZone = commerceZone()) {
