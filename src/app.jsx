@@ -1559,7 +1559,23 @@ function sanitizeHorarios(horarios) {
 }
 
 const DIAS_ES = ["domingo", "lunes", "martes", "miercoles", "jueves", "viernes", "sabado"];
-const DIAS_RANGO = { "lunes a viernes": [1, 2, 3, 4, 5], "lunes a sabado": [1, 2, 3, 4, 5, 6], "lunes a domingo": [0, 1, 2, 3, 4, 5, 6], "martes a domingo": [2, 3, 4, 5, 6, 0], "martes a sabado": [2, 3, 4, 5, 6], "sabados y domingos": [6, 0], "fines de semana": [6, 0] };
+const DIAS_RANGO = {
+  "lunes a jueves": [1, 2, 3, 4],
+  "lunes a viernes": [1, 2, 3, 4, 5],
+  "lunes a sabado": [1, 2, 3, 4, 5, 6],
+  "lunes a sabados": [1, 2, 3, 4, 5, 6],
+  "lunes a domingo": [0, 1, 2, 3, 4, 5, 6],
+  "martes a domingo": [2, 3, 4, 5, 6, 0],
+  "martes a sabado": [2, 3, 4, 5, 6],
+  "miercoles a domingo": [3, 4, 5, 6, 0],
+  "jueves a domingo": [4, 5, 6, 0],
+  "viernes a domingo": [5, 6, 0],
+  "viernes y sabado": [5, 6],
+  "viernes y sabados": [5, 6],
+  "sabados y domingos": [6, 0],
+  "fines de semana": [6, 0],
+  "todos los dias": [0, 1, 2, 3, 4, 5, 6],
+};
 const HORARIO_DIA_OPTIONS = [
   "Lunes",
   "Martes",
@@ -1568,11 +1584,16 @@ const HORARIO_DIA_OPTIONS = [
   "Viernes",
   "Sabado",
   "Domingo",
+  "Lunes a jueves",
   "Lunes a viernes",
   "Lunes a sabado",
   "Lunes a domingo",
   "Martes a sabado",
   "Martes a domingo",
+  "Miercoles a domingo",
+  "Jueves a domingo",
+  "Viernes a domingo",
+  "Viernes y sabado",
   "Sabados y domingos",
   "Fines de semana",
 ];
@@ -1600,6 +1621,60 @@ function formatHorarioDisplay(value) {
   const open = minutesToHHMM(parsed.open);
   const close = parsed.close === 1440 ? "00:00" : minutesToHHMM(parsed.close);
   return `${open} a ${close}`;
+}
+function groupHorariosForDisplay(horarios) {
+  if (!Array.isArray(horarios) || horarios.length === 0) return [];
+  const DIAS_ORDER = ["lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"];
+  const DIAS_LABEL = {
+    lunes: "Lunes",
+    martes: "Martes",
+    miercoles: "Miércoles",
+    jueves: "Jueves",
+    viernes: "Viernes",
+    sabado: "Sábado",
+    domingo: "Domingo",
+  };
+  const isAllSingleDays = horarios.every(h => {
+    const key = normalizeText(h?.dia);
+    return DIAS_ORDER.includes(key);
+  });
+  if (!isAllSingleDays) return horarios;
+  const normalizedDayKeys = horarios.map(h => normalizeText(h?.dia));
+  const hasDuplicates = new Set(normalizedDayKeys).size !== horarios.length;
+  if (hasDuplicates) return horarios;
+  const sorted = [...horarios].sort((a, b) => {
+    return DIAS_ORDER.indexOf(normalizeText(a.dia)) - DIAS_ORDER.indexOf(normalizeText(b.dia));
+  });
+  const groups = [];
+  let current = null;
+  for (const item of sorted) {
+    const dayKey = normalizeText(item.dia);
+    const dayIdx = DIAS_ORDER.indexOf(dayKey);
+    const horaNorm = normalizeText(item.hora);
+    if (!current) {
+      current = { days: [dayIdx], hora: item.hora, horaNorm };
+    } else if (current.horaNorm === horaNorm && dayIdx === current.days[current.days.length - 1] + 1) {
+      current.days.push(dayIdx);
+    } else {
+      groups.push(current);
+      current = { days: [dayIdx], hora: item.hora, horaNorm };
+    }
+  }
+  if (current) groups.push(current);
+  return groups.map(g => {
+    if (g.days.length === 1) {
+      return { dia: DIAS_LABEL[DIAS_ORDER[g.days[0]]], hora: g.hora };
+    }
+    if (g.days.length === 2 && g.days[0] === 5 && g.days[1] === 6) {
+      return { dia: "Sábado y Domingo", hora: g.hora };
+    }
+    if (g.days.length === 7) {
+      return { dia: "Todos los días", hora: g.hora };
+    }
+    const firstDay = DIAS_LABEL[DIAS_ORDER[g.days[0]]];
+    const lastDay = DIAS_LABEL[DIAS_ORDER[g.days[g.days.length - 1]]];
+    return { dia: `${firstDay} a ${lastDay}`, hora: g.hora };
+  });
 }
 function normalizeHorarioRowsForEditor(horarios) {
   return sanitizeHorarios(horarios).map(h => {
@@ -2899,7 +2974,7 @@ function ContactoPanel({ comercio, onSave, isMobile, editEnabled = false }) {
         {c.direccion && <InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" stroke="#0C447C" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><circle cx="12" cy="10" r="3" stroke="#0C447C" strokeWidth="1.8" /></svg>} bg="#E6F1FB" label={c.direccion} actions={<InfoActionLink href={mapsUrl} label="Ver mapa" tone="gray" icon={<svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2V6z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /><path d="M9 4v14M15 6v14" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>} />} />}
         {c.registroEmail && <InfoRow icon={<EmailRoundedIcon sx={{ fontSize: 16 }} />} bg="#EAF0FB" label={c.registroEmail} />}
         {c.banner && <InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><rect x="3" y="5" width="18" height="14" rx="2" stroke="#0C447C" strokeWidth="1.8" /><circle cx="9" cy="10" r="1.5" fill="#0C447C" /><path d="M5 16l4-4 3 3 3-2 4 3" stroke="#0C447C" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>} bg="#E6F1FB" label="Banner cargado" />}
-        {c.horarios?.length > 0 && <div style={{ display: "flex", gap: 10 }}><div style={{ width: 28, height: 28, borderRadius: 8, background: "#E6F1FB", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, marginTop: 1 }}><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="#0C447C" strokeWidth="1.8" /><path d="M12 6v6l4 2" stroke="#0C447C" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></div><div style={{ display: "grid", gap: 2 }}>{c.horarios.map((h, i) => <div key={i} style={{ fontSize: 13 }}><span style={{ color: "var(--color-text-secondary)" }}>{h.dia}: </span><span>{formatHorarioDisplay(h.hora)}</span></div>)}</div></div>}
+        {c.horarios?.length > 0 && <div style={{ display: "flex", gap: 10 }}><div style={{ width: 28, height: 28, borderRadius: 8, background: "#E6F1FB", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, marginTop: 1 }}><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="#0C447C" strokeWidth="1.8" /><path d="M12 6v6l4 2" stroke="#0C447C" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></div><div style={{ display: "grid", gap: 2 }}>{groupHorariosForDisplay(c.horarios).map((h, i) => <div key={i} style={{ fontSize: 13 }}><span style={{ color: "var(--color-text-secondary)" }}>{h.dia}: </span><span>{formatHorarioDisplay(h.hora)}</span></div>)}</div></div>}
       </div>}
       <Btn small disabled={!editEnabled} onClick={startEdit}>{editEnabled ? "Editar información" : "Activá la edición para modificar"}</Btn>
     </div>}
@@ -3016,7 +3091,7 @@ function ContactoClientePanel({ contacto, abierto = null, theme = null }) {
       {c.instagram && <InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><rect x="2" y="2" width="20" height="20" rx="5" stroke="#72243E" strokeWidth="1.8" /><circle cx="12" cy="12" r="5" stroke="#72243E" strokeWidth="1.8" /><circle cx="17.5" cy="6.5" r="1" fill="#72243E" /></svg>} bg="#FBEAF0" label={`@${c.instagram}`} actions={<InfoActionLink href={instagramUrl} label="Instagram" tone="pink" icon={<svg width="12" height="12" viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="18" height="18" rx="4" stroke="currentColor" strokeWidth="2" /><circle cx="12" cy="12" r="4" stroke="currentColor" strokeWidth="2" /><circle cx="17.5" cy="6.5" r="1" fill="currentColor" /></svg>} />} />}
       {c.telefono && <InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07A19.5 19.5 0 013.85 13 19.79 19.79 0 01.77 4.38 2 2 0 012.76 2.2h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L6.91 9.91a16 16 0 006.06 6.06l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z" stroke="#085041" strokeWidth="1.8" /></svg>} bg="#E1F5EE" label={c.telefono} actions={<InfoActionLink href={whatsappUrl} label="WhatsApp" tone="green" icon={<svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M20 11.5a8.5 8.5 0 10-15.5 4.8L4 21l4.9-1.3A8.5 8.5 0 1020 11.5z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /><path d="M9.6 8.9c.2-.4.4-.4.6-.4h.5c.2 0 .4 0 .6.4.2.5.8 1.9.9 2 .1.2.1.4 0 .6l-.4.5c-.1.1-.2.3-.1.5.2.3.7 1.2 1.8 1.9 1.4.9 2.5 1.2 2.8 1.3.3.1.5.1.7-.1l.8-.9c.2-.2.4-.3.7-.2.2.1 1.6.8 1.9.9.3.1.4.2.5.3.1.1.1.7-.2 1.3-.3.6-1.6 1.2-2.2 1.3-.6.1-1.4.1-2.3-.2-.5-.2-1.1-.5-1.9-.9-3.4-1.9-5.6-5.1-5.8-5.3-.2-.2-1.4-1.8-1.4-3.4 0-1.6.8-2.4 1.1-2.7z" fill="currentColor" /></svg>} />} />}
       {c.direccion && <InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" stroke="#0C447C" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><circle cx="12" cy="10" r="3" stroke="#0C447C" strokeWidth="1.8" /></svg>} bg="#E6F1FB" label={c.direccion} actions={<InfoActionLink href={mapsUrl} label="Ver mapa" tone="gray" icon={<svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2V6z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /><path d="M9 4v14M15 6v14" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>} />} />}
-      {c.horarios?.length > 0 && <div style={{ display: "flex", gap: 10, padding: "10px 12px", borderRadius: 14, background: "var(--color-background-primary)", border: "0.5px solid var(--color-border-tertiary)" }}><div style={{ width: 32, height: 32, borderRadius: 999, background: "#E6F1FB", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, marginTop: 1 }}><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="#0C447C" strokeWidth="1.8" /><path d="M12 6v6l4 2" stroke="#0C447C" strokeWidth="1.8" strokeLinecap="round" /></svg></div><div style={{ display: "grid", gap: 3 }}>{c.horarios.map((h, i) => <div key={i} style={{ fontSize: 13 }}><span style={{ color: "var(--color-text-secondary)" }}>{h.dia}: </span><span style={{ fontWeight: 500 }}>{formatHorarioDisplay(h.hora)}</span></div>)}</div></div>}
+      {c.horarios?.length > 0 && <div style={{ display: "flex", gap: 10, padding: "10px 12px", borderRadius: 14, background: "var(--color-background-primary)", border: "0.5px solid var(--color-border-tertiary)" }}><div style={{ width: 32, height: 32, borderRadius: 999, background: "#E6F1FB", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, marginTop: 1 }}><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="#0C447C" strokeWidth="1.8" /><path d="M12 6v6l4 2" stroke="#0C447C" strokeWidth="1.8" strokeLinecap="round" /></svg></div><div style={{ display: "grid", gap: 3 }}>{groupHorariosForDisplay(c.horarios).map((h, i) => <div key={i} style={{ fontSize: 13 }}><span style={{ color: "var(--color-text-secondary)" }}>{h.dia}: </span><span style={{ fontWeight: 500 }}>{formatHorarioDisplay(h.hora)}</span></div>)}</div></div>}
     </div>}
   </div>;
 }

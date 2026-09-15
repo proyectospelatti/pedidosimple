@@ -294,12 +294,18 @@ function normalizeGlobalAnnouncement(input = {}) {
 
 const DIAS_SEMANA = ["domingo", "lunes", "martes", "miercoles", "jueves", "viernes", "sabado"];
 const DIAS_RANGO = {
+  "lunes a jueves": [1, 2, 3, 4],
   "lunes a viernes": [1, 2, 3, 4, 5],
   "lunes a sabado": [1, 2, 3, 4, 5, 6],
   "lunes a sabados": [1, 2, 3, 4, 5, 6],
   "lunes a domingo": [0, 1, 2, 3, 4, 5, 6],
   "martes a domingo": [2, 3, 4, 5, 6, 0],
   "martes a sabado": [2, 3, 4, 5, 6],
+  "miercoles a domingo": [3, 4, 5, 6, 0],
+  "jueves a domingo": [4, 5, 6, 0],
+  "viernes a domingo": [5, 6, 0],
+  "viernes y sabado": [5, 6],
+  "viernes y sabados": [5, 6],
   "sabados y domingos": [6, 0],
   "fines de semana": [6, 0],
   "todos los dias": [0, 1, 2, 3, 4, 5, 6],
