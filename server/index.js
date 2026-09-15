@@ -26,7 +26,9 @@ import {
   normalizeBaseUrl,
   normalizePaymentState,
   normalizeText,
+  parseJson,
   randomHex,
+  renderCommerceMenuHtml,
   sha256Hex,
   toLowerTrim,
   toNumber,
@@ -1152,8 +1154,14 @@ async function createAccountSecurityToken({ purpose, userId, email, ttlMinutes }
   return token;
 }
 
-function getPublicAppBaseUrl() {
-  return normalizeBaseUrl(config.appBaseUrl || "https://pedidosimple.online");
+function getPublicAppBaseUrl(req = null) {
+  if (config.appBaseUrl) return normalizeBaseUrl(config.appBaseUrl);
+  if (req) {
+    const proto = String(req.get("x-forwarded-proto") || req.protocol || "https").split(",")[0].trim();
+    const host = String(req.get("x-forwarded-host") || req.get("host") || "").split(",")[0].trim();
+    if (host) return `${proto}://${host}`;
+  }
+  return "https://pedidosimple.online";
 }
 
 async function queuePasswordResetEmail(account) {
@@ -2270,6 +2278,40 @@ app.get("/api/public/comercios/:slug", async (req, res) => {
     return ok(res, sanitizePublicComercioForResponse(comercio));
   } catch (error) {
     return fail(res, 500, "No se pudo cargar el comercio.", error?.message || error);
+  }
+});
+
+app.get(["/api/public/comercios/:slug/og-image", "/api/public/comercios/:slug/logo"], async (req, res) => {
+  const origin = getPublicAppBaseUrl(req);
+  const fallbackImage = `${origin}/landing-hero-restaurant.jpg`;
+  if (!dbReady()) return res.redirect(302, fallbackImage);
+  try {
+    const slug = toLowerTrim(req.params.slug);
+    if (!slug) return res.redirect(302, fallbackImage);
+    const row = await queryOne(
+      "SELECT logo_url, contacto_json FROM comercios WHERE slug = ? AND activo = 1 AND (soft_deleted = 0 OR soft_deleted IS NULL) LIMIT 1",
+      [slug]
+    );
+    if (!row) return res.redirect(302, fallbackImage);
+    const contacto = parseJson(row.contacto_json, {});
+    const logoSrc = String(row.logo_url || contacto?.logoUrl || contacto?.banner || "").trim();
+    if (!logoSrc) return res.redirect(302, fallbackImage);
+
+    const match = logoSrc.match(/^data:([^;]+);base64,(.+)$/);
+    if (match) {
+      const mimeType = match[1] || "image/png";
+      const imageBuffer = Buffer.from(match[2], "base64");
+      res.setHeader("Content-Type", mimeType);
+      res.setHeader("Content-Length", imageBuffer.length);
+      res.setHeader("Cache-Control", "public, max-age=86400, stale-while-revalidate=604800");
+      return res.end(imageBuffer);
+    }
+    if (/^https?:\/\//i.test(logoSrc)) {
+      return res.redirect(302, logoSrc);
+    }
+    return res.redirect(302, fallbackImage);
+  } catch {
+    return res.redirect(302, fallbackImage);
   }
 });
 
@@ -4186,11 +4228,52 @@ if (fs.existsSync(distDir)) {
   app.use((req, res, next) => {
     const requestPath = String(req.path || "").replace(/\/+$/, "") || "/";
     const isStaffAccessPath = /^\/[^/]+\/(delivery|mozo)$/i.test(requestPath);
-    const shouldNoIndex = noIndexPaths.some((pathPrefix) => requestPath === pathPrefix || requestPath.startsWith(`${pathPrefix}/`));
+    const shouldNoIndex = noIndexPaths.some((pathPrefix) => {
+      if (pathPrefix === "/menu") return requestPath === "/menu";
+      return requestPath === pathPrefix || requestPath.startsWith(`${pathPrefix}/`);
+    });
     if (isStaffAccessPath || shouldNoIndex) res.setHeader("X-Robots-Tag", "noindex, nofollow");
     next();
   });
   app.use(express.static(distDir));
+
+  app.get(/^\/menu\/([^/?#]+)/, async (req, res, next) => {
+    const rawSlug = req.params[0] || "";
+    const slug = toLowerTrim(decodeURIComponent(rawSlug));
+    if (!slug || RESERVED_COMERCIO_SLUGS.has(slug)) return next();
+
+    try {
+      if (dbReady()) {
+        const row = await queryOne(
+          "SELECT id, nombre, slug, descripcion, logo_url, contacto_json FROM comercios WHERE slug = ? AND activo = 1 AND (soft_deleted = 0 OR soft_deleted IS NULL) LIMIT 1",
+          [slug]
+        );
+        if (row) {
+          const templatePath = path.join(distDir, fs.existsSync(path.join(distDir, "app-shell.html")) ? "app-shell.html" : "index.html");
+          const templateHtml = await fs.promises.readFile(templatePath, "utf8");
+          const origin = getPublicAppBaseUrl(req);
+          const customHtml = renderCommerceMenuHtml({
+            templateHtml,
+            comercio: {
+              nombre: row.nombre,
+              descripcion: row.descripcion,
+              logoUrl: row.logo_url,
+              contacto: parseJson(row.contacto_json, {}),
+            },
+            origin,
+            slug,
+          });
+          res.setHeader("Content-Type", "text/html; charset=utf-8");
+          res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
+          return res.send(customHtml);
+        }
+      }
+    } catch (error) {
+      console.error("Error sirviendo OpenGraph para menu:", error);
+    }
+    next();
+  });
+
   app.get(/^(?!\/api).*/, (req, res) => {
     const reqPath = String(req.path || "");
     // Never serve index.html for missing static assets/chunks.

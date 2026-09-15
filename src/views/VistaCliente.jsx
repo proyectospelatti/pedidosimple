@@ -27,6 +27,11 @@ export default function VistaCliente({
     if (hoyValue?.franja?.hora) return formatHorarioDisplay(hoyValue.franja.hora);
     return "";
   };
+  useEffect(() => {
+    if (comercio?.nombre) {
+      document.title = `Menú digital de ${comercio.nombre}`;
+    }
+  }, [comercio?.nombre]);
   const getVersionedImageSrc = (url, version) => {
     const raw = String(url || "").trim();
     if (!raw) return "";

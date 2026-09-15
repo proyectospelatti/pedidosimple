@@ -568,3 +568,73 @@ export function normalizePaymentState(status) {
 export function formatMoney(value) {
   return `$ ${toNumber(value, 0).toLocaleString("es-AR")}`;
 }
+
+export function escapeHtml(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+}
+
+export function renderCommerceMenuHtml({ templateHtml, comercio, origin = "https://pedidosimple.online", slug }) {
+  const nombre = comercio?.nombre ? String(comercio.nombre).trim() : "Comercio";
+  const pageTitle = `Menú digital de ${nombre}`;
+  const rawDesc = String(comercio?.descripcion || "").trim();
+  const description = rawDesc || `Menú digital de ${nombre}. Hacé tu pedido online por WhatsApp o en la app.`;
+  const cleanOrigin = normalizeBaseUrl(origin) || "https://pedidosimple.online";
+  const cleanSlug = encodeURIComponent(String(slug || comercio?.slug || "").trim());
+  const canonicalUrl = `${cleanOrigin}/menu/${cleanSlug}`;
+  const imageUrl = `${cleanOrigin}/api/public/comercios/${cleanSlug}/og-image`;
+
+  let html = String(templateHtml || "");
+
+  // Title tag
+  html = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtml(pageTitle)}</title>`);
+
+  // OpenGraph & Twitter title
+  html = html.replace(/(<meta\s+property=["']og:title["']\s+content=["'])[\s\S]*?(["']\s*\/?>)/i, `$1${escapeHtml(pageTitle)}$2`);
+  html = html.replace(/(<meta\s+name=["']twitter:title["']\s+content=["'])[\s\S]*?(["']\s*\/?>)/i, `$1${escapeHtml(pageTitle)}$2`);
+
+  // Description
+  html = html.replace(/(<meta\s+name=["']description["']\s+content=["'])[\s\S]*?(["']\s*\/?>)/i, `$1${escapeHtml(description)}$2`);
+  html = html.replace(/(<meta\s+property=["']og:description["']\s+content=["'])[\s\S]*?(["']\s*\/?>)/i, `$1${escapeHtml(description)}$2`);
+  html = html.replace(/(<meta\s+name=["']twitter:description["']\s+content=["'])[\s\S]*?(["']\s*\/?>)/i, `$1${escapeHtml(description)}$2`);
+
+  // Image
+  html = html.replace(/(<meta\s+property=["']og:image["']\s+content=["'])[\s\S]*?(["']\s*\/?>)/i, `$1${imageUrl}$2`);
+  html = html.replace(/(<meta\s+name=["']twitter:image["']\s+content=["'])[\s\S]*?(["']\s*\/?>)/i, `$1${imageUrl}$2`);
+  html = html.replace(/(<meta\s+property=["']og:image:alt["']\s+content=["'])[\s\S]*?(["']\s*\/?>)/i, `$1Logo de ${escapeHtml(nombre)}$2`);
+  html = html.replace(/(<meta\s+name=["']twitter:image:alt["']\s+content=["'])[\s\S]*?(["']\s*\/?>)/i, `$1Logo de ${escapeHtml(nombre)}$2`);
+
+  // Remove fixed dimensions & type of default landing image
+  html = html.replace(/<meta\s+property=["']og:image:width["'][^>]*\/?>\s*/gi, "");
+  html = html.replace(/<meta\s+property=["']og:image:height["'][^>]*\/?>\s*/gi, "");
+  html = html.replace(/<meta\s+property=["']og:image:type["'][^>]*\/?>\s*/gi, "");
+
+  // Canonical & og:url & og:site_name
+  html = html.replace(/(<link\s+rel=["']canonical["']\s+href=["'])[\s\S]*?(["']\s*\/?>)/i, `$1${canonicalUrl}$2`);
+  html = html.replace(/(<meta\s+property=["']og:url["']\s+content=["'])[\s\S]*?(["']\s*\/?>)/i, `$1${canonicalUrl}$2`);
+  html = html.replace(/(<meta\s+property=["']og:site_name["']\s+content=["'])[\s\S]*?(["']\s*\/?>)/i, `$1${escapeHtml(nombre)}$2`);
+
+  // Robots meta
+  html = html.replace(/(<meta\s+name=["']robots["']\s+content=["'])[\s\S]*?(["']\s*\/?>)/i, `$1index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1$2`);
+
+  // Structured Data JSON-LD
+  const structuredData = {
+    "@context": "https://schema.org",
+    "@type": "Restaurant",
+    "name": nombre,
+    "description": description,
+    "url": canonicalUrl,
+    "image": imageUrl,
+  };
+  html = html.replace(
+    /(<script\s+id=["']pedidosimple-structured-data["'][^>]*>)[\s\S]*?(<\/script>)/i,
+    `$1${JSON.stringify(structuredData).replace(/</g, "\\u003c")}$2`
+  );
+
+  return html;
+}
+
