@@ -1741,9 +1741,9 @@ export default function VistaCliente({
           <div className="public-menu-hero__copy">
             <h1 className="public-menu-hero__name" style={{ fontFamily: T.headerFont, color: T.text }}>{comercio.nombre}</h1>
             {comercio.descripcion && <p className="public-menu-hero__description" style={{ color: T.textSec }}>{comercio.descripcion}</p>}
-          </div>
-          <div className="public-menu-hero__services">
-            <span style={{ background: T.pillBg, color: T.pillText, border: `1px solid ${T.border}` }}>{serviciosResumen}</span>
+            <div className="public-menu-hero__services">
+              <span style={{ background: T.pillBg, color: T.pillText, border: `1px solid ${T.border}` }}>{serviciosResumen}</span>
+            </div>
           </div>
         </div>
       </div>
