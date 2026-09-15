@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { escapeHtml, renderCommerceMenuHtml } from '../server/lib/utils.js';
+import { escapeHtml, renderCommerceMenuHtml, mapComercioDbRowToModel } from '../server/lib/utils.js';
 
 test('escapeHtml escapa caracteres especiales para prevenir inyecciones', () => {
   assert.equal(escapeHtml('<script>alert("xss")</script>'), '&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;');
@@ -120,4 +120,21 @@ test('noIndexPaths no bloquea /menu/:slug pero sí bloquea /menu exacto', () => 
   assert.equal(checkNoIndex("/panel"), true);
   assert.equal(checkNoIndex("/login"), true);
 });
+
+test('mapComercioDbRowToModel recupera logo_url completo desde contacto_json si row.logo_url fue truncado', () => {
+  const fullLogo = 'data:image/png;base64,' + 'A'.repeat(100000);
+  const truncatedLogo = fullLogo.slice(0, 65535);
+
+  const row = {
+    id: 1,
+    nombre: 'Soda Tome y jale',
+    logo_url: truncatedLogo,
+    contacto_json: JSON.stringify({ logoUrl: fullLogo }),
+  };
+
+  const model = mapComercioDbRowToModel(row);
+  assert.equal(model.logoUrl, fullLogo);
+  assert.equal(model.logoUrl.length, 100022);
+});
+
 

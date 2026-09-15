@@ -209,7 +209,12 @@ export function mapComercioDbRowToModel(row) {
     menuTema: row.menu_tema || "clasico",
     menuFuente: row.menu_fuente || "default",
     bannerEstilo: row.banner_estilo || "completo",
-    logoUrl: row.logo_url || null,
+    logoUrl: (() => {
+      const raw = String(row.logo_url || "").trim();
+      const fromContacto = String(contacto?.logoUrl || "").trim();
+      if (fromContacto && (!raw || fromContacto.length > raw.length)) return fromContacto;
+      return raw || fromContacto || null;
+    })(),
     colorPrimario: row.color_primario || null,
     colorTexto: row.color_texto || null,
     colorFondo: row.color_fondo || null,
@@ -281,7 +286,12 @@ export function mapComercioModelToDbRow(comercio) {
     menu_tema: comercio.menuTema || "clasico",
     menu_fuente: comercio.menuFuente || "default",
     banner_estilo: comercio.bannerEstilo || "completo",
-    logo_url: comercio.logoUrl || null,
+    logo_url: (() => {
+      const raw = String(comercio?.logoUrl || "").trim();
+      const fromContacto = String(contacto?.logoUrl || "").trim();
+      if (fromContacto && (!raw || fromContacto.length > raw.length)) return fromContacto;
+      return raw || fromContacto || null;
+    })(),
     color_primario: comercio.colorPrimario || null,
     color_texto: comercio.colorTexto || null,
     color_fondo: comercio.colorFondo || null,

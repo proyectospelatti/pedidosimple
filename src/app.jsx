@@ -2857,10 +2857,17 @@ function ContactoPanel({ comercio, onSave, isMobile, editEnabled = false }) {
   const [logoBusy, setLogoBusy] = useState(false);
   const [horarioErr, setHorarioErr] = useState("");
 
+  const getEffectiveLogo = () => {
+    const raw = String(comercio?.logoUrl || "").trim();
+    const fromContacto = String(comercio?.contacto?.logoUrl || "").trim();
+    if (fromContacto && (!raw || fromContacto.length > raw.length)) return fromContacto;
+    return raw || fromContacto || "";
+  };
+
   function startEdit() {
     const base = JSON.parse(JSON.stringify(normalizeComercioContacto(comercio.contacto)));
     base.horarios = normalizeHorarioRowsForEditor(base.horarios);
-    base.logoUrl = comercio.logoUrl || comercio.contacto?.logoUrl || "";
+    base.logoUrl = getEffectiveLogo();
     setDraft(base);
     setLogoMsg("");
     setLogoBusy(false);
@@ -2877,7 +2884,7 @@ function ContactoPanel({ comercio, onSave, isMobile, editEnabled = false }) {
     }
     const base = JSON.parse(JSON.stringify(normalizeComercioContacto(comercio.contacto)));
     base.horarios = normalizeHorarioRowsForEditor(base.horarios);
-    base.logoUrl = comercio.logoUrl || comercio.contacto?.logoUrl || "";
+    base.logoUrl = getEffectiveLogo();
     setDraft(base);
     setLogoMsg("");
     setLogoBusy(false);
@@ -3027,7 +3034,7 @@ function ContactoPanel({ comercio, onSave, isMobile, editEnabled = false }) {
   const instagramUrl = getInstagramUrl(c.instagram);
   const whatsappUrl = getWhatsAppUrl(c.telefono, `Hola! Te escribo desde el menu de ${comercio?.nombre || "tu comercio"}.`);
   const mapsUrl = c.direccion ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.direccion)}` : "";
-  const currentLogo = comercio.logoUrl || c.logoUrl || "";
+  const currentLogo = draft?.logoUrl || getEffectiveLogo();
   const hasInfo = c.instagram || c.telefono || c.direccion || c.banner || currentLogo || c.horarios?.length > 0;
   const completionItems = [c.instagram, c.telefono, c.direccion, currentLogo, c.banner, c.horarios?.length > 0];
   const profileCompletion = Math.round((completionItems.filter(Boolean).length / completionItems.length) * 100);

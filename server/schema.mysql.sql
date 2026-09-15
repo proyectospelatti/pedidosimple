@@ -19,7 +19,7 @@
   menu_tema VARCHAR(64) NOT NULL DEFAULT 'clasico',
   menu_fuente VARCHAR(64) NOT NULL DEFAULT 'default',
   banner_estilo VARCHAR(64) NOT NULL DEFAULT 'completo',
-  logo_url TEXT NULL,
+  logo_url LONGTEXT NULL,
   color_primario VARCHAR(64) NULL,
   color_texto VARCHAR(64) NULL,
   color_fondo VARCHAR(64) NULL,

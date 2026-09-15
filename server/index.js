@@ -42,6 +42,21 @@ const publicRegistrationAttempts = new Map();
 const accountEmailAttempts = new Map();
 let accountSecurityTableReadyPromise = null;
 let auditLogTableReadyPromise = null;
+let comerciosTableReadyPromise = null;
+
+async function ensureComerciosTableReady() {
+  if (!dbReady()) return;
+  if (!comerciosTableReadyPromise) {
+    comerciosTableReadyPromise = (async () => {
+      try {
+        await query("ALTER TABLE comercios MODIFY COLUMN logo_url LONGTEXT NULL");
+      } catch {
+        // Silently ignore if already migrated or error
+      }
+    })();
+  }
+  return comerciosTableReadyPromise;
+}
 // Feature global de salon; cada comercio conserva ademas su propio interruptor.
 const MESAS_FEATURE_ENABLED = true;
 const DEFAULT_SUBSCRIPTION_PLANS = Object.freeze({
@@ -2292,9 +2307,12 @@ app.get(["/api/public/comercios/:slug/og-image", "/api/public/comercios/:slug/lo
       "SELECT logo_url, contacto_json FROM comercios WHERE slug = ? AND activo = 1 AND (soft_deleted = 0 OR soft_deleted IS NULL) LIMIT 1",
       [slug]
     );
-    if (!row) return res.redirect(302, fallbackImage);
     const contacto = parseJson(row.contacto_json, {});
-    const logoSrc = String(row.logo_url || contacto?.logoUrl || contacto?.banner || "").trim();
+    const rawLogo = String(row.logo_url || "").trim();
+    const contactoLogo = String(contacto?.logoUrl || "").trim();
+    const logoSrc = (contactoLogo && (!rawLogo || contactoLogo.length > rawLogo.length))
+      ? contactoLogo
+      : (rawLogo || contactoLogo || contacto?.banner || "");
     if (!logoSrc) return res.redirect(302, fallbackImage);
 
     const match = logoSrc.match(/^data:([^;]+);base64,(.+)$/);
@@ -4252,13 +4270,19 @@ if (fs.existsSync(distDir)) {
           const templatePath = path.join(distDir, fs.existsSync(path.join(distDir, "app-shell.html")) ? "app-shell.html" : "index.html");
           const templateHtml = await fs.promises.readFile(templatePath, "utf8");
           const origin = getPublicAppBaseUrl(req);
+          const contacto = parseJson(row.contacto_json, {});
+          const rawLogo = String(row.logo_url || "").trim();
+          const contactoLogo = String(contacto?.logoUrl || "").trim();
+          const effectiveLogo = (contactoLogo && (!rawLogo || contactoLogo.length > rawLogo.length))
+            ? contactoLogo
+            : (rawLogo || contactoLogo || null);
           const customHtml = renderCommerceMenuHtml({
             templateHtml,
             comercio: {
               nombre: row.nombre,
               descripcion: row.descripcion,
-              logoUrl: row.logo_url,
-              contacto: parseJson(row.contacto_json, {}),
+              logoUrl: effectiveLogo,
+              contacto,
             },
             origin,
             slug,
@@ -4286,5 +4310,6 @@ if (fs.existsSync(distDir)) {
 
 app.listen(config.port, config.host, () => {
   console.log(`Hostinger API lista en http://${config.host}:${config.port}`);
+  ensureComerciosTableReady().catch(() => {});
 });
 

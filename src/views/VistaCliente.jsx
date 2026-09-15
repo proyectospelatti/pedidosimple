@@ -742,7 +742,12 @@ export default function VistaCliente({
   const tema = comercio.menuTema || "clasico";
   const fuente = MENU_FONTS.find(f => f.id === (comercio.menuFuente || "default")) || MENU_FONTS[0];
   const bannerEstilo = comercio.bannerEstilo || "completo";
-  const logoUrl = String(comercio.logoUrl || comercio.contacto?.logoUrl || "").trim();
+  const logoUrl = (() => {
+    const raw = String(comercio.logoUrl || "").trim();
+    const fromContacto = String(comercio.contacto?.logoUrl || "").trim();
+    if (fromContacto && (!raw || fromContacto.length > raw.length)) return fromContacto;
+    return raw || fromContacto || "";
+  })();
   const [showLogo, setShowLogo] = useState(Boolean(logoUrl));
   useEffect(() => {
     setShowLogo(Boolean(logoUrl));
