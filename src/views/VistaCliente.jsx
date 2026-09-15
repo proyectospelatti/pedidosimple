@@ -1718,10 +1718,10 @@ export default function VistaCliente({
         })()}
       </div>
     </div>}
-    <header className="public-menu-hero" style={{ background: heroBackground, backgroundSize: "cover", backgroundPosition: "center", "--menu-hero-height": `${heroMinHeight}px` }}>
-      {bannerUrl && showBanner && bannerEstilo !== "sin_banner" && <img src={bannerUrl} alt="" onError={() => setShowBanner(false)} style={{ position: "absolute", width: 1, height: 1, opacity: 0, pointerEvents: "none" }} />}
-      <div className="public-menu-hero__overlay" />
-      <div className="public-menu-hero__content">
+    <header className="public-menu-hero">
+      <div className="public-menu-hero__banner" style={{ background: heroBackground, backgroundSize: "cover", backgroundPosition: "center", "--menu-hero-height": `${heroMinHeight}px` }}>
+        {bannerUrl && showBanner && bannerEstilo !== "sin_banner" && <img src={bannerUrl} alt="" onError={() => setShowBanner(false)} style={{ position: "absolute", width: 1, height: 1, opacity: 0, pointerEvents: "none" }} />}
+        <div className="public-menu-hero__overlay" />
         <div className="public-menu-hero__top" style={{ justifyContent: hideBack ? "flex-end" : "space-between" }}>
           {!hideBack && <button className="public-menu-hero__button" onClick={onBack}>{backLabel}</button>}
           <span className="public-menu-hero__status">
@@ -1729,16 +1729,20 @@ export default function VistaCliente({
             {abiertoLabel}
           </span>
         </div>
-        <div className="public-menu-hero__identity" style={{ gridTemplateColumns: hasLogo ? "auto minmax(0, 1fr)" : "minmax(0, 1fr)" }}>
-          {hasLogo && <img className="public-menu-hero__logo" src={logoUrl} alt={`Logo de ${comercio.nombre}`} onError={() => setShowLogo(false)} />}
+      </div>
+      <div className={`public-menu-hero__profile ${hasLogo ? "has-logo" : "no-logo"}`}>
+        {hasLogo && (
+          <div className="public-menu-hero__avatar-container">
+            <img className="public-menu-hero__logo" src={logoUrl} alt={`Logo de ${comercio.nombre}`} onError={() => setShowLogo(false)} />
+          </div>
+        )}
+        <div className="public-menu-hero__details">
           <div className="public-menu-hero__copy">
-            <div>
-              <h1 className="public-menu-hero__name" style={{ fontFamily: T.headerFont }}>{comercio.nombre}</h1>
-              {comercio.descripcion && <p className="public-menu-hero__description">{comercio.descripcion}</p>}
-            </div>
-            <div className="public-menu-hero__services">
-              <span>{serviciosResumen}</span>
-            </div>
+            <h1 className="public-menu-hero__name" style={{ fontFamily: T.headerFont, color: T.text }}>{comercio.nombre}</h1>
+            {comercio.descripcion && <p className="public-menu-hero__description" style={{ color: T.textSec }}>{comercio.descripcion}</p>}
+          </div>
+          <div className="public-menu-hero__services">
+            <span style={{ background: T.pillBg, color: T.pillText, border: `1px solid ${T.border}` }}>{serviciosResumen}</span>
           </div>
         </div>
       </div>
