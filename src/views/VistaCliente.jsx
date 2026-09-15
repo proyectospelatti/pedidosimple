@@ -793,11 +793,6 @@ export default function VistaCliente({
     .filter((e) => e?.on)
     .map((e) => String(e?.tipo || "").trim())
     .filter(Boolean);
-  const aceptaRetiro = envioTiposActivos.some((tipo) => normalizeText(tipo).includes("retiro"));
-  const serviciosResumen = [
-    deliveryDisponible ? "Delivery" : null,
-    aceptaRetiro ? "Retiro" : null,
-  ].filter(Boolean).join(" + ") || "Consultar envio";
   const hasContactoCliente = Boolean(comercio.contacto?.instagram || comercio.contacto?.telefono || comercio.contacto?.direccion || comercio.contacto?.horarios?.length > 0);
   const heroBackground = bannerUrl && showBanner && bannerEstilo !== "sin_banner"
     ? `linear-gradient(180deg, rgba(0,0,0,0.14), rgba(0,0,0,0.5)), url(${bannerUrl})`
@@ -1741,9 +1736,6 @@ export default function VistaCliente({
           <div className="public-menu-hero__copy">
             <h1 className="public-menu-hero__name" style={{ fontFamily: T.headerFont, color: T.text }}>{comercio.nombre}</h1>
             {comercio.descripcion && <p className="public-menu-hero__description" style={{ color: T.textSec }}>{comercio.descripcion}</p>}
-            <div className="public-menu-hero__services">
-              <span style={{ background: T.pillBg, color: T.pillText, border: `1px solid ${T.border}` }}>{serviciosResumen}</span>
-            </div>
           </div>
         </div>
       </div>

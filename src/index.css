@@ -3373,11 +3373,13 @@ textarea {
   min-width: 0;
   padding-top: 5px;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
+  min-height: 48px;
 }
 
 .public-menu-hero__profile.no-logo .public-menu-hero__details {
   padding-top: 10px;
+  min-height: auto;
 }
 
 .public-menu-hero__copy {
@@ -3385,7 +3387,7 @@ textarea {
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
 }
 
 .public-menu-hero__name {
@@ -4190,8 +4192,18 @@ textarea {
     border-radius: 16px;
   }
 
+  .public-menu-hero {
+    margin-bottom: 12px;
+  }
+
   .public-menu-hero__details {
     padding-top: 3px;
+    min-height: 40px;
+    align-items: center;
+  }
+
+  .public-menu-hero__copy {
+    gap: 3px;
   }
 
   .public-menu-hero__name {
@@ -4200,16 +4212,6 @@ textarea {
 
   .public-menu-hero__description {
     font-size: 12px;
-  }
-
-  .public-menu-hero__services {
-    margin-top: 2px;
-  }
-
-  .public-menu-hero__services span {
-    min-height: 24px;
-    font-size: 10.5px;
-    padding-inline: 8px;
   }
 
   .public-menu-navigation {
