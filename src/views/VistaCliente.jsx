@@ -742,6 +742,7 @@ export default function VistaCliente({
   const tema = comercio.menuTema || "clasico";
   const fuente = MENU_FONTS.find(f => f.id === (comercio.menuFuente || "default")) || MENU_FONTS[0];
   const bannerEstilo = comercio.bannerEstilo || "completo";
+  const logoForma = (comercio.logoForma || comercio.contacto?.logoForma) === "cuadrado" ? "cuadrado" : "circular";
   const logoUrl = (() => {
     const raw = String(comercio.logoUrl || "").trim();
     const fromContacto = String(comercio.contacto?.logoUrl || "").trim();
@@ -1733,7 +1734,7 @@ export default function VistaCliente({
       <div className={`public-menu-hero__profile ${hasLogo ? "has-logo" : "no-logo"}`}>
         {hasLogo && (
           <div className="public-menu-hero__avatar-container">
-            <img className="public-menu-hero__logo" src={logoUrl} alt={`Logo de ${comercio.nombre}`} onError={() => setShowLogo(false)} />
+            <img className={`public-menu-hero__logo public-menu-hero__logo--${logoForma}`} style={{ borderColor: T.bg }} src={logoUrl} alt={`Logo de ${comercio.nombre}`} onError={() => setShowLogo(false)} />
           </div>
         )}
         <div className="public-menu-hero__details">

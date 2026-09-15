@@ -135,6 +135,7 @@ export function normalizeComercioContacto(contacto) {
     direccion: String(base.direccion || "").trim(),
     banner: String(base.banner || ""),
     logoUrl: String(base.logoUrl || "").trim(),
+    logoForma: String(base.logoForma || "").trim().toLowerCase() === "cuadrado" ? "cuadrado" : "circular",
     horarios: Array.isArray(base.horarios) ? base.horarios : [],
     cierreTemporalNota: String(base.cierreTemporalNota || "").trim(),
     transferencia: {
@@ -209,6 +210,7 @@ export function mapComercioDbRowToModel(row) {
     menuTema: row.menu_tema || "clasico",
     menuFuente: row.menu_fuente || "default",
     bannerEstilo: row.banner_estilo || "completo",
+    logoForma: String(row.logo_forma || contacto?.logoForma || "").trim().toLowerCase() === "cuadrado" ? "cuadrado" : "circular",
     logoUrl: (() => {
       const raw = String(row.logo_url || "").trim();
       const fromContacto = String(contacto?.logoUrl || "").trim();
@@ -278,6 +280,7 @@ export function mapComercioModelToDbRow(comercio) {
       ...(forzarAperturaModo === "solo_retiro" ? { forzarAperturaSoloRetiro: true } : {}),
       ...(comercio.avisoDemora ? { avisoDemora: true } : {}),
       ...(comercio.deliverySuspendido ? { deliverySuspendido: true } : {}),
+      logoForma: (comercio.logoForma || contacto.logoForma) === "cuadrado" ? "cuadrado" : "circular",
       ticketAnchoMm,
     }, {}),
     menu_json: serializeJson(comercio.menu || [], []),

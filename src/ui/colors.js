@@ -107,6 +107,12 @@ export const BANNER_STYLES = [
   { id: "sin_banner", name: "Sin banner" },
 ];
 
+export const LOGO_SHAPES = [
+  { id: "circular", name: "Circular", icon: "●" },
+  { id: "cuadrado", name: "Cuadrado", icon: "■" },
+];
+
+
 // ─── SOCIAL & SERVICES ───────────────────────────────────────────────────────
 export const SOCIAL = {
   whatsapp: "#25D366",

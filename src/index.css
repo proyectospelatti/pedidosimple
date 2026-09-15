@@ -3357,7 +3357,15 @@ textarea {
   background: #ffffff;
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.18);
   display: block;
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-radius 0.2s ease;
+}
+
+.public-menu-hero__logo--circular {
+  border-radius: 50%;
+}
+
+.public-menu-hero__logo--cuadrado {
+  border-radius: 20px;
 }
 
 .public-menu-hero__details {
@@ -4173,6 +4181,10 @@ textarea {
     width: 74px;
     height: 74px;
     border-width: 3.5px;
+  }
+
+  .public-menu-hero__logo--cuadrado {
+    border-radius: 16px;
   }
 
   .public-menu-hero__details {

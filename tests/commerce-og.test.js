@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { escapeHtml, renderCommerceMenuHtml, mapComercioDbRowToModel } from '../server/lib/utils.js';
+import { escapeHtml, renderCommerceMenuHtml, mapComercioDbRowToModel, normalizeComercioContacto, mapComercioModelToDbRow } from '../server/lib/utils.js';
 
 test('escapeHtml escapa caracteres especiales para prevenir inyecciones', () => {
   assert.equal(escapeHtml('<script>alert("xss")</script>'), '&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;');
@@ -136,5 +136,28 @@ test('mapComercioDbRowToModel recupera logo_url completo desde contacto_json si 
   assert.equal(model.logoUrl, fullLogo);
   assert.equal(model.logoUrl.length, 100022);
 });
+
+test('soporte para logo circular o cuadrado en persistencia y modelos', () => {
+  // 1. Por defecto es circular
+  assert.equal(normalizeComercioContacto({}).logoForma, 'circular');
+  assert.equal(mapComercioDbRowToModel({ contacto_json: '{}' }).logoForma, 'circular');
+
+  // 2. Cuadrado se normaliza y persiste
+  const contactoCuadrado = normalizeComercioContacto({ logoForma: 'cuadrado' });
+  assert.equal(contactoCuadrado.logoForma, 'cuadrado');
+
+  const row = mapComercioModelToDbRow({
+    id: 1,
+    nombre: 'Soda Tome y jale',
+    logoForma: 'cuadrado',
+    contacto: { logoForma: 'cuadrado' },
+  });
+  const parsedContacto = JSON.parse(row.contacto_json);
+  assert.equal(parsedContacto.logoForma, 'cuadrado');
+
+  const deserialized = mapComercioDbRowToModel(row);
+  assert.equal(deserialized.logoForma, 'cuadrado');
+});
+
 
 

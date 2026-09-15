@@ -3071,6 +3071,7 @@ const COMERCIO_PATCH_FIELDS = new Set([
   "menuFuente",
   "bannerEstilo",
   "logoUrl",
+  "logoForma",
   "colorPrimario",
   "colorTexto",
   "colorFondo",
@@ -3087,6 +3088,7 @@ const COMERCIO_CONTACTO_PATCH_FIELDS = new Set([
   "direccion",
   "banner",
   "logoUrl",
+  "logoForma",
   "horarios",
   "transferencia",
   "menuCategorias",
@@ -3134,6 +3136,7 @@ const COMERCIO_CONTACTO_BACKED_FIELDS = new Set([
   "mesasHabilitadas",
   "cierreTemporalNota",
   "ticketAnchoMm",
+  "logoForma",
 ]);
 
 function hasOwn(value, key) {

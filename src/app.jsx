@@ -74,7 +74,7 @@ import {
   SectionHeader,
   StatusChip,
 } from "./ui/designSystem";
-import { BRAND_PALETTE, STATUS, SOCIAL, ALERTS, NEUTRAL, GRADIENTS, MENU_THEMES, MENU_FONTS, BANNER_STYLES } from "./ui/colors";
+import { BRAND_PALETTE, STATUS, SOCIAL, ALERTS, NEUTRAL, GRADIENTS, MENU_THEMES, MENU_FONTS, BANNER_STYLES, LOGO_SHAPES } from "./ui/colors";
 import { isMenuItemAvailableNow, getScheduleToday } from "./lib/itemAvailability";
 import { commerceLocation, commerceZone, zonedClock, commerceDateKey } from './lib/commerceTime';
 import { formatCommercePrice, commerceCurrency } from './lib/commerceCurrency';
@@ -702,6 +702,7 @@ function normalizeComercioContacto(contacto) {
     direccion: String(base.direccion || "").trim(),
     banner: String(base.banner || ""),
     logoUrl: String(base.logoUrl || "").trim(),
+    logoForma: String(base.logoForma || "").trim().toLowerCase() === "cuadrado" ? "cuadrado" : "circular",
     horarios: Array.isArray(base.horarios) ? base.horarios : [],
     transferencia: sanitizeTransferenciaInfo(base.transferencia || EMPTY_TRANSFERENCIA_INFO),
     ticket: normalizeTicketSettings(base.ticket),
@@ -776,6 +777,7 @@ function normalizeComercioModel(comercio) {
     menuFuente: comercio?.menuFuente || "default",
     bannerEstilo: comercio?.bannerEstilo || "completo",
     logoUrl: comercio?.logoUrl || null,
+    logoForma: (comercio?.logoForma || comercio?.contacto?.logoForma) === "cuadrado" ? "cuadrado" : "circular",
     colorPrimario: comercio?.colorPrimario || null,
     colorTexto: comercio?.colorTexto || null,
     colorFondo: comercio?.colorFondo || null,
@@ -2214,6 +2216,7 @@ const COMERCIO_PATCH_FIELDS = [
   "menuFuente",
   "bannerEstilo",
   "logoUrl",
+  "logoForma",
   "colorPrimario",
   "colorTexto",
   "colorFondo",
@@ -2229,6 +2232,8 @@ const COMERCIO_CONTACTO_PATCH_FIELDS = [
   "telefono",
   "direccion",
   "banner",
+  "logoUrl",
+  "logoForma",
   "horarios",
   "transferencia",
   "menuCategorias",
@@ -2868,6 +2873,7 @@ function ContactoPanel({ comercio, onSave, isMobile, editEnabled = false }) {
     const base = JSON.parse(JSON.stringify(normalizeComercioContacto(comercio.contacto)));
     base.horarios = normalizeHorarioRowsForEditor(base.horarios);
     base.logoUrl = getEffectiveLogo();
+    base.logoForma = comercio?.logoForma || comercio?.contacto?.logoForma || "circular";
     setDraft(base);
     setLogoMsg("");
     setLogoBusy(false);
@@ -2885,6 +2891,7 @@ function ContactoPanel({ comercio, onSave, isMobile, editEnabled = false }) {
     const base = JSON.parse(JSON.stringify(normalizeComercioContacto(comercio.contacto)));
     base.horarios = normalizeHorarioRowsForEditor(base.horarios);
     base.logoUrl = getEffectiveLogo();
+    base.logoForma = comercio?.logoForma || comercio?.contacto?.logoForma || "circular";
     setDraft(base);
     setLogoMsg("");
     setLogoBusy(false);
@@ -3047,7 +3054,7 @@ function ContactoPanel({ comercio, onSave, isMobile, editEnabled = false }) {
     {open && !editing && <div style={{ borderTop: "0.5px solid var(--color-border-tertiary)", padding: "14px 16px", background: "var(--color-background-secondary)" }}>
       {!hasInfo && <p style={{ fontSize: 13, color: "var(--color-text-secondary)", margin: "0 0 12px" }}>Sin informacion cargada.</p>}
       {hasInfo && <div style={{ display: "grid", gap: 10, marginBottom: 14 }}>
-        {currentLogo && <InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="#0C447C" strokeWidth="1.8" /><circle cx="12" cy="10" r="3" stroke="#0C447C" strokeWidth="1.8" /><path d="M6.5 19a6 6 0 0111 0" stroke="#0C447C" strokeWidth="1.8" strokeLinecap="round" /></svg>} bg="#E6F1FB" label="Logo circular cargado" />}
+        {currentLogo && <InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="#0C447C" strokeWidth="1.8" /><circle cx="12" cy="10" r="3" stroke="#0C447C" strokeWidth="1.8" /><path d="M6.5 19a6 6 0 0111 0" stroke="#0C447C" strokeWidth="1.8" strokeLinecap="round" /></svg>} bg="#E6F1FB" label={c.logoForma === "cuadrado" ? "Logo cuadrado cargado" : "Logo circular cargado"} />}
         {c.instagram && <InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><rect x="2" y="2" width="20" height="20" rx="5" stroke="#72243E" strokeWidth="1.8" /><circle cx="12" cy="12" r="5" stroke="#72243E" strokeWidth="1.8" /><circle cx="17.5" cy="6.5" r="1" fill="#72243E" /></svg>} bg="#FBEAF0" label={`@${c.instagram}`} actions={<InfoActionLink href={instagramUrl} label="Instagram" tone="pink" icon={<svg width="12" height="12" viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="18" height="18" rx="4" stroke="currentColor" strokeWidth="2" /><circle cx="12" cy="12" r="4" stroke="currentColor" strokeWidth="2" /><circle cx="17.5" cy="6.5" r="1" fill="currentColor" /></svg>} />} />}
         {c.telefono && <InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07A19.5 19.5 0 013.85 13 19.79 19.79 0 01.77 4.38 2 2 0 012.76 2.2h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L6.91 9.91a16 16 0 006.06 6.06l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z" stroke="#085041" strokeWidth="1.8" /></svg>} bg="#E1F5EE" label={c.telefono} actions={<InfoActionLink href={whatsappUrl} label="WhatsApp" tone="green" icon={<svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M20 11.5a8.5 8.5 0 10-15.5 4.8L4 21l4.9-1.3A8.5 8.5 0 1020 11.5z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /><path d="M9.6 8.9c.2-.4.4-.4.6-.4h.5c.2 0 .4 0 .6.4.2.5.8 1.9.9 2 .1.2.1.4 0 .6l-.4.5c-.1.1-.2.3-.1.5.2.3.7 1.2 1.8 1.9 1.4.9 2.5 1.2 2.8 1.3.3.1.5.1.7-.1l.8-.9c.2-.2.4-.3.7-.2.2.1 1.6.8 1.9.9.3.1.4.2.5.3.1.1.1.7-.2 1.3-.3.6-1.6 1.2-2.2 1.3-.6.1-1.4.1-2.3-.2-.5-.2-1.1-.5-1.9-.9-3.4-1.9-5.6-5.1-5.8-5.3-.2-.2-1.4-1.8-1.4-3.4 0-1.6.8-2.4 1.1-2.7z" fill="currentColor" /></svg>} />} />}
         {c.direccion && <InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" stroke="#0C447C" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><circle cx="12" cy="10" r="3" stroke="#0C447C" strokeWidth="1.8" /></svg>} bg="#E6F1FB" label={c.direccion} actions={<InfoActionLink href={mapsUrl} label="Ver mapa" tone="gray" icon={<svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2V6z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /><path d="M9 4v14M15 6v14" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>} />} />}
@@ -3070,8 +3077,35 @@ function ContactoPanel({ comercio, onSave, isMobile, editEnabled = false }) {
         </div>
         {draft.gestionPedidos === "whatsapp" && <input value={draft.pedidosWhatsapp || ""} onChange={event => setDraft(current => ({ ...current, pedidosWhatsapp: event.target.value }))} inputMode="tel" placeholder="WhatsApp que recibirá los pedidos" style={{ width: "100%", marginTop: 8, boxSizing: "border-box" }} />}
       </Field>
-      <Field label="Logo del comercio (foto redonda)" hint="JPG / PNG / WebP — se muestra en formato circular">
-        <div style={{ display: "grid", gap: 8 }}>
+      <Field label="Logo del comercio" hint="JPG / PNG / WebP — elegí formato circular o cuadrado">
+        <div style={{ display: "grid", gap: 10 }}>
+          <div style={{ display: "flex", gap: 8 }}>
+            {LOGO_SHAPES.map(f => (
+              <button
+                type="button"
+                key={f.id}
+                onClick={() => setDraft(d => ({ ...d, logoForma: f.id }))}
+                style={{
+                  flex: 1,
+                  padding: "7px 12px",
+                  borderRadius: 8,
+                  cursor: "pointer",
+                  fontSize: 12.5,
+                  fontWeight: (draft.logoForma || "circular") === f.id ? 700 : 500,
+                  border: (draft.logoForma || "circular") === f.id ? "2px solid #315D99" : "1.5px solid var(--color-border-tertiary)",
+                  background: (draft.logoForma || "circular") === f.id ? "#EEF4FF" : "var(--color-background-primary)",
+                  color: (draft.logoForma || "circular") === f.id ? "#1E429F" : "var(--color-text-primary)",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: 6,
+                }}
+              >
+                <span>{f.icon}</span>
+                <span>{f.name}</span>
+              </button>
+            ))}
+          </div>
           <input type="file" accept="image/png,image/jpeg,image/webp" onChange={onLogoFileChange} style={{ width: "100%", boxSizing: "border-box" }} />
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             <Btn small onClick={clearLogo} disabled={!draft?.logoUrl || logoBusy}>Quitar logo</Btn>
@@ -3079,10 +3113,22 @@ function ContactoPanel({ comercio, onSave, isMobile, editEnabled = false }) {
             {!logoBusy && logoMsg && <span style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>{logoMsg}</span>}
           </div>
           {draft?.logoUrl && <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "8px 12px", borderRadius: R.md, background: "var(--color-background-primary)", border: "0.5px solid var(--color-border-tertiary)" }}>
-            <div style={{ width: 56, height: 56, borderRadius: "50%", overflow: "hidden", border: "2px solid var(--color-border-secondary)", background: "#fff", flexShrink: 0, boxShadow: "0 2px 8px rgba(0,0,0,0.12)" }}>
+            <div style={{
+              width: 56,
+              height: 56,
+              borderRadius: (draft.logoForma || "circular") === "cuadrado" ? 12 : "50%",
+              overflow: "hidden",
+              border: "2px solid var(--color-border-secondary)",
+              background: "#fff",
+              flexShrink: 0,
+              boxShadow: "0 2px 8px rgba(0,0,0,0.12)",
+              transition: "border-radius 0.2s ease"
+            }}>
               <img src={draft.logoUrl} alt="Preview del logo" style={{ display: "block", width: "100%", height: "100%", objectFit: "cover" }} />
             </div>
-            <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Vista previa circular en la cabecera del menú</div>
+            <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>
+              Vista previa {(draft.logoForma || "circular") === "cuadrado" ? "cuadrada (esquinas redondeadas)" : "circular"} en la cabecera del menú
+            </div>
           </div>}
         </div>
       </Field>
@@ -3128,13 +3174,15 @@ function ContactoPanel({ comercio, onSave, isMobile, editEnabled = false }) {
           setHorarioErr(checked.errors[0]);
           return;
         }
+        const logoFormaClean = (draft.logoForma || "circular") === "cuadrado" ? "cuadrado" : "circular";
         const cleaned = normalizeComercioContacto({
           ...draft,
           banner: String(draft.banner || ""),
           logoUrl: String(draft.logoUrl || ""),
+          logoForma: logoFormaClean,
           horarios: checked.horarios,
         });
-        onSave(cleaned, { logoUrl: String(draft.logoUrl || "") });
+        onSave(cleaned, { logoUrl: String(draft.logoUrl || ""), logoForma: logoFormaClean });
         setEditing(false);
       }}>Guardar</Btn><Btn onClick={() => { setHorarioErr(""); setEditing(false); }}>Cancelar</Btn></div>
     </div>}
@@ -8441,6 +8489,23 @@ export default function App() {
             </div>
           </Field>
 
+          <Field label="Formato del logo">
+            <div style={{ display: "flex", gap: 8 }}>
+              {LOGO_SHAPES.map(f => (
+                <div key={f.id} onClick={() => setForm(prev => ({ ...prev, logoForma: f.id }))}
+                  style={{
+                    padding: "8px 16px", borderRadius: 8, cursor: "pointer", fontSize: 13, fontWeight: 500,
+                    border: (form.logoForma || "circular") === f.id ? "2px solid var(--color-text-primary)" : "1.5px solid var(--color-border-tertiary)",
+                    background: "var(--color-background-secondary)", color: "var(--color-text-primary)",
+                    display: "flex", alignItems: "center", gap: 6,
+                  }}>
+                  <span>{f.icon}</span>
+                  <span>{f.name}</span>
+                </div>
+              ))}
+            </div>
+          </Field>
+
           <Field label="Colores del menú" hint="Personaliza cada elemento">
             <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-start" }}>
               {[
@@ -9802,7 +9867,7 @@ export default function App() {
           }))} />
         </div>}
         {c.contacto?.telefono && <a href={getWhatsAppUrl(c.contacto.telefono, `Hola ${c.nombre}, te escribo desde PedidoSimple.`, c)} target="_blank" rel="noreferrer" aria-label={`Contactar a ${c.nombre} por WhatsApp`} style={{ minHeight: 34, display: "inline-flex", alignItems: "center", gap: 6, padding: "5px 10px", borderRadius: 999, border: "1px solid #8bd9ad", background: "#e9f9f0", color: "#137a42", fontSize: 12, fontWeight: 750, textDecoration: "none" }}><PhoneRoundedIcon sx={{ fontSize: 16 }} />WhatsApp · {c.contacto.telefono}</a>}
-        <Btn small onClick={() => { setForm({ nombre: c.nombre, siglas: c.siglas, descripcion: c.descripcion || "", email: c.contacto?.registroEmail || c.contacto?.email || c.email || "", color: c.color, textColor: c.textColor, menuTema: c.menuTema || "clasico", menuFuente: c.menuFuente || "default", bannerEstilo: c.bannerEstilo || "completo", logoUrl: c.logoUrl || "", colorPrimario: c.colorPrimario || null, colorTexto: c.colorTexto || null, colorFondo: c.colorFondo || null, colorCard: c.colorCard || null, colorTextoGeneral: c.colorTextoGeneral || null, colorBordeBtn: c.colorBordeBtn || null }); setEditId(c.id); setModal("editComercio"); }}>Editar</Btn>
+        <Btn small onClick={() => { setForm({ nombre: c.nombre, siglas: c.siglas, descripcion: c.descripcion || "", email: c.contacto?.registroEmail || c.contacto?.email || c.email || "", color: c.color, textColor: c.textColor, menuTema: c.menuTema || "clasico", menuFuente: c.menuFuente || "default", bannerEstilo: c.bannerEstilo || "completo", logoUrl: c.logoUrl || "", logoForma: c.logoForma || c.contacto?.logoForma || "circular", colorPrimario: c.colorPrimario || null, colorTexto: c.colorTexto || null, colorFondo: c.colorFondo || null, colorCard: c.colorCard || null, colorTextoGeneral: c.colorTextoGeneral || null, colorBordeBtn: c.colorBordeBtn || null }); setEditId(c.id); setModal("editComercio"); }}>Editar</Btn>
         <Btn small onClick={() => openSubscriptionModal(c.id)}>Suscripcion</Btn>
         <Btn small onClick={() => openPasswordModal(c.id)}>Contrasena</Btn>
         <Btn small danger onClick={() => openDeleteComercioModal(c.id)}>Eliminar</Btn>
@@ -10397,7 +10462,7 @@ export default function App() {
 
     {/* MENU */}
     {tab === "edicion" && editTab === "comercio" && <div style={{ display: "grid", gap: 12 }}>
-      <ContactoPanel comercio={comercio} isMobile={isMobile} editEnabled={menuEditMode} onSave={(contacto, extra) => upd(cid, c => ({ ...c, contacto, ...(extra?.logoUrl !== undefined ? { logoUrl: extra.logoUrl } : {}) }))} />
+      <ContactoPanel comercio={comercio} isMobile={isMobile} editEnabled={menuEditMode} onSave={(contacto, extra) => upd(cid, c => ({ ...c, contacto, ...(extra?.logoUrl !== undefined ? { logoUrl: extra.logoUrl } : {}), ...(extra?.logoForma !== undefined ? { logoForma: extra.logoForma } : {}) }))} />
       <AppCard sx={{ p: "16px 18px" }}>
         <div style={{ display: "grid", gap: 12 }}>
           <div>
