@@ -134,6 +134,7 @@ export function normalizeComercioContacto(contacto) {
     telefono: String(base.telefono || ""),
     direccion: String(base.direccion || "").trim(),
     banner: String(base.banner || ""),
+    logoUrl: String(base.logoUrl || "").trim(),
     horarios: Array.isArray(base.horarios) ? base.horarios : [],
     cierreTemporalNota: String(base.cierreTemporalNota || "").trim(),
     transferencia: {

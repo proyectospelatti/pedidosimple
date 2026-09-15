@@ -737,7 +737,12 @@ export default function VistaCliente({
   const tema = comercio.menuTema || "clasico";
   const fuente = MENU_FONTS.find(f => f.id === (comercio.menuFuente || "default")) || MENU_FONTS[0];
   const bannerEstilo = comercio.bannerEstilo || "completo";
-  const logoUrl = String(comercio.logoUrl || "").trim();
+  const logoUrl = String(comercio.logoUrl || comercio.contacto?.logoUrl || "").trim();
+  const [showLogo, setShowLogo] = useState(Boolean(logoUrl));
+  useEffect(() => {
+    setShowLogo(Boolean(logoUrl));
+  }, [logoUrl]);
+  const hasLogo = Boolean(logoUrl && showLogo);
   const accentColor = comercio.colorPrimario || null;
   const accentText = comercio.colorTexto || "#FFFFFF";
   const colorFondo = comercio.colorFondo || null;
@@ -1703,7 +1708,7 @@ export default function VistaCliente({
         })()}
       </div>
     </div>}
-    <header className="public-menu-hero" style={{ background: heroBackground, backgroundSize: "cover", backgroundPosition: "center", "--menu-hero-height": `${Math.min(heroMinHeight, 150)}px` }}>
+    <header className="public-menu-hero" style={{ background: heroBackground, backgroundSize: "cover", backgroundPosition: "center", "--menu-hero-height": `${heroMinHeight}px` }}>
       {bannerUrl && showBanner && bannerEstilo !== "sin_banner" && <img src={bannerUrl} alt="" onError={() => setShowBanner(false)} style={{ position: "absolute", width: 1, height: 1, opacity: 0, pointerEvents: "none" }} />}
       <div className="public-menu-hero__overlay" />
       <div className="public-menu-hero__content">
@@ -1714,8 +1719,8 @@ export default function VistaCliente({
             {abiertoLabel}
           </span>
         </div>
-        <div className="public-menu-hero__identity" style={{ gridTemplateColumns: logoUrl ? "52px minmax(0, 1fr)" : "minmax(0, 1fr)" }}>
-          {logoUrl && <img className="public-menu-hero__logo" src={logoUrl} alt={`Logo de ${comercio.nombre}`} />}
+        <div className="public-menu-hero__identity" style={{ gridTemplateColumns: hasLogo ? "auto minmax(0, 1fr)" : "minmax(0, 1fr)" }}>
+          {hasLogo && <img className="public-menu-hero__logo" src={logoUrl} alt={`Logo de ${comercio.nombre}`} onError={() => setShowLogo(false)} />}
           <div className="public-menu-hero__copy">
             <div>
               <h1 className="public-menu-hero__name" style={{ fontFamily: T.headerFont }}>{comercio.nombre}</h1>

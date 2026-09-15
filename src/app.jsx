@@ -701,6 +701,7 @@ function normalizeComercioContacto(contacto) {
     telefono: String(base.telefono || ""),
     direccion: String(base.direccion || "").trim(),
     banner: String(base.banner || ""),
+    logoUrl: String(base.logoUrl || "").trim(),
     horarios: Array.isArray(base.horarios) ? base.horarios : [],
     transferencia: sanitizeTransferenciaInfo(base.transferencia || EMPTY_TRANSFERENCIA_INFO),
     ticket: normalizeTicketSettings(base.ticket),
@@ -2852,12 +2853,17 @@ function ContactoPanel({ comercio, onSave, isMobile, editEnabled = false }) {
   const [draft, setDraft] = useState(null);
   const [bannerMsg, setBannerMsg] = useState("");
   const [bannerBusy, setBannerBusy] = useState(false);
+  const [logoMsg, setLogoMsg] = useState("");
+  const [logoBusy, setLogoBusy] = useState(false);
   const [horarioErr, setHorarioErr] = useState("");
 
   function startEdit() {
     const base = JSON.parse(JSON.stringify(normalizeComercioContacto(comercio.contacto)));
     base.horarios = normalizeHorarioRowsForEditor(base.horarios);
+    base.logoUrl = comercio.logoUrl || comercio.contacto?.logoUrl || "";
     setDraft(base);
+    setLogoMsg("");
+    setLogoBusy(false);
     setBannerMsg("");
     setBannerBusy(false);
     setHorarioErr("");
@@ -2871,13 +2877,16 @@ function ContactoPanel({ comercio, onSave, isMobile, editEnabled = false }) {
     }
     const base = JSON.parse(JSON.stringify(normalizeComercioContacto(comercio.contacto)));
     base.horarios = normalizeHorarioRowsForEditor(base.horarios);
+    base.logoUrl = comercio.logoUrl || comercio.contacto?.logoUrl || "";
     setDraft(base);
+    setLogoMsg("");
+    setLogoBusy(false);
     setBannerMsg("");
     setBannerBusy(false);
     setHorarioErr("");
     setOpen(true);
     setEditing(true);
-  }, [editEnabled, comercio?.id]);
+  }, [editEnabled, comercio?.id, comercio?.logoUrl]);
   function addH() { setDraft(d => ({ ...d, horarios: [...(d.horarios || []), { dia: "", closed: false, allDay: false, openTime: "08:00", closeTime: "21:00" }] })); setHorarioErr(""); }
   function removeH(i) { setDraft(d => ({ ...d, horarios: d.horarios.filter((_, j) => j !== i) })); setHorarioErr(""); }
   function updH(i, f, v) { setDraft(d => ({ ...d, horarios: d.horarios.map((h, j) => j === i ? { ...h, [f]: v } : h) })); setHorarioErr(""); }
@@ -2953,22 +2962,85 @@ function ContactoPanel({ comercio, onSave, isMobile, editEnabled = false }) {
     setBannerMsg("Banner eliminado.");
   }
 
+  async function optimizeLogo(file) {
+    const base = await fileToDataUrl(file);
+    if (typeof window === "undefined") return base;
+
+    const img = await new Promise((resolve, reject) => {
+      const i = new Image();
+      i.onload = () => resolve(i);
+      i.onerror = () => reject(new Error("No se pudo cargar la imagen"));
+      i.src = base;
+    });
+
+    const maxDim = 512;
+    const scale = Math.min(1, maxDim / img.naturalWidth, maxDim / img.naturalHeight);
+    const width = Math.max(1, Math.round(img.naturalWidth * scale));
+    const height = Math.max(1, Math.round(img.naturalHeight * scale));
+
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return base;
+    ctx.drawImage(img, 0, 0, width, height);
+
+    const format = file.type === "image/png" ? "image/png" : "image/jpeg";
+    return format === "image/png"
+      ? canvas.toDataURL(format)
+      : canvas.toDataURL(format, 0.88);
+  }
+
+  async function onLogoFileChange(e) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (!String(file.type || "").startsWith("image/")) {
+      setLogoMsg("El archivo debe ser una imagen.");
+      return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      setLogoMsg("La imagen es muy pesada (max. 8MB).");
+      return;
+    }
+
+    setLogoBusy(true);
+    setLogoMsg("");
+    setDraft(d => ({ ...d, logoUrl: "" }));
+    try {
+      const data = await optimizeLogo(file);
+      setDraft(d => ({ ...d, logoUrl: data }));
+      setLogoMsg("Logo cargado.");
+    } catch {
+      setLogoMsg("No se pudo cargar la imagen.");
+    } finally {
+      setLogoBusy(false);
+    }
+  }
+
+  function clearLogo() {
+    setDraft(d => ({ ...d, logoUrl: "" }));
+    setLogoMsg("Logo eliminado.");
+  }
+
   const c = normalizeComercioContacto(comercio.contacto);
   const instagramUrl = getInstagramUrl(c.instagram);
   const whatsappUrl = getWhatsAppUrl(c.telefono, `Hola! Te escribo desde el menu de ${comercio?.nombre || "tu comercio"}.`);
   const mapsUrl = c.direccion ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.direccion)}` : "";
-  const hasInfo = c.instagram || c.telefono || c.direccion || c.banner || c.horarios?.length > 0;
-  const completionItems = [c.instagram, c.telefono, c.direccion, c.banner, c.horarios?.length > 0];
+  const currentLogo = comercio.logoUrl || c.logoUrl || "";
+  const hasInfo = c.instagram || c.telefono || c.direccion || c.banner || currentLogo || c.horarios?.length > 0;
+  const completionItems = [c.instagram, c.telefono, c.direccion, currentLogo, c.banner, c.horarios?.length > 0];
   const profileCompletion = Math.round((completionItems.filter(Boolean).length / completionItems.length) * 100);
   return <div style={{ ...S.card, overflow: "hidden" }}>
     <div onClick={() => setOpen(o => !o)} style={{ display: "flex", alignItems: "center", gap: 12, padding: "13px 16px", cursor: "pointer", userSelect: "none" }}>
       <div style={{ width: 38, height: 38, borderRadius: 11, background: profileCompletion === 100 ? "#E6F8F1" : "#EAF0FB", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" stroke={profileCompletion === 100 ? "#17744C" : "#315D99"} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><circle cx="12" cy="10" r="3" stroke={profileCompletion === 100 ? "#17744C" : "#315D99"} strokeWidth="1.8" /></svg></div>
-      <div style={{ flex: 1, minWidth: 0 }}><div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap" }}><div style={{ fontSize: 14, fontWeight: 800 }}>Perfil del comercio</div><Chip c={profileCompletion === 100 ? "green" : "blue"} small>{profileCompletion}% completo</Chip></div><div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 2 }}>{!open && hasInfo ? [c.instagram && `@${c.instagram}`, c.telefono, c.direccion && "dirección cargada", c.banner && "banner cargado"].filter(Boolean).join(" · ") : "Datos de contacto, horarios y presentación pública."}</div></div>
+      <div style={{ flex: 1, minWidth: 0 }}><div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap" }}><div style={{ fontSize: 14, fontWeight: 800 }}>Perfil del comercio</div><Chip c={profileCompletion === 100 ? "green" : "blue"} small>{profileCompletion}% completo</Chip></div><div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 2 }}>{!open && hasInfo ? [c.instagram && `@${c.instagram}`, c.telefono, c.direccion && "dirección cargada", currentLogo && "logo cargado", c.banner && "banner cargado"].filter(Boolean).join(" · ") : "Datos de contacto, horarios y presentación pública."}</div></div>
       <svg width="14" height="14" viewBox="0 0 12 12" fill="none" style={{ transition: "transform .2s", transform: open ? "rotate(180deg)" : "rotate(0)", flexShrink: 0 }}><path d="M2 4l4 4 4-4" stroke="var(--color-text-secondary)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
     </div>
     {open && !editing && <div style={{ borderTop: "0.5px solid var(--color-border-tertiary)", padding: "14px 16px", background: "var(--color-background-secondary)" }}>
       {!hasInfo && <p style={{ fontSize: 13, color: "var(--color-text-secondary)", margin: "0 0 12px" }}>Sin informacion cargada.</p>}
       {hasInfo && <div style={{ display: "grid", gap: 10, marginBottom: 14 }}>
+        {currentLogo && <InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="#0C447C" strokeWidth="1.8" /><circle cx="12" cy="10" r="3" stroke="#0C447C" strokeWidth="1.8" /><path d="M6.5 19a6 6 0 0111 0" stroke="#0C447C" strokeWidth="1.8" strokeLinecap="round" /></svg>} bg="#E6F1FB" label="Logo circular cargado" />}
         {c.instagram && <InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><rect x="2" y="2" width="20" height="20" rx="5" stroke="#72243E" strokeWidth="1.8" /><circle cx="12" cy="12" r="5" stroke="#72243E" strokeWidth="1.8" /><circle cx="17.5" cy="6.5" r="1" fill="#72243E" /></svg>} bg="#FBEAF0" label={`@${c.instagram}`} actions={<InfoActionLink href={instagramUrl} label="Instagram" tone="pink" icon={<svg width="12" height="12" viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="18" height="18" rx="4" stroke="currentColor" strokeWidth="2" /><circle cx="12" cy="12" r="4" stroke="currentColor" strokeWidth="2" /><circle cx="17.5" cy="6.5" r="1" fill="currentColor" /></svg>} />} />}
         {c.telefono && <InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07A19.5 19.5 0 013.85 13 19.79 19.79 0 01.77 4.38 2 2 0 012.76 2.2h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L6.91 9.91a16 16 0 006.06 6.06l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z" stroke="#085041" strokeWidth="1.8" /></svg>} bg="#E1F5EE" label={c.telefono} actions={<InfoActionLink href={whatsappUrl} label="WhatsApp" tone="green" icon={<svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M20 11.5a8.5 8.5 0 10-15.5 4.8L4 21l4.9-1.3A8.5 8.5 0 1020 11.5z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /><path d="M9.6 8.9c.2-.4.4-.4.6-.4h.5c.2 0 .4 0 .6.4.2.5.8 1.9.9 2 .1.2.1.4 0 .6l-.4.5c-.1.1-.2.3-.1.5.2.3.7 1.2 1.8 1.9 1.4.9 2.5 1.2 2.8 1.3.3.1.5.1.7-.1l.8-.9c.2-.2.4-.3.7-.2.2.1 1.6.8 1.9.9.3.1.4.2.5.3.1.1.1.7-.2 1.3-.3.6-1.6 1.2-2.2 1.3-.6.1-1.4.1-2.3-.2-.5-.2-1.1-.5-1.9-.9-3.4-1.9-5.6-5.1-5.8-5.3-.2-.2-1.4-1.8-1.4-3.4 0-1.6.8-2.4 1.1-2.7z" fill="currentColor" /></svg>} />} />}
         {c.direccion && <InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" stroke="#0C447C" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><circle cx="12" cy="10" r="3" stroke="#0C447C" strokeWidth="1.8" /></svg>} bg="#E6F1FB" label={c.direccion} actions={<InfoActionLink href={mapsUrl} label="Ver mapa" tone="gray" icon={<svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2V6z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /><path d="M9 4v14M15 6v14" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>} />} />}
@@ -2990,6 +3062,22 @@ function ContactoPanel({ comercio, onSave, isMobile, editEnabled = false }) {
           <button type="button" aria-pressed={draft.gestionPedidos === "whatsapp"} onClick={() => setDraft(current => ({ ...current, gestionPedidos: "whatsapp", pedidosWhatsapp: current.pedidosWhatsapp || current.telefono || "" }))} style={{ minHeight: 70, padding: "10px 12px", display: "grid", gap: 3, textAlign: "left", border: draft.gestionPedidos === "whatsapp" ? "2px solid #1D9E75" : "1px solid var(--color-border-secondary)", borderRadius: 11, background: draft.gestionPedidos === "whatsapp" ? "#F0FBF5" : "var(--color-background-primary)", color: "var(--color-text-primary)", cursor: "pointer" }}><strong style={{ fontSize: 13 }}>Por WhatsApp</strong><span style={{ color: "var(--color-text-secondary)", fontSize: 11.5, lineHeight: 1.4 }}>El cliente envía el pedido armado por mensaje.</span></button>
         </div>
         {draft.gestionPedidos === "whatsapp" && <input value={draft.pedidosWhatsapp || ""} onChange={event => setDraft(current => ({ ...current, pedidosWhatsapp: event.target.value }))} inputMode="tel" placeholder="WhatsApp que recibirá los pedidos" style={{ width: "100%", marginTop: 8, boxSizing: "border-box" }} />}
+      </Field>
+      <Field label="Logo del comercio (foto redonda)" hint="JPG / PNG / WebP — se muestra en formato circular">
+        <div style={{ display: "grid", gap: 8 }}>
+          <input type="file" accept="image/png,image/jpeg,image/webp" onChange={onLogoFileChange} style={{ width: "100%", boxSizing: "border-box" }} />
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <Btn small onClick={clearLogo} disabled={!draft?.logoUrl || logoBusy}>Quitar logo</Btn>
+            {logoBusy && <span style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Procesando imagen...</span>}
+            {!logoBusy && logoMsg && <span style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>{logoMsg}</span>}
+          </div>
+          {draft?.logoUrl && <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "8px 12px", borderRadius: R.md, background: "var(--color-background-primary)", border: "0.5px solid var(--color-border-tertiary)" }}>
+            <div style={{ width: 56, height: 56, borderRadius: "50%", overflow: "hidden", border: "2px solid var(--color-border-secondary)", background: "#fff", flexShrink: 0, boxShadow: "0 2px 8px rgba(0,0,0,0.12)" }}>
+              <img src={draft.logoUrl} alt="Preview del logo" style={{ display: "block", width: "100%", height: "100%", objectFit: "cover" }} />
+            </div>
+            <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Vista previa circular en la cabecera del menú</div>
+          </div>}
+        </div>
       </Field>
       <Field label="Banner superior (imagen)" hint="JPG / PNG / WebP">
         <div style={{ display: "grid", gap: 8 }}>
@@ -3036,9 +3124,10 @@ function ContactoPanel({ comercio, onSave, isMobile, editEnabled = false }) {
         const cleaned = normalizeComercioContacto({
           ...draft,
           banner: String(draft.banner || ""),
+          logoUrl: String(draft.logoUrl || ""),
           horarios: checked.horarios,
         });
-        onSave(cleaned);
+        onSave(cleaned, { logoUrl: String(draft.logoUrl || "") });
         setEditing(false);
       }}>Guardar</Btn><Btn onClick={() => { setHorarioErr(""); setEditing(false); }}>Cancelar</Btn></div>
     </div>}
@@ -10301,7 +10390,7 @@ export default function App() {
 
     {/* MENU */}
     {tab === "edicion" && editTab === "comercio" && <div style={{ display: "grid", gap: 12 }}>
-      <ContactoPanel comercio={comercio} isMobile={isMobile} editEnabled={menuEditMode} onSave={contacto => upd(cid, c => ({ ...c, contacto }))} />
+      <ContactoPanel comercio={comercio} isMobile={isMobile} editEnabled={menuEditMode} onSave={(contacto, extra) => upd(cid, c => ({ ...c, contacto, ...(extra?.logoUrl !== undefined ? { logoUrl: extra.logoUrl } : {}) }))} />
       <AppCard sx={{ p: "16px 18px" }}>
         <div style={{ display: "grid", gap: 12 }}>
           <div>

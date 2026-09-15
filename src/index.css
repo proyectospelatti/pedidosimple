@@ -3340,18 +3340,20 @@ textarea {
 
 .public-menu-hero__identity {
   display: grid;
-  gap: 12px;
-  align-items: end;
+  gap: 14px;
+  align-items: center;
 }
 
 .public-menu-hero__logo {
-  width: 52px;
-  height: 52px;
+  width: 64px;
+  height: 64px;
   object-fit: cover;
-  border: 2px solid rgba(255, 255, 255, 0.86);
-  border-radius: 16px;
+  border: 3px solid rgba(255, 255, 255, 0.95);
+  border-radius: 50%;
   background: #fff;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
+  flex-shrink: 0;
+  display: block;
 }
 
 .public-menu-hero__copy {
@@ -4147,6 +4149,12 @@ textarea {
 
   .public-menu-hero__copy {
     align-items: flex-end;
+  }
+
+  .public-menu-hero__logo {
+    width: 56px;
+    height: 56px;
+    border-width: 2.5px;
   }
 
   .public-menu-hero__description {

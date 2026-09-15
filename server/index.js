@@ -3026,6 +3026,7 @@ const COMERCIO_CONTACTO_PATCH_FIELDS = new Set([
   "telefono",
   "direccion",
   "banner",
+  "logoUrl",
   "horarios",
   "transferencia",
   "menuCategorias",
