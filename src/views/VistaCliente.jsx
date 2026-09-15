@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState, useMemo } from "react";
+import { useEffect, useRef, useState, useMemo } from "react";
 import { STATUS, SOCIAL, GRADIENTS, MENU_FONTS } from "../ui/colors";
 import { isMenuItemAvailableNow } from "../lib/itemAvailability";
 import { validatePublicCuponBySlug } from "../lib/db";
@@ -1232,7 +1232,7 @@ export default function VistaCliente({
   })();
   const textoBotonAgregarPersonalizacion = (() => {
     if (!personalizando) return "Agregar";
-    const cantidadTexto = `${cantidadGrupoAgregarPersonalizacion} ${cantidadGrupoAgregarPersonalizacion === 1 ? "ud" : "uds"}`;
+    const cantidadTexto = `${cantidadGrupoAgregarPersonalizacion} ${cantidadGrupoAgregarPersonalizacion === 1 ? "unidad" : "unidades"}`;
     const totalTexto = formatPrice(totalAgregarPersonalizacion);
     const totalSinCombo = precioPersonalizacion * qtyAgregarPersonalizacion;
     const itemPreview = {
