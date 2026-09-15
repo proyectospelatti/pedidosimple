@@ -3189,89 +3189,47 @@ function ContactoPanel({ comercio, onSave, isMobile, editEnabled = false }) {
   </div>;
 }
 
-//  CONTACTO PANEL (cliente) - Acciones rápidas de 1 toque (Opción 3)
+//  CONTACTO PANEL (cliente) 
 function ContactoClientePanel({ contacto, abierto = null, theme = null }) {
-  const [showHorarios, setShowHorarios] = useState(false);
-  const c = contacto || {};
+  const [open, setOpen] = useState(false); const c = contacto || {};
   const instagramUrl = getInstagramUrl(c.instagram);
   const whatsappUrl = getWhatsAppUrl(c.telefono, "Hola! Quiero hacer una consulta.");
   const mapsUrl = c.direccion ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.direccion)}` : "";
-  const panelPillBg = theme?.bgCard || "var(--color-background-primary)";
+  const panelBg = theme?.bgCard || "var(--color-background-primary)";
+  const panelSoftBg = theme?.softBg || "var(--color-background-secondary)";
   const panelText = theme?.text || "var(--color-text-primary)";
   const panelTextSec = theme?.textSec || "var(--color-text-secondary)";
   const panelBorder = theme?.border || "var(--color-border-secondary)";
   const horarioHoy = getHorarioHoy(c.horarios || []);
   const horarioHoyLabel = getHorarioHoyDisplay(horarioHoy);
   const abiertoAhora = abierto == null ? (Array.isArray(c.horarios) && c.horarios.length > 0 ? isAbierto(c.horarios) : null) : Boolean(abierto);
-
-  const hasHorarios = Boolean(c.horarios && c.horarios.length > 0);
-  const hasButtons = Boolean(mapsUrl || c.telefono || c.instagram || hasHorarios);
-  const hasInfo = Boolean(horarioHoyLabel || c.direccion || hasButtons);
-  if (!hasInfo) return null;
-
-  const btnStyle = {
-    background: panelPillBg,
-    color: panelText,
-    borderColor: panelBorder,
-  };
-
-  return (
-    <div className="public-menu-quick-actions">
-      <div className="public-menu-quick-actions__info" style={{ color: panelTextSec }}>
-        {horarioHoyLabel && (
-          <span className="public-menu-quick-actions__status" style={{ color: panelText }}>
-            <span style={{ width: 7, height: 7, borderRadius: 999, background: abiertoAhora ? "#22C55E" : "#EF4444", flexShrink: 0 }} />
-            <strong>Hoy: {horarioHoyLabel}</strong>
-          </span>
-        )}
-        {c.direccion && (
-          <span className="public-menu-quick-actions__address" title={c.direccion}>
-            📍 {c.direccion}
-          </span>
-        )}
+  const statusLabel = abiertoAhora == null ? "Horarios y contacto" : (abiertoAhora ? "Abierto ahora" : "Cerrado ahora");
+  const statusColor = abiertoAhora ? "#0E7A5F" : "#B42318";
+  const statusBg = abiertoAhora ? "#E6F8F1" : "#FEF3F2";
+  const statusBorder = abiertoAhora ? "#BCE8D6" : "#FECACA";
+  return <div style={{ ...S.card, "--color-background-primary": panelBg, "--color-background-secondary": panelSoftBg, "--color-text-primary": panelText, "--color-text-secondary": panelTextSec, "--color-border-secondary": panelBorder, "--color-border-tertiary": panelBorder, overflow: "hidden", marginBottom: 16, borderRadius: 18, border: `0.5px solid ${panelBorder}`, background: panelBg, boxShadow: "0 10px 26px rgba(15,23,42,0.08)" }}>
+    <div onClick={() => setOpen(o => !o)} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 15px", cursor: "pointer", userSelect: "none", background: panelBg }}>
+      <div style={{ width: 34, height: 34, borderRadius: 999, background: panelSoftBg, color: panelTextSec, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><circle cx="12" cy="10" r="3" stroke="currentColor" strokeWidth="1.8" /></svg>
       </div>
-
-      {hasButtons && (
-        <div className="public-menu-quick-actions__buttons">
-          {mapsUrl && (
-            <a href={mapsUrl} target="_blank" rel="noopener noreferrer" className="public-menu-quick-action-btn" style={btnStyle}>
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" /><circle cx="12" cy="10" r="3" /></svg>
-              <span>Mapa</span>
-            </a>
-          )}
-          {c.telefono && (
-            <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="public-menu-quick-action-btn" style={btnStyle}>
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#22C55E" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 11.5a8.5 8.5 0 10-15.5 4.8L4 21l4.9-1.3A8.5 8.5 0 1020 11.5z" /></svg>
-              <span>WhatsApp</span>
-            </a>
-          )}
-          {c.instagram && (
-            <a href={instagramUrl} target="_blank" rel="noopener noreferrer" className="public-menu-quick-action-btn" style={btnStyle}>
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#E1306C" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="2" width="20" height="20" rx="5" /><circle cx="12" cy="12" r="5" /><circle cx="17.5" cy="6.5" r="1" fill="#E1306C" /></svg>
-              <span>Instagram</span>
-            </a>
-          )}
-          {hasHorarios && (
-            <button type="button" onClick={() => setShowHorarios((s) => !s)} className="public-menu-quick-action-btn" style={btnStyle}>
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></svg>
-              <span>Horarios {showHorarios ? "▴" : "▾"}</span>
-            </button>
-          )}
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <span style={{ fontSize: 14, fontWeight: 800, color: panelText }}>Info del local</span>
+          {horarioHoyLabel && <span style={{ display: "inline-flex", alignItems: "center", gap: 4, borderRadius: 999, padding: "2px 8px", background: panelSoftBg, border: `1px solid ${panelBorder}`, color: panelTextSec, fontSize: 11, fontWeight: 700, lineHeight: 1.2 }}>
+            <span>🕒 Hoy {horarioHoyLabel}</span>
+          </span>}
         </div>
-      )}
-
-      {showHorarios && hasHorarios && (
-        <div className="public-menu-quick-actions__schedule" style={{ background: panelPillBg, borderColor: panelBorder }}>
-          {groupHorariosForDisplay(c.horarios).map((h, i) => (
-            <div key={i} className="public-menu-quick-actions__schedule-row" style={{ color: panelText }}>
-              <span style={{ color: panelTextSec, fontWeight: 600 }}>{h.dia}</span>
-              <strong>{formatHorarioDisplay(h.hora)}</strong>
-            </div>
-          ))}
-        </div>
-      )}
+        <div style={{ fontSize: 12, color: panelTextSec, marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{c.direccion ? `📍 ${c.direccion}` : (horarioHoyLabel ? `Hoy ${horarioHoyLabel}` : "Horarios, dirección y contacto")}</div>
+      </div>
+      <svg width="14" height="14" viewBox="0 0 12 12" fill="none" style={{ transition: "transform .2s", transform: open ? "rotate(180deg)" : "rotate(0)", color: panelTextSec, flexShrink: 0 }}><path d="M2 4l4 4 4-4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg>
     </div>
-  );
+    {open && <div style={{ borderTop: `0.5px solid ${panelBorder}`, padding: "12px", background: panelBg, display: "grid", gap: 10 }}>
+      {c.instagram && <InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><rect x="2" y="2" width="20" height="20" rx="5" stroke="#72243E" strokeWidth="1.8" /><circle cx="12" cy="12" r="5" stroke="#72243E" strokeWidth="1.8" /><circle cx="17.5" cy="6.5" r="1" fill="#72243E" /></svg>} bg="#FBEAF0" label={`@${c.instagram}`} actions={<InfoActionLink href={instagramUrl} label="Instagram" tone="pink" icon={<svg width="12" height="12" viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="18" height="18" rx="4" stroke="currentColor" strokeWidth="2" /><circle cx="12" cy="12" r="4" stroke="currentColor" strokeWidth="2" /><circle cx="17.5" cy="6.5" r="1" fill="currentColor" /></svg>} />} />}
+      {c.telefono && <InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07A19.5 19.5 0 013.85 13 19.79 19.79 0 01.77 4.38 2 2 0 012.76 2.2h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L6.91 9.91a16 16 0 006.06 6.06l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z" stroke="#085041" strokeWidth="1.8" /></svg>} bg="#E1F5EE" label={c.telefono} actions={<InfoActionLink href={whatsappUrl} label="WhatsApp" tone="green" icon={<svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M20 11.5a8.5 8.5 0 10-15.5 4.8L4 21l4.9-1.3A8.5 8.5 0 1020 11.5z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /><path d="M9.6 8.9c.2-.4.4-.4.6-.4h.5c.2 0 .4 0 .6.4.2.5.8 1.9.9 2 .1.2.1.4 0 .6l-.4.5c-.1.1-.2.3-.1.5.2.3.7 1.2 1.8 1.9 1.4.9 2.5 1.2 2.8 1.3.3.1.5.1.7-.1l.8-.9c.2-.2.4-.3.7-.2.2.1 1.6.8 1.9.9.3.1.4.2.5.3.1.1.1.7-.2 1.3-.3.6-1.6 1.2-2.2 1.3-.6.1-1.4.1-2.3-.2-.5-.2-1.1-.5-1.9-.9-3.4-1.9-5.6-5.1-5.8-5.3-.2-.2-1.4-1.8-1.4-3.4 0-1.6.8-2.4 1.1-2.7z" fill="currentColor" /></svg>} />} />}
+      {c.direccion && <InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" stroke="#0C447C" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><circle cx="12" cy="10" r="3" stroke="#0C447C" strokeWidth="1.8" /></svg>} bg="#E6F1FB" label={c.direccion} actions={<InfoActionLink href={mapsUrl} label="Ver mapa" tone="gray" icon={<svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2V6z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /><path d="M9 4v14M15 6v14" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>} />} />}
+      {c.horarios?.length > 0 && <div style={{ display: "flex", gap: 10, padding: "10px 12px", borderRadius: 14, background: "var(--color-background-primary)", border: "0.5px solid var(--color-border-tertiary)" }}><div style={{ width: 32, height: 32, borderRadius: 999, background: "#E6F1FB", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, marginTop: 1 }}><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="#0C447C" strokeWidth="1.8" /><path d="M12 6v6l4 2" stroke="#0C447C" strokeWidth="1.8" strokeLinecap="round" /></svg></div><div style={{ display: "grid", gap: 3 }}>{groupHorariosForDisplay(c.horarios).map((h, i) => <div key={i} style={{ fontSize: 13 }}><span style={{ color: "var(--color-text-secondary)" }}>{h.dia}: </span><span style={{ fontWeight: 500 }}>{formatHorarioDisplay(h.hora)}</span></div>)}</div></div>}
+    </div>}
+  </div>;
 }
 
 //  AI AGENT 
