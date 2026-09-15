@@ -3257,6 +3257,22 @@ textarea {
 }
 
 /* Public menu */
+html.is-public-menu-active,
+body.is-public-menu-active,
+html:has(.public-menu-shell, .public-checkout-shell),
+body:has(.public-menu-shell, .public-checkout-shell) {
+  padding: 0 !important;
+  margin: 0 !important;
+  background: var(--public-menu-page-bg, #0F172A) !important;
+}
+
+body.is-public-menu-active #root,
+body:has(.public-menu-shell, .public-checkout-shell) #root {
+  padding: 0 !important;
+  margin: 0 !important;
+  background: transparent !important;
+}
+
 .public-menu-shell {
   width: 100%;
   max-width: 540px;

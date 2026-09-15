@@ -788,6 +788,39 @@ export default function VistaCliente({
     stickyBg: colorFondo || (isPeso ? "#F6F8FF" : isDark ? "#0F172A" : undefined),
     headerFont: fuente.family,
   };
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    document.body.classList.add("is-public-menu-active");
+    document.documentElement.classList.add("is-public-menu-active");
+    const rawBg = T.bg;
+    const resolvedBg = rawBg && !rawBg.startsWith("var") ? rawBg : (isDark ? "#0F172A" : "#fbfcfe");
+    document.documentElement.style.setProperty("--public-menu-page-bg", resolvedBg);
+    document.body.style.setProperty("--public-menu-page-bg", resolvedBg);
+    const prevBodyBg = document.body.style.background;
+    const prevHtmlBg = document.documentElement.style.background;
+    document.body.style.background = resolvedBg;
+    document.documentElement.style.background = resolvedBg;
+
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    const prevThemeMeta = themeMeta ? themeMeta.getAttribute("content") : null;
+    if (themeMeta && resolvedBg) {
+      themeMeta.setAttribute("content", resolvedBg);
+    }
+
+    return () => {
+      document.body.classList.remove("is-public-menu-active");
+      document.documentElement.classList.remove("is-public-menu-active");
+      document.body.style.background = prevBodyBg;
+      document.documentElement.style.background = prevHtmlBg;
+      document.documentElement.style.removeProperty("--public-menu-page-bg");
+      document.body.style.removeProperty("--public-menu-page-bg");
+      if (themeMeta && prevThemeMeta) {
+        themeMeta.setAttribute("content", prevThemeMeta);
+      }
+    };
+  }, [T.bg, isDark]);
+
   const abiertoLabel = cerrado ? "Cerrado ahora" : "Abierto ahora";
   const envioTiposActivos = (comercio.envios || [])
     .filter((e) => e?.on)
