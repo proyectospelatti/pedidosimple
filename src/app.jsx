@@ -3213,13 +3213,10 @@ function ContactoClientePanel({ contacto, abierto = null, theme = null }) {
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><circle cx="12" cy="10" r="3" stroke="currentColor" strokeWidth="1.8" /></svg>
       </div>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <span style={{ fontSize: 14, fontWeight: 800, color: panelText }}>Info del local</span>
-          {horarioHoyLabel && <span style={{ display: "inline-flex", alignItems: "center", gap: 4, borderRadius: 999, padding: "2px 8px", background: panelSoftBg, border: `1px solid ${panelBorder}`, color: panelTextSec, fontSize: 11, fontWeight: 700, lineHeight: 1.2 }}>
-            <span>🕒 Hoy {horarioHoyLabel}</span>
-          </span>}
         </div>
-        <div style={{ fontSize: 12, color: panelTextSec, marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{c.direccion ? `📍 ${c.direccion}` : (horarioHoyLabel ? `Hoy ${horarioHoyLabel}` : "Horarios, dirección y contacto")}</div>
+        <div style={{ fontSize: 12.5, color: panelTextSec, marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{c.direccion ? `📍 ${c.direccion}` : "Horarios, dirección y contacto"}</div>
       </div>
       <svg width="14" height="14" viewBox="0 0 12 12" fill="none" style={{ transition: "transform .2s", transform: open ? "rotate(180deg)" : "rotate(0)", color: panelTextSec, flexShrink: 0 }}><path d="M2 4l4 4 4-4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg>
     </div>

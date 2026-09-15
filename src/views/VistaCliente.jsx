@@ -822,6 +822,8 @@ export default function VistaCliente({
   }, [T.bg, isDark]);
 
   const abiertoLabel = cerrado ? "Cerrado ahora" : "Abierto ahora";
+  const horarioHoy = typeof getHorarioHoy === "function" ? getHorarioHoy(comercio.contacto?.horarios || []) : null;
+  const horarioHoyLabel = typeof getHorarioHoyDisplay === "function" ? getHorarioHoyDisplay(horarioHoy) : formatHorarioHoy(horarioHoy);
   const envioTiposActivos = (comercio.envios || [])
     .filter((e) => e?.on)
     .map((e) => String(e?.tipo || "").trim())
@@ -1769,6 +1771,12 @@ export default function VistaCliente({
           <div className="public-menu-hero__copy">
             <h1 className="public-menu-hero__name" style={{ fontFamily: T.headerFont, color: T.text }}>{comercio.nombre}</h1>
             {comercio.descripcion && <p className="public-menu-hero__description" style={{ color: T.textSec }}>{comercio.descripcion}</p>}
+            {horarioHoyLabel && (
+              <div className="public-menu-hero__schedule" style={{ color: T.textSec }}>
+                <span style={{ width: 6, height: 6, borderRadius: 999, background: cerrado ? "#EF4444" : "#22C55E", flexShrink: 0 }} />
+                <span>Hoy: {horarioHoyLabel}</span>
+              </div>
+            )}
           </div>
         </div>
       </div>

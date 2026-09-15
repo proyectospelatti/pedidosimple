@@ -3426,22 +3426,14 @@ body:has(.public-menu-shell, .public-checkout-shell) #root {
   overflow: hidden;
 }
 
-.public-menu-hero__services {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-  margin-top: 3px;
-}
-
-.public-menu-hero__services span {
+.public-menu-hero__schedule {
   display: inline-flex;
   align-items: center;
-  min-height: 26px;
-  padding-inline: 10px;
-  border-radius: 999px;
-  white-space: nowrap;
-  font-size: 11.5px;
-  font-weight: 750;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.3;
+  margin-top: 1px;
 }
 
 .public-menu-navigation {
@@ -4228,6 +4220,12 @@ body:has(.public-menu-shell, .public-checkout-shell) #root {
 
   .public-menu-hero__description {
     font-size: 12px;
+  }
+
+  .public-menu-hero__schedule {
+    font-size: 11.5px;
+    gap: 5px;
+    margin-top: 1px;
   }
 
   .public-menu-navigation {
