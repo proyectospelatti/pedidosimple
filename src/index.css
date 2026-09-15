@@ -3426,12 +3426,18 @@ textarea {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--menu-accent) 18%, transparent), 0 8px 24px rgba(12, 28, 55, 0.09);
 }
 
-.public-menu-search input {
+.public-menu-search input,
+.public-menu-search input:focus {
   min-width: 0;
   flex: 1;
-  border: 0;
-  outline: 0;
-  background: transparent;
+  border: 0 !important;
+  outline: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+  padding: 0 !important;
+  -webkit-appearance: none;
+  appearance: none;
   color: inherit;
   font: inherit;
   font-size: 14px;
