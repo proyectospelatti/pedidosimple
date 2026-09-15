@@ -10752,7 +10752,64 @@ export default function App() {
                       </div>
                     </div>
                     {expanded && <div style={{ borderTop: "0.5px solid var(--color-border-tertiary)", background: "var(--color-background-secondary)", padding: "14px 16px" }}>
-                      <div style={{ fontSize: 11, fontWeight: 500, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: .9, marginBottom: 8 }}>Ingredientes</div>
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10, marginBottom: 12 }}>
+                        <div style={{ fontSize: 11, fontWeight: 600, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: .9 }}>Ingredientes</div>
+                        <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+                          <label
+                            onClick={!menuEditMode ? () => notify("Activá el modo edición para realizar cambios", "warning") : undefined}
+                            style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--color-text-secondary)", cursor: menuEditMode ? "default" : "not-allowed" }}
+                          >
+                            <span style={{ fontWeight: 500 }}>Mínimo:</span>
+                            <input
+                              type="number"
+                              min="0"
+                              step="1"
+                              value={item.minIngredientes ?? ""}
+                              disabled={!menuEditMode}
+                              onChange={e => {
+                                if (!menuEditMode) return;
+                                const raw = e.target.value.trim();
+                                const parsed = raw === "" ? null : Math.max(0, parseInt(raw, 10));
+                                const nextMin = Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+                                updItem(item.id, i => {
+                                  const limits = normalizeIngredientLimits(nextMin, i.maxIngredientes);
+                                  return { ...i, minIngredientes: limits.minIngredientes, maxIngredientes: limits.maxIngredientes };
+                                });
+                              }}
+                              placeholder="Sin mín."
+                              title={menuEditMode ? "Cantidad mínima de ingredientes requerida" : "Activá el modo edición para realizar cambios"}
+                              style={{ width: 72, height: 28, fontSize: 12, padding: "0 6px", textAlign: "center", borderRadius: 6, border: "1px solid var(--color-border-secondary)", background: "var(--color-background-primary)", boxSizing: "border-box" }}
+                            />
+                          </label>
+                          <label
+                            onClick={!menuEditMode ? () => notify("Activá el modo edición para realizar cambios", "warning") : undefined}
+                            style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--color-text-secondary)", cursor: menuEditMode ? "default" : "not-allowed" }}
+                          >
+                            <span style={{ fontWeight: 500 }}>Máximo:</span>
+                            <input
+                              type="number"
+                              min="0"
+                              step="1"
+                              value={item.maxIngredientes ?? ""}
+                              disabled={!menuEditMode}
+                              onChange={e => {
+                                if (!menuEditMode) return;
+                                const raw = e.target.value.trim();
+                                const parsed = raw === "" ? null : Math.max(0, parseInt(raw, 10));
+                                const nextMax = Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+                                updItem(item.id, i => {
+                                  const curMin = parsePositiveInt(i.minIngredientes);
+                                  const nextMin = curMin !== null && nextMax !== null && curMin > nextMax ? nextMax : curMin;
+                                  return { ...i, minIngredientes: nextMin, maxIngredientes: nextMax };
+                                });
+                              }}
+                              placeholder="Sin máx."
+                              title={menuEditMode ? "Cantidad máxima de ingredientes permitida" : "Activá el modo edición para realizar cambios"}
+                              style={{ width: 72, height: 28, fontSize: 12, padding: "0 6px", textAlign: "center", borderRadius: 6, border: "1px solid var(--color-border-secondary)", background: "var(--color-background-primary)", boxSizing: "border-box" }}
+                            />
+                          </label>
+                        </div>
+                      </div>
                       {item.ingredientes.length === 0 && <p style={{ fontSize: 13, color: "var(--color-text-tertiary)", margin: "0 0 10px" }}>Sin ingredientes.</p>}
                       <div style={{ display: "grid", gap: 0 }}>{item.ingredientes.map((g, gi, ga) => <div key={g.id}>{editIngr?.itemId === item.id && editIngr?.ingrId === g.id ? (<div style={{ display: "grid", gap: 8, padding: "8px 0" }}><input value={editIngr.nombre} onChange={e => setEditIngr(p => ({ ...p, nombre: e.target.value }))} onKeyDown={e => { if (e.key === "Enter") saveEditIngr(); if (e.key === "Escape") setEditIngr(null); }} style={{ fontSize: 13 }} autoFocus /><input type="number" min="0" step="1" value={editIngr.extra ?? 0} onChange={e => setEditIngr(p => ({ ...p, extra: e.target.value }))} placeholder="Precio extra ($)" style={{ fontSize: 13 }} /><div style={{ display: "grid", gap: 6 }}><label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", userSelect: "none" }}><div onClick={() => setEditIngr(p => { const nextRemovable = p?.removable === false ? true : false; return { ...p, removable: nextRemovable, on: nextRemovable ? (p?.on !== false) : true }; })} style={{ width: 18, height: 18, borderRadius: 5, border: `1.5px solid ${editIngr.removable === false ? "#1D9E75" : "var(--color-border-secondary)"}`, background: editIngr.removable === false ? "#1D9E75" : "transparent", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, transition: "all .15s" }}>{editIngr.removable === false && <svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>}</div><span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Ingrediente obligatorio</span></label><label style={{ display: "flex", alignItems: "center", gap: 8, cursor: editIngr.removable === false ? "default" : "pointer", userSelect: "none", opacity: editIngr.removable === false ? 0.6 : 1 }}><div onClick={editIngr.removable === false ? undefined : () => setEditIngr(p => ({ ...p, on: p?.on === false ? true : false }))} style={{ width: 18, height: 18, borderRadius: 5, border: `1.5px solid ${editIngr.on !== false ? "#1D9E75" : "var(--color-border-secondary)"}`, background: editIngr.on !== false ? "#1D9E75" : "transparent", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, transition: "all .15s" }}>{editIngr.on !== false && <svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>}</div><span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Seleccionado por defecto</span></label></div><div style={{ display: "flex", gap: 8, alignItems: "center" }}><Btn small primary onClick={saveEditIngr}>Guardar</Btn><Btn ghost small onClick={() => setEditIngr(null)}>Cancelar</Btn></div></div>) : (<div style={{ display: "flex", alignItems: isMobile ? "flex-start" : "center", flexDirection: isMobile ? "column" : "row", justifyContent: "space-between", padding: "6px 0", gap: 8 }}><div style={{ display: "flex", alignItems: "center", gap: 6, flex: 1, width: "100%", minWidth: 0, flexWrap: "wrap" }}><Checkbox checked={g.on !== false} onChange={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } updItem(item.id, i => ({ ...i, ingredientes: i.ingredientes.map(x => x.id === g.id ? { ...x, on: x.on === false } : x) })); }} label={g.nombre} muted={g.on === false} />{g.removable === false && <Chip c="amber" small>oblig.</Chip>}<Chip c={g.on === false ? "gray" : "green"} small>{g.on === false ? "por defecto: no" : "por defecto: si"}</Chip>{Number(g.extra || 0) > 0 && <Chip c="blue" small>+ $ {Number(g.extra || 0).toLocaleString("es-AR")}</Chip>}</div><div style={{ display: "flex", alignItems: "center", flexShrink: 0, alignSelf: isMobile ? "flex-end" : "center", flexWrap: "wrap", justifyContent: "flex-end" }}><IconBtn title="Editar ingrediente" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } setEditIngr({ itemId: item.id, ingrId: g.id, nombre: g.nombre, on: g.on !== false, removable: g.removable !== false, extra: g.extra ?? 0 }); }}><svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></IconBtn>{gi > 0 && <IconBtn title="Subir ingrediente" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } moveIngrediente(item.id, gi, -1); }}>{"\u2191"}</IconBtn>}{gi < ga.length - 1 && <IconBtn title="Bajar ingrediente" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } moveIngrediente(item.id, gi, 1); }}>{"\u2193"}</IconBtn>}<IconBtn title={g.removable === false ? "Marcar como opcional" : "Marcar como obligatorio"} onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } updItem(item.id, i => ({ ...i, ingredientes: i.ingredientes.map(x => x.id === g.id ? { ...x, removable: x.removable === false ? true : false } : x) })); }}>{g.removable === false ? "Opc." : "Oblig."}</IconBtn><IconBtn danger title="Eliminar ingrediente" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } askConfirm({ title: "Eliminar ingrediente", message: `Se eliminará el ingrediente \"${g.nombre}\" de ${item.nombre}.`, confirmLabel: "Eliminar ingrediente", onConfirm: () => updItem(item.id, i => ({ ...i, ingredientes: i.ingredientes.filter(x => x.id !== g.id) })), danger: true }); }}>x</IconBtn></div></div>)}{gi < ga.length - 1 && <Divider />}</div>)}</div>
                       <div style={{ marginTop: 12, borderTop: "0.5px solid var(--color-border-tertiary)", paddingTop: 12, display: "grid", gap: 8 }}>
