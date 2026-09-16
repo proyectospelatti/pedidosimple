@@ -593,13 +593,13 @@ export function escapeHtml(str) {
 
 export function renderCommerceMenuHtml({ templateHtml, comercio, origin = "https://pedidosimple.online", slug }) {
   const nombre = comercio?.nombre ? String(comercio.nombre).trim() : "Comercio";
-  const pageTitle = `Menú digital de ${nombre}`;
+  const pageTitle = `Menú online de ${nombre}`;
   const rawDesc = String(comercio?.descripcion || "").trim();
-  const description = rawDesc || `Menú digital de ${nombre}. Hacé tu pedido online por WhatsApp o en la app.`;
+  const description = rawDesc || `Menú online de ${nombre}. Hacé tu pedido online por WhatsApp o en la app.`;
   const cleanOrigin = normalizeBaseUrl(origin) || "https://pedidosimple.online";
   const cleanSlug = encodeURIComponent(String(slug || comercio?.slug || "").trim());
   const canonicalUrl = `${cleanOrigin}/menu/${cleanSlug}`;
-  const imageUrl = `${cleanOrigin}/api/public/comercios/${cleanSlug}/og-image`;
+  const imageUrl = `${cleanOrigin}/api/public/comercios/${cleanSlug}/og-image.png`;
 
   let html = String(templateHtml || "");
 
@@ -615,16 +615,36 @@ export function renderCommerceMenuHtml({ templateHtml, comercio, origin = "https
   html = html.replace(/(<meta\s+property=["']og:description["']\s+content=["'])[\s\S]*?(["']\s*\/?>)/i, `$1${escapeHtml(description)}$2`);
   html = html.replace(/(<meta\s+name=["']twitter:description["']\s+content=["'])[\s\S]*?(["']\s*\/?>)/i, `$1${escapeHtml(description)}$2`);
 
-  // Image
+  // Image tags (WhatsApp & social networks compatibility)
   html = html.replace(/(<meta\s+property=["']og:image["']\s+content=["'])[\s\S]*?(["']\s*\/?>)/i, `$1${imageUrl}$2`);
   html = html.replace(/(<meta\s+name=["']twitter:image["']\s+content=["'])[\s\S]*?(["']\s*\/?>)/i, `$1${imageUrl}$2`);
   html = html.replace(/(<meta\s+property=["']og:image:alt["']\s+content=["'])[\s\S]*?(["']\s*\/?>)/i, `$1Logo de ${escapeHtml(nombre)}$2`);
   html = html.replace(/(<meta\s+name=["']twitter:image:alt["']\s+content=["'])[\s\S]*?(["']\s*\/?>)/i, `$1Logo de ${escapeHtml(nombre)}$2`);
 
-  // Remove fixed dimensions & type of default landing image
-  html = html.replace(/<meta\s+property=["']og:image:width["'][^>]*\/?>\s*/gi, "");
-  html = html.replace(/<meta\s+property=["']og:image:height["'][^>]*\/?>\s*/gi, "");
-  html = html.replace(/<meta\s+property=["']og:image:type["'][^>]*\/?>\s*/gi, "");
+  // OpenGraph image secure_url, dimensions and type (required by WhatsApp for reliable rich previews)
+  if (/<meta\s+property=["']og:image:secure_url["']/i.test(html)) {
+    html = html.replace(/(<meta\s+property=["']og:image:secure_url["']\s+content=["'])[\s\S]*?(["']\s*\/?>)/i, `$1${imageUrl}$2`);
+  } else {
+    html = html.replace(/(<meta\s+property=["']og:image["'][^>]*\/?>)/i, `$1\n    <meta property="og:image:secure_url" content="${imageUrl}" />`);
+  }
+
+  if (/<meta\s+property=["']og:image:type["']/i.test(html)) {
+    html = html.replace(/(<meta\s+property=["']og:image:type["']\s+content=["'])[\s\S]*?(["']\s*\/?>)/i, `$1image/png$2`);
+  } else {
+    html = html.replace(/(<meta\s+property=["']og:image["'][^>]*\/?>)/i, `$1\n    <meta property="og:image:type" content="image/png" />`);
+  }
+
+  if (/<meta\s+property=["']og:image:width["']/i.test(html)) {
+    html = html.replace(/(<meta\s+property=["']og:image:width["']\s+content=["'])[\s\S]*?(["']\s*\/?>)/i, `$1400$2`);
+  } else {
+    html = html.replace(/(<meta\s+property=["']og:image["'][^>]*\/?>)/i, `$1\n    <meta property="og:image:width" content="400" />`);
+  }
+
+  if (/<meta\s+property=["']og:image:height["']/i.test(html)) {
+    html = html.replace(/(<meta\s+property=["']og:image:height["']\s+content=["'])[\s\S]*?(["']\s*\/?>)/i, `$1400$2`);
+  } else {
+    html = html.replace(/(<meta\s+property=["']og:image["'][^>]*\/?>)/i, `$1\n    <meta property="og:image:height" content="400" />`);
+  }
 
   // Canonical & og:url & og:site_name
   html = html.replace(/(<link\s+rel=["']canonical["']\s+href=["'])[\s\S]*?(["']\s*\/?>)/i, `$1${canonicalUrl}$2`);

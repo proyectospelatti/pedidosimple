@@ -2296,7 +2296,12 @@ app.get("/api/public/comercios/:slug", async (req, res) => {
   }
 });
 
-app.get(["/api/public/comercios/:slug/og-image", "/api/public/comercios/:slug/logo"], async (req, res) => {
+app.get([
+  "/api/public/comercios/:slug/og-image",
+  "/api/public/comercios/:slug/og-image.png",
+  "/api/public/comercios/:slug/logo",
+  "/api/public/comercios/:slug/logo.png"
+], async (req, res) => {
   const origin = getPublicAppBaseUrl(req);
   const fallbackImage = `${origin}/landing-hero-restaurant.jpg`;
   if (!dbReady()) return res.redirect(302, fallbackImage);
@@ -2307,6 +2312,7 @@ app.get(["/api/public/comercios/:slug/og-image", "/api/public/comercios/:slug/lo
       "SELECT logo_url, contacto_json FROM comercios WHERE slug = ? AND activo = 1 AND (soft_deleted = 0 OR soft_deleted IS NULL) LIMIT 1",
       [slug]
     );
+    if (!row) return res.redirect(302, fallbackImage);
     const contacto = parseJson(row.contacto_json, {});
     const rawLogo = String(row.logo_url || "").trim();
     const contactoLogo = String(contacto?.logoUrl || "").trim();

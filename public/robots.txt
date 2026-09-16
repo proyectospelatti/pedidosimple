@@ -1,5 +1,7 @@
 User-agent: *
 Allow: /
+Allow: /menu/
+Allow: /api/public/comercios/
 Disallow: /api/
 Disallow: /login
 Disallow: /crear-comercio
@@ -11,7 +13,6 @@ Disallow: /suscripcion-exitosa
 Disallow: /recuperar-cuenta
 Disallow: /restablecer-contrasena
 Disallow: /verificar-email
-Disallow: /menu/
 Disallow: /seguimiento/
 
 Sitemap: https://pedidosimple.online/sitemap.xml

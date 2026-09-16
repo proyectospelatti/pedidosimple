@@ -47,18 +47,24 @@ test('renderCommerceMenuHtml reemplaza metadatos estáticos con datos del comerc
   });
 
   // Título
-  assert.match(result, /<title>Menú digital de Soda Tome y jale<\/title>/);
-  assert.match(result, /<meta\s+property=["']og:title["']\s+content=["']Menú digital de Soda Tome y jale["']/);
-  assert.match(result, /<meta\s+name=["']twitter:title["']\s+content=["']Menú digital de Soda Tome y jale["']/);
+  assert.match(result, /<title>Menú online de Soda Tome y jale<\/title>/);
+  assert.match(result, /<meta\s+property=["']og:title["']\s+content=["']Menú online de Soda Tome y jale["']/);
+  assert.match(result, /<meta\s+name=["']twitter:title["']\s+content=["']Menú online de Soda Tome y jale["']/);
 
   // Descripción
   assert.match(result, /<meta\s+property=["']og:description["']\s+content=["']Las mejores comidas caseras y bebidas frescas\.["']/);
   assert.match(result, /<meta\s+name=["']description["']\s+content=["']Las mejores comidas caseras y bebidas frescas\.["']/);
 
-  // Imagen: debe apuntar al endpoint binario del comercio
-  assert.match(result, /<meta\s+property=["']og:image["']\s+content=["']https:\/\/pedidosimple\.online\/api\/public\/comercios\/soda-tome-y-jale\/og-image["']/);
-  assert.match(result, /<meta\s+name=["']twitter:image["']\s+content=["']https:\/\/pedidosimple\.online\/api\/public\/comercios\/soda-tome-y-jale\/og-image["']/);
+  // Imagen: debe apuntar al endpoint binario del comercio con formato PNG y secure_url
+  assert.match(result, /<meta\s+property=["']og:image["']\s+content=["']https:\/\/pedidosimple\.online\/api\/public\/comercios\/soda-tome-y-jale\/og-image\.png["']/);
+  assert.match(result, /<meta\s+property=["']og:image:secure_url["']\s+content=["']https:\/\/pedidosimple\.online\/api\/public\/comercios\/soda-tome-y-jale\/og-image\.png["']/);
+  assert.match(result, /<meta\s+name=["']twitter:image["']\s+content=["']https:\/\/pedidosimple\.online\/api\/public\/comercios\/soda-tome-y-jale\/og-image\.png["']/);
   assert.match(result, /<meta\s+property=["']og:image:alt["']\s+content=["']Logo de Soda Tome y jale["']/);
+
+  // Dimensiones y tipo para WhatsApp
+  assert.match(result, /<meta\s+property=["']og:image:width["']\s+content=["']400["']/);
+  assert.match(result, /<meta\s+property=["']og:image:height["']\s+content=["']400["']/);
+  assert.match(result, /<meta\s+property=["']og:image:type["']\s+content=["']image\/png["']/);
 
   // URL canónica
   assert.match(result, /<link\s+rel=["']canonical["']\s+href=["']https:\/\/pedidosimple\.online\/menu\/soda-tome-y-jale["']/);
@@ -67,10 +73,6 @@ test('renderCommerceMenuHtml reemplaza metadatos estáticos con datos del comerc
 
   // Robots
   assert.match(result, /<meta\s+name=["']robots["']\s+content=["']index, follow, max-image-preview:large/);
-
-  // Dimensiones estáticas eliminadas
-  assert.doesNotMatch(result, /og:image:width/);
-  assert.doesNotMatch(result, /og:image:height/);
 
   // JSON-LD estructurado
   assert.match(result, /"@type":"Restaurant"/);
@@ -92,7 +94,7 @@ test('renderCommerceMenuHtml usa fallback amigable cuando no hay descripción ca
     slug: 'burger-king',
   });
 
-  assert.match(result, /Menú digital de Burger King\. Hacé tu pedido online por WhatsApp o en la app\./);
+  assert.match(result, /Menú online de Burger King\. Hacé tu pedido online por WhatsApp o en la app\./);
 });
 
 test('decodificación de imagen base64 para el endpoint og-image', () => {
