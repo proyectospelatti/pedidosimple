@@ -1,3 +1,15 @@
+User-agent: facebookexternalhit
+Allow: /
+
+User-agent: Facebot
+Allow: /
+
+User-agent: WhatsApp
+Allow: /
+
+User-agent: Twitterbot
+Allow: /
+
 User-agent: *
 Allow: /
 Allow: /menu/
@@ -16,3 +28,4 @@ Disallow: /verificar-email
 Disallow: /seguimiento/
 
 Sitemap: https://pedidosimple.online/sitemap.xml
+
