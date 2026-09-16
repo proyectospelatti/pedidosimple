@@ -312,9 +312,39 @@ export default function VistaCliente({
   const [catActiva, setCatActiva] = useState(null);
   const [busqueda, setBusqueda] = useState("");
   const [showHistorial, setShowHistorial] = useState(false);
+  const [cartBouncing, setCartBouncing] = useState(false);
   const gestionPedidos = comercio?.contacto?.gestionPedidos === "whatsapp" ? "whatsapp" : "app";
   const whatsappPedidosNumero = String(comercio?.contacto?.pedidosWhatsapp || comercio?.contacto?.telefono || "").replace(/\D/g, "");
   const pedidosPorWhatsapp = gestionPedidos === "whatsapp" && Boolean(whatsappPedidosNumero);
+
+  const handleShareMenu = async () => {
+    const shareTitle = `Menú online de ${comercio?.nombre || "PedidoSimple"}`;
+    const shareText = `¡Mirá el menú online de ${comercio?.nombre || ""} y hacé tu pedido! 🍽️`;
+    const shareUrl = typeof window !== "undefined" ? window.location.href.split("?")[0] : "";
+    const shareData = { title: shareTitle, text: shareText, url: shareUrl };
+
+    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+      try {
+        await navigator.share(shareData);
+        return;
+      } catch (err) {
+        if (err?.name === "AbortError") return;
+      }
+    }
+
+    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(shareUrl || window.location.href);
+        if (typeof notify === "function") notify("¡Enlace del menú copiado al portapapeles! 📋", "success");
+        return;
+      } catch {}
+    }
+
+    if (typeof window !== "undefined") {
+      const waUrl = `https://api.whatsapp.com/send?text=${encodeURIComponent(`${shareText} ${shareUrl}`)}`;
+      window.open(waUrl, "_blank", "noopener,noreferrer");
+    }
+  };
 
   // -- Historial de pedidos (localStorage por comercio) --
   const historialStorageKey = comercio?.id ? `historial_${comercio.id}` : null;
@@ -1231,6 +1261,11 @@ export default function VistaCliente({
         ? p.map((c) => c.key === key ? { ...c, qty: c.qty + addQty } : c)
         : [...p, { key, itemId: item.id, nombre: nombreCarrito, imagen: String(item.imagen || "").trim(), imagenVersion: item?.imagenVersion ?? null, disponibleParaDelivery: item.disponibleParaDelivery !== false, precio: precioUnitario, precioBase, precioExtras: extrasSeleccionados, qty: addQty, ingredientes: ingActivos, ingredientesQuitados: ingQuitados, unidad: unidadSel ? { id: unidadSel.id, nombre: unidadSel.nombre, precio: unidadSel.precio, ...(unidadSel.grupoCantidad ? { grupoCantidad: unidadSel.grupoCantidad } : {}), ...(unidadSel.esMitad ? { esMitad: true } : {}) } : null, grupoCantidad: unidadSel ? getCantidadGrupoPorItem({ unidad: unidadSel }) : getCantidadGrupoPorItem(item), grupoVolumen: item.grupoVolumen || null, escalaVolumen: normalizeEscalasVolumen(item.escalaVolumen || []) }];
     });
+    setCartBouncing(true);
+    setTimeout(() => setCartBouncing(false), 500);
+    if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+      try { navigator.vibrate(25); } catch {}
+    }
     if (comercio?.mitadItemRequerido && unidadSel && esVarianteMitad(unidadSel)) {
       if (typeof notify === "function") notify("Recordá elegir la otra mitad para completar la pizza.", "info");
     }
@@ -1755,10 +1790,28 @@ export default function VistaCliente({
         <div className="public-menu-hero__overlay" />
         <div className="public-menu-hero__top" style={{ justifyContent: hideBack ? "flex-end" : "space-between" }}>
           {!hideBack && <button className="public-menu-hero__button" onClick={onBack}>{backLabel}</button>}
-          <span className="public-menu-hero__status">
-            <span style={{ width: 8, height: 8, borderRadius: 99, background: cerrado ? "#FCA5A5" : "#86EFAC", boxShadow: cerrado ? "0 0 0 3px rgba(252,165,165,0.2)" : "0 0 0 3px rgba(134,239,172,0.2)" }} />
-            {abiertoLabel}
-          </span>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <button
+              type="button"
+              className="public-menu-hero__button public-menu-hero__share-button"
+              onClick={handleShareMenu}
+              aria-label="Compartir menú"
+              title="Compartir menú"
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="18" cy="5" r="3" />
+                <circle cx="6" cy="12" r="3" />
+                <circle cx="18" cy="19" r="3" />
+                <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+                <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+              </svg>
+              <span>Compartir</span>
+            </button>
+            <span className="public-menu-hero__status">
+              <span style={{ width: 8, height: 8, borderRadius: 99, background: cerrado ? "#FCA5A5" : "#86EFAC", boxShadow: cerrado ? "0 0 0 3px rgba(252,165,165,0.2)" : "0 0 0 3px rgba(134,239,172,0.2)" }} />
+              {abiertoLabel}
+            </span>
+          </div>
         </div>
       </div>
       <div className={`public-menu-hero__profile ${hasLogo ? "has-logo" : "no-logo"}`}>
@@ -1993,7 +2046,7 @@ export default function VistaCliente({
     {cerrado && totalItems === 0 ? <div className={(isDark || hasCustom) ? undefined : "glass-panel"} style={{ position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 50, borderTop: `1px solid ${STATUS.error.border}`, background: (isDark || hasCustom) ? T.bg : undefined }}><div style={{ maxWidth: 540, margin: "0 auto", padding: "16px 20px calc(18px + env(safe-area-inset-bottom))", display: "flex", alignItems: "center", gap: 12 }}><Dot color={STATUS.error.main} /><div><div style={{ fontSize: 14, fontWeight: 700, color: STATUS.error.darkText }}>No estamos tomando pedidos ahora</div><div style={{ fontSize: 12, color: STATUS.error.text, marginTop: 2 }}>{forzarCierre ? (cierreTemporalNota || "Volvemos pronto. Gracias por tu paciencia!") : formatHorarioHoy(hoy) ? `Horario de pedidos hoy: ${formatHorarioHoy(hoy)}` : "Sin horario de pedidos para hoy"}</div></div></div></div>
       : totalItems > 0 && <div className="public-menu-cart-dock" style={{ background: T.stickyBg || T.bg, borderColor: T.border }}>
         <div className="public-menu-cart-dock__inner">
-          <button className="public-menu-cart-dock__button anim-card-hover" onClick={() => setStep("carrito")} style={{ background: T.btnBg, color: checkoutButtonText, border: T.btnBorder }}>
+          <button className={`public-menu-cart-dock__button anim-card-hover${cartBouncing ? " is-bouncing" : ""}`} onClick={() => setStep("carrito")} style={{ background: T.btnBg, color: checkoutButtonText, border: T.btnBorder }}>
             <span className="public-menu-cart-dock__summary">
               <span key={totalItems} className="public-menu-cart-dock__count">{totalItems}</span>
               <span className="public-menu-cart-dock__copy">

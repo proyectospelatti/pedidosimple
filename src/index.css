@@ -3340,6 +3340,25 @@ body:has(.public-menu-shell, .public-checkout-shell) #root {
   font-weight: 800;
 }
 
+.public-menu-hero__share-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.public-menu-hero__share-button:hover {
+  background: rgba(10, 18, 38, 0.62);
+  border-color: rgba(255, 255, 255, 0.45);
+}
+
+.public-menu-hero__share-button:active {
+  transform: scale(0.94);
+}
+
 .public-menu-hero__status {
   display: inline-flex;
   align-items: center;
@@ -3862,6 +3881,20 @@ body:has(.public-menu-shell, .public-checkout-shell) #root {
   padding: 10px 12px calc(12px + env(safe-area-inset-bottom));
 }
 
+@keyframes cartDockBounce {
+  0% { transform: scale(1); }
+  25% { transform: scale(1.035) translateY(-2px); }
+  50% { transform: scale(0.985); }
+  75% { transform: scale(1.01); }
+  100% { transform: scale(1); }
+}
+
+@keyframes popBadge {
+  0% { transform: scale(0.6); opacity: 0.3; }
+  50% { transform: scale(1.28); }
+  100% { transform: scale(1); opacity: 1; }
+}
+
 .public-menu-cart-dock__button {
   width: 100%;
   min-height: 62px;
@@ -3874,6 +3907,11 @@ body:has(.public-menu-shell, .public-checkout-shell) #root {
   cursor: pointer;
   text-align: left;
   box-shadow: 0 13px 30px color-mix(in srgb, var(--menu-accent) 28%, transparent);
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease;
+}
+
+.public-menu-cart-dock__button.is-bouncing {
+  animation: cartDockBounce 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .public-menu-cart-dock__summary {
@@ -3895,6 +3933,7 @@ body:has(.public-menu-shell, .public-checkout-shell) #root {
   background: rgba(255, 255, 255, 0.16);
   font-size: 13px;
   font-weight: 900;
+  animation: popBadge 0.38s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .public-menu-cart-dock__copy {
