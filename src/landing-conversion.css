@@ -160,12 +160,12 @@
   margin: 18px 0 0;
 }
 .landing .hero-copy h1 em {
-  background: linear-gradient(135deg, #ffa080 0%, #ff6e40 100%);
+  background: linear-gradient(135deg, #ffb399 0%, #ff6e40 60%, #ff8e6b 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   font-style: normal;
   display: inline-block;
-  text-shadow: 0 10px 30px rgba(255, 110, 64, 0.15);
+  filter: drop-shadow(0 8px 24px rgba(255, 110, 64, 0.3));
 }
 .landing .hero-copy p {
   color: #c7d8eb;
@@ -214,18 +214,18 @@
 .landing .hero-copy .button-primary {
   min-height: 52px;
   padding: 0 24px;
-  border-radius: 13px;
-  background: linear-gradient(135deg, #ff916c 0%, #ff6e40 100%);
-  color: #0c182b;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #ff7e54 0%, #ff5722 100%);
+  color: #ffffff;
   font-size: 1.02rem;
   font-weight: 900;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  box-shadow: 0 8px 30px rgba(255, 110, 64, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 10px 32px -4px rgba(255, 87, 34, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.35);
   transition: transform 0.18s ease, box-shadow 0.18s ease;
 }
 .landing .hero-copy .button-primary:hover {
   transform: translateY(-2px);
-  box-shadow: 0 12px 36px rgba(255, 110, 64, 0.48);
+  box-shadow: 0 14px 40px rgba(255, 87, 34, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.45);
 }
 .button-demo-glass {
   display: inline-flex;
@@ -312,13 +312,13 @@
   position: relative;
   width: 100%;
   margin: 0 auto;
-  border-radius: 44px;
-  background: #142136;
+  border-radius: 46px;
+  background: #0d1624;
   padding: 10px;
   box-shadow: 
-    0 32px 85px -15px rgba(0, 0, 0, 0.75),
-    0 0 0 1px rgba(255, 255, 255, 0.14),
-    inset 0 0 0 2px rgba(255, 255, 255, 0.05);
+    0 35px 90px -10px rgba(0, 0, 0, 0.85),
+    0 0 0 1px rgba(255, 255, 255, 0.16),
+    inset 0 0 0 2px rgba(0, 0, 0, 0.6);
   transform: rotate(2deg);
   transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1);
   animation: preview-arrive 900ms ease-out both;
@@ -330,29 +330,30 @@
 }
 .phone-notch {
   position: absolute;
-  top: 16px;
+  top: 15px;
   left: 50%;
   transform: translateX(-50%);
-  width: 90px;
-  height: 18px;
-  background: #09111c;
+  width: 78px;
+  height: 20px;
+  background: #050b14;
   border-radius: 20px;
   z-index: 10;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 7px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
 }
 .notch-speaker {
-  width: 30px;
+  width: 26px;
   height: 3px;
-  background: #253347;
+  background: #1c2635;
   border-radius: 4px;
 }
 .notch-cam {
   width: 7px;
   height: 7px;
-  background: #1b263a;
+  background: #111a28;
   border-radius: 50%;
 }
 .landing .preview-window {
@@ -952,11 +953,12 @@
 }
 .savings-result-text strong {
   display: block;
-  font-size: clamp(1.7rem, 3.2vw, 2.3rem);
+  font-size: clamp(2rem, 3.8vw, 2.7rem);
   font-weight: 900;
-  color: #87e6ba;
+  color: #34d399;
   margin-top: 4px;
-  text-shadow: 0 0 20px rgba(135, 230, 186, 0.35);
+  letter-spacing: -0.02em;
+  text-shadow: 0 0 26px rgba(52, 211, 153, 0.45);
 }
 .savings-result-banner .button-primary {
   border: none;

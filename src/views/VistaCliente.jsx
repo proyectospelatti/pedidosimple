@@ -860,9 +860,9 @@ export default function VistaCliente({
     .filter(Boolean);
   const hasContactoCliente = Boolean(comercio.contacto?.instagram || comercio.contacto?.telefono || comercio.contacto?.direccion || comercio.contacto?.horarios?.length > 0);
   const heroBackground = bannerUrl && showBanner && bannerEstilo !== "sin_banner"
-    ? `linear-gradient(180deg, rgba(0,0,0,0.14), rgba(0,0,0,0.5)), url(${bannerUrl})`
+    ? `linear-gradient(180deg, rgba(0,0,0,0.06) 0%, rgba(0,0,0,0.32) 100%), url(${bannerUrl})`
     : `linear-gradient(135deg, ${accentColor || (isDark ? "#1E293B" : "#111827")}, ${isDark ? "#0F172A" : "#374151"})`;
-  const heroMinHeight = bannerEstilo === "compacto" ? 136 : 164;
+  const heroMinHeight = bannerEstilo === "compacto" ? 140 : 172;
   const productImageFallbackBg = accentColor
     ? `linear-gradient(135deg, ${accentColor}18, ${accentColor}33)`
     : isDark
@@ -1789,7 +1789,11 @@ export default function VistaCliente({
         {bannerUrl && showBanner && bannerEstilo !== "sin_banner" && <img src={bannerUrl} alt="" onError={() => setShowBanner(false)} style={{ position: "absolute", width: 1, height: 1, opacity: 0, pointerEvents: "none" }} />}
         <div className="public-menu-hero__overlay" />
         <div className="public-menu-hero__top" style={{ justifyContent: hideBack ? "flex-end" : "space-between" }}>
-          {!hideBack && <button className="public-menu-hero__button" onClick={onBack}>{backLabel}</button>}
+          {!hideBack ? (
+            <button type="button" className="public-menu-hero__button" onClick={onBack} aria-label={backLabel || "Volver"} title={backLabel || "Volver"}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12" /><polyline points="12 19 5 12 12 5" /></svg>
+            </button>
+          ) : <div />}
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <button
               type="button"
@@ -1798,19 +1802,15 @@ export default function VistaCliente({
               aria-label="Compartir menú"
               title="Compartir menú"
             >
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <circle cx="18" cy="5" r="3" />
                 <circle cx="6" cy="12" r="3" />
                 <circle cx="18" cy="19" r="3" />
                 <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
                 <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
               </svg>
-              <span>Compartir</span>
+              <span className="public-menu-hero__share-text">Compartir</span>
             </button>
-            <span className="public-menu-hero__status">
-              <span style={{ width: 8, height: 8, borderRadius: 99, background: cerrado ? "#FCA5A5" : "#86EFAC", boxShadow: cerrado ? "0 0 0 3px rgba(252,165,165,0.2)" : "0 0 0 3px rgba(134,239,172,0.2)" }} />
-              {abiertoLabel}
-            </span>
           </div>
         </div>
       </div>
@@ -1824,12 +1824,30 @@ export default function VistaCliente({
           <div className="public-menu-hero__copy">
             <h1 className="public-menu-hero__name" style={{ fontFamily: T.headerFont, color: T.text }}>{comercio.nombre}</h1>
             {comercio.descripcion && <p className="public-menu-hero__description" style={{ color: T.textSec }}>{comercio.descripcion}</p>}
-            {horarioHoyLabel && (
-              <div className="public-menu-hero__schedule" style={{ color: T.textSec }}>
-                <span style={{ width: 6, height: 6, borderRadius: 999, background: cerrado ? "#EF4444" : "#22C55E", flexShrink: 0 }} />
-                <span>Hoy: {horarioHoyLabel}</span>
+            <div className="public-menu-hero__meta-chips">
+              <div className={`public-menu-meta-chip ${cerrado ? "public-menu-meta-chip--closed" : "public-menu-meta-chip--open"}`}>
+                <span className="public-menu-pulse-beacon" aria-hidden="true" />
+                <span>{cerrado ? "Cerrado ahora" : "Abierto"}</span>
+                {horarioHoyLabel && <span>· Hoy: {horarioHoyLabel}</span>}
               </div>
-            )}
+              {envioTiposActivos.length > 0 && (
+                <div className="public-menu-meta-chip public-menu-meta-chip--neutral" style={{ color: checkoutTextSec, background: checkoutSoftBg, borderColor: checkoutPanelBorder }}>
+                  <span aria-hidden="true">🛵</span>
+                  <span>{envioTiposActivos.join(" · ")}</span>
+                </div>
+              )}
+              {hasContactoCliente && (
+                <button
+                  type="button"
+                  className="public-menu-meta-chip public-menu-meta-chip--action"
+                  onClick={() => document.getElementById("contacto-cliente-seccion")?.scrollIntoView({ behavior: "smooth" })}
+                  style={{ color: checkoutControlColor, borderColor: checkoutPanelBorder }}
+                >
+                  <span>Info del local</span>
+                  <span aria-hidden="true">›</span>
+                </button>
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -1855,7 +1873,11 @@ export default function VistaCliente({
         <div style={{ fontSize: 13, color: "#B42318", marginTop: 3, lineHeight: 1.5 }}>{cierreTemporalNota}</div>
       </div>
     </div>}
-    {hasContactoCliente && <ContactoClientePanel contacto={comercio.contacto} abierto={comercioAbierto} theme={{ bgCard: T.bgCard, softBg: T.bg, text: checkoutText, textSec: checkoutTextSec, border: T.border }} />}
+    {hasContactoCliente && (
+      <div id="contacto-cliente-seccion">
+        <ContactoClientePanel contacto={comercio.contacto} abierto={comercioAbierto} theme={{ bgCard: T.bgCard, softBg: T.bg, text: checkoutText, textSec: checkoutTextSec, border: T.border }} />
+      </div>
+    )}
     {trackingDisponible&&typeof onOpenTracking==="function"&&<button className="public-menu-tracking-entry" aria-label="Seguir ultimo pedido" onClick={() => onOpenTracking(trackingDisponible)} style={{ background: checkoutSelectedBg, borderColor: menuAccentBorder, color: checkoutText }}>
       <span className="public-menu-tracking-entry__icon" style={{ background: T.btnBg, color: checkoutButtonText }}><svg width="23" height="23" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 17h3l2-6h5l2 6h4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/><circle cx="7" cy="18" r="2" stroke="currentColor" strokeWidth="1.8"/><circle cx="18" cy="18" r="2" stroke="currentColor" strokeWidth="1.8"/><path d="M10 7h4M12 5v4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg></span>
       <span className="public-menu-tracking-entry__copy"><strong>Seguí tu pedido en vivo</strong><small style={{ color: checkoutTextSec }}>Consultá su estado y los cambios en tiempo real</small></span>
