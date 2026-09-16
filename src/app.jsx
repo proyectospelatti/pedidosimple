@@ -3190,7 +3190,7 @@ function ContactoPanel({ comercio, onSave, isMobile, editEnabled = false }) {
 }
 
 //  CONTACTO PANEL (cliente) 
-function ContactoClientePanel({ contacto, abierto = null, theme = null }) {
+function ContactoClientePanel({ contacto, abierto = null, theme = null, envios = [] }) {
   const [open, setOpen] = useState(false); const c = contacto || {};
   const instagramUrl = getInstagramUrl(c.instagram);
   const whatsappUrl = getWhatsAppUrl(c.telefono, "Hola! Quiero hacer una consulta.");
@@ -3200,7 +3200,7 @@ function ContactoClientePanel({ contacto, abierto = null, theme = null }) {
   const panelText = theme?.text || "var(--color-text-primary)";
   const panelTextSec = theme?.textSec || "var(--color-text-secondary)";
   const panelBorder = theme?.border || "var(--color-border-secondary)";
-  const subtitleText = c.direccion || "Ubicación, WhatsApp y horarios semanales";
+  const subtitleText = c.direccion || (Array.isArray(envios) && envios.length > 0 ? `${envios.join(" · ")} y horarios` : "Ubicación, WhatsApp y horarios semanales");
   return <div style={{ ...S.card, "--color-background-primary": panelBg, "--color-background-secondary": panelSoftBg, "--color-text-primary": panelText, "--color-text-secondary": panelTextSec, "--color-border-secondary": panelBorder, "--color-border-tertiary": panelBorder, overflow: "hidden", marginBottom: 12, borderRadius: 14, border: `1px solid ${panelBorder}`, background: panelBg, boxShadow: "0 2px 10px rgba(0,0,0,0.03)" }}>
     <div onClick={() => setOpen(o => !o)} style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 12px", cursor: "pointer", userSelect: "none", background: panelBg }}>
       <div style={{ width: 28, height: 28, borderRadius: 8, background: panelSoftBg, color: panelTextSec, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
@@ -3216,6 +3216,14 @@ function ContactoClientePanel({ contacto, abierto = null, theme = null }) {
       <svg width="13" height="13" viewBox="0 0 12 12" fill="none" style={{ transition: "transform .2s", transform: open ? "rotate(180deg)" : "rotate(0)", color: panelTextSec, flexShrink: 0 }}><path d="M2 4l4 4 4-4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg>
     </div>
     {open && <div style={{ borderTop: `1px solid ${panelBorder}`, padding: "10px 12px", background: panelBg, display: "grid", gap: 8 }}>
+      {Array.isArray(envios) && envios.length > 0 && (
+        <InfoRow
+          icon={<span style={{ fontSize: 15 }} role="img" aria-label="Modalidades de entrega">🛵</span>}
+          bg="#FEF3C7"
+          label={envios.join(" · ")}
+          actions={<span style={{ fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 999, background: panelSoftBg, color: panelTextSec, border: `0.5px solid ${panelBorder}` }}>Entrega</span>}
+        />
+      )}
       {c.instagram && <InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><rect x="2" y="2" width="20" height="20" rx="5" stroke="#72243E" strokeWidth="1.8" /><circle cx="12" cy="12" r="5" stroke="#72243E" strokeWidth="1.8" /><circle cx="17.5" cy="6.5" r="1" fill="#72243E" /></svg>} bg="#FBEAF0" label={`@${c.instagram}`} actions={<InfoActionLink href={instagramUrl} label="Instagram" tone="pink" icon={<svg width="12" height="12" viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="18" height="18" rx="4" stroke="currentColor" strokeWidth="2" /><circle cx="12" cy="12" r="4" stroke="currentColor" strokeWidth="2" /><circle cx="17.5" cy="6.5" r="1" fill="currentColor" /></svg>} />} />}
       {c.telefono && <InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07A19.5 19.5 0 013.85 13 19.79 19.79 0 01.77 4.38 2 2 0 012.76 2.2h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L6.91 9.91a16 16 0 006.06 6.06l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z" stroke="#085041" strokeWidth="1.8" /></svg>} bg="#E1F5EE" label={c.telefono} actions={<InfoActionLink href={whatsappUrl} label="WhatsApp" tone="green" icon={<svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M20 11.5a8.5 8.5 0 10-15.5 4.8L4 21l4.9-1.3A8.5 8.5 0 1020 11.5z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /><path d="M9.6 8.9c.2-.4.4-.4.6-.4h.5c.2 0 .4 0 .6.4.2.5.8 1.9.9 2 .1.2.1.4 0 .6l-.4.5c-.1.1-.2.3-.1.5.2.3.7 1.2 1.8 1.9 1.4.9 2.5 1.2 2.8 1.3.3.1.5.1.7-.1l.8-.9c.2-.2.4-.3.7-.2.2.1 1.6.8 1.9.9.3.1.4.2.5.3.1.1.1.7-.2 1.3-.3.6-1.6 1.2-2.2 1.3-.6.1-1.4.1-2.3-.2-.5-.2-1.1-.5-1.9-.9-3.4-1.9-5.6-5.1-5.8-5.3-.2-.2-1.4-1.8-1.4-3.4 0-1.6.8-2.4 1.1-2.7z" fill="currentColor" /></svg>} />} />}
       {c.direccion && <InfoRow icon={<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" stroke="#0C447C" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><circle cx="12" cy="10" r="3" stroke="#0C447C" strokeWidth="1.8" /></svg>} bg="#E6F1FB" label={c.direccion} actions={<InfoActionLink href={mapsUrl} label="Ver mapa" tone="gray" icon={<svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2V6z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /><path d="M9 4v14M15 6v14" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>} />} />}

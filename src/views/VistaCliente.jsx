@@ -905,7 +905,7 @@ export default function VistaCliente({
     .filter((e) => e?.on)
     .map((e) => String(e?.tipo || "").trim())
     .filter(Boolean);
-  const hasContactoCliente = Boolean(comercio.contacto?.instagram || comercio.contacto?.telefono || comercio.contacto?.direccion || comercio.contacto?.horarios?.length > 0);
+  const hasContactoCliente = Boolean(comercio.contacto?.instagram || comercio.contacto?.telefono || comercio.contacto?.direccion || comercio.contacto?.horarios?.length > 0 || envioTiposActivos.length > 0);
   const heroBackground = bannerUrl && showBanner && bannerEstilo !== "sin_banner"
     ? `linear-gradient(180deg, rgba(0,0,0,0.06) 0%, rgba(0,0,0,0.32) 100%), url(${bannerUrl})`
     : `linear-gradient(135deg, ${accentColor || (isDark ? "#1E293B" : "#111827")}, ${isDark ? "#0F172A" : "#374151"})`;
@@ -1893,12 +1893,6 @@ export default function VistaCliente({
                 <span>{cerrado ? "Cerrado ahora" : "Abierto"}</span>
                 {horarioHoyLabel && <span>· Hoy: {horarioHoyLabel}</span>}
               </div>
-              {envioTiposActivos.length > 0 && (
-                <div className="public-menu-meta-chip public-menu-meta-chip--neutral" style={{ color: checkoutTextSec, background: checkoutSoftBg, borderColor: checkoutPanelBorder }}>
-                  <span aria-hidden="true">🛵</span>
-                  <span>{envioTiposActivos.join(" · ")}</span>
-                </div>
-              )}
             </div>
           </div>
         </div>
@@ -1927,7 +1921,7 @@ export default function VistaCliente({
     </div>}
     {hasContactoCliente && (
       <div id="contacto-cliente-seccion">
-        <ContactoClientePanel contacto={comercio.contacto} abierto={comercioAbierto} theme={{ bgCard: T.bgCard, softBg: T.bg, text: checkoutText, textSec: checkoutTextSec, border: T.border }} />
+        <ContactoClientePanel contacto={comercio.contacto} abierto={comercioAbierto} envios={envioTiposActivos} theme={{ bgCard: T.bgCard, softBg: T.bg, text: checkoutText, textSec: checkoutTextSec, border: T.border }} />
       </div>
     )}
     {trackingDisponible&&typeof onOpenTracking==="function"&&<button className="public-menu-tracking-entry" aria-label="Seguir ultimo pedido" onClick={() => onOpenTracking(trackingDisponible)} style={{ background: checkoutSelectedBg, borderColor: menuAccentBorder, color: checkoutText }}>
