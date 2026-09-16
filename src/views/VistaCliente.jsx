@@ -1836,17 +1836,6 @@ export default function VistaCliente({
                   <span>{envioTiposActivos.join(" · ")}</span>
                 </div>
               )}
-              {hasContactoCliente && (
-                <button
-                  type="button"
-                  className="public-menu-meta-chip public-menu-meta-chip--action"
-                  onClick={() => document.getElementById("contacto-cliente-seccion")?.scrollIntoView({ behavior: "smooth" })}
-                  style={{ color: checkoutControlColor, borderColor: checkoutPanelBorder }}
-                >
-                  <span>Info del local</span>
-                  <span aria-hidden="true">›</span>
-                </button>
-              )}
             </div>
           </div>
         </div>
