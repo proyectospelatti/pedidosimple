@@ -398,6 +398,53 @@ export default function VistaCliente({
   const [clienteForm, setClienteForm] = useState(() => {
     return loadClienteFormFromStorage();
   });
+
+  const [saludoCliente, setSaludoCliente] = useState(null);
+  const [saludoExiting, setSaludoExiting] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !comercio?.id || pedidoConfirmadoFromUrl) return;
+    const nombreCompleto = String(clienteForm?.nombre || "").trim();
+    if (!nombreCompleto) return;
+
+    try {
+      const sessionKey = `saludo_visto_${comercio.id}`;
+      if (sessionStorage.getItem(sessionKey)) return;
+
+      const primerNombre = nombreCompleto.split(/\s+/)[0];
+      if (!primerNombre) return;
+
+      const nombreCapitalizado = primerNombre.charAt(0).toUpperCase() + primerNombre.slice(1).toLowerCase();
+
+      const showTimer = setTimeout(() => {
+        setSaludoCliente(nombreCapitalizado);
+        try { sessionStorage.setItem(sessionKey, "1"); } catch {}
+      }, 350);
+
+      const exitTimer = setTimeout(() => {
+        setSaludoExiting(true);
+      }, 3500);
+
+      const removeTimer = setTimeout(() => {
+        setSaludoCliente(null);
+        setSaludoExiting(false);
+      }, 3900);
+
+      return () => {
+        clearTimeout(showTimer);
+        clearTimeout(exitTimer);
+        clearTimeout(removeTimer);
+      };
+    } catch {}
+  }, [Boolean(clienteForm?.nombre), comercio?.id, pedidoConfirmadoFromUrl]);
+
+  const dismissSaludo = () => {
+    setSaludoExiting(true);
+    setTimeout(() => {
+      setSaludoCliente(null);
+      setSaludoExiting(false);
+    }, 350);
+  };
   const [comentarioPedido, setComentarioPedido] = useState("");
   const [pedidoConfirmadoId, setPedidoConfirmadoId] = useState(() => pedidoConfirmadoFromUrl || null);
   const [pedidoConfirmado, setPedidoConfirmado] = useState(null);
@@ -1784,6 +1831,22 @@ export default function VistaCliente({
         })()}
       </div>
     </div>}
+    {saludoCliente && (
+      <aside
+        className={`pm-welcome-toast${saludoExiting ? " is-exiting" : ""}`}
+        role="status"
+        aria-live="polite"
+        onClick={dismissSaludo}
+        title="Tocar para cerrar"
+      >
+        <div className="pm-welcome-toast__inner">
+          <span className="pm-welcome-toast__wave" aria-hidden="true">👋</span>
+          <span className="pm-welcome-toast__text">
+            ¡Hola, <strong>{saludoCliente}</strong>! Qué bueno verte de nuevo.
+          </span>
+        </div>
+      </aside>
+    )}
     <header className="public-menu-hero">
       <div className="public-menu-hero__banner" style={{ background: heroBackground, backgroundSize: "cover", backgroundPosition: "center", "--menu-hero-height": `${heroMinHeight}px` }}>
         {bannerUrl && showBanner && bannerEstilo !== "sin_banner" && <img src={bannerUrl} alt="" onError={() => setShowBanner(false)} style={{ position: "absolute", width: 1, height: 1, opacity: 0, pointerEvents: "none" }} />}

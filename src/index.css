@@ -4436,3 +4436,108 @@ body:has(.public-menu-shell, .public-checkout-shell) #root {
     transition: none;
   }
 }
+
+/* ==========================================================================
+   WELCOME TOAST (OPCIÓN A - SALUDO PERSONALIZADO FLOTANTE)
+   ========================================================================== */
+.pm-welcome-toast {
+  position: fixed;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9999;
+  pointer-events: auto;
+  max-width: min(92vw, 420px);
+  animation: pmToastSlideDown 0.42s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.pm-welcome-toast.is-exiting {
+  animation: pmToastSlideUp 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.pm-welcome-toast__inner {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 20px;
+  border-radius: 999px;
+  background: rgba(12, 20, 38, 0.88);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow: 
+    0 16px 36px -6px rgba(0, 0, 0, 0.5),
+    0 0 0 1px rgba(0, 0, 0, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 550;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+
+.pm-welcome-toast:hover .pm-welcome-toast__inner {
+  transform: scale(1.02);
+  background: rgba(12, 20, 38, 0.96);
+  border-color: rgba(255, 255, 255, 0.35);
+}
+
+.pm-welcome-toast__wave {
+  font-size: 16px;
+  display: inline-block;
+  animation: pmToastWave 1.2s ease-in-out infinite alternate;
+  transform-origin: 70% 70%;
+}
+
+.pm-welcome-toast__text {
+  white-space: nowrap;
+}
+
+.pm-welcome-toast__text strong {
+  color: #6ee7b7;
+  font-weight: 800;
+}
+
+@keyframes pmToastSlideDown {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -24px) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+@keyframes pmToastSlideUp {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -20px) scale(0.92);
+  }
+}
+
+@keyframes pmToastWave {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(20deg);
+  }
+}
+
+@media (max-width: 480px) {
+  .pm-welcome-toast {
+    top: 12px;
+  }
+  .pm-welcome-toast__inner {
+    padding: 8px 16px;
+    font-size: 12.5px;
+  }
+}
