@@ -3371,7 +3371,7 @@ body:has(.public-menu-shell, .public-checkout-shell) #root {
 .public-menu-hero__profile {
   position: relative;
   padding: 0 6px;
-  margin-top: -36px;
+  margin-top: 0;
   z-index: 5;
   display: flex;
   align-items: flex-start;
@@ -3382,6 +3382,7 @@ body:has(.public-menu-shell, .public-checkout-shell) #root {
 .public-menu-hero__avatar-container {
   position: relative;
   flex-shrink: 0;
+  margin-top: -42px;
   z-index: 10;
 }
 
@@ -3407,14 +3408,14 @@ body:has(.public-menu-shell, .public-checkout-shell) #root {
 .public-menu-hero__details {
   flex: 1;
   min-width: 0;
-  padding-top: 40px;
+  padding-top: 10px;
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
 
 .public-menu-hero__profile.no-logo .public-menu-hero__details {
-  padding-top: 8px;
+  padding-top: 14px;
 }
 
 .public-menu-hero__copy {
@@ -3538,11 +3539,17 @@ body:has(.public-menu-shell, .public-checkout-shell) #root {
     height: 72px;
   }
   .public-menu-hero__profile {
-    margin-top: -30px;
+    margin-top: 0;
     gap: 12px;
   }
+  .public-menu-hero__avatar-container {
+    margin-top: -38px;
+  }
   .public-menu-hero__details {
-    padding-top: 32px;
+    padding-top: 8px;
+  }
+  .public-menu-hero__profile.no-logo .public-menu-hero__details {
+    padding-top: 12px;
   }
   .public-menu-hero__name {
     font-size: 21px;
@@ -4324,6 +4331,7 @@ body:has(.public-menu-shell, .public-checkout-shell) #root {
 
   .public-menu-hero__profile {
     gap: 12px;
+    margin-top: 0;
   }
 
   .public-menu-hero__avatar-container {
@@ -4345,9 +4353,12 @@ body:has(.public-menu-shell, .public-checkout-shell) #root {
   }
 
   .public-menu-hero__details {
-    padding-top: 3px;
+    padding-top: 8px;
     min-height: 40px;
-    align-items: center;
+  }
+
+  .public-menu-hero__profile.no-logo .public-menu-hero__details {
+    padding-top: 12px;
   }
 
   .public-menu-hero__copy {
