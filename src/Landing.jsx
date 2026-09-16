@@ -2,24 +2,7 @@ import { useEffect, useState } from "react";
 import { trackAcquisition } from './lib/acquisition';
 import './landing-conversion.css';
 
-function DemoMenu() {
-  const [quantities, setQuantities] = useState([0, 0, 0]);
-  const [channel, setChannel] = useState('app');
-  const [sent, setSent] = useState(false);
-  const products = [{ name: 'Pizza mozzarella', price: 12500 }, { name: 'Hamburguesa doble', price: 10500 }, { name: 'Papas fritas', price: 4500 }];
-  const total = products.reduce((sum, item, i) => sum + item.price * quantities[i], 0);
-  const money = value => `$ ${value.toLocaleString('es-AR')}`;
-  return <section id="demo" className="demo-section"><div className="ps-shell">
-    <span className="eyebrow">Probalo ahora</span><h2>Armá un pedido. Mirá cómo llega.</h2>
-    <p>Demostración con productos y precios de ejemplo. No se envían pedidos ni se realizan cobros.</p>
-    <div className="demo-grid"><div className="demo-card"><h3>Lo que ve tu cliente</h3>{products.map((item, index) => <div className="demo-product" key={item.name}><div><strong>{item.name}</strong><span>{money(item.price)}</span></div><div className="demo-quantity"><button type="button" aria-label={`Quitar ${item.name}`} disabled={!quantities[index]} onClick={() => { setSent(false); setQuantities(q => q.map((value, i) => i === index ? Math.max(0, value - 1) : value)); }}>−</button><output aria-label={`Cantidad de ${item.name}`}>{quantities[index]}</output><button type="button" aria-label={`Añadir ${item.name}`} onClick={() => { setSent(false); setQuantities(q => q.map((value, i) => i === index ? value + 1 : value)); trackAcquisition('demo_product_added'); }}>+</button></div></div>)}</div>
-    <div className="demo-card"><h3>Lo que recibe tu comercio</h3><div className="demo-modes" role="group" aria-label="Modalidad de la demo">{[['app', 'Aplicación'], ['whatsapp', 'WhatsApp']].map(([id, label]) => <button type="button" key={id} aria-pressed={channel === id} onClick={() => { setChannel(id); setSent(false); trackAcquisition('demo_channel_selected', { channel: id }); }}>{label}</button>)}</div>
-    <div className="demo-receipt" aria-live="polite">{!total ? <p>Sumá un producto para ver el pedido.</p> : <><strong>{channel === 'app' ? 'Pedido #DEMO · Pendiente' : '¡Hola! Quiero hacer este pedido:'}</strong>{products.map((item, index) => quantities[index] > 0 && <p key={item.name}>{quantities[index]} × {item.name} · {money(item.price * quantities[index])}</p>)}<strong>Total: {money(total)}</strong><p>Retiro en local · Pago en efectivo</p></>}</div>
-    <button type="button" className="button-primary" disabled={!total} onClick={() => { setSent(true); trackAcquisition('demo_completed', { channel }); }}>{channel === 'app' ? 'Simular recepción en el panel' : 'Ver mensaje listo para enviar'}</button>
-    {sent && <p role="status">{channel === 'app' ? 'Así comienza el pedido en tu panel. Luego podés prepararlo y marcarlo como entregado.' : 'El cliente abre WhatsApp con este resumen y toca Enviar para mandarlo a tu comercio.'}</p>}
-    </div></div><a className="button-text" href="/crear-comercio">Ahora crear mi propio menú →</a>
-  </div></section>;
-}
+
 
 const SUPPORT_URL = "https://wa.me/542352487435?text=Hola%2C%20quiero%20conocer%20PedidoSimple.";
 const TRANSFER_URL = "https://wa.me/542352487435?text=Hola%2C%20quiero%20pagar%20mi%20plan%20de%20PedidoSimple%20por%20transferencia.";
@@ -108,11 +91,11 @@ function Header() {
   return <header className="ps-header">
     <div className="ps-shell header-inner">
       <a href="/" onClick={close}><Logo /></a>
-      <nav className="desktop-nav" aria-label="Principal"><a href="/#como-funciona">Cómo funciona</a><a href="/#funciones">Funciones</a><a href="/#demo">Demostración</a><a href="/#plan">Planes</a></nav>
+      <nav className="desktop-nav" aria-label="Principal"><a href="/#como-funciona">Cómo funciona</a><a href="/#funciones">Funciones</a><a href="/#plan">Planes</a></nav>
       <div className="header-actions"><a className="login-link" href="/login">Ingresar</a><a className="header-cta" href="/crear-comercio">Probar gratis <Arrow /></a></div>
       <button type="button" className={`menu-toggle${open ? " is-open" : ""}`} aria-label={open ? "Cerrar menú" : "Abrir menú"} aria-expanded={open} aria-controls="mobile-navigation" onClick={() => setOpen((value) => !value)}><span /><span /></button>
     </div>
-    {open && <nav id="mobile-navigation" className="mobile-nav ps-shell" aria-label="Navegación móvil"><a href="/#como-funciona" onClick={close}>Cómo funciona</a><a href="/#funciones" onClick={close}>Funciones</a><a href="/#demo" onClick={close}>Demostración</a><a href="/#plan" onClick={close}>Planes</a><a href="/login" onClick={close}>Ingresar</a><a className="mobile-cta" href="/crear-comercio" onClick={close}>Empezar 1 mes gratis</a></nav>}
+    {open && <nav id="mobile-navigation" className="mobile-nav ps-shell" aria-label="Navegación móvil"><a href="/#como-funciona" onClick={close}>Cómo funciona</a><a href="/#funciones" onClick={close}>Funciones</a><a href="/#plan" onClick={close}>Planes</a><a href="/login" onClick={close}>Ingresar</a><a className="mobile-cta" href="/crear-comercio" onClick={close}>Empezar 1 mes gratis</a></nav>}
   </header>;
 }
 
@@ -124,7 +107,7 @@ function Hero() {
         <span className="eyebrow"><span className="live-dot" aria-hidden="true" /> Para restaurantes en Argentina y toda Sudamérica</span>
         <h1>Tu <em>menú digital con QR.</em> Tus pedidos, más simples.</h1>
         <p>Tus clientes eligen desde el celular. Vos recibís el pedido armado por WhatsApp o lo gestionás en PedidoSimple, con delivery, retiro y seguimiento.</p>
-        <div className="hero-buttons"><a className="button-primary" href="/crear-comercio">Probar 1 mes gratis <Arrow /></a><a className="button-text button-demo-glass" href="#demo">Ver demo sin registrarme <span>↓</span></a></div>
+        <div className="hero-buttons"><a className="button-primary" href="/crear-comercio">Probar 1 mes gratis <Arrow /></a><a className="button-text button-demo-glass" href="#como-funciona">Ver cómo funciona <span>↓</span></a></div>
         <div className="hero-trust-badges">
           <span><i className="badge-check">✓</i> Sin tarjeta de crédito</span>
           <span><i className="badge-check">✓</i> Listo en 10 min</span>
@@ -165,7 +148,7 @@ function Hero() {
                 </div>
                 <div className="preview-bottom">
                   <b>$ 12.500</b>
-                  <a href="#demo" className="phone-add-btn" aria-label="Probar el menú de demostración">+ Agregar</a>
+                  <a href="#como-funciona" className="phone-add-btn" aria-label="Ver cómo funciona">+ Agregar</a>
                 </div>
               </div>
               <div className="phone-floating-cart" aria-hidden="true">
@@ -190,71 +173,7 @@ function Hero() {
 }
 
 
-function SavingsCalculator() {
-  const [sales, setSales] = useState(2500000);
-  const commissionRate = 0.27;
-  const commissionLost = Math.round(sales * commissionRate);
-  const fixedPlan = 25000;
-  const netSavings = Math.max(0, commissionLost - fixedPlan);
-  const money = (val) => `$ ${val.toLocaleString('es-AR')}`;
 
-  return (
-    <section id="calculadora-ahorro" className="savings-section">
-      <div className="ps-shell">
-        <div className="savings-heading" data-reveal>
-          <span className="eyebrow dark">Ahorrá en cada pedido</span>
-          <h2>Dejá de regalar hasta un 30% de tus ventas en comisiones.</h2>
-          <p>Las aplicaciones tradicionales te cobran entre 25% y 35% de comisión por cada plato que vendés. Con PedidoSimple pagás un abono mensual fijo y el 100% de la ganancia queda en tu negocio.</p>
-        </div>
-        <div className="savings-card" data-reveal>
-          <div className="savings-slider-block">
-            <div className="savings-slider-header">
-              <label htmlFor="sales-range">¿Cuánto facturás por mes en pedidos / delivery?</label>
-              <strong>{money(sales)}</strong>
-            </div>
-            <input
-              id="sales-range"
-              type="range"
-              min="500000"
-              max="6000000"
-              step="100000"
-              value={sales}
-              onChange={(e) => setSales(Number(e.target.value))}
-              aria-label="Ventas mensuales estimadas"
-            />
-            <div className="savings-slider-ticks">
-              <span>$ 500k</span>
-              <span>$ 3M</span>
-              <span>$ 6M+</span>
-            </div>
-          </div>
-          <div className="savings-comparison-grid">
-            <div className="savings-comp-box savings-comp-traditional">
-              <span className="savings-comp-tag">En apps tradicionales</span>
-              <div className="savings-comp-amount">{money(commissionLost)}</div>
-              <p>Se van todos los meses en comisiones del 27%.</p>
-            </div>
-            <div className="savings-comp-divider">vs</div>
-            <div className="savings-comp-box savings-comp-simple">
-              <span className="savings-comp-tag positive">Con PedidoSimple</span>
-              <div className="savings-comp-amount">{money(fixedPlan)}</div>
-              <p>Abono mensual fijo sin importar cuántos pedidos vendas.</p>
-            </div>
-          </div>
-          <div className="savings-result-banner">
-            <div className="savings-result-text">
-              <span>Ahorro estimado en tu bolsillo:</span>
-              <strong>{money(netSavings)} / mes</strong>
-            </div>
-            <a className="button-primary" href="/crear-comercio">
-              Empezar a ahorrar hoy mismo <Arrow />
-            </a>
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-}
 
 function ComparisonTable() {
   const comparisons = [
@@ -591,7 +510,7 @@ export default function Landing({ subscriptionPlans, catalog = false }) {
       const link = event.target.closest('a');
       if (link?.getAttribute('href')?.startsWith('/crear-comercio')) trackAcquisition('registration_cta', { placement: link.closest('section')?.id || 'landing' });
     }}>
-      {catalog ? <><div className="ps-shell catalog-title"><a href="/">← Volver al inicio</a><h1>Herramientas para cada parte de tu comercio</h1></div><FeatureCatalog /><TablesShowcase /><UseCases /><Closing /></> : <><Hero /><VisualJourney /><ComparisonTable /><SavingsCalculator /><OrderChannels /><DemoMenu /><FeatureCatalog /><TablesShowcase /><HowItWorks /><SocialProofSection /><section className="ps-shell feature-link"><h2>Del primer menú a un salón completo.</h2><p>Fotos y variantes, cupones, pedidos manuales, delivery, reportes y tickets. Sumá mesas y reservas con el plan de salón.</p><a className="button-text" href="/funciones/">Explorar todas las funciones →</a></section><Plan subscriptionPlans={subscriptionPlans} /><Faq /><Closing /></>}
+      {catalog ? <><div className="ps-shell catalog-title"><a href="/">← Volver al inicio</a><h1>Herramientas para cada parte de tu comercio</h1></div><FeatureCatalog /><TablesShowcase /><UseCases /><Closing /></> : <><Hero /><VisualJourney /><ComparisonTable /><OrderChannels /><FeatureCatalog /><TablesShowcase /><HowItWorks /><SocialProofSection /><section className="ps-shell feature-link"><h2>Del primer menú a un salón completo.</h2><p>Fotos y variantes, cupones, pedidos manuales, delivery, reportes y tickets. Sumá mesas y reservas con el plan de salón.</p><a className="button-text" href="/funciones/">Explorar todas las funciones →</a></section><Plan subscriptionPlans={subscriptionPlans} /><Faq /><Closing /></>}
     </main>
     <StickyMobileCta />
     <Footer />
