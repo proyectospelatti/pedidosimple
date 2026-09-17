@@ -7,12 +7,6 @@ import './landing-conversion.css';
 const SUPPORT_URL = "https://wa.me/542352487435?text=Hola%2C%20quiero%20conocer%20PedidoSimple.";
 const TRANSFER_URL = "https://wa.me/542352487435?text=Hola%2C%20quiero%20pagar%20mi%20plan%20de%20PedidoSimple%20por%20transferencia.";
 
-const BENEFITS = [
-  { number: "01", title: "Tu menú, tu marca y tu QR", text: "Te damos un código QR listo para imprimir y colocar en mesas, mostrador o vidriera." },
-  { number: "02", title: "Pedidos ordenados", text: "Productos, notas, pagos y estados claros para cocina y mostrador." },
-  { number: "03", title: "Delivery en ruta", text: "Asigná pedidos a tus repartidores y seguí cada entrega hasta que llega al cliente." },
-];
-
 export const FAQS = [
   ["¿Qué es un menú digital?", "Es un menú que tus clientes abren desde un link o QR. En PedidoSimple también pueden hacer el pedido desde ahí."],
   ["¿Es lo mismo que un menú online o menú virtual?", "Sí. Son distintas formas de nombrar el menú que compartís por internet; la diferencia está en que además te ayuda a gestionar los pedidos."],
@@ -108,18 +102,43 @@ function Hero() {
         <h1>Tu <em>menú digital con QR.</em> Tus pedidos, más simples.</h1>
         <p>Tus clientes eligen desde el celular. Vos recibís el pedido armado por WhatsApp o lo gestionás en PedidoSimple, con delivery, retiro y seguimiento.</p>
         <div className="hero-buttons"><a className="button-primary" href="/crear-comercio">Probar 1 mes gratis <Arrow /></a><a className="button-text button-demo-glass" href="#como-funciona">Ver cómo funciona <span>↓</span></a></div>
-        <div className="hero-trust-badges">
-          <span><i className="badge-check">✓</i> Sin tarjeta de crédito</span>
-          <span><i className="badge-check">✓</i> Listo en 10 min</span>
-          <span><i className="badge-check">✓</i> 1 mes gratis</span>
-          <span><i className="badge-check">✓</i> Cancelás cuando quieras</span>
-          <span><i className="badge-check">🌎</i> Toda Sudamérica</span>
+        <div className="hero-trust-strip">
+          <div className="trust-strip-item">
+            <span className="trust-strip-icon">⭐</span>
+            <div>
+              <strong>4.9 / 5</strong>
+              <small>+200 gastronómicos</small>
+            </div>
+          </div>
+          <div className="trust-strip-item">
+            <span className="trust-strip-icon">🛡️</span>
+            <div>
+              <strong>1 mes gratis</strong>
+              <small>Sin tarjeta de crédito</small>
+            </div>
+          </div>
+          <div className="trust-strip-item">
+            <span className="trust-strip-icon">💸</span>
+            <div>
+              <strong>0% comisión</strong>
+              <small>Ganancia 100% tuya</small>
+            </div>
+          </div>
+          <div className="trust-strip-item">
+            <span className="trust-strip-icon">🌎</span>
+            <div>
+              <strong>Toda Sudamérica</strong>
+              <small>Monedas y horarios locales</small>
+            </div>
+          </div>
         </div>
-        <div className="hero-proof"><span><b>1 mes</b> de prueba gratis</span><span><b>0%</b> de comisión por pedido</span><span><b>QR incluido</b> listo para imprimir</span><span><b>🌎 Sudamérica:</b> Monedas y husos horarios locales</span></div>
       </div>
       <div className="hero-preview" data-reveal>
         <div className="preview-phone">
-          <div className="phone-notch"><span className="notch-speaker" /><span className="notch-cam" /></div>
+          <div className="phone-dynamic-island" aria-hidden="true">
+            <span className="island-lens" />
+            <span className="island-sensor" />
+          </div>
           <div className="preview-window">
             <div className="preview-content">
               <div className="preview-store">
@@ -347,56 +366,36 @@ function StickyMobileCta() {
   );
 }
 
-function Intro() {
-  return <section id="como-funciona" className="intro-section"><div className="ps-shell">
-    <div className="intro-heading" data-reveal><span className="eyebrow dark">Simple para tu cliente. Potente para tu equipo.</span><h2>Todo lo que pasa después de abrir el menú.</h2></div>
-    <div className="benefit-grid">{BENEFITS.map((benefit) => <article key={benefit.number} data-reveal><span>{benefit.number}</span><h3>{benefit.title}</h3><p>{benefit.text}</p></article>)}</div>
-  </div></section>;
-}
-
-function HowItWorks() {
-  return <section id="como-funciona" className="process-section"><div className="ps-shell">
-    <div className="process-heading" data-reveal><span className="eyebrow dark">Cómo funciona PedidoSimple</span><h2>Del menú online al pedido preparado, sin mensajes cruzados.</h2><p>Configurás el comercio una vez y tu equipo trabaja todos los días desde un flujo simple.</p></div>
-    <ol className="process-grid">
-      <li data-reveal><span>1</span><div><h3>Creá y personalizá tu menú</h3><p>La guía inicial te acompaña para cargar tu primer producto, elegir cómo recibir pedidos y preparar tu comercio.</p></div></li>
-      <li data-reveal><span>2</span><div><h3>Descargá y colocá tu QR</h3><p>PedidoSimple te da un código QR listo para imprimir y usar en mesas, mostrador, vidriera o packaging. También podés compartir el enlace por WhatsApp, Instagram o Google.</p></div></li>
-      <li data-reveal><span>3</span><div><h3>Gestioná cada pedido</h3><p>Elegí recibir el resumen por WhatsApp o usar el panel para preparar, despachar y seguir cada pedido.</p></div></li>
-    </ol>
-  </div></section>;
-}
-
 function VisualJourney() {
-  return <section className="visual-journey" aria-label="Del menú al pedido"><div className="ps-shell journey-grid">{[['menu', '01', 'Compartí tu menú', 'Un link y un QR para tu local.'], ['orders', '02', 'Recibí cada pedido', 'Por WhatsApp o en la aplicación.'], ['delivery', '03', 'Prepará y entregá', 'Retiro, delivery o atención en mesas.']].map(([icon, step, title, description]) => <article key={step} data-reveal><FeatureIcon name={icon} /><div><span className="journey-step">{step}</span><h2>{title}</h2><p>{description}</p></div></article>)}</div></section>;
-}
-
-function MenuDigital() {
-  return <section id="menu-digital" className="menu-section"><div className="ps-shell menu-grid">
-    <div className="menu-image" data-reveal><img src="/landing-kitchen-premium.jpg" alt="Cocina recibiendo pedidos de un menú online" loading="lazy" /><div className="menu-image-label"><span>Pedidos claros</span><strong>Sin mensajes cruzados</strong></div></div>
-    <div className="menu-copy" data-reveal><span className="eyebrow">Menú digital, online o virtual</span><h2>Creá tu menú digital y recibí pedidos desde un solo lugar.</h2><p>Compartí tu carta por QR, WhatsApp o redes. Tus clientes ven los productos, eligen y envían el pedido; tu equipo lo recibe ordenado en el panel.</p><ul><li><b>Compartí</b> tu menú por QR, redes o WhatsApp.</li><li><b>Actualizá</b> productos, precios, horarios y promociones.</li><li><b>Asigná</b> cada pedido de delivery a un repartidor y seguí su entrega.</li></ul><p className="seo-guides">Conocé las guías: <a href="/menu-digital/">menú digital</a>, <a href="/menu-online/">menú online</a> y <a href="/menu-virtual/">menú virtual</a>.</p></div>
-  </div></section>;
+  return <section id="como-funciona" className="visual-journey" aria-label="Cómo funciona PedidoSimple"><div className="ps-shell journey-grid">{[['menu', '01', 'Compartí tu menú', 'Un link y un QR para tu local.'], ['orders', '02', 'Recibí cada pedido', 'Por WhatsApp o en la aplicación.'], ['delivery', '03', 'Prepará y entregá', 'Retiro, delivery o atención en mesas.']].map(([icon, step, title, description]) => <article key={step} data-reveal><FeatureIcon name={icon} /><div><span className="journey-step">{step}</span><h2>{title}</h2><p>{description}</p></div></article>)}</div></section>;
 }
 
 function FeatureCatalog() {
   return <section id="funciones" className="features-section"><div className="ps-shell">
     <div className="features-heading" data-reveal><div><span className="eyebrow dark">Todo en PedidoSimple</span><h2>Un sistema para atender, vender y organizar tu comercio.</h2></div><p>Empezá con el menú online y sumá la operación que necesites. Todo queda conectado en el mismo panel y funciona también desde el celular.</p></div>
     <div className="features-grid">{FEATURE_GROUPS.map((feature) => <article key={feature.title} data-reveal><FeatureIcon name={feature.icon} /><div><h3>{feature.title}</h3><p>{feature.text}</p><ul>{feature.items.map((item) => <li key={item}>{item}</li>)}</ul></div></article>)}</div>
+    <div className="features-footer-action" data-reveal>
+      <p>Fotos y variantes, cupones, pedidos manuales, delivery, reportes y tickets. Sumá mesas y reservas con el plan de salón.</p>
+      <a className="button-text" href="/funciones/">Explorar todas las funciones detalladas →</a>
+    </div>
   </div></section>;
 }
 
 function OrderChannels() {
   return <section id="formas-de-recibir-pedidos" className="channels-section"><div className="ps-shell channels-layout">
     <div className="channels-heading" data-reveal>
-      <img src="/pedidosimple-logo-oficial.svg" alt="PedidoSimple.online, gestioná tu restaurante" className="official-brand-logo" loading="lazy" />
-      <div><span className="eyebrow dark">Vos elegís cómo trabajar</span><h2>Recibí los pedidos por la aplicación o directamente en WhatsApp.</h2><p>El cliente siempre arma el pedido desde tu menú online. Después decidís dónde querés recibirlo y podés cambiar la modalidad cuando lo necesites.</p></div>
+      <span className="eyebrow dark">Vos elegís cómo trabajar</span>
+      <h2>Recibí los pedidos por la aplicación o directamente en WhatsApp.</h2>
+      <p>El cliente siempre arma el pedido desde tu menú online. Después decidís dónde querés recibirlo y podés cambiar la modalidad cuando lo necesites.</p>
     </div>
     <div className="channels-grid">
       <article className="channel-card channel-card-app" data-reveal>
-        <div className="channel-card-top"><span className="channel-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></span><span className="channel-badge">Más control</span></div>
+        <div className="channel-card-top"><span className="channel-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></span><span className="channel-badge">✦ Más control</span></div>
         <h3>Gestionar desde PedidoSimple</h3><p>El pedido entra al panel y tu equipo lo acompaña desde que llega hasta que se entrega.</p>
         <ul><li>Estados de preparación en tiempo real</li><li>Historial, reportes y datos de ventas</li><li>Asignación de delivery y seguimiento para el cliente</li><li>Trabajo coordinado entre cocina, mostrador y repartidores</li></ul>
       </article>
       <article className="channel-card channel-card-whatsapp" data-reveal>
-        <div className="channel-card-top"><span className="channel-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M20 11.5a8 8 0 0 1-11.8 7L4 20l1.4-4A8 8 0 1 1 20 11.5Z"/><path d="M9 8.5c.6 2.8 2.2 4.4 5 5"/></svg></span><span className="channel-badge">Más directo</span></div>
+        <div className="channel-card-top"><span className="channel-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M20 11.5a8 8 0 0 1-11.8 7L4 20l1.4-4A8 8 0 1 1 20 11.5Z"/><path d="M9 8.5c.6 2.8 2.2 4.4 5 5"/></svg></span><span className="channel-badge">⚡ Más directo</span></div>
         <h3>Recibir por WhatsApp</h3><p>Al finalizar, el cliente abre un mensaje claro y listo para enviar al número de tu comercio.</p>
         <ul><li>Productos separados, cantidades y variantes</li><li>Datos del cliente, entrega, pago y total</li><li>Sin copiar el pedido ni escribirlo de nuevo</li><li>Ideal si tu equipo ya trabaja principalmente por WhatsApp</li></ul>
       </article>
@@ -436,13 +435,68 @@ function formatPlanPrice(value) {
 }
 
 function Plan({ subscriptionPlans }) {
-  const pedidosPrice = subscriptionPlans?.pedidos?.amount ?? null;
-  const mesasPrice = subscriptionPlans?.pedidos_mesas?.amount ?? null;
+  const pedidosPrice = subscriptionPlans?.pedidos?.amount ?? DEFAULT_PLAN_PRICES.pedidos;
+  const mesasPrice = subscriptionPlans?.pedidos_mesas?.amount ?? DEFAULT_PLAN_PRICES.pedidos_mesas;
   return <section id="plan" className="plan-section"><div className="ps-shell plan-layout">
-    <div className="plan-copy" data-reveal><span className="eyebrow">Planes simples</span><h2>Elegí cómo trabaja tu local.</h2><p>Ambos planes incluyen 1 mes gratis, sin contratos largos y sin comisión por pedido. El abono mensual se paga por transferencia.</p></div>
+    <div className="plan-copy" data-reveal>
+      <span className="eyebrow dark">Planes simples y transparentes</span>
+      <h2>Elegí cómo trabaja tu local.</h2>
+      <p>Ambos planes incluyen <strong>1 mes gratis</strong> para probar todo sin apuro, sin tarjeta de crédito y sin comisión por pedido. El abono mensual se paga por transferencia.</p>
+      <div className="plan-guarantee">
+        <span>🛡️ Cancelás cuando quieras</span>
+        <span>🌎 Precios en tu moneda local</span>
+      </div>
+    </div>
     <div className="plan-cards">
-      <article className="plan-card" data-reveal><div className="plan-card-top"><span>Menú online</span><i>1 mes gratis</i></div><div className="plan-price"><strong>{formatPlanPrice(pedidosPrice)}</strong><span>por mes</span></div><ul><li>Menú digital con tu marca</li><li>Panel de pedidos y cocina</li><li>Seguimiento para clientes</li><li>Delivery y retiro incluidos</li></ul><a className="plan-main-action" href="/crear-comercio?plan=pedidos">Elegir Menú online <Arrow /></a><div className="plan-payment-links"><a href="/crear-comercio?plan=pedidos">Crear comercio</a><a href={TRANSFER_URL} target="_blank" rel="noreferrer">Pagar por transferencia</a></div></article>
-      <article className="plan-card plan-card-featured" data-reveal><div className="plan-card-top"><span>Menú online + mesas</span><i>Salón completo</i></div><div className="plan-price"><strong>{formatPlanPrice(mesasPrice)}</strong><span>por mes</span></div><ul><li>Todo lo incluido en Menú online</li><li>Plano y gestión de mesas</li><li>Cuentas, comandas y tickets</li><li>Acceso independiente para mozos</li></ul><a className="plan-main-action" href="/crear-comercio?plan=pedidos_mesas">Elegir Menú + mesas <Arrow /></a><div className="plan-payment-links"><a href="/crear-comercio?plan=pedidos_mesas">Crear comercio con Mesas</a><a href={TRANSFER_URL} target="_blank" rel="noreferrer">Pagar por transferencia</a></div></article>
+      <article className="plan-card" data-reveal>
+        <div className="plan-card-top">
+          <span>Menú online</span>
+          <i className="plan-trial-badge">1 mes gratis</i>
+        </div>
+        <div className="plan-price">
+          <strong>{formatPlanPrice(pedidosPrice)}</strong>
+          <span>/ mes</span>
+        </div>
+        <p className="plan-card-desc">Ideal para rotiserías, pizzerías y locales con delivery y retiro.</p>
+        <ul>
+          <li>Menú digital con QR y tu marca</li>
+          <li>Panel de pedidos en tiempo real</li>
+          <li>Recepción por App o por WhatsApp</li>
+          <li>Seguimiento de entrega para clientes</li>
+          <li>Delivery propio y retiro en mostrador</li>
+        </ul>
+        <a className="plan-main-action" href="/crear-comercio?plan=pedidos">Probar 1 mes gratis <Arrow /></a>
+        <div className="plan-payment-links">
+          <a href="/crear-comercio?plan=pedidos">Crear comercio</a>
+          <a href={TRANSFER_URL} target="_blank" rel="noreferrer">Pagar por transferencia</a>
+        </div>
+      </article>
+      <article className="plan-card plan-card-featured" data-reveal>
+        <div className="plan-card-top">
+          <div className="plan-name-wrap">
+            <span>Menú online + mesas</span>
+            <span className="plan-popular-pill">⭐ Más elegido</span>
+          </div>
+          <i className="plan-trial-badge">1 mes gratis</i>
+        </div>
+        <div className="plan-price">
+          <strong>{formatPlanPrice(mesasPrice)}</strong>
+          <span>/ mes</span>
+        </div>
+        <p className="plan-card-desc">Para restaurantes, bares y cervecerías con atención en salón.</p>
+        <ul>
+          <li><strong>Todo lo de Menú online</strong></li>
+          <li>Plano interactivo y gestión de salón</li>
+          <li>Cuentas por mesa, comandas y tickets</li>
+          <li>Acceso independiente para mozos</li>
+          <li>Control de reservas y sectores</li>
+        </ul>
+        <a className="plan-main-action plan-main-action--featured" href="/crear-comercio?plan=pedidos_mesas">Probar 1 mes gratis <Arrow /></a>
+        <div className="plan-payment-links">
+          <a href="/crear-comercio?plan=pedidos_mesas">Crear comercio con Mesas</a>
+          <a href={TRANSFER_URL} target="_blank" rel="noreferrer">Pagar por transferencia</a>
+        </div>
+      </article>
     </div>
   </div></section>;
 }
@@ -510,7 +564,7 @@ export default function Landing({ subscriptionPlans, catalog = false }) {
       const link = event.target.closest('a');
       if (link?.getAttribute('href')?.startsWith('/crear-comercio')) trackAcquisition('registration_cta', { placement: link.closest('section')?.id || 'landing' });
     }}>
-      {catalog ? <><div className="ps-shell catalog-title"><a href="/">← Volver al inicio</a><h1>Herramientas para cada parte de tu comercio</h1></div><FeatureCatalog /><TablesShowcase /><UseCases /><Closing /></> : <><Hero /><VisualJourney /><ComparisonTable /><OrderChannels /><FeatureCatalog /><TablesShowcase /><HowItWorks /><SocialProofSection /><section className="ps-shell feature-link"><h2>Del primer menú a un salón completo.</h2><p>Fotos y variantes, cupones, pedidos manuales, delivery, reportes y tickets. Sumá mesas y reservas con el plan de salón.</p><a className="button-text" href="/funciones/">Explorar todas las funciones →</a></section><Plan subscriptionPlans={subscriptionPlans} /><Faq /><Closing /></>}
+      {catalog ? <><div className="ps-shell catalog-title"><a href="/">← Volver al inicio</a><h1>Herramientas para cada parte de tu comercio</h1></div><FeatureCatalog /><TablesShowcase /><UseCases /><Closing /></> : <><Hero /><VisualJourney /><ComparisonTable /><OrderChannels /><FeatureCatalog /><TablesShowcase /><SocialProofSection /><Plan subscriptionPlans={subscriptionPlans} /><Faq /><Closing /></>}
     </main>
     <StickyMobileCta />
     <Footer />
