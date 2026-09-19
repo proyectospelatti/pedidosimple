@@ -197,7 +197,23 @@ function loadPersistedComercios() {
     const raw = window.localStorage.getItem(COMERCIOS_STORAGE_KEY);
     if (!raw) return INIT;
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : INIT;
+    if (!Array.isArray(parsed) || parsed.length === 0) return INIT;
+    return parsed.map((c) => {
+      if (c?.slug === "fuego-hamburguesas" || Number(c?.id) === 3) {
+        const currentHora = c?.contacto?.horarios?.[0]?.hora;
+        if (!currentHora || currentHora !== "24 Horas") {
+          return {
+            ...c,
+            forzarCierre: false,
+            contacto: {
+              ...c.contacto,
+              horarios: [{ dia: "Lunes a domingo", hora: "24 Horas" }],
+            },
+          };
+        }
+      }
+      return c;
+    });
   } catch {
     return INIT;
   }
@@ -583,14 +599,118 @@ function buildUnidadesFromForm(form) {
     });
 }
 
+function normalizeIngredientGroup(value, extra = 0) {
+  const raw = String(value || "").trim().toLowerCase();
+  if (["base", "toppings", "salsas", "guarnicion"].includes(raw)) return raw;
+  return Number(extra || 0) > 0 ? "toppings" : "base";
+}
+
+function parsePositiveInt(value) {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : null;
+}
+
+function normalizeIngredientLimits(minRaw, maxRaw) {
+  const minIngredientes = parsePositiveInt(minRaw);
+  let maxIngredientes = parsePositiveInt(maxRaw);
+  if (minIngredientes !== null && maxIngredientes !== null && minIngredientes > maxIngredientes) {
+    maxIngredientes = minIngredientes;
+  }
+  return { minIngredientes, maxIngredientes };
+}
+
+function normalizeItemGruposOpciones(item) {
+  const rawGrupos = item?.gruposOpciones;
+  if (Array.isArray(rawGrupos) && rawGrupos.length > 0) {
+    return rawGrupos.map((g, idx) => {
+      const limits = normalizeIngredientLimits(g?.min, g?.max);
+      return {
+        id: String(g?.id || `grp_${idx + 1}`),
+        nombre: String(g?.nombre || (idx === 0 ? "Ingredientes" : `Grupo ${idx + 1}`)).trim() || `Grupo ${idx + 1}`,
+        min: limits.minIngredientes,
+        max: limits.maxIngredientes,
+        ingredientes: (Array.isArray(g?.ingredientes) ? g.ingredientes : []).map((ing, iIdx) => ({
+          id: ing?.id != null ? ing.id : (Date.now() + iIdx),
+          nombre: String(ing?.nombre || "").trim(),
+          on: ing?.on !== false,
+          removable: ing?.removable !== false,
+          extra: normalizeIngredientExtra(ing?.extra),
+        })),
+      };
+    });
+  }
+
+  // Fallback para productos existentes con item.ingredientes
+  const legacyIngs = Array.isArray(item?.ingredientes) ? item.ingredientes : [];
+  if (legacyIngs.length > 0) {
+    const groupsMap = new Map();
+    legacyIngs.forEach((ing) => {
+      const gKey = String(ing?.grupo || "base").trim().toLowerCase();
+      if (!groupsMap.has(gKey)) groupsMap.set(gKey, []);
+      groupsMap.get(gKey).push({
+        id: ing?.id != null ? ing.id : (Date.now() + Math.random()),
+        nombre: String(ing?.nombre || "").trim(),
+        on: ing?.on !== false,
+        removable: ing?.removable !== false,
+        extra: normalizeIngredientExtra(ing?.extra),
+      });
+    });
+
+    const defaultNames = {
+      base: "Ingredientes base",
+      toppings: "Toppings & Extras",
+      salsas: "Salsas & Dips",
+      guarnicion: "Guarnición",
+    };
+
+    if (groupsMap.size === 1 && groupsMap.has("base")) {
+      const limits = normalizeIngredientLimits(item?.minIngredientes, item?.maxIngredientes);
+      return [{
+        id: "grp_1",
+        nombre: "Ingredientes",
+        min: limits.minIngredientes,
+        max: limits.maxIngredientes,
+        ingredientes: groupsMap.get("base"),
+      }];
+    }
+
+    return Array.from(groupsMap.entries()).map(([gKey, ings], idx) => ({
+      id: `grp_${idx + 1}`,
+      nombre: defaultNames[gKey] || (idx === 0 ? "Ingredientes base" : `Grupo ${idx + 1}`),
+      min: idx === 0 ? parsePositiveInt(item?.minIngredientes) : null,
+      max: idx === 0 ? parsePositiveInt(item?.maxIngredientes) : null,
+      ingredientes: ings,
+    }));
+  }
+
+  return [{
+    id: "grp_1",
+    nombre: "Ingredientes",
+    min: null,
+    max: null,
+    ingredientes: [],
+  }];
+}
+
+function syncItemIngredientesFromGrupos(grupos) {
+  return (grupos || []).flatMap((g, gIdx) => (g.ingredientes || []).map(ing => ({
+    ...ing,
+    grupo: g.id || `grp_${gIdx + 1}`,
+    grupoNombre: g.nombre,
+  })));
+}
+
 function normalizeMenuIngredientModel(ingrediente) {
   const base = ingrediente || {};
+  const extra = normalizeIngredientExtra(base.extra);
+  const grupo = normalizeIngredientGroup(base.grupo, extra);
   return {
     ...base,
     nombre: String(base.nombre || ""),
     on: base.on !== false,
     removable: base.removable !== false,
-    extra: normalizeIngredientExtra(base.extra),
+    extra,
+    grupo,
   };
 }
 
@@ -641,7 +761,8 @@ function getMenuSectorLabel(sector) {
 
 function normalizeMenuItemModel(item) {
   const base = item || {};
-  const ingredientes = Array.isArray(base.ingredientes) ? base.ingredientes : [];
+  const gruposOpciones = normalizeItemGruposOpciones(base);
+  const ingredientes = syncItemIngredientesFromGrupos(gruposOpciones);
   const unidades = normalizeMenuUnidadesModel(base.unidades);
   const precio = normalizeMoney(base.precio);
   return {
@@ -651,7 +772,8 @@ function normalizeMenuItemModel(item) {
     imagen: String(base.imagen || "").trim(),
     precio: precio > 0 ? precio : (unidades[0]?.precio || 0),
     unidades,
-    ingredientes: ingredientes.map(normalizeMenuIngredientModel),
+    gruposOpciones,
+    ingredientes,
     horarios: sanitizeHorarios(base.horarios),
     etiqueta: String(base.etiqueta || "").trim(),
     precioOriginal: normalizeMoney(base.precioOriginal),
@@ -798,6 +920,29 @@ function normalizeComercioModel(comercio) {
       canReceiveOrders: subscription?.canReceiveOrders !== false,
     },
     ticketAnchoMm,
+    gruposExtras: {
+      modoPersonalizacion: comercio?.gruposExtras?.modoPersonalizacion === "lista" ? "lista" : "etapas",
+      base: {
+        label: String(comercio?.gruposExtras?.base?.label || "Ingredientes base").trim() || "Ingredientes base",
+        help: String(comercio?.gruposExtras?.base?.help || "Desmarcá lo que prefieras retirar").trim() || "Desmarcá lo que prefieras retirar",
+        icon: String(comercio?.gruposExtras?.base?.icon || "🥬").trim() || "🥬",
+      },
+      toppings: {
+        label: String(comercio?.gruposExtras?.toppings?.label || "Toppings & Extras").trim() || "Toppings & Extras",
+        help: String(comercio?.gruposExtras?.toppings?.help || "Sumale ingredientes adicionales").trim() || "Sumale ingredientes adicionales",
+        icon: String(comercio?.gruposExtras?.toppings?.icon || "🧀").trim() || "🧀",
+      },
+      salsas: {
+        label: String(comercio?.gruposExtras?.salsas?.label || "Salsas & Dips").trim() || "Salsas & Dips",
+        help: String(comercio?.gruposExtras?.salsas?.help || "Elegí tus salsas o aderezos").trim() || "Elegí tus salsas o aderezos",
+        icon: String(comercio?.gruposExtras?.salsas?.icon || "🥫").trim() || "🥫",
+      },
+      guarnicion: {
+        label: String(comercio?.gruposExtras?.guarnicion?.label || "Guarnición").trim() || "Guarnición",
+        help: String(comercio?.gruposExtras?.guarnicion?.help || "Acompañá tu plato").trim() || "Acompañá tu plato",
+        icon: String(comercio?.gruposExtras?.guarnicion?.icon || "🍟").trim() || "🍟",
+      },
+    },
   };
 }
 
@@ -948,17 +1093,25 @@ const INIT = [
       telefono: "11 5566-7788",
       direccion: "Av. Libertador 1500, CABA",
       banner: "",
-      horarios: [{ dia: "Martes a domingo", hora: "19:00  23:30" }, { dia: "Lunes", hora: "Cerrado" }],
+      horarios: [{ dia: "Lunes a domingo", hora: "24 Horas" }],
       transferencia: { ...EMPTY_TRANSFERENCIA_INFO },
     },
     menu: [
-      { id: 1, cat: "Hamburguesas", nombre: "Fuego Serranito", precio: 4500, on: true, descripcion: "Clasica con un toque de la sierra.", ingredientes: [{ id: 1, nombre: "Queso Blanco", on: true, removable: true }, { id: 2, nombre: "Jamon", on: true, removable: true }, { id: 3, nombre: "Hamburguesa", on: true, removable: false }, { id: 4, nombre: "Lechuga", on: true, removable: true }, { id: 5, nombre: "Tomate", on: true, removable: true }] },
-      { id: 2, cat: "Hamburguesas", nombre: "Fuego BBQ", precio: 4800, on: true, descripcion: "La preferida de los amantes del sabor ahumado.", ingredientes: [{ id: 1, nombre: "Queso Cheddar", on: true, removable: true }, { id: 2, nombre: "Salsa Barbacoa", on: true, removable: true }, { id: 3, nombre: "Hamburguesa", on: true, removable: false }, { id: 4, nombre: "Lechuga", on: true, removable: true }, { id: 5, nombre: "Tomate", on: true, removable: true }] },
+      { id: 1, cat: "Hamburguesas", nombre: "Fuego Serranito", precio: 4500, on: true, descripcion: "Clasica con un toque de la sierra.", ingredientes: [{ id: 1, nombre: "Queso Blanco", on: true, removable: true, grupo: "base" }, { id: 2, nombre: "Jamon", on: true, removable: true, grupo: "base" }, { id: 3, nombre: "Hamburguesa", on: true, removable: false, grupo: "base" }, { id: 4, nombre: "Lechuga", on: true, removable: true, grupo: "base" }, { id: 5, nombre: "Tomate", on: true, removable: true, grupo: "base" }] },
+      { id: 2, cat: "Hamburguesas", nombre: "Fuego BBQ", precio: 4800, on: true, descripcion: "La preferida de los amantes del sabor ahumado, con toppings crocantes y salsas artesanales.", ingredientes: [{ id: 1, nombre: "Hamburguesa a las brasas", on: true, removable: false, extra: 0, grupo: "base" }, { id: 2, nombre: "Lechuga fresca", on: true, removable: true, extra: 0, grupo: "base" }, { id: 3, nombre: "Tomate en rodajas", on: true, removable: true, extra: 0, grupo: "base" }, { id: 4, nombre: "Queso Cheddar fundido", on: true, removable: true, extra: 0, grupo: "toppings" }, { id: 5, nombre: "Bacon crocante x2", on: false, removable: true, extra: 900, grupo: "toppings" }, { id: 6, nombre: "Huevo a la plancha", on: false, removable: true, extra: 650, grupo: "toppings" }, { id: 7, nombre: "Doble Cheddar extra", on: false, removable: true, extra: 800, grupo: "toppings" }, { id: 8, nombre: "Salsa Barbacoa ahumada", on: true, removable: true, extra: 0, grupo: "salsas" }, { id: 9, nombre: "Mayonesa con ajo suave", on: false, removable: true, extra: 400, grupo: "salsas" }, { id: 10, nombre: "Dip de mostaza con miel", on: false, removable: true, extra: 400, grupo: "salsas" }, { id: 11, nombre: "Papas rústicas individuales", on: false, removable: true, extra: 1500, grupo: "guarnicion" }, { id: 12, nombre: "Aros de cebolla crispy", on: false, removable: true, extra: 1800, grupo: "guarnicion" }] },
       { id: 3, cat: "Hamburguesas", nombre: "Fuego Clasica", precio: 4200, on: true, descripcion: "Simple y perfecta.", ingredientes: [{ id: 1, nombre: "Hamburguesa", on: true, removable: false }, { id: 2, nombre: "Cebolla Cruda", on: true, removable: true }, { id: 3, nombre: "Lechuga", on: true, removable: true }, { id: 4, nombre: "Tomate", on: true, removable: true }] },
       { id: 4, cat: "Hamburguesas", nombre: "Fuego Deluxe", precio: 5100, on: true, descripcion: "Un nivel mas.", ingredientes: [{ id: 1, nombre: "Cebolla Caramelizada", on: true, removable: true }, { id: 2, nombre: "Queso Cheddar", on: true, removable: true }, { id: 3, nombre: "Hamburguesa", on: true, removable: false }, { id: 4, nombre: "Lechuga", on: true, removable: true }] },
       { id: 5, cat: "Hamburguesas", nombre: "Fuego Ranchero", precio: 4900, on: true, descripcion: "El sabor del campo en tu hamburguesa.", ingredientes: [{ id: 1, nombre: "Huevo a la Plancha", on: true, removable: true }, { id: 2, nombre: "Mostaza", on: true, removable: true }, { id: 3, nombre: "Hamburguesa", on: true, removable: false }, { id: 4, nombre: "Lechuga", on: true, removable: true }] },
       { id: 6, cat: "Hamburguesas", nombre: "Fuego Explosiva", precio: 6500, on: true, descripcion: "Doble carne, maxima explosion de sabor picante.", ingredientes: [{ id: 1, nombre: "Doble Hamburguesa", on: true, removable: false }, { id: 2, nombre: "Queso Cheddar", on: true, removable: true }, { id: 3, nombre: "Jamon", on: true, removable: true }, { id: 4, nombre: "Lechuga", on: true, removable: true }, { id: 5, nombre: "Salsa Picante", on: true, removable: true }] },
       { id: 7, cat: "Hamburguesas", nombre: "Fuego Ranchero (doble)", precio: 6200, on: true, descripcion: "Version gigante de nuestra Fuego Ranchero.", ingredientes: [{ id: 1, nombre: "Huevo a la Plancha", on: true, removable: true }, { id: 2, nombre: "Mostaza", on: true, removable: true }, { id: 3, nombre: "Doble Hamburguesa", on: true, removable: false }, { id: 4, nombre: "Lechuga", on: true, removable: true }] },
+      { id: 8, cat: "Acompañamientos", nombre: "Papas Fuego Cheddar & Bacon", precio: 3800, on: true, descripcion: "Papas rústicas bañadas en cheddar fundido y panceta crocante.", ingredientes: [] },
+      { id: 9, cat: "Acompañamientos", nombre: "Aros de Cebolla Crispy", precio: 3200, on: true, descripcion: "Aros de cebolla rebozados con salsa barbacoa.", ingredientes: [] },
+      { id: 10, cat: "Acompañamientos", nombre: "Bastoncitos de Muzzarella x6", precio: 3600, on: true, descripcion: "6 bastones de mozzarella dorados y crocantes.", ingredientes: [] },
+      { id: 11, cat: "Bebidas", nombre: "Gaseosa Línea Coca 354ml", precio: 1500, on: true, descripcion: "Lata 354ml a elección fría.", ingredientes: [] },
+      { id: 12, cat: "Bebidas", nombre: "Cerveza Artesanal IPA 473ml", precio: 3400, on: true, descripcion: "Lata 473ml bien helada.", ingredientes: [] },
+      { id: 13, cat: "Bebidas", nombre: "Agua Mineral 500ml", precio: 1200, on: true, descripcion: "Con o sin gas.", ingredientes: [] },
+      { id: 14, cat: "Postres", nombre: "Volcán de Chocolate con Americana", precio: 3900, on: true, descripcion: "Volcán tibio de chocolate belga con bocha de helado.", ingredientes: [] },
+      { id: 15, cat: "Postres", nombre: "Chocotorta Clásica", precio: 3500, on: true, descripcion: "Receta tradicional con abundante dulce de leche.", ingredientes: [] },
     ],
     envios: [{ id: 1, tipo: "Delivery propio", costo: 600, on: true }, { id: 2, tipo: "Retiro en local", costo: 0, on: true }],
     pagos: [{ id: 1, metodo: "Efectivo", on: true }, { id: 2, metodo: "Mercado Pago", on: true }, { id: 3, metodo: "Transferencia", on: true }],
@@ -1397,18 +1550,6 @@ function ensureTransferenciaPago(pagos) {
   const copy = [...list];
   copy[idx] = { ...found, metodo: "Transferencia" };
   return copy;
-}
-function parsePositiveInt(value) {
-  const n = Number(value);
-  return Number.isFinite(n) && n > 0 ? Math.floor(n) : null;
-}
-function normalizeIngredientLimits(minRaw, maxRaw) {
-  const minIngredientes = parsePositiveInt(minRaw);
-  let maxIngredientes = parsePositiveInt(maxRaw);
-  if (minIngredientes !== null && maxIngredientes !== null && minIngredientes > maxIngredientes) {
-    maxIngredientes = minIngredientes;
-  }
-  return { minIngredientes, maxIngredientes };
 }
 function normalizeCategoriaNombre(value) {
   return String(value || "").replace(/\s+/g, " ").trim();
@@ -2223,6 +2364,7 @@ const COMERCIO_PATCH_FIELDS = [
   "colorCard",
   "colorTextoGeneral",
   "colorBordeBtn",
+  "gruposExtras",
 ];
 const COMERCIO_CONTACTO_PATCH_FIELDS = [
   "pais",
@@ -4436,47 +4578,59 @@ function VistaCliente({ comercio, onBack, onNuevoPedido, hideBack = false, backL
 
   function abrirPersonalizar(item) {
     if (cerrado) return;
-    const limite = parsePositiveInt(item.maxIngredientes);
-    const minimo = parsePositiveInt(item.minIngredientes);
-    let seleccionados = 0;
-    const inicial = item.ingredientes.reduce((acc, g) => {
-      const obligatorio = g.removable === false;
-      const porDefecto = g.on !== false;
-      if (obligatorio) {
-        acc[g.id] = true;
-        seleccionados += 1;
-        return acc;
+    const grupos = normalizeItemGruposOpciones(item);
+    const inicial = {};
+    grupos.forEach((grp) => {
+      let seleccionadosEnGrupo = 0;
+      const limiteGrupo = grp.max;
+      const minimoGrupo = grp.min;
+      (grp.ingredientes || []).forEach((g) => {
+        if (g.removable === false) {
+          inicial[g.id] = true;
+          seleccionadosEnGrupo += 1;
+        }
+      });
+      (grp.ingredientes || []).forEach((g) => {
+        if (g.removable === false) return;
+        if (g.on !== false && (!limiteGrupo || seleccionadosEnGrupo < limiteGrupo)) {
+          inicial[g.id] = true;
+          seleccionadosEnGrupo += 1;
+        } else {
+          inicial[g.id] = false;
+        }
+      });
+      if (minimoGrupo && seleccionadosEnGrupo < minimoGrupo) {
+        for (const g of grp.ingredientes || []) {
+          if (seleccionadosEnGrupo >= minimoGrupo) break;
+          if (inicial[g.id] !== false) continue;
+          inicial[g.id] = true;
+          seleccionadosEnGrupo += 1;
+        }
       }
-      if (porDefecto && (!limite || seleccionados < limite)) {
-        acc[g.id] = true;
-        seleccionados += 1;
-      } else {
-        acc[g.id] = false;
-      }
-      return acc;
-    }, {});
-    if (minimo && seleccionados < minimo) {
-      for (const g of item.ingredientes) {
-        if (seleccionados >= minimo) break;
-        if (inicial[g.id] !== false) continue;
-        inicial[g.id] = true;
-        seleccionados += 1;
-      }
-    }
+    });
     setIngrTemp(inicial);
     setPersonalizando(item);
   }
   function agregarAlCarrito(item, ingr) {
-    const ingActivos = item.ingredientes.filter(g => ingr[g.id] !== false);
-    const minimo = parsePositiveInt(item.minIngredientes);
-    if (minimo && ingActivos.length < minimo) return;
-    const key = item.id + "_" + item.ingredientes.map(g => ingr[g.id] !== false ? 1 : 0).join("");
+    const grupos = normalizeItemGruposOpciones(item);
+    const todosIngredientes = grupos.flatMap(g => g.ingredientes || []);
+    for (const grp of grupos) {
+      if (grp.min) {
+        const count = (grp.ingredientes || []).filter(g => ingr[g.id] !== false).length;
+        if (count < grp.min) return;
+      }
+    }
+    const ingActivos = todosIngredientes.filter(g => ingr[g.id] !== false);
+    const key = item.id + "_" + todosIngredientes.map(g => ingr[g.id] !== false ? 1 : 0).join("");
     setCarrito(p => { const ex = p.find(c => c.key === key); return ex ? p.map(c => c.key === key ? { ...c, qty: c.qty + 1 } : c) : [...p, { key, itemId: item.id, nombre: item.nombre, precio: item.precio, qty: 1, ingredientes: ingActivos }]; });
     setPersonalizando(null);
   }
-  const limitePersonalizacion = personalizando && Number.isFinite(Number(personalizando.maxIngredientes)) && Number(personalizando.maxIngredientes) > 0 ? Math.floor(Number(personalizando.maxIngredientes)) : null;
-  const minimoPersonalizacion = personalizando && Number.isFinite(Number(personalizando.minIngredientes)) && Number(personalizando.minIngredientes) > 0 ? Math.floor(Number(personalizando.minIngredientes)) : null;
-  const seleccionadosPersonalizacion = personalizando ? personalizando.ingredientes.reduce((acc, g) => acc + (ingrTemp[g.id] !== false ? 1 : 0), 0) : 0;
+  const previewGrupos = personalizando ? normalizeItemGruposOpciones(personalizando) : [];
+  const previewGrupoInvalido = previewGrupos.find(grp => {
+    if (!grp.min) return false;
+    const count = (grp.ingredientes || []).filter(g => ingrTemp[g.id] !== false).length;
+    return count < grp.min;
+  });
 
   const STEPS = ["menu", "carrito", "envio", "datos", "pago", "confirmado"];
   const si = STEPS.indexOf(step);
@@ -4498,41 +4652,62 @@ function VistaCliente({ comercio, onBack, onNuevoPedido, hideBack = false, backL
     {personalizando && <div style={{ position: "fixed", inset: 0, zIndex: 100, display: "flex", alignItems: "flex-end", justifyContent: "center", background: "rgba(0,0,0,.4)" }}>
       <div style={{ background: "var(--color-background-primary)", borderRadius: "20px 20px 0 0", width: "100%", maxWidth: 480, maxHeight: "80vh", display: "flex", flexDirection: "column" }}><div style={{ width: 36, height: 4, borderRadius: 99, background: "var(--color-border-secondary)", margin: "12px auto 0" }} />
         <div style={{ padding: "14px 20px 0", display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}><div><div style={{ fontWeight: 500, fontSize: 17 }}>{personalizando.nombre}</div>{personalizando.descripcion && <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 2 }}>{personalizando.descripcion}</div>}</div><button aria-label="Cerrar" onClick={() => setPersonalizando(null)} style={{ background: "var(--color-background-secondary)", border: "none", width: 28, height: 28, borderRadius: 99, cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--color-text-secondary)" }}>x</button></div>
-        {personalizando.ingredientes.length > 0 && <div style={{ padding: "12px 20px", overflowY: "auto", flex: 1 }}>
-          <div style={{ fontSize: 11, fontWeight: 500, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: .9, marginBottom: 4 }}>Personalizar</div>
-          {minimoPersonalizacion && <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginBottom: 6 }}>Minimo {minimoPersonalizacion} ingredientes</div>}
-          {limitePersonalizacion && <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginBottom: 8 }}>Maximo {limitePersonalizacion} ingredientes ({seleccionadosPersonalizacion}/{limitePersonalizacion})</div>}
-          {personalizando.ingredientes.map((g, i, arr) => {
-            const seleccionado = ingrTemp[g.id] !== false;
-            const limiteAlcanzado = limitePersonalizacion && seleccionadosPersonalizacion >= limitePersonalizacion;
-            const bloqueadoPorLimite = g.removable !== false && !seleccionado && limiteAlcanzado;
-            return <div key={g.id}>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                <Checkbox
-                  checked={seleccionado}
-                  onChange={() => {
-                    if (g.removable === false) return;
-                    setIngrTemp(prev => {
-                      const estabaSeleccionado = prev[g.id] !== false;
-                      if (estabaSeleccionado) return { ...prev, [g.id]: false };
-                      const seleccionadosPrev = personalizando.ingredientes.reduce((acc, x) => acc + (prev[x.id] !== false ? 1 : 0), 0);
-                      if (limitePersonalizacion && seleccionadosPrev >= limitePersonalizacion) return prev;
-                      return { ...prev, [g.id]: true };
-                    });
-                  }}
-                  label={g.nombre}
-                  muted={!seleccionado}
-                  disabled={g.removable === false || bloqueadoPorLimite}
-                />
-                {g.removable === false && <Chip c="amber" small>obligatorio</Chip>}
+        {previewGrupos.length > 0 && <div style={{ padding: "12px 20px", overflowY: "auto", flex: 1, display: "grid", gap: 16 }}>
+          {previewGrupos.map((grp) => {
+            const seleccionadosEnGrupo = (grp.ingredientes || []).filter(g => ingrTemp[g.id] !== false).length;
+            const limiteAlcanzado = grp.max && seleccionadosEnGrupo >= grp.max;
+
+            return (
+              <div key={grp.id} style={{ background: "var(--color-background-secondary)", borderRadius: 12, padding: "12px 14px", border: "1px solid var(--color-border-tertiary)" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+                  <div>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: "var(--color-text-primary)" }}>{grp.nombre}</div>
+                    <div style={{ fontSize: 11, color: "var(--color-text-secondary)" }}>
+                      {grp.min && grp.max && grp.min === grp.max ? `Elegí exactamente ${grp.min}` : grp.min ? `Mínimo ${grp.min}` : grp.max ? `Hasta ${grp.max}` : "Opciones"}
+                    </div>
+                  </div>
+                  <span style={{ fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 999, background: "var(--color-background-primary)", color: "var(--color-text-secondary)" }}>
+                    {seleccionadosEnGrupo} {grp.max ? `/ ${grp.max}` : ""}
+                  </span>
+                </div>
+                {(grp.ingredientes || []).map((g, i, arr) => {
+                  const seleccionado = ingrTemp[g.id] !== false;
+                  const bloqueadoPorLimite = g.removable !== false && !seleccionado && limiteAlcanzado;
+                  return (
+                    <div key={g.id}>
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "6px 0" }}>
+                        <Checkbox
+                          checked={seleccionado}
+                          onChange={() => {
+                            if (g.removable === false) return;
+                            setIngrTemp(prev => {
+                              const estabaSeleccionado = prev[g.id] !== false;
+                              if (estabaSeleccionado) return { ...prev, [g.id]: false };
+                              const seleccionadosPrev = (grp.ingredientes || []).reduce((acc, x) => acc + (prev[x.id] !== false ? 1 : 0), 0);
+                              if (grp.max && seleccionadosPrev >= grp.max) return prev;
+                              return { ...prev, [g.id]: true };
+                            });
+                          }}
+                          label={g.nombre}
+                          muted={!seleccionado}
+                          disabled={g.removable === false || bloqueadoPorLimite}
+                        />
+                        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                          {Number(g.extra || 0) > 0 && <span style={{ fontSize: 11, fontWeight: 700, color: "#1D9E75" }}>+${Number(g.extra)}</span>}
+                          {g.removable === false && <Chip c="amber" small>obligatorio</Chip>}
+                        </div>
+                      </div>
+                      {i < arr.length - 1 && <Divider />}
+                    </div>
+                  );
+                })}
               </div>
-              {i < arr.length - 1 && <Divider />}
-            </div>;
+            );
           })}
         </div>}
         <div style={{ padding: "14px 20px 20px" }}>
-          {minimoPersonalizacion && seleccionadosPersonalizacion < minimoPersonalizacion && <div style={{ fontSize: 12, color: "var(--color-text-danger)", marginBottom: 8 }}>Debes seleccionar al menos {minimoPersonalizacion} ingredientes.</div>}
-          <Btn primary full disabled={Boolean(minimoPersonalizacion && seleccionadosPersonalizacion < minimoPersonalizacion)} onClick={() => agregarAlCarrito(personalizando, personalizando.ingredientes.length > 0 ? ingrTemp : personalizando.ingredientes.reduce((a, g) => ({ ...a, [g.id]: true }), {}))}>Agregar  $ {personalizando.precio.toLocaleString("es-AR")}</Btn>
+          {previewGrupoInvalido && <div style={{ fontSize: 12, color: "var(--color-text-danger)", marginBottom: 8 }}>Debes seleccionar al menos {previewGrupoInvalido.min} {previewGrupoInvalido.min === 1 ? "opción" : "opciones"} en "{previewGrupoInvalido.nombre}".</div>}
+          <Btn primary full disabled={Boolean(previewGrupoInvalido)} onClick={() => agregarAlCarrito(personalizando, ingrTemp)}>Agregar  $ {personalizando.precio.toLocaleString("es-AR")}</Btn>
         </div>
       </div>
     </div>}
@@ -4784,6 +4959,7 @@ export default function App() {
   const [showAI, setShowAI] = useState(false);
   const [setupWizardOpen, setSetupWizardOpen] = useState(false);
   const [opcionesTemasOpen, setOpcionesTemasOpen] = useState(false);
+  const [opcionesExtrasOpen, setOpcionesExtrasOpen] = useState(false);
   const [newPedidoAlert, setNewPedidoAlert] = useState(false);
   const [notificationsEnabled, setNotificationsEnabled] = useState(() => loadNotificationsEnabled());
   const [notificationPermission, setNotificationPermission] = useState(() => getBrowserNotificationPermission());
@@ -6500,11 +6676,22 @@ export default function App() {
       const menu = Array.isArray(c.menu) ? c.menu : [];
       const newId = Math.max(0, ...menu.map(i => Number(i.id) || 0)) + 1;
       const sourceIndex = menu.findIndex(i => Number(i.id) === Number(item.id));
+      const gruposOrig = normalizeItemGruposOpciones(item);
+      let counter = 0;
+      const copyGrupos = gruposOrig.map((g, gIdx) => ({
+        ...g,
+        id: `grp_${Date.now()}_${gIdx}`,
+        ingredientes: (g.ingredientes || []).map(ing => ({
+          ...ing,
+          id: Date.now() + (++counter),
+        })),
+      }));
       const copy = {
         ...item,
         id: newId,
         nombre: `${item.nombre || "Producto"} copia`,
-        ingredientes: (item.ingredientes || []).map((ing, idx) => ({ ...ing, id: Date.now() + idx })),
+        gruposOpciones: copyGrupos,
+        ingredientes: syncItemIngredientesFromGrupos(copyGrupos),
       };
       const nextMenu = [...menu];
       nextMenu.splice(sourceIndex >= 0 ? sourceIndex + 1 : nextMenu.length, 0, copy);
@@ -6514,7 +6701,12 @@ export default function App() {
   }
   function deleteMenuItemWithUndo(item) {
     if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
-    const snapshot = { ...item, ingredientes: [...(item.ingredientes || [])], unidades: [...(item.unidades || [])] };
+    const snapshot = {
+      ...item,
+      gruposOpciones: [...(item.gruposOpciones || [])],
+      ingredientes: [...(item.ingredientes || [])],
+      unidades: [...(item.unidades || [])],
+    };
     upd(cid, c => ({ ...c, menu: (c.menu || []).filter(i => Number(i.id) !== Number(item.id)) }));
     setLastDeletedMenuItem({ item: snapshot, expiresAt: Date.now() + 10000 });
     notify(`“${item.nombre}” fue eliminado. Podés deshacerlo durante 10 segundos.`, "info");
@@ -6690,17 +6882,220 @@ export default function App() {
     const esRemovible = editIngr.removable !== false;
     const porDefecto = esRemovible ? (editIngr.on !== false) : true;
     const extra = normalizeIngredientExtra(editIngr.extra);
-    updItem(editIngr.itemId, i => ({ ...i, ingredientes: i.ingredientes.map(x => x.id === editIngr.ingrId ? { ...x, nombre: editIngr.nombre.trim(), removable: esRemovible, on: porDefecto, extra } : x) }));
+    updItem(editIngr.itemId, itm => {
+      const grupos = normalizeItemGruposOpciones(itm);
+      const nextGrupos = grupos.map(g => {
+        const nextIngs = g.ingredientes.map(x => {
+          if (x.id !== editIngr.ingrId) return x;
+          return {
+            ...x,
+            nombre: editIngr.nombre.trim(),
+            removable: esRemovible,
+            on: porDefecto,
+            extra,
+          };
+        });
+        return { ...g, ingredientes: nextIngs };
+      });
+      return {
+        ...itm,
+        gruposOpciones: nextGrupos,
+        ingredientes: syncItemIngredientesFromGrupos(nextGrupos),
+      };
+    });
     setEditIngr(null);
   }
-  function addIngrediente(item) {
+
+  function addGroupToItem(itemId) {
     if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
-    const nombre = (newIngr[item.id]?.nombre || "").trim();
+    updItem(itemId, itm => {
+      const grupos = normalizeItemGruposOpciones(itm);
+      const newGroup = {
+        id: "grp_" + Date.now(),
+        nombre: `Grupo ${grupos.length + 1}`,
+        min: null,
+        max: null,
+        ingredientes: [],
+      };
+      const nextGrupos = [...grupos, newGroup];
+      return {
+        ...itm,
+        gruposOpciones: nextGrupos,
+        ingredientes: syncItemIngredientesFromGrupos(nextGrupos),
+      };
+    });
+    notify("Grupo añadido. Podés personalizar su nombre, mínimos y opciones.", "success");
+  }
+
+  function updateGroupInItem(itemId, grupoId, patch) {
+    if (!menuEditMode) return;
+    updItem(itemId, itm => {
+      const grupos = normalizeItemGruposOpciones(itm);
+      const nextGrupos = grupos.map(g => {
+        if (g.id !== grupoId) return g;
+        const updated = { ...g, ...patch };
+        const limits = normalizeIngredientLimits(updated.min, updated.max);
+        return {
+          ...updated,
+          min: limits.minIngredientes,
+          max: limits.maxIngredientes,
+        };
+      });
+      return {
+        ...itm,
+        gruposOpciones: nextGrupos,
+        ingredientes: syncItemIngredientesFromGrupos(nextGrupos),
+      };
+    });
+  }
+
+  function moveGroupInItem(itemId, fromIndex, delta) {
+    if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
+    updItem(itemId, itm => {
+      const grupos = normalizeItemGruposOpciones(itm);
+      const target = fromIndex + delta;
+      if (fromIndex < 0 || fromIndex >= grupos.length || target < 0 || target >= grupos.length) return itm;
+      const nextGrupos = [...grupos];
+      [nextGrupos[fromIndex], nextGrupos[target]] = [nextGrupos[target], nextGrupos[fromIndex]];
+      return {
+        ...itm,
+        gruposOpciones: nextGrupos,
+        ingredientes: syncItemIngredientesFromGrupos(nextGrupos),
+      };
+    });
+  }
+
+  function deleteGroupFromItem(itemId, grupoId) {
+    if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
+    const itm = (comercio?.menu || []).find(i => i.id === itemId);
+    const grupos = normalizeItemGruposOpciones(itm);
+    const grp = grupos.find(g => g.id === grupoId);
+    const grpNombre = grp?.nombre || "este grupo";
+
+    askConfirm({
+      title: "Eliminar grupo de opciones",
+      message: `¿Estás seguro de eliminar "${grpNombre}" y todas sus opciones?`,
+      confirmLabel: "Eliminar grupo",
+      danger: true,
+      onConfirm: () => {
+        updItem(itemId, itemCurrent => {
+          const curGrupos = normalizeItemGruposOpciones(itemCurrent);
+          const nextGrupos = curGrupos.filter(g => g.id !== grupoId);
+          return {
+            ...itemCurrent,
+            gruposOpciones: nextGrupos.length > 0 ? nextGrupos : [{ id: "grp_1", nombre: "Ingredientes", min: null, max: null, ingredientes: [] }],
+            ingredientes: syncItemIngredientesFromGrupos(nextGrupos),
+          };
+        });
+        notify(`Grupo "${grpNombre}" eliminado.`, "info");
+      },
+    });
+  }
+
+  function addIngredienteToGroup(item, grupoId) {
+    if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
+    const draftKey = `${item.id}_${grupoId}`;
+    const draft = newIngr[draftKey] || {};
+    const nombre = (draft.nombre || "").trim();
     if (!nombre) return;
-    const nid = Math.max(0, ...item.ingredientes.map(g => g.id)) + 1;
-    const extra = normalizeIngredientExtra(newIngr[item.id]?.extra);
-    updItem(item.id, i => ({ ...i, ingredientes: [...i.ingredientes, { id: nid, nombre, on: newIngr[item.id]?.on !== false, removable: newIngr[item.id]?.removable !== false, extra }] }));
-    setNewIngr(p => ({ ...p, [item.id]: { nombre: "", removable: true, on: true, extra: "" } }));
+
+    updItem(item.id, itm => {
+      const grupos = normalizeItemGruposOpciones(itm);
+      const allIngs = syncItemIngredientesFromGrupos(grupos);
+      const nid = Math.max(0, ...allIngs.map(g => Number(g.id) || 0)) + 1;
+      const extra = normalizeIngredientExtra(draft.extra);
+      const newIng = {
+        id: nid,
+        nombre,
+        on: draft.on !== false,
+        removable: draft.removable !== false,
+        extra,
+      };
+
+      const nextGrupos = grupos.map(g => {
+        if (g.id !== grupoId) return g;
+        return { ...g, ingredientes: [...g.ingredientes, newIng] };
+      });
+
+      return {
+        ...itm,
+        gruposOpciones: nextGrupos,
+        ingredientes: syncItemIngredientesFromGrupos(nextGrupos),
+      };
+    });
+
+    setNewIngr(prev => ({
+      ...prev,
+      [draftKey]: { nombre: "", extra: "", removable: true, on: true },
+    }));
+  }
+
+  function moveIngredienteInGroup(itemId, grupoId, fromIndex, delta) {
+    if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
+    updItem(itemId, itm => {
+      const grupos = normalizeItemGruposOpciones(itm);
+      const nextGrupos = grupos.map(g => {
+        if (g.id !== grupoId) return g;
+        const target = fromIndex + delta;
+        if (fromIndex < 0 || fromIndex >= g.ingredientes.length || target < 0 || target >= g.ingredientes.length) return g;
+        const nextIngs = [...g.ingredientes];
+        [nextIngs[fromIndex], nextIngs[target]] = [nextIngs[target], nextIngs[fromIndex]];
+        return { ...g, ingredientes: nextIngs };
+      });
+      return {
+        ...itm,
+        gruposOpciones: nextGrupos,
+        ingredientes: syncItemIngredientesFromGrupos(nextGrupos),
+      };
+    });
+  }
+
+  function deleteIngredienteFromGroup(itemId, grupoId, ingrId, ingrNombre) {
+    if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
+    askConfirm({
+      title: "Eliminar ingrediente",
+      message: `Se eliminará la opción "${ingrNombre}".`,
+      confirmLabel: "Eliminar opción",
+      danger: true,
+      onConfirm: () => {
+        updItem(itemId, itm => {
+          const grupos = normalizeItemGruposOpciones(itm);
+          const nextGrupos = grupos.map(g => {
+            if (g.id !== grupoId) return g;
+            return { ...g, ingredientes: g.ingredientes.filter(x => x.id !== ingrId) };
+          });
+          return {
+            ...itm,
+            gruposOpciones: nextGrupos,
+            ingredientes: syncItemIngredientesFromGrupos(nextGrupos),
+          };
+        });
+      },
+    });
+  }
+
+  function toggleIngredienteInGroup(itemId, grupoId, ingrId, field) {
+    if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
+    updItem(itemId, itm => {
+      const grupos = normalizeItemGruposOpciones(itm);
+      const nextGrupos = grupos.map(g => {
+        if (g.id !== grupoId) return g;
+        return {
+          ...g,
+          ingredientes: g.ingredientes.map(x => {
+            if (x.id !== ingrId) return x;
+            if (field === "on") return { ...x, on: x.on === false };
+            if (field === "removable") return { ...x, removable: x.removable === false };
+            return x;
+          }),
+        };
+      });
+      return {
+        ...itm,
+        gruposOpciones: nextGrupos,
+        ingredientes: syncItemIngredientesFromGrupos(nextGrupos),
+      };
+    });
   }
   function addMenuCategoria(rawName) {
     if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
@@ -6776,17 +7171,6 @@ export default function App() {
         return withoutMenuCategoria(c, categoria, null);
       }),
       danger: true,
-    });
-  }
-  function moveIngrediente(itemId, fromIndex, delta) {
-    if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
-    updItem(itemId, i => {
-      if (fromIndex < 0 || fromIndex >= i.ingredientes.length) return i;
-      const target = fromIndex + delta;
-      if (target < 0 || target >= i.ingredientes.length) return i;
-      const ingredientes = [...i.ingredientes];
-      [ingredientes[fromIndex], ingredientes[target]] = [ingredientes[target], ingredientes[fromIndex]];
-      return { ...i, ingredientes };
     });
   }
   function moveMenuItem(itemId, categoria, delta) {
@@ -10905,71 +11289,266 @@ export default function App() {
                       </div>
                     </div>
                     {expanded && <div style={{ borderTop: "0.5px solid var(--color-border-tertiary)", background: "var(--color-background-secondary)", padding: "14px 16px" }}>
-                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10, marginBottom: 12 }}>
-                        <div style={{ fontSize: 11, fontWeight: 600, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: .9 }}>Ingredientes</div>
-                        <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-                          <label
-                            onClick={!menuEditMode ? () => notify("Activá el modo edición para realizar cambios", "warning") : undefined}
-                            style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--color-text-secondary)", cursor: menuEditMode ? "default" : "not-allowed" }}
-                          >
-                            <span style={{ fontWeight: 500 }}>Mínimo:</span>
-                            <input
-                              type="number"
-                              min="0"
-                              step="1"
-                              value={item.minIngredientes ?? ""}
-                              disabled={!menuEditMode}
-                              onChange={e => {
-                                if (!menuEditMode) return;
-                                const raw = e.target.value.trim();
-                                const parsed = raw === "" ? null : Math.max(0, parseInt(raw, 10));
-                                const nextMin = Number.isFinite(parsed) && parsed > 0 ? parsed : null;
-                                updItem(item.id, i => {
-                                  const limits = normalizeIngredientLimits(nextMin, i.maxIngredientes);
-                                  return { ...i, minIngredientes: limits.minIngredientes, maxIngredientes: limits.maxIngredientes };
-                                });
-                              }}
-                              placeholder="Sin mín."
-                              title={menuEditMode ? "Cantidad mínima de ingredientes requerida" : "Activá el modo edición para realizar cambios"}
-                              style={{ width: 72, height: 28, fontSize: 12, padding: "0 6px", textAlign: "center", borderRadius: 6, border: "1px solid var(--color-border-secondary)", background: "var(--color-background-primary)", boxSizing: "border-box" }}
-                            />
-                          </label>
-                          <label
-                            onClick={!menuEditMode ? () => notify("Activá el modo edición para realizar cambios", "warning") : undefined}
-                            style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--color-text-secondary)", cursor: menuEditMode ? "default" : "not-allowed" }}
-                          >
-                            <span style={{ fontWeight: 500 }}>Máximo:</span>
-                            <input
-                              type="number"
-                              min="0"
-                              step="1"
-                              value={item.maxIngredientes ?? ""}
-                              disabled={!menuEditMode}
-                              onChange={e => {
-                                if (!menuEditMode) return;
-                                const raw = e.target.value.trim();
-                                const parsed = raw === "" ? null : Math.max(0, parseInt(raw, 10));
-                                const nextMax = Number.isFinite(parsed) && parsed > 0 ? parsed : null;
-                                updItem(item.id, i => {
-                                  const curMin = parsePositiveInt(i.minIngredientes);
-                                  const nextMin = curMin !== null && nextMax !== null && curMin > nextMax ? nextMax : curMin;
-                                  return { ...i, minIngredientes: nextMin, maxIngredientes: nextMax };
-                                });
-                              }}
-                              placeholder="Sin máx."
-                              title={menuEditMode ? "Cantidad máxima de ingredientes permitida" : "Activá el modo edición para realizar cambios"}
-                              style={{ width: 72, height: 28, fontSize: 12, padding: "0 6px", textAlign: "center", borderRadius: 6, border: "1px solid var(--color-border-secondary)", background: "var(--color-background-primary)", boxSizing: "border-box" }}
-                            />
-                          </label>
-                        </div>
-                      </div>
-                      {item.ingredientes.length === 0 && <p style={{ fontSize: 13, color: "var(--color-text-tertiary)", margin: "0 0 10px" }}>Sin ingredientes.</p>}
-                      <div style={{ display: "grid", gap: 0 }}>{item.ingredientes.map((g, gi, ga) => <div key={g.id}>{editIngr?.itemId === item.id && editIngr?.ingrId === g.id ? (<div style={{ display: "grid", gap: 8, padding: "8px 0" }}><input value={editIngr.nombre} onChange={e => setEditIngr(p => ({ ...p, nombre: e.target.value }))} onKeyDown={e => { if (e.key === "Enter") saveEditIngr(); if (e.key === "Escape") setEditIngr(null); }} style={{ fontSize: 13 }} autoFocus /><input type="number" min="0" step="1" value={editIngr.extra ?? 0} onChange={e => setEditIngr(p => ({ ...p, extra: e.target.value }))} placeholder="Precio extra ($)" style={{ fontSize: 13 }} /><div style={{ display: "grid", gap: 6 }}><label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", userSelect: "none" }}><div onClick={() => setEditIngr(p => { const nextRemovable = p?.removable === false ? true : false; return { ...p, removable: nextRemovable, on: nextRemovable ? (p?.on !== false) : true }; })} style={{ width: 18, height: 18, borderRadius: 5, border: `1.5px solid ${editIngr.removable === false ? "#1D9E75" : "var(--color-border-secondary)"}`, background: editIngr.removable === false ? "#1D9E75" : "transparent", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, transition: "all .15s" }}>{editIngr.removable === false && <svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>}</div><span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Ingrediente obligatorio</span></label><label style={{ display: "flex", alignItems: "center", gap: 8, cursor: editIngr.removable === false ? "default" : "pointer", userSelect: "none", opacity: editIngr.removable === false ? 0.6 : 1 }}><div onClick={editIngr.removable === false ? undefined : () => setEditIngr(p => ({ ...p, on: p?.on === false ? true : false }))} style={{ width: 18, height: 18, borderRadius: 5, border: `1.5px solid ${editIngr.on !== false ? "#1D9E75" : "var(--color-border-secondary)"}`, background: editIngr.on !== false ? "#1D9E75" : "transparent", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, transition: "all .15s" }}>{editIngr.on !== false && <svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>}</div><span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Seleccionado por defecto</span></label></div><div style={{ display: "flex", gap: 8, alignItems: "center" }}><Btn small primary onClick={saveEditIngr}>Guardar</Btn><Btn ghost small onClick={() => setEditIngr(null)}>Cancelar</Btn></div></div>) : (<div style={{ display: "flex", alignItems: isMobile ? "flex-start" : "center", flexDirection: isMobile ? "column" : "row", justifyContent: "space-between", padding: "6px 0", gap: 8 }}><div style={{ display: "flex", alignItems: "center", gap: 6, flex: 1, width: "100%", minWidth: 0, flexWrap: "wrap" }}><Checkbox checked={g.on !== false} onChange={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } updItem(item.id, i => ({ ...i, ingredientes: i.ingredientes.map(x => x.id === g.id ? { ...x, on: x.on === false } : x) })); }} label={g.nombre} muted={g.on === false} />{g.removable === false && <Chip c="amber" small>oblig.</Chip>}<Chip c={g.on === false ? "gray" : "green"} small>{g.on === false ? "por defecto: no" : "por defecto: si"}</Chip>{Number(g.extra || 0) > 0 && <Chip c="blue" small>+ $ {Number(g.extra || 0).toLocaleString("es-AR")}</Chip>}</div><div style={{ display: "flex", alignItems: "center", flexShrink: 0, alignSelf: isMobile ? "flex-end" : "center", flexWrap: "wrap", justifyContent: "flex-end" }}><IconBtn title="Editar ingrediente" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } setEditIngr({ itemId: item.id, ingrId: g.id, nombre: g.nombre, on: g.on !== false, removable: g.removable !== false, extra: g.extra ?? 0 }); }}><svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></IconBtn>{gi > 0 && <IconBtn title="Subir ingrediente" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } moveIngrediente(item.id, gi, -1); }}>{"\u2191"}</IconBtn>}{gi < ga.length - 1 && <IconBtn title="Bajar ingrediente" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } moveIngrediente(item.id, gi, 1); }}>{"\u2193"}</IconBtn>}<IconBtn title={g.removable === false ? "Marcar como opcional" : "Marcar como obligatorio"} onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } updItem(item.id, i => ({ ...i, ingredientes: i.ingredientes.map(x => x.id === g.id ? { ...x, removable: x.removable === false ? true : false } : x) })); }}>{g.removable === false ? "Opc." : "Oblig."}</IconBtn><IconBtn danger title="Eliminar ingrediente" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } askConfirm({ title: "Eliminar ingrediente", message: `Se eliminará el ingrediente \"${g.nombre}\" de ${item.nombre}.`, confirmLabel: "Eliminar ingrediente", onConfirm: () => updItem(item.id, i => ({ ...i, ingredientes: i.ingredientes.filter(x => x.id !== g.id) })), danger: true }); }}>x</IconBtn></div></div>)}{gi < ga.length - 1 && <Divider />}</div>)}</div>
-                      <div style={{ marginTop: 12, borderTop: "0.5px solid var(--color-border-tertiary)", paddingTop: 12, display: "grid", gap: 8 }}>
-                        <div style={{ display: "flex", gap: 8, flexWrap: isMobile ? "wrap" : "nowrap" }}><input value={newIngr[item.id]?.nombre || ""} onChange={e => setNewIngr(p => ({ ...p, [item.id]: { ...p[item.id], nombre: e.target.value } }))} onKeyDown={e => { if (e.key === "Enter") addIngrediente(item); }} placeholder="Nuevo ingrediente..." style={{ flex: "1 1 220px", fontSize: 13 }} /><input type="number" min="0" step="1" value={newIngr[item.id]?.extra ?? ""} onChange={e => setNewIngr(p => ({ ...p, [item.id]: { ...p[item.id], extra: e.target.value } }))} placeholder="Extra $" style={{ width: isMobile ? "100%" : 110, fontSize: 13 }} /><Btn small onClick={() => addIngrediente(item)}>Agregar</Btn></div>
-                        <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", userSelect: "none" }}><div onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } setNewIngr(p => ({ ...p, [item.id]: { ...p[item.id], removable: p[item.id]?.removable === false } })); }} style={{ width: 18, height: 18, borderRadius: 5, border: `1.5px solid ${newIngr[item.id]?.removable === false ? "#1D9E75" : "var(--color-border-secondary)"}`, background: newIngr[item.id]?.removable === false ? "#1D9E75" : "transparent", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, transition: "all .15s" }}>{newIngr[item.id]?.removable === false && <svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>}</div><span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Ingrediente obligatorio</span></label>
-                        <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", userSelect: "none" }}><div onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } setNewIngr(p => ({ ...p, [item.id]: { ...p[item.id], on: p[item.id]?.on === false } })); }} style={{ width: 18, height: 18, borderRadius: 5, border: `1.5px solid ${newIngr[item.id]?.on !== false ? "#1D9E75" : "var(--color-border-secondary)"}`, background: newIngr[item.id]?.on !== false ? "#1D9E75" : "transparent", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, transition: "all .15s" }}>{newIngr[item.id]?.on !== false && <svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>}</div><span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Seleccionado por defecto</span></label>
-                      </div>
+                      {(() => {
+                        const itemGrupos = normalizeItemGruposOpciones(item);
+                        return (
+                          <div style={{ display: "grid", gap: 14 }}>
+                            {itemGrupos.map((grupo, grpIdx) => {
+                              const draftKey = `${item.id}_${grupo.id}`;
+                              const currentDraft = newIngr[draftKey] || {};
+                              return (
+                                <div
+                                  key={grupo.id}
+                                  style={{
+                                    background: "var(--color-background-primary)",
+                                    border: "1px solid var(--color-border-secondary)",
+                                    borderRadius: 12,
+                                    padding: "12px 14px",
+                                    display: "grid",
+                                    gap: 10,
+                                  }}
+                                >
+                                  {/* Encabezado del grupo: Nombre editable, Mínimo, Máximo, Subir/Bajar, Eliminar */}
+                                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
+                                    <div style={{ display: "flex", alignItems: "center", gap: 8, flex: "1 1 200px" }}>
+                                      <input
+                                        type="text"
+                                        value={grupo.nombre}
+                                        disabled={!menuEditMode}
+                                        onChange={e => updateGroupInItem(item.id, grupo.id, { nombre: e.target.value })}
+                                        placeholder="Nombre del apartado (ej: Toppings, Salsas, Sabores...)"
+                                        style={{
+                                          fontWeight: 750,
+                                          fontSize: 13.5,
+                                          padding: "5px 9px",
+                                          borderRadius: 8,
+                                          border: "1px solid var(--color-border-secondary)",
+                                          background: "var(--color-background-secondary)",
+                                          color: "var(--color-text-primary)",
+                                          width: "100%",
+                                          maxWidth: 320,
+                                        }}
+                                        title="Nombre visible de este apartado en el menú del cliente"
+                                      />
+                                    </div>
+
+                                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                                      <label style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12, color: "var(--color-text-secondary)" }}>
+                                        <span style={{ fontWeight: 500 }}>Mínimo:</span>
+                                        <input
+                                          type="number"
+                                          min="0"
+                                          step="1"
+                                          value={grupo.min ?? ""}
+                                          disabled={!menuEditMode}
+                                          onChange={e => {
+                                            const raw = e.target.value.trim();
+                                            updateGroupInItem(item.id, grupo.id, { min: raw === "" ? null : Math.max(0, parseInt(raw, 10)) });
+                                          }}
+                                          placeholder="Sin mín."
+                                          style={{ width: 68, height: 26, fontSize: 12, padding: "0 6px", textAlign: "center", borderRadius: 6, border: "1px solid var(--color-border-secondary)", background: "var(--color-background-primary)" }}
+                                          title="Cantidad mínima de opciones que el cliente debe seleccionar en este apartado"
+                                        />
+                                      </label>
+                                      <label style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12, color: "var(--color-text-secondary)" }}>
+                                        <span style={{ fontWeight: 500 }}>Máximo:</span>
+                                        <input
+                                          type="number"
+                                          min="0"
+                                          step="1"
+                                          value={grupo.max ?? ""}
+                                          disabled={!menuEditMode}
+                                          onChange={e => {
+                                            const raw = e.target.value.trim();
+                                            updateGroupInItem(item.id, grupo.id, { max: raw === "" ? null : Math.max(0, parseInt(raw, 10)) });
+                                          }}
+                                          placeholder="Sin máx."
+                                          style={{ width: 68, height: 26, fontSize: 12, padding: "0 6px", textAlign: "center", borderRadius: 6, border: "1px solid var(--color-border-secondary)", background: "var(--color-background-primary)" }}
+                                          title="Cantidad máxima de opciones que el cliente puede seleccionar en este apartado"
+                                        />
+                                      </label>
+                                      {grpIdx > 0 && (
+                                        <IconBtn title="Subir apartado" onClick={() => moveGroupInItem(item.id, grpIdx, -1)}>↑</IconBtn>
+                                      )}
+                                      {grpIdx < itemGrupos.length - 1 && (
+                                        <IconBtn title="Bajar apartado" onClick={() => moveGroupInItem(item.id, grpIdx, 1)}>↓</IconBtn>
+                                      )}
+                                      {itemGrupos.length > 1 && (
+                                        <IconBtn danger title="Eliminar este apartado" onClick={() => deleteGroupFromItem(item.id, grupo.id)}>x</IconBtn>
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  {/* Listado de opciones del grupo */}
+                                  {grupo.ingredientes.length === 0 && (
+                                    <p style={{ fontSize: 12.5, color: "var(--color-text-tertiary)", margin: "4px 0 6px" }}>
+                                      Sin opciones en este apartado. Agregá una abajo.
+                                    </p>
+                                  )}
+                                  <div style={{ display: "grid", gap: 0 }}>
+                                    {grupo.ingredientes.map((g, gi, ga) => (
+                                      <div key={g.id}>
+                                        {editIngr?.itemId === item.id && editIngr?.ingrId === g.id ? (
+                                          <div style={{ display: "grid", gap: 8, padding: "8px 0" }}>
+                                            <div style={{ display: "flex", gap: 8, flexWrap: isMobile ? "wrap" : "nowrap" }}>
+                                              <input
+                                                value={editIngr.nombre}
+                                                onChange={e => setEditIngr(p => ({ ...p, nombre: e.target.value }))}
+                                                onKeyDown={e => { if (e.key === "Enter") saveEditIngr(); if (e.key === "Escape") setEditIngr(null); }}
+                                                style={{ flex: "1 1 180px", fontSize: 13 }}
+                                                autoFocus
+                                              />
+                                              <input
+                                                type="number"
+                                                min="0"
+                                                step="1"
+                                                value={editIngr.extra ?? 0}
+                                                onChange={e => setEditIngr(p => ({ ...p, extra: e.target.value }))}
+                                                placeholder="Precio extra ($)"
+                                                style={{ width: isMobile ? "100%" : 110, fontSize: 13 }}
+                                              />
+                                            </div>
+                                            <div style={{ display: "grid", gap: 6 }}>
+                                              <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", userSelect: "none" }}>
+                                                <div
+                                                  onClick={() => setEditIngr(p => {
+                                                    const nextRemovable = p?.removable === false ? true : false;
+                                                    return { ...p, removable: nextRemovable, on: nextRemovable ? (p?.on !== false) : true };
+                                                  })}
+                                                  style={{ width: 18, height: 18, borderRadius: 5, border: `1.5px solid ${editIngr.removable === false ? "#1D9E75" : "var(--color-border-secondary)"}`, background: editIngr.removable === false ? "#1D9E75" : "transparent", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, transition: "all .15s" }}
+                                                >
+                                                  {editIngr.removable === false && <svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>}
+                                                </div>
+                                                <span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Ingrediente obligatorio</span>
+                                              </label>
+                                              <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: editIngr.removable === false ? "default" : "pointer", userSelect: "none", opacity: editIngr.removable === false ? 0.6 : 1 }}>
+                                                <div
+                                                  onClick={editIngr.removable === false ? undefined : () => setEditIngr(p => ({ ...p, on: p?.on === false ? true : false }))}
+                                                  style={{ width: 18, height: 18, borderRadius: 5, border: `1.5px solid ${editIngr.on !== false ? "#1D9E75" : "var(--color-border-secondary)"}`, background: editIngr.on !== false ? "#1D9E75" : "transparent", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, transition: "all .15s" }}
+                                                >
+                                                  {editIngr.on !== false && <svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>}
+                                                </div>
+                                                <span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Seleccionado por defecto</span>
+                                              </label>
+                                            </div>
+                                            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                                              <Btn small primary onClick={saveEditIngr}>Guardar</Btn>
+                                              <Btn ghost small onClick={() => setEditIngr(null)}>Cancelar</Btn>
+                                            </div>
+                                          </div>
+                                        ) : (
+                                          <div style={{ display: "flex", alignItems: isMobile ? "flex-start" : "center", flexDirection: isMobile ? "column" : "row", justifyContent: "space-between", padding: "6px 0", gap: 8 }}>
+                                            <div style={{ display: "flex", alignItems: "center", gap: 6, flex: 1, width: "100%", minWidth: 0, flexWrap: "wrap" }}>
+                                              <Checkbox
+                                                checked={g.on !== false}
+                                                onChange={() => toggleIngredienteInGroup(item.id, grupo.id, g.id, "on")}
+                                                label={g.nombre}
+                                                muted={g.on === false}
+                                              />
+                                              {g.removable === false && <Chip c="amber" small>oblig.</Chip>}
+                                              <Chip c={g.on === false ? "gray" : "green"} small>{g.on === false ? "por defecto: no" : "por defecto: si"}</Chip>
+                                              {Number(g.extra || 0) > 0 && <Chip c="blue" small>+ $ {Number(g.extra || 0).toLocaleString("es-AR")}</Chip>}
+                                            </div>
+                                            <div style={{ display: "flex", alignItems: "center", flexShrink: 0, alignSelf: isMobile ? "flex-end" : "center", flexWrap: "wrap", justifyContent: "flex-end" }}>
+                                              <IconBtn title="Editar ingrediente" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } setEditIngr({ itemId: item.id, grupoId: grupo.id, ingrId: g.id, nombre: g.nombre, on: g.on !== false, removable: g.removable !== false, extra: g.extra ?? 0 }); }}>
+                                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                                              </IconBtn>
+                                              {gi > 0 && <IconBtn title="Subir ingrediente" onClick={() => moveIngredienteInGroup(item.id, grupo.id, gi, -1)}>↑</IconBtn>}
+                                              {gi < ga.length - 1 && <IconBtn title="Bajar ingrediente" onClick={() => moveIngredienteInGroup(item.id, grupo.id, gi, 1)}>↓</IconBtn>}
+                                              <IconBtn title={g.removable === false ? "Marcar como opcional" : "Marcar como obligatorio"} onClick={() => toggleIngredienteInGroup(item.id, grupo.id, g.id, "removable")}>
+                                                {g.removable === false ? "Opc." : "Oblig."}
+                                              </IconBtn>
+                                              <IconBtn danger title="Eliminar ingrediente" onClick={() => deleteIngredienteFromGroup(item.id, grupo.id, g.id, g.nombre)}>
+                                                x
+                                              </IconBtn>
+                                            </div>
+                                          </div>
+                                        )}
+                                        <Divider />
+                                      </div>
+                                    ))}
+                                  </div>
+
+                                  {/* Agregar opción a este grupo */}
+                                  <div style={{ marginTop: 6, borderTop: "0.5px solid var(--color-border-tertiary)", paddingTop: 8, display: "grid", gap: 8 }}>
+                                    <div style={{ display: "flex", gap: 8, flexWrap: isMobile ? "wrap" : "nowrap" }}>
+                                      <input
+                                        value={currentDraft.nombre || ""}
+                                        onChange={e => setNewIngr(p => ({ ...p, [draftKey]: { ...p[draftKey], nombre: e.target.value } }))}
+                                        onKeyDown={e => { if (e.key === "Enter") addIngredienteToGroup(item, grupo.id); }}
+                                        placeholder={`Nueva opción para ${grupo.nombre}...`}
+                                        style={{ flex: "1 1 180px", fontSize: 13 }}
+                                      />
+                                      <input
+                                        type="number"
+                                        min="0"
+                                        step="1"
+                                        value={currentDraft.extra ?? ""}
+                                        onChange={e => setNewIngr(p => ({ ...p, [draftKey]: { ...p[draftKey], extra: e.target.value } }))}
+                                        placeholder="Extra $"
+                                        style={{ width: isMobile ? "100%" : 95, fontSize: 13 }}
+                                      />
+                                      <Btn small onClick={() => addIngredienteToGroup(item, grupo.id)}>Agregar</Btn>
+                                    </div>
+                                    <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
+                                      <label style={{ display: "flex", alignItems: "center", gap: 7, cursor: "pointer", userSelect: "none" }}>
+                                        <div
+                                          onClick={() => {
+                                            if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
+                                            setNewIngr(p => ({ ...p, [draftKey]: { ...p[draftKey], removable: p[draftKey]?.removable === false } }));
+                                          }}
+                                          style={{ width: 17, height: 17, borderRadius: 5, border: `1.5px solid ${currentDraft.removable === false ? "#1D9E75" : "var(--color-border-secondary)"}`, background: currentDraft.removable === false ? "#1D9E75" : "transparent", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, transition: "all .15s" }}
+                                        >
+                                          {currentDraft.removable === false && <svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>}
+                                        </div>
+                                        <span style={{ fontSize: 12.5, color: "var(--color-text-secondary)" }}>Ingrediente obligatorio</span>
+                                      </label>
+                                      <label style={{ display: "flex", alignItems: "center", gap: 7, cursor: "pointer", userSelect: "none" }}>
+                                        <div
+                                          onClick={() => {
+                                            if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
+                                            setNewIngr(p => ({ ...p, [draftKey]: { ...p[draftKey], on: p[draftKey]?.on === false } }));
+                                          }}
+                                          style={{ width: 17, height: 17, borderRadius: 5, border: `1.5px solid ${currentDraft.on !== false ? "#1D9E75" : "var(--color-border-secondary)"}`, background: currentDraft.on !== false ? "#1D9E75" : "transparent", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, transition: "all .15s" }}
+                                        >
+                                          {currentDraft.on !== false && <svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>}
+                                        </div>
+                                        <span style={{ fontSize: 12.5, color: "var(--color-text-secondary)" }}>Seleccionado por defecto</span>
+                                      </label>
+                                    </div>
+                                  </div>
+                                </div>
+                              );
+                            })}
+
+                            {/* Botón para añadir otro grupo de opciones */}
+                            <div style={{ display: "flex", justifyContent: "flex-start", marginTop: 4 }}>
+                              <button
+                                type="button"
+                                onClick={() => addGroupToItem(item.id)}
+                                style={{
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: 8,
+                                  padding: "9px 16px",
+                                  borderRadius: 10,
+                                  border: "1.5px dashed var(--color-border-secondary)",
+                                  background: "var(--color-background-primary)",
+                                  color: "var(--color-text-primary)",
+                                  fontSize: 13,
+                                  fontWeight: 750,
+                                  cursor: "pointer",
+                                  transition: "all .15s ease",
+                                }}
+                                onMouseEnter={e => { e.currentTarget.style.borderColor = "#1D9E75"; e.currentTarget.style.color = "#1D9E75"; }}
+                                onMouseLeave={e => { e.currentTarget.style.borderColor = "var(--color-border-secondary)"; e.currentTarget.style.color = "var(--color-text-primary)"; }}
+                              >
+                                <span style={{ fontSize: 17, lineHeight: 1 }}>+</span> Añadir otro grupo de opciones (Toppings, Salsas, Sabores...)
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })()}
                     </div>}
                   </AppCard>;
                 })}
@@ -11306,6 +11885,64 @@ export default function App() {
             >
               Volver a automatico
             </Btn>
+          </div>
+        </div>}
+      </AppCard>
+      <AppCard sx={{ overflow: "hidden" }}>
+        <button
+          type="button"
+          onClick={() => setOpcionesExtrasOpen(v => !v)}
+          style={{ width: "100%", border: "none", background: "transparent", color: "var(--color-text-primary)", padding: "16px 18px", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 14, textAlign: "left" }}
+        >
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <span style={{ fontSize: 14, fontWeight: 600 }}>Formato de Personalización en el Menú</span>
+              <span style={{ borderRadius: 999, padding: "3px 8px", background: comercio?.gruposExtras?.modoPersonalizacion === "lista" ? "var(--color-background-secondary)" : "#E6F8F1", border: comercio?.gruposExtras?.modoPersonalizacion === "lista" ? "1px solid var(--color-border-secondary)" : "1px solid #BCE8D6", color: comercio?.gruposExtras?.modoPersonalizacion === "lista" ? "var(--color-text-secondary)" : "#0E7A5F", fontSize: 11, fontWeight: 800 }}>
+                {comercio?.gruposExtras?.modoPersonalizacion === "lista" ? "Lista continua" : "Por etapas (Wizard)"}
+              </span>
+            </div>
+            <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3 }}>
+              Elegí si los clientes avanzan paso a paso o ven todas las opciones en una pantalla.
+            </div>
+          </div>
+          <span style={{ width: 28, height: 28, borderRadius: 999, background: "var(--color-background-secondary)", color: "var(--color-text-secondary)", display: "inline-flex", alignItems: "center", justifyContent: "center", transform: opcionesExtrasOpen ? "rotate(180deg)" : "none", transition: "transform 0.2s", flexShrink: 0 }}>▼</span>
+        </button>
+        {opcionesExtrasOpen && <div style={{ borderTop: "0.5px solid var(--color-border-tertiary)", padding: "14px 18px 16px", display: "grid", gap: 14 }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "10px 14px", background: "var(--color-background-secondary)", borderRadius: 12, border: "1px solid var(--color-border-tertiary)", flexWrap: "wrap" }}>
+            <div>
+              <div style={{ fontSize: 13, fontWeight: 700 }}>Flujo de personalización</div>
+              <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>
+                {comercio?.gruposExtras?.modoPersonalizacion === "lista"
+                  ? "Los clientes ven todos los apartados agrupados en una sola pantalla con scroll."
+                  : "Los clientes avanzan paso a paso (Wizard estilo McDonald's): cada grupo es una etapa."}
+              </div>
+            </div>
+            <select
+              value={comercio?.gruposExtras?.modoPersonalizacion || "etapas"}
+              onChange={e => {
+                if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
+                const val = e.target.value;
+                upd(cid, c => ({
+                  ...c,
+                  gruposExtras: {
+                    ...(c.gruposExtras || {}),
+                    modoPersonalizacion: val,
+                  },
+                }));
+                notify(val === "etapas" ? "Flujo por etapas (Wizard) activado" : "Flujo en lista continua activado", "success");
+              }}
+              style={{ fontSize: 13, padding: "7px 12px", borderRadius: 8, border: "1px solid var(--color-border-secondary)", background: "var(--color-background-primary)", color: "var(--color-text-primary)", fontWeight: 600 }}
+            >
+              <option value="etapas">✨ Por etapas (Wizard paso a paso)</option>
+              <option value="lista">📜 Lista continua en una pantalla</option>
+            </select>
+          </div>
+
+          <div style={{ padding: "12px 14px", background: "var(--color-background-primary)", borderRadius: 12, border: "1px dashed var(--color-border-secondary)", display: "flex", alignItems: "center", gap: 12 }}>
+            <span style={{ fontSize: 22, flexShrink: 0 }}>💡</span>
+            <div style={{ fontSize: 12.5, color: "var(--color-text-secondary)", lineHeight: 1.5 }}>
+              <strong>Grupos de opciones y extras:</strong> Podés crear todos los apartados que quieras (ej: Sabores de empanadas, Toppings, Salsas, Guarnición) con sus propios mínimos y máximos directamente dentro de cada producto en la sección <strong>Menú</strong>.
+            </div>
           </div>
         </div>}
       </AppCard>

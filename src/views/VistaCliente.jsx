@@ -44,6 +44,127 @@ export default function VistaCliente({
     if (!Number.isFinite(parsed) || parsed <= 0) return 0;
     return Math.round(parsed * 100) / 100;
   };
+  const customGrupos = comercio?.gruposExtras || {};
+  const modoPersonalizacion = customGrupos.modoPersonalizacion || "etapas";
+
+  const normalizeIngredientLimits = (minRaw, maxRaw) => {
+    const minIngredientes = parsePositiveInt(minRaw);
+    let maxIngredientes = parsePositiveInt(maxRaw);
+    if (minIngredientes !== null && maxIngredientes !== null && minIngredientes > maxIngredientes) {
+      maxIngredientes = minIngredientes;
+    }
+    return { minIngredientes, maxIngredientes };
+  };
+
+  const normalizeItemGruposOpciones = (item) => {
+    const rawGrupos = item?.gruposOpciones;
+    if (Array.isArray(rawGrupos) && rawGrupos.length > 0) {
+      return rawGrupos.map((g, idx) => {
+        const limits = normalizeIngredientLimits(g?.min, g?.max);
+        const grupoNombre = String(g?.nombre || (idx === 0 ? "Ingredientes" : `Grupo ${idx + 1}`)).trim() || `Grupo ${idx + 1}`;
+        return {
+          id: String(g?.id || `grp_${idx + 1}`),
+          nombre: grupoNombre,
+          min: limits.minIngredientes,
+          max: limits.maxIngredientes,
+          ingredientes: (Array.isArray(g?.ingredientes) ? g.ingredientes : []).map((ing, iIdx) => ({
+            id: ing?.id != null ? ing.id : `ing_${idx}_${iIdx}`,
+            nombre: String(ing?.nombre || "").trim(),
+            grupoNombre,
+            on: ing?.on !== false,
+            removable: ing?.removable !== false,
+            extra: getIngredienteExtra(ing),
+          })),
+        };
+      });
+    }
+
+    const legacyIngs = Array.isArray(item?.ingredientes) ? item.ingredientes : [];
+    if (legacyIngs.length > 0) {
+      const defaultNames = {
+        base: "Ingredientes base",
+        toppings: "Toppings & Extras",
+        salsas: "Salsas & Dips",
+        guarnicion: "Guarnición",
+      };
+      const groupsMap = new Map();
+      legacyIngs.forEach((ing) => {
+        const gKey = String(ing?.grupo || "base").trim().toLowerCase();
+        if (!groupsMap.has(gKey)) groupsMap.set(gKey, []);
+        const grupoNombre = defaultNames[gKey] || (gKey === "base" ? "Ingredientes base" : gKey);
+        groupsMap.get(gKey).push({
+          id: ing?.id != null ? ing.id : `legacy_${Math.random()}`,
+          nombre: String(ing?.nombre || "").trim(),
+          grupoNombre,
+          on: ing?.on !== false,
+          removable: ing?.removable !== false,
+          extra: getIngredienteExtra(ing),
+        });
+      });
+
+      if (groupsMap.size === 1 && groupsMap.has("base")) {
+        const limits = normalizeIngredientLimits(item?.minIngredientes, item?.maxIngredientes);
+        return [{
+          id: "grp_1",
+          nombre: "Ingredientes",
+          min: limits.minIngredientes,
+          max: limits.maxIngredientes,
+          ingredientes: groupsMap.get("base"),
+        }];
+      }
+
+      return Array.from(groupsMap.entries()).map(([gKey, ings], idx) => ({
+        id: `grp_${idx + 1}`,
+        nombre: defaultNames[gKey] || (idx === 0 ? "Ingredientes base" : `Grupo ${idx + 1}`),
+        min: idx === 0 ? parsePositiveInt(item?.minIngredientes) : null,
+        max: idx === 0 ? parsePositiveInt(item?.maxIngredientes) : null,
+        ingredientes: ings,
+      }));
+    }
+
+    return [{
+      id: "grp_1",
+      nombre: "Ingredientes",
+      min: null,
+      max: null,
+      ingredientes: [],
+    }];
+  };
+
+  const getGrupoIcon = (grp, index = 0) => {
+    const nombre = String(grp?.nombre || "").toLowerCase();
+    if (/salsa|mayo|ketchup|bbq|barbacoa|mostaza|dip|alioli|chimichurri|tártara|tartara|crema|aderezo/i.test(nombre)) return "🥫";
+    if (/papas|aros de cebolla|bastoncitos|nachos|ensalada|pure|mandioca|guarnicion|guarnición|acompa/i.test(nombre)) return "🍟";
+    if (/topping|extra|queso|cheddar|bacon|panceta|cebolla|huevo/i.test(nombre)) return "🧀";
+    if (/sabor|variedad|empanada|relleno|gusto/i.test(nombre)) return "🥟";
+    if (/bebida|gaseosa|jugo|refresco|cerveza|trago/i.test(nombre)) return "🥤";
+    if (/pan|tipo de pan/i.test(nombre)) return "🍞";
+    if (/carne|medallon|pollo|punto|coccion/i.test(nombre)) return "🥩";
+    if (/postre|dulce|helado/i.test(nombre)) return "🍨";
+    if (index === 0) return "🥬";
+    if (index === 1) return "🧀";
+    if (index === 2) return "🥫";
+    if (index === 3) return "🍟";
+    return "✨";
+  };
+
+  const getGrupoHelpText = (grp) => {
+    const min = grp?.min;
+    const max = grp?.max;
+    if (min && max && min === max) {
+      return `Elegí exactamente ${min} ${min === 1 ? "opción" : "opciones"}`;
+    }
+    if (min && max) {
+      return `Elegí entre ${min} y ${max} opciones`;
+    }
+    if (min) {
+      return `Elegí al menos ${min} ${min === 1 ? "opción" : "opciones"}`;
+    }
+    if (max) {
+      return `Podés elegir hasta ${max} ${max === 1 ? "opción" : "opciones"}`;
+    }
+    return "Personalizá tus opciones a tu gusto";
+  };
   const currency = commerceCurrency(comercio);
   const formatPrice = (value, options = {}) => formatCommercePrice(value, comercio, options);
   const formatMoney = (value, options = {}) => formatCommercePrice(value, comercio, { withoutSymbol: true, ...options });
@@ -56,7 +177,10 @@ export default function VistaCliente({
     return `${nombre} (+${formatPrice(extra)})`;
   };
   const getIngredientesQuitados = (item, selectionMap = {}) => {
-    const ingredientes = Array.isArray(item?.ingredientes) ? item.ingredientes : [];
+    const grupos = normalizeItemGruposOpciones(item);
+    const ingredientes = Array.isArray(item?.ingredientes) && item.ingredientes.length > 0
+      ? item.ingredientes
+      : grupos.flatMap((g) => g.ingredientes || []);
     return ingredientes
       .filter((ingrediente) => (
         ingrediente?.removable !== false
@@ -66,6 +190,7 @@ export default function VistaCliente({
       .map((ingrediente, index) => ({
         id: ingrediente?.id ?? index + 1,
         nombre: String(ingrediente?.nombre || "").trim(),
+        grupoNombre: String(ingrediente?.grupoNombre || "").trim(),
       }))
       .filter((ingrediente) => ingrediente.nombre);
   };
@@ -316,6 +441,37 @@ export default function VistaCliente({
   const gestionPedidos = comercio?.contacto?.gestionPedidos === "whatsapp" ? "whatsapp" : "app";
   const whatsappPedidosNumero = String(comercio?.contacto?.pedidosWhatsapp || comercio?.contacto?.telefono || "").replace(/\D/g, "");
   const pedidosPorWhatsapp = gestionPedidos === "whatsapp" && Boolean(whatsappPedidosNumero);
+  const isManualScrollRef = useRef(false);
+  const manualScrollTimerRef = useRef(null);
+
+  const handleCategoryClick = (cat) => {
+    if (manualScrollTimerRef.current) clearTimeout(manualScrollTimerRef.current);
+    isManualScrollRef.current = true;
+
+    if (!cat) {
+      setCatActiva(null);
+      const navEl = document.querySelector(".public-menu-navigation");
+      const top = navEl ? navEl.getBoundingClientRect().top + window.pageYOffset - 12 : 0;
+      window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+      manualScrollTimerRef.current = setTimeout(() => {
+        isManualScrollRef.current = false;
+      }, 750);
+      return;
+    }
+
+    setCatActiva(cat);
+    const targetId = `cat-section-${normalizeText(cat)}`;
+    const el = document.getElementById(targetId);
+    if (el) {
+      const navEl = document.querySelector(".public-menu-navigation");
+      const navHeight = navEl ? navEl.offsetHeight + 14 : 125;
+      const top = el.getBoundingClientRect().top + window.pageYOffset - navHeight;
+      window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+    }
+    manualScrollTimerRef.current = setTimeout(() => {
+      isManualScrollRef.current = false;
+    }, 750);
+  };
 
   const handleShareMenu = async () => {
     const shareTitle = `Menú online de ${comercio?.nombre || "PedidoSimple"}`;
@@ -632,9 +788,62 @@ export default function VistaCliente({
     return ia - ib;
   });
   const categoriasVisibles = cats.filter((cat) => {
-    if (catActiva && cat !== catActiva) return false;
     return menuFiltrado.some((i) => i.cat === cat);
   });
+
+  useEffect(() => {
+    if (typeof window === "undefined" || busquedaNorm || categoriasVisibles.length === 0) return;
+
+    let ticking = false;
+    const handleScroll = () => {
+      if (isManualScrollRef.current) return;
+      if (!ticking) {
+        window.requestAnimationFrame(() => {
+          ticking = false;
+          if (isManualScrollRef.current) return;
+
+          const navEl = document.querySelector(".public-menu-navigation");
+          const navHeight = navEl ? navEl.offsetHeight + 24 : 130;
+
+          const firstSection = document.getElementById(`cat-section-${normalizeText(categoriasVisibles[0])}`);
+          if (firstSection) {
+            const firstRect = firstSection.getBoundingClientRect();
+            if (firstRect.top > navHeight + 70) {
+              setCatActiva((prev) => (prev !== null ? null : prev));
+              return;
+            }
+          }
+
+          let activeCat = null;
+          for (let i = 0; i < categoriasVisibles.length; i += 1) {
+            const cat = categoriasVisibles[i];
+            const el = document.getElementById(`cat-section-${normalizeText(cat)}`);
+            if (!el) continue;
+            const rect = el.getBoundingClientRect();
+            if (rect.top <= navHeight + 40 && rect.bottom > navHeight - 10) {
+              activeCat = cat;
+              break;
+            }
+          }
+
+          const isAtBottom = window.innerHeight + window.pageYOffset >= document.documentElement.scrollHeight - 60;
+          if (isAtBottom && categoriasVisibles.length > 0) {
+            activeCat = categoriasVisibles[categoriasVisibles.length - 1];
+          }
+
+          if (activeCat !== null) {
+            setCatActiva((prev) => (prev !== activeCat ? activeCat : prev));
+          }
+        });
+        ticking = true;
+      }
+    };
+
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", handleScroll);
+    };
+  }, [categoriasVisibles, busquedaNorm]);
   const totalItems = carrito.reduce((a, i) => a + i.qty, 0);
   const carritoTieneSoloRetiro = carrito.some((item) => item?.disponibleParaDelivery === false);
 
@@ -1247,33 +1456,44 @@ export default function VistaCliente({
       if (typeof notify === "function") notify("El comercio no esta tomando pedidos en este momento.", "warning");
       return;
     }
-    const limite = parsePositiveInt(item.maxIngredientes);
-    const minimo = parsePositiveInt(item.minIngredientes);
-    let seleccionados = 0;
-    const inicial = item.ingredientes.reduce((acc, g) => {
-      const obligatorio = g.removable === false;
-      const porDefecto = g.on !== false;
-      if (obligatorio) {
-        acc[g.id] = true;
-        seleccionados += 1;
-        return acc;
+    const grupos = normalizeItemGruposOpciones(item);
+    const inicial = {};
+
+    grupos.forEach((grp) => {
+      let seleccionadosEnGrupo = 0;
+      const limiteGrupo = grp.max;
+      const minimoGrupo = grp.min;
+
+      // 1. Obligatorios
+      (grp.ingredientes || []).forEach((g) => {
+        if (g.removable === false) {
+          inicial[g.id] = true;
+          seleccionadosEnGrupo += 1;
+        }
+      });
+
+      // 2. Por defecto respetando el maximo del grupo
+      (grp.ingredientes || []).forEach((g) => {
+        if (g.removable === false) return;
+        if (g.on !== false && (!limiteGrupo || seleccionadosEnGrupo < limiteGrupo)) {
+          inicial[g.id] = true;
+          seleccionadosEnGrupo += 1;
+        } else {
+          inicial[g.id] = false;
+        }
+      });
+
+      // 3. Minimo del grupo
+      if (minimoGrupo && seleccionadosEnGrupo < minimoGrupo) {
+        for (const g of grp.ingredientes || []) {
+          if (seleccionadosEnGrupo >= minimoGrupo) break;
+          if (inicial[g.id] !== false) continue;
+          inicial[g.id] = true;
+          seleccionadosEnGrupo += 1;
+        }
       }
-      if (porDefecto && (!limite || seleccionados < limite)) {
-        acc[g.id] = true;
-        seleccionados += 1;
-      } else {
-        acc[g.id] = false;
-      }
-      return acc;
-    }, {});
-    if (minimo && seleccionados < minimo) {
-      for (const g of item.ingredientes) {
-        if (seleccionados >= minimo) break;
-        if (inicial[g.id] !== false) continue;
-        inicial[g.id] = true;
-        seleccionados += 1;
-      }
-    }
+    });
+
     const unidades = getItemUnidadesActivas(item);
     setUnidadTemp(unidades[0] || null);
     setIngrTemp(inicial);
@@ -1283,10 +1503,24 @@ export default function VistaCliente({
   }
 
   function agregarAlCarrito(item, ingr) {
-    const ingActivos = item.ingredientes.filter((g) => ingr[g.id] !== false);
+    const grupos = normalizeItemGruposOpciones(item);
+    const todosIngredientes = grupos.flatMap((g) => g.ingredientes || []);
+
+    // Validar minimos por grupo
+    for (const grp of grupos) {
+      if (grp.min) {
+        const selCount = (grp.ingredientes || []).filter((g) => ingr[g.id] !== false).length;
+        if (selCount < grp.min) {
+          if (typeof notify === "function") {
+            notify(`Debes seleccionar al menos ${grp.min} ${grp.min === 1 ? "opción" : "opciones"} en "${grp.nombre}".`, "warning");
+          }
+          return;
+        }
+      }
+    }
+
+    const ingActivos = todosIngredientes.filter((g) => ingr[g.id] !== false);
     const ingQuitados = getIngredientesQuitados(item, ingr);
-    const minimo = parsePositiveInt(item.minIngredientes);
-    if (minimo && ingActivos.length < minimo) return;
     const unidades = getItemUnidadesActivas(item);
     const unidadSel = unidades.length > 0
       ? (unidades.find((u) => Number(u.id) === Number(unidadTemp?.id)) || unidades[0])
@@ -1295,7 +1529,7 @@ export default function VistaCliente({
     const precioBase = getItemPrecioBase(item, unidadSel);
     const precioUnitario = Math.max(0, precioBase + extrasSeleccionados);
     const unidadKey = unidadSel ? `u:${unidadSel.id}` : "u:base";
-    const key = item.id + "_" + unidadKey + "_" + item.ingredientes.map((g) => {
+    const key = item.id + "_" + unidadKey + "_" + todosIngredientes.map((g) => {
       const activo = ingr[g.id] !== false;
       const extra = getIngredienteExtra(g);
       return `${g.id}:${activo ? "on" : "off"}:${extra}`;
@@ -1322,12 +1556,32 @@ export default function VistaCliente({
     setPersonalizando(null);
   }
 
-  const limitePersonalizacion = personalizando && Number.isFinite(Number(personalizando.maxIngredientes)) && Number(personalizando.maxIngredientes) > 0 ? Math.floor(Number(personalizando.maxIngredientes)) : null;
-  const minimoPersonalizacion = personalizando && Number.isFinite(Number(personalizando.minIngredientes)) && Number(personalizando.minIngredientes) > 0 ? Math.floor(Number(personalizando.minIngredientes)) : null;
-  const seleccionadosPersonalizacion = personalizando ? personalizando.ingredientes.reduce((acc, g) => acc + (ingrTemp[g.id] !== false ? 1 : 0), 0) : 0;
+  const itemGruposPersonalizacion = useMemo(() => {
+    if (!personalizando) return [];
+    return normalizeItemGruposOpciones(personalizando);
+  }, [personalizando]);
+
+  const todosIngredientesPersonalizacion = useMemo(() => {
+    return itemGruposPersonalizacion.flatMap((g) => g.ingredientes || []);
+  }, [itemGruposPersonalizacion]);
+
   const extrasPersonalizacion = personalizando
-    ? personalizando.ingredientes.reduce((acc, g) => acc + (ingrTemp[g.id] !== false ? getIngredienteExtra(g) : 0), 0)
+    ? todosIngredientesPersonalizacion.reduce((acc, g) => acc + (ingrTemp[g.id] !== false ? getIngredienteExtra(g) : 0), 0)
     : 0;
+
+  const groupedIngredients = useMemo(() => {
+    if (!personalizando) return [];
+    return itemGruposPersonalizacion.map((grp, idx) => ({
+      id: grp.id || `grp_${idx + 1}`,
+      label: grp.nombre,
+      help: getGrupoHelpText(grp),
+      icon: getGrupoIcon(grp, idx),
+      shortLabel: grp.nombre,
+      min: grp.min,
+      max: grp.max,
+      items: grp.ingredientes || [],
+    }));
+  }, [itemGruposPersonalizacion]);
   const unidadesPersonalizacion = personalizando ? getItemUnidadesActivas(personalizando) : [];
   const personalizandoImageUrl = personalizando ? getVersionedImageSrc(personalizando?.imagen, personalizando?.imagenVersion) : "";
   const showPersonalizandoImage = Boolean(personalizandoImageUrl && !(personalizando?.id != null && itemImageErrorMap[personalizando.id]));
@@ -1493,14 +1747,45 @@ export default function VistaCliente({
     const itemLines = carrito.flatMap((item, index) => {
       const baseLine = `• ${item.qty}x ${item.nombre} — $ ${formatMoney(item.precio * item.qty)}`;
       const details = [];
-      if (item.unidad?.nombre) details.push(`  Variedad: ${item.unidad.nombre}`);
-      const extras = (item.ingredientes || []).map((ingredient) => String(ingredient?.nombre || "").trim()).filter(Boolean);
-      if (extras.length) details.push(`  Incluye: ${extras.join(", ")}`);
+      if (item.unidad?.nombre) details.push(`  • Variedad: ${item.unidad.nombre}`);
+
+      const extrasByGroup = {};
+      const extrasSinGrupo = [];
+      (item.ingredientes || []).forEach((ingredient) => {
+        const nom = String(ingredient?.nombre || "").trim();
+        if (!nom) return;
+        const extraVal = Number(ingredient?.extra || 0);
+        const extraFormatted = extraVal > 0 ? `${nom} (+${formatPrice(extraVal)})` : nom;
+        const grp = String(ingredient?.grupoNombre || "").trim();
+        if (grp) {
+          if (!extrasByGroup[grp]) extrasByGroup[grp] = [];
+          extrasByGroup[grp].push(extraFormatted);
+        } else {
+          extrasSinGrupo.push(extraFormatted);
+        }
+      });
+      const groupEntries = Object.entries(extrasByGroup);
+      if (groupEntries.length > 0) {
+        groupEntries.forEach(([grpName, itemsList]) => {
+          details.push(`  • ${grpName}: ${itemsList.join(", ")}`);
+        });
+        if (extrasSinGrupo.length > 0) {
+          details.push(`  • Otros extras: ${extrasSinGrupo.join(", ")}`);
+        }
+      } else if (extrasSinGrupo.length > 0) {
+        details.push(`  • Incluye: ${extrasSinGrupo.join(", ")}`);
+      }
+
       const removed = (item.ingredientesQuitados || []).map((ingredient) => String(ingredient?.nombre || "").trim()).filter(Boolean);
-      if (removed.length) details.push(`  Sin: ${removed.join(", ")}`);
+      if (removed.length) details.push(`  • Sin: ${removed.join(", ")}`);
       const lines = [baseLine, ...details];
       return index < carrito.length - 1 ? [...lines, "___________"] : lines;
     });
+
+    const sinDescuento = carrito.reduce((a, c) => a + c.precio * c.qty, 0);
+    const ahorroVolumen = sinDescuento - subtotal;
+    const envioCosto = Number(envioSeleccionado?.costo ?? 0);
+
     const lines = [
       `*Nuevo pedido para ${comercio.nombre}*`,
       "",
@@ -1509,13 +1794,22 @@ export default function VistaCliente({
       `*Entrega:* ${envioSeleccionado?.tipo || "Sin especificar"}`,
       ...(clienteForm.direccion ? [`*Dirección:* ${clienteForm.direccion}`] : []),
       "",
-      "*Pedido:*",
+      "*Detalle del pedido:*",
       ...itemLines,
       "",
-      `*Pago:* ${pagoPedido?.metodo || "Sin especificar"}`,
-      ...(pagoEsEfectivo && Number(pagoPedido?.montoCon || 0) > 0 ? [`*Paga con:* ${formatPrice(pagoPedido.montoCon)}`, `*Cambio:* ${formatPrice(pagoPedido.cambio || 0)}`] : []),
-      ...(comentario ? [`*Nota:* ${comentario}`] : []),
-      `*Total:* ${formatPrice(total)}`,
+      `*Subtotal:* ${formatPrice(subtotal)}`,
+      ...(ahorroVolumen > 0 ? [`*Descuento por cantidad:* - ${formatPrice(ahorroVolumen)}`] : []),
+      ...(cuponResumen ? [`*Cupón (${cuponResumen.codigo}):* - ${formatPrice(cuponResumen.descuento)}`] : []),
+      ...(envioSeleccionado ? [`*Envío (${envioSeleccionado.tipo}):* ${envioCosto === 0 ? "Gratis" : formatPrice(envioCosto)}`] : []),
+      ...(pagoEsTransferencia && recargoTransferencia > 0 ? [`*Recargo transferencia (${recargoTransferenciaPorcentaje}%):* + ${formatPrice(recargoTransferencia)}`] : []),
+      `*Total a pagar:* ${formatPrice(total)}`,
+      "",
+      `*Forma de pago:* ${pagoPedido?.metodo || "Sin especificar"}`,
+      ...(pagoEsEfectivo && Number(pagoPedido?.montoCon || 0) > 0 ? [
+        `*Paga con:* ${formatPrice(pagoPedido.montoCon)}`,
+        `*Vuelto:* ${formatPrice(pagoPedido.cambio || 0)}`
+      ] : []),
+      ...(comentario ? ["", `*Nota:* ${comentario}`] : []),
     ];
     return `https://wa.me/${whatsappPedidosNumero}?text=${encodeURIComponent(lines.join("\n"))}`;
   }
@@ -1701,45 +1995,38 @@ export default function VistaCliente({
         </div>}
         {(() => {
           const tieneTamanos = unidadesPersonalizacion.length > 0;
-          const tieneIngredientes = personalizando.ingredientes.length > 0;
-          const tienePasosMultiples = tieneTamanos && tieneIngredientes;
-          const enPasoTamanos = tienePasosMultiples ? customizationStep === 1 : tieneTamanos;
-          const enPasoIngredientes = tienePasosMultiples ? customizationStep === 2 : tieneIngredientes;
+          const activeIngredientGroups = groupedIngredients.filter(grp => grp.items.length > 0);
+          const wizardSteps = [];
+          if (tieneTamanos) {
+            wizardSteps.push({
+              id: "tamanos",
+              type: "tamanos",
+              label: "Tamaño",
+              help: "Elegí la porción o tamaño",
+              icon: "📏",
+            });
+          }
+          activeIngredientGroups.forEach(grp => {
+            wizardSteps.push({
+              id: grp.id,
+              type: "grupo",
+              label: grp.label,
+              help: grp.help,
+              icon: grp.icon,
+              min: grp.min,
+              max: grp.max,
+              items: grp.items,
+            });
+          });
 
-          return <>
-            {tienePasosMultiples && customizationStep === 1 && <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "4px 0 10px", borderBottom: `1px solid ${menuAccentBorder}`, marginBottom: 12 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                <span style={{ fontSize: 11, fontWeight: 900, textTransform: "uppercase", letterSpacing: 0.5, padding: "3px 9px", borderRadius: 99, background: T.btnBg, color: checkoutButtonText }}>Paso 1 de 2</span>
-                <strong style={{ fontSize: 13, color: checkoutText }}>Elegí el tamaño</strong>
-              </div>
-              <span style={{ fontSize: 12, color: checkoutTextSec }}>Siguiente: Ingredientes</span>
-            </div>}
+          const totalWizardSteps = wizardSteps.length;
+          const esModoEtapas = modoPersonalizacion === "etapas" && totalWizardSteps > 1;
+          const currentStepNum = Math.min(Math.max(1, customizationStep || 1), Math.max(1, totalWizardSteps));
+          const currentStep = wizardSteps[currentStepNum - 1] || wizardSteps[0] || null;
 
-            {tienePasosMultiples && customizationStep === 2 && <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "4px 0 10px", borderBottom: `1px solid ${menuAccentBorder}`, marginBottom: 12, flexWrap: "wrap" }}>
-              <button
-                type="button"
-                onClick={() => setCustomizationStep(1)}
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 5,
-                  border: "none",
-                  background: "transparent",
-                  color: T.btnBg,
-                  fontSize: 13,
-                  fontWeight: 800,
-                  cursor: "pointer",
-                  padding: 0,
-                }}
-              >
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
-                <span>{`Cambiar tamaño (${unidadSeleccionadaPersonalizacion?.nombre || ""})`}</span>
-              </button>
-              <span style={{ fontSize: 11, fontWeight: 900, textTransform: "uppercase", letterSpacing: 0.5, padding: "3px 9px", borderRadius: 99, background: checkoutSelectedBg, color: T.btnBg, border: `1px solid ${menuAccentBorder}` }}>Paso 2 de 2</span>
-            </div>}
-
-            {enPasoTamanos && <section className="public-menu-product-dialog__section" style={{ borderTop: tienePasosMultiples ? "none" : undefined, paddingTop: tienePasosMultiples ? 0 : undefined }}>
-              {!tienePasosMultiples && <div className="public-menu-product-dialog__section-title" style={{ color: checkoutTextSec }}>Elegí el tamaño</div>}
+          const renderTamanosSection = () => (
+            <section className="public-menu-product-dialog__section" style={{ borderTop: "none", paddingTop: 0 }}>
+              <div className="public-menu-product-dialog__section-title" style={{ color: checkoutTextSec }}>Elegí el tamaño</div>
               <div className="public-menu-product-dialog__options">
                 {unidadesPersonalizacion.map((u) => {
                   const activo = Number(unidadSeleccionadaPersonalizacion?.id) === Number(u.id);
@@ -1759,75 +2046,421 @@ export default function VistaCliente({
                   </button>;
                 })}
               </div>
-            </section>}
+            </section>
+          );
 
-            {enPasoIngredientes && <section className="public-menu-product-dialog__section" style={{ borderTop: tienePasosMultiples ? "none" : undefined, paddingTop: tienePasosMultiples ? 0 : undefined }}>
-              <div className="public-menu-product-dialog__section-heading"><div><div className="public-menu-product-dialog__section-title" style={{ color: checkoutTextSec }}>Personalizá tu pedido</div><div className="public-menu-product-dialog__section-help" style={{ color: checkoutTextSec }}>{minimoPersonalizacion ? `Mínimo ${minimoPersonalizacion}` : "Elegí los ingredientes que querés"}{limitePersonalizacion ? ` · Máximo ${limitePersonalizacion} (${seleccionadosPersonalizacion}/${limitePersonalizacion})` : ""}</div></div></div>
-              {personalizando.ingredientes.map((g, i, arr) => {
-                const seleccionado = ingrTemp[g.id] !== false;
-                const limiteAlcanzado = limitePersonalizacion && seleccionadosPersonalizacion >= limitePersonalizacion;
-                const bloqueadoPorLimite = g.removable !== false && !seleccionado && limiteAlcanzado;
-                return <div key={g.id} className="public-menu-product-dialog__ingredient">
-                  <div className="public-menu-product-dialog__ingredient-row">
-                    <Checkbox
-                      checked={seleccionado}
-                      onChange={() => {
-                        if (g.removable === false) return;
-                        setIngrTemp((prev) => {
-                          const estabaSeleccionado = prev[g.id] !== false;
-                          if (estabaSeleccionado) return { ...prev, [g.id]: false };
-                          const seleccionadosPrev = personalizando.ingredientes.reduce((acc, x) => acc + (prev[x.id] !== false ? 1 : 0), 0);
-                          if (limitePersonalizacion && seleccionadosPrev >= limitePersonalizacion) return prev;
-                          return { ...prev, [g.id]: true };
-                        });
-                      }}
-                      label={g.nombre}
-                      muted={!seleccionado}
-                      disabled={g.removable === false || bloqueadoPorLimite}
-                      accentColor={T.btnBg}
-                      checkColor={checkoutButtonText}
-                      labelColor={checkoutText}
-                      mutedColor={checkoutTextSec}
-                      borderColor={menuAccentBorder}
-                    />
-                    {getIngredienteExtra(g) > 0 && <Chip c="blue" small>+ {formatPrice(getIngredienteExtra(g))}</Chip>}
-                    {g.removable === false && <Chip c="amber" small>obligatorio</Chip>}
+          const renderGroupBadge = (grp, seleccionados, quitados, esBase) => {
+            const min = grp.min;
+            const max = grp.max;
+
+            if (min && max && min === max) {
+              const completo = seleccionados === min;
+              return (
+                <span
+                  className="pm-custom-group__badge"
+                  style={{
+                    background: completo ? "#E6F8F1" : seleccionados > min ? "#FEF2F2" : checkoutSelectedBg,
+                    color: completo ? "#0E7A5F" : seleccionados > min ? "#DC2626" : checkoutTextSec,
+                    border: completo ? "1px solid #BCE8D6" : seleccionados > min ? "1px solid #FECACA" : `1px solid ${menuAccentBorder}`,
+                    fontWeight: 750,
+                  }}
+                >
+                  {seleccionados} / {min}
+                </span>
+              );
+            }
+
+            if (max) {
+              const llegoAlMax = seleccionados >= max;
+              return (
+                <span
+                  className="pm-custom-group__badge"
+                  style={{
+                    background: llegoAlMax ? checkoutSelectedBg : seleccionados > 0 ? T.btnBg : checkoutSelectedBg,
+                    color: llegoAlMax ? checkoutText : seleccionados > 0 ? checkoutButtonText : checkoutTextSec,
+                    border: `1px solid ${menuAccentBorder}`,
+                    fontWeight: 700,
+                  }}
+                >
+                  {seleccionados} / {max}
+                </span>
+              );
+            }
+
+            if (min) {
+              const cumplido = seleccionados >= min;
+              return (
+                <span
+                  className="pm-custom-group__badge"
+                  style={{
+                    background: cumplido ? "#E6F8F1" : checkoutSelectedBg,
+                    color: cumplido ? "#0E7A5F" : checkoutTextSec,
+                    border: cumplido ? "1px solid #BCE8D6" : `1px solid ${menuAccentBorder}`,
+                    fontWeight: 700,
+                  }}
+                >
+                  {seleccionados} (mín. {min})
+                </span>
+              );
+            }
+
+            if (esBase) {
+              if (quitados > 0) {
+                return (
+                  <span
+                    className="pm-custom-group__badge"
+                    style={{
+                      background: "rgba(239, 68, 68, 0.12)",
+                      color: "#DC2626",
+                      border: "1px solid rgba(239, 68, 68, 0.3)",
+                    }}
+                  >
+                    -{quitados} {quitados === 1 ? "retirado" : "retirados"}
+                  </span>
+                );
+              }
+              return (
+                <span
+                  className="pm-custom-group__badge"
+                  style={{
+                    background: checkoutSelectedBg,
+                    color: checkoutTextSec,
+                    border: `1px solid ${menuAccentBorder}`,
+                  }}
+                >
+                  Completo
+                </span>
+              );
+            }
+
+            return (
+              <span
+                className="pm-custom-group__badge"
+                style={{
+                  background: seleccionados > 0 ? T.btnBg : checkoutSelectedBg,
+                  color: seleccionados > 0 ? checkoutButtonText : checkoutTextSec,
+                  border: seleccionados > 0 ? "none" : `1px solid ${menuAccentBorder}`,
+                }}
+              >
+                {seleccionados} {seleccionados === 1 ? "elegido" : "elegidos"}
+              </span>
+            );
+          };
+
+          const renderCustomGroup = (grp) => {
+            const total = grp.items.length;
+            const seleccionados = grp.items.filter((g) => ingrTemp[g.id] !== false).length;
+            const quitados = grp.items.filter((g) => g.removable !== false && ingrTemp[g.id] === false).length;
+            const esBase = grp.id === "base" || (grp.id === "grp_1" && grp.items.every(g => Number(g.extra || 0) === 0));
+
+            return (
+              <div
+                key={grp.id}
+                className="pm-custom-group"
+                style={{
+                  background: checkoutSoftBg,
+                  borderColor: menuAccentBorder,
+                }}
+              >
+                <div
+                  className="pm-custom-group__header"
+                  style={{
+                    borderColor: menuAccentBorder,
+                  }}
+                >
+                  <div className="pm-custom-group__header-left">
+                    <span className="pm-custom-group__icon" style={{ background: checkoutSelectedBg }}>
+                      {grp.icon}
+                    </span>
+                    <div>
+                      <h4 className="pm-custom-group__title" style={{ color: checkoutText }}>
+                        {grp.label}
+                      </h4>
+                      <p className="pm-custom-group__help" style={{ color: checkoutTextSec }}>
+                        {grp.help}
+                      </p>
+                    </div>
                   </div>
-                  {i < arr.length - 1 && <div className="public-menu-product-dialog__divider" style={{ background: menuAccentBorder }} />}
-                </div>;
-              })}
-            </section>}
+
+                  <div>
+                    {renderGroupBadge(grp, seleccionados, quitados, esBase)}
+                  </div>
+                </div>
+
+                <div className="pm-custom-group__items">
+                  {grp.items.map((g) => {
+                    const seleccionado = ingrTemp[g.id] !== false;
+                    const limiteAlcanzado = grp.max && seleccionados >= grp.max;
+                    const bloqueadoPorLimite = g.removable !== false && !seleccionado && limiteAlcanzado;
+                    const extra = getIngredienteExtra(g);
+
+                    return (
+                      <div
+                        key={g.id}
+                        className={`pm-custom-row${seleccionado ? " is-selected" : ""}${!seleccionado && esBase ? " is-removed" : ""}`}
+                        style={{
+                          borderColor: menuAccentBorder,
+                          background: seleccionado && !esBase ? checkoutSelectedBg : "transparent",
+                        }}
+                      >
+                        <div className="pm-custom-row__left">
+                          <Checkbox
+                            checked={seleccionado}
+                            onChange={() => {
+                              if (g.removable === false) return;
+                              setIngrTemp((prev) => {
+                                const estabaSeleccionado = prev[g.id] !== false;
+                                if (estabaSeleccionado) return { ...prev, [g.id]: false };
+                                const seleccionadosPrev = grp.items.reduce((acc, x) => acc + (prev[x.id] !== false ? 1 : 0), 0);
+                                if (grp.max && seleccionadosPrev >= grp.max) return prev;
+                                return { ...prev, [g.id]: true };
+                              });
+                            }}
+                            label={g.nombre}
+                            muted={!seleccionado}
+                            disabled={g.removable === false || bloqueadoPorLimite}
+                            accentColor={T.btnBg}
+                            checkColor={checkoutButtonText}
+                            labelColor={!seleccionado && esBase ? checkoutTextSec : checkoutText}
+                            mutedColor={checkoutTextSec}
+                            borderColor={menuAccentBorder}
+                          />
+                          {!seleccionado && esBase && (
+                            <span style={{ fontSize: 11, fontWeight: 700, color: "#DC2626", marginLeft: 4 }}>
+                              (Sin {g.nombre})
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="pm-custom-row__right">
+                          {extra > 0 && (
+                            <span
+                              className="pm-custom-row__price-pill"
+                              style={{
+                                background: seleccionado ? T.btnBg : "rgba(37, 99, 235, 0.1)",
+                                color: seleccionado ? checkoutButtonText : (checkoutText || "#2563EB"),
+                                border: `1px solid ${seleccionado ? T.btnBg : "rgba(37, 99, 235, 0.25)"}`,
+                              }}
+                            >
+                              + {formatPrice(extra)}
+                            </span>
+                          )}
+                          {g.removable === false && (
+                            <Chip c="amber" small>obligatorio</Chip>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          };
+
+          const grupoInvalido = activeIngredientGroups.find((grp) => {
+            if (!grp.min) return false;
+            const count = (grp.items || []).filter((g) => ingrTemp[g.id] !== false).length;
+            return count < grp.min;
+          });
+
+          const currentStepSeleccionados = currentStep?.type === "grupo"
+            ? (currentStep.items || []).filter((g) => ingrTemp[g.id] !== false).length
+            : 0;
+          const currentStepMinFaltante = currentStep?.type === "grupo" && currentStep.min && currentStepSeleccionados < currentStep.min
+            ? (currentStep.min - currentStepSeleccionados)
+            : 0;
+
+          return <>
+            {esModoEtapas && (
+              <div className="pm-wizard-stepper" style={{ borderBottom: `1px solid ${menuAccentBorder}` }}>
+                {wizardSteps.map((st, idx) => {
+                  const stepNum = idx + 1;
+                  const isActive = stepNum === currentStepNum;
+                  const isCompleted = stepNum < currentStepNum;
+                  return (
+                    <button
+                      key={st.id}
+                      type="button"
+                      className={`pm-wizard-step${isActive ? " is-active" : ""}${isCompleted ? " is-completed" : ""}`}
+                      onClick={() => setCustomizationStep(stepNum)}
+                      style={{
+                        borderColor: isActive ? T.btnBg : isCompleted ? menuAccentBorder : "transparent",
+                        background: isActive ? checkoutSelectedBg : "transparent",
+                        color: isActive ? checkoutText : checkoutTextSec,
+                      }}
+                      title={`Ir a ${st.label}`}
+                    >
+                      <span
+                        className="pm-wizard-step__badge"
+                        style={{
+                          background: isActive ? T.btnBg : isCompleted ? "rgba(16, 185, 129, 0.15)" : checkoutSoftBg,
+                          color: isActive ? checkoutButtonText : isCompleted ? "#059669" : checkoutTextSec,
+                          borderColor: isCompleted ? "rgba(16, 185, 129, 0.3)" : menuAccentBorder,
+                        }}
+                      >
+                        {isCompleted ? "✓" : st.icon || stepNum}
+                      </span>
+                      <span className="pm-wizard-step__label" style={{ fontWeight: isActive ? 800 : 600 }}>
+                        {st.label}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {esModoEtapas ? (
+              <div style={{ padding: "8px 0" }}>
+                {currentStep?.type === "tamanos" ? (
+                  renderTamanosSection()
+                ) : currentStep?.type === "grupo" ? (
+                  <div className="public-menu-customization">
+                    {renderCustomGroup(currentStep)}
+                  </div>
+                ) : null}
+              </div>
+            ) : (
+              <>
+                {tieneTamanos && renderTamanosSection()}
+                {activeIngredientGroups.length > 0 && (
+                  <section className="public-menu-product-dialog__section" style={{ borderTop: tieneTamanos ? undefined : "none", paddingTop: tieneTamanos ? undefined : 0 }}>
+                    <div className="public-menu-product-dialog__section-heading">
+                      <div>
+                        <div className="public-menu-product-dialog__section-title" style={{ color: checkoutTextSec }}>Personalizá tu pedido</div>
+                        <div className="public-menu-product-dialog__section-help" style={{ color: checkoutTextSec }}>
+                          Elegí o retirá ingredientes y opciones a tu gusto
+                        </div>
+                      </div>
+                    </div>
+                    <div className="public-menu-customization">
+                      {groupedIngredients.map(grp => renderCustomGroup(grp))}
+                    </div>
+                  </section>
+                )}
+              </>
+            )}
           </>;
         })()}
         </div>
         {(() => {
           const tieneTamanos = unidadesPersonalizacion.length > 0;
-          const tieneIngredientes = personalizando.ingredientes.length > 0;
-          const tienePasosMultiples = tieneTamanos && tieneIngredientes;
+          const activeIngredientGroups = groupedIngredients.filter(grp => grp.items.length > 0);
+          const totalWizardSteps = (tieneTamanos ? 1 : 0) + activeIngredientGroups.length;
+          const esModoEtapas = modoPersonalizacion === "etapas" && totalWizardSteps > 1;
+          const currentStepNum = Math.min(Math.max(1, customizationStep || 1), Math.max(1, totalWizardSteps));
+          const currentStep = (tieneTamanos && currentStepNum === 1)
+            ? { type: "tamanos" }
+            : activeIngredientGroups[currentStepNum - (tieneTamanos ? 2 : 1)] || null;
+          const isFirstStep = currentStepNum === 1;
+          const isLastStep = currentStepNum === totalWizardSteps;
 
-          if (tienePasosMultiples && customizationStep === 1) {
-            return <div className="public-menu-product-dialog__footer" style={{ background: T.bgCard, borderTop: checkoutPanelBorder }}>
-              <div className="public-menu-product-dialog__footer-row">
-                <div style={{ flex: 1 }}>
-                  <CheckoutPrimaryButton surface="card" onClick={() => setCustomizationStep(2)}>
-                    {`Siguiente: Personalizar (${formatPrice(precioPersonalizacion)}) →`}
-                  </CheckoutPrimaryButton>
+          const grupoInvalido = activeIngredientGroups.find((grp) => {
+            if (!grp.min) return false;
+            const count = (grp.items || []).filter((g) => ingrTemp[g.id] !== false).length;
+            return count < grp.min;
+          });
+
+          const currentStepSeleccionados = currentStep?.items
+            ? currentStep.items.filter((g) => ingrTemp[g.id] !== false).length
+            : 0;
+          const currentStepMinFaltante = currentStep?.min && currentStepSeleccionados < currentStep.min
+            ? (currentStep.min - currentStepSeleccionados)
+            : 0;
+
+          if (esModoEtapas) {
+            return (
+              <div className="public-menu-product-dialog__footer" style={{ background: T.bgCard, borderTop: checkoutPanelBorder }}>
+                {currentStepMinFaltante > 0 && !isLastStep && (
+                  <div style={{ fontSize: 12, color: "var(--color-text-danger)", marginBottom: 8, fontWeight: 700 }}>
+                    Debes seleccionar al menos {currentStep.min} {currentStep.min === 1 ? "opción" : "opciones"} en "{currentStep.label}" ({currentStepSeleccionados}/{currentStep.min}).
+                  </div>
+                )}
+                {isLastStep && grupoInvalido && (
+                  <div style={{ fontSize: 12, color: "var(--color-text-danger)", marginBottom: 8, fontWeight: 700 }}>
+                    Debes seleccionar al menos {grupoInvalido.min} {grupoInvalido.min === 1 ? "opción" : "opciones"} en "{grupoInvalido.label}".
+                  </div>
+                )}
+                <div className="pm-wizard-footer-row">
+                  {!isFirstStep && (
+                    <button
+                      type="button"
+                      className="pm-wizard-nav-btn pm-wizard-nav-btn--prev"
+                      onClick={() => setCustomizationStep(s => Math.max(1, s - 1))}
+                      style={{ border: checkoutPanelBorder, color: checkoutText, background: checkoutSoftBg }}
+                    >
+                      ← Volver
+                    </button>
+                  )}
+                  {!isLastStep ? (
+                    <button
+                      type="button"
+                      className="pm-wizard-nav-btn pm-wizard-nav-btn--next"
+                      disabled={currentStepMinFaltante > 0}
+                      onClick={() => setCustomizationStep(s => Math.min(totalWizardSteps, s + 1))}
+                      style={{
+                        background: currentStepMinFaltante > 0 ? checkoutSoftBg : T.btnBg,
+                        color: currentStepMinFaltante > 0 ? checkoutTextSec : checkoutButtonText,
+                        cursor: currentStepMinFaltante > 0 ? "not-allowed" : "pointer",
+                        opacity: currentStepMinFaltante > 0 ? 0.6 : 1,
+                      }}
+                    >
+                      Siguiente etapa →
+                    </button>
+                  ) : (
+                    <div style={{ display: "flex", gap: 10, alignItems: "center", flex: 1 }}>
+                      <div className="public-menu-product-dialog__quantity" style={{ border: checkoutPanelBorder, background: checkoutSoftBg }}>
+                        <button onClick={() => setQtyTemp((q) => Math.max(1, q - 1))} style={{ width: 38, height: 44, background: "transparent", border: "none", cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center", color: checkoutText }}>-</button>
+                        <span style={{ minWidth: 32, textAlign: "center", fontWeight: 800, fontSize: 15, color: checkoutText }}>{qtyTemp}</span>
+                        <button onClick={() => setQtyTemp((q) => q + 1)} style={{ width: 38, height: 44, background: "transparent", border: "none", cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center", color: checkoutText }}>+</button>
+                      </div>
+                      <div style={{ flex: 1 }}>
+                        <CheckoutPrimaryButton surface="card" disabled={Boolean(grupoInvalido)} onClick={() => agregarAlCarrito(personalizando, ingrTemp)}>
+                          {textoBotonAgregarPersonalizacion}
+                        </CheckoutPrimaryButton>
+                      </div>
+                    </div>
+                  )}
                 </div>
+                {!isLastStep && !grupoInvalido && (
+                  <div className="pm-wizard-footer-sub">
+                    <span style={{ fontSize: 12.5, color: checkoutTextSec }}>
+                      Total acumulado: <strong style={{ color: checkoutText }}>{formatPrice(precioPersonalizacion)}</strong>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => agregarAlCarrito(personalizando, ingrTemp)}
+                      style={{
+                        border: "none",
+                        background: "transparent",
+                        color: T.btnBg,
+                        fontSize: 12.5,
+                        fontWeight: 750,
+                        cursor: "pointer",
+                        padding: "2px 6px",
+                        textDecoration: "underline",
+                      }}
+                    >
+                      Listo, agregar ya ({formatPrice(precioPersonalizacion)})
+                    </button>
+                  </div>
+                )}
               </div>
-            </div>;
+            );
           }
 
-          return <div className="public-menu-product-dialog__footer" style={{ background: T.bgCard, borderTop: checkoutPanelBorder }}>
-            {minimoPersonalizacion && seleccionadosPersonalizacion < minimoPersonalizacion && <div style={{ fontSize: 12, color: "var(--color-text-danger)", marginBottom: 8 }}>Debes seleccionar al menos {minimoPersonalizacion} ingredientes.</div>}
-            <div className="public-menu-product-dialog__footer-row">
-              <div className="public-menu-product-dialog__quantity" style={{ border: checkoutPanelBorder, background: checkoutSoftBg }}>
-                <button onClick={() => setQtyTemp((q) => Math.max(1, q - 1))} style={{ width: 40, height: 44, background: "transparent", border: "none", cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center", color: checkoutText }}>-</button>
-                <span style={{ minWidth: 34, textAlign: "center", fontWeight: 800, fontSize: 15, color: checkoutText }}>{qtyTemp}</span>
-                <button onClick={() => setQtyTemp((q) => q + 1)} style={{ width: 40, height: 44, background: "transparent", border: "none", cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center", color: checkoutText }}>+</button>
+          return (
+            <div className="public-menu-product-dialog__footer" style={{ background: T.bgCard, borderTop: checkoutPanelBorder }}>
+              {grupoInvalido && <div style={{ fontSize: 12, color: "var(--color-text-danger)", marginBottom: 8, fontWeight: 700 }}>Debes seleccionar al menos {grupoInvalido.min} {grupoInvalido.min === 1 ? "opción" : "opciones"} en "{grupoInvalido.label}".</div>}
+              <div className="public-menu-product-dialog__footer-row">
+                <div className="public-menu-product-dialog__quantity" style={{ border: checkoutPanelBorder, background: checkoutSoftBg }}>
+                  <button onClick={() => setQtyTemp((q) => Math.max(1, q - 1))} style={{ width: 40, height: 44, background: "transparent", border: "none", cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center", color: checkoutText }}>-</button>
+                  <span style={{ minWidth: 34, textAlign: "center", fontWeight: 800, fontSize: 15, color: checkoutText }}>{qtyTemp}</span>
+                  <button onClick={() => setQtyTemp((q) => q + 1)} style={{ width: 40, height: 44, background: "transparent", border: "none", cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center", color: checkoutText }}>+</button>
+                </div>
+                <div style={{ flex: 1 }}><CheckoutPrimaryButton surface="card" disabled={Boolean(grupoInvalido)} onClick={() => agregarAlCarrito(personalizando, ingrTemp)}>{textoBotonAgregarPersonalizacion}</CheckoutPrimaryButton></div>
               </div>
-              <div style={{ flex: 1 }}><CheckoutPrimaryButton surface="card" disabled={Boolean(minimoPersonalizacion && seleccionadosPersonalizacion < minimoPersonalizacion)} onClick={() => agregarAlCarrito(personalizando, personalizando.ingredientes.length > 0 ? ingrTemp : personalizando.ingredientes.reduce((a, g) => ({ ...a, [g.id]: true }), {}))}>{textoBotonAgregarPersonalizacion}</CheckoutPrimaryButton></div>
             </div>
-          </div>;
+          );
         })()}
       </div>
     </div>}
@@ -1989,10 +2622,10 @@ export default function VistaCliente({
         </div>
       <div className="public-menu-categories-wrap">
         <div className="public-menu-categories" ref={catsScrollRef} onScroll={(e) => { const el = e.currentTarget; setShowCatsFade(el.scrollLeft + el.clientWidth < el.scrollWidth - 4); }}>
-          <button className={`public-menu-category${!catActiva ? " is-active" : ""}`} data-cat-todo onClick={() => setCatActiva(null)} style={{ background: !catActiva ? T.pillActiveBg : checkoutPageSoftBg, color: !catActiva ? menuActiveControlText : checkoutPageText, borderColor: menuAccentBorder }}>Todo</button>
+          <button className={`public-menu-category${!catActiva ? " is-active" : ""}`} data-cat-todo onClick={() => handleCategoryClick(null)} style={{ background: !catActiva ? T.pillActiveBg : checkoutPageSoftBg, color: !catActiva ? menuActiveControlText : checkoutPageText, borderColor: menuAccentBorder }}>Todo</button>
           {cats.map((cat) => {
             const active = catActiva === cat;
-            return <button className={`public-menu-category${active ? " is-active" : ""}`} key={cat} data-cat={cat} onClick={() => setCatActiva(active ? null : cat)} style={{ background: active ? T.pillActiveBg : checkoutPageSoftBg, color: active ? menuActiveControlText : checkoutPageText, borderColor: menuAccentBorder }}>{cat}</button>;
+            return <button className={`public-menu-category${active ? " is-active" : ""}`} key={cat} data-cat={cat} onClick={() => handleCategoryClick(cat)} style={{ background: active ? T.pillActiveBg : checkoutPageSoftBg, color: active ? menuActiveControlText : checkoutPageText, borderColor: menuAccentBorder }}>{cat}</button>;
           })}
         </div>
         {showCatsFade && <div className="public-menu-categories-fade" style={{ background: `linear-gradient(to right, transparent, ${T.bg})` }} />}
@@ -2001,7 +2634,7 @@ export default function VistaCliente({
     {menuActivos.length === 0 && !busqueda && <div style={{ ...checkoutCardBase, padding: "16px 18px", marginBottom: 16, fontSize: 14, color: checkoutTextSec }}>
       No hay productos disponibles en este momento.
     </div>}
-    {!catActiva && !busquedaNorm && menuDelDiaItems.length > 0 && <section className="public-menu-section">
+    {!busquedaNorm && menuDelDiaItems.length > 0 && <section className="public-menu-section">
       <div className="public-menu-section__heading is-featured" style={{ color: isDark ? "#BFDBFE" : "#1E3A8A", background: isDark ? "rgba(96,165,250,0.16)" : "#EFF6FF", borderColor: isDark ? "rgba(96,165,250,0.34)" : "#BFDBFE" }}>
         <span aria-hidden="true">★</span><div><strong>Menú del día</strong><small>Una selección especial para hoy</small></div>
       </div>
@@ -2035,8 +2668,7 @@ export default function VistaCliente({
       </div>
     </section>}
     {menuActivos.length > 0 && menuFiltrado.length === 0 && <div style={{ ...checkoutCardBase, padding: "14px 16px", marginBottom: 16, fontSize: 13, color: checkoutTextSec }}>No encontramos productos para esa busqueda.</div>}
-    {menuFiltrado.length > 0 && categoriasVisibles.length === 0 && catActiva && <div style={{ ...checkoutCardBase, padding: "14px 16px", marginBottom: 16, fontSize: 13, color: checkoutTextSec }}>No hay productos en {catActiva} para esa busqueda.</div>}
-    {categoriasVisibles.map((cat) => { const esPromo = isPromocat(cat); return <section className="public-menu-section" key={cat}>
+    {categoriasVisibles.map((cat) => { const esPromo = isPromocat(cat); return <section className="public-menu-section" key={cat} id={`cat-section-${normalizeText(cat)}`} data-category={cat}>
       {esPromo
         ? <div className="public-menu-section__heading is-promo" style={{ background: GRADIENTS.firePromo }}>
             <span aria-hidden="true">%</span><div><strong>{cat}</strong><small>Promociones por tiempo limitado</small></div>
@@ -2404,6 +3036,7 @@ export default function VistaCliente({
             ingredientes: c.ingredientes.map((g) => ({
               ...(g?.id != null ? { id: g.id } : {}),
               nombre: String(g?.nombre || "").trim(),
+              ...(g?.grupoNombre ? { grupoNombre: g.grupoNombre } : {}),
               ...(Number(g?.extra || 0) > 0 ? { extra: Number(g.extra) } : {}),
             })).filter((g) => g.nombre),
             ingredientesQuitados: Array.isArray(c.ingredientesQuitados)
@@ -2411,6 +3044,7 @@ export default function VistaCliente({
                 .map((g, idx) => ({
                   id: g?.id ?? idx + 1,
                   nombre: String(g?.nombre || "").trim(),
+                  ...(g?.grupoNombre ? { grupoNombre: g.grupoNombre } : {}),
                 }))
                 .filter((g) => g.nombre)
               : [],
