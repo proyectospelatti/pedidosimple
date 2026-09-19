@@ -2599,6 +2599,326 @@ function QuickStateButton({ active, activeLabel, inactiveLabel, onClick, activeT
   </button>;
 }
 
+function FastInput({
+  value,
+  onCommit,
+  disabled,
+  placeholder,
+  style,
+  title,
+  debounceMs = 350,
+  ...rest
+}) {
+  const [localVal, setLocalVal] = useState(value ?? "");
+  const localValRef = useRef(localVal);
+  localValRef.current = localVal;
+  const timerRef = useRef(null);
+
+  useEffect(() => {
+    setLocalVal(value ?? "");
+  }, [value]);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, []);
+
+  const triggerCommit = (val) => {
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    if (val !== value) {
+      onCommit?.(val);
+    }
+  };
+
+  const handleChange = (e) => {
+    const next = e.target.value;
+    setLocalVal(next);
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(() => {
+      triggerCommit(next);
+    }, debounceMs);
+  };
+
+  const handleBlur = () => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    triggerCommit(localValRef.current);
+  };
+
+  const handleKeyDown = (e) => {
+    if (e.key === "Enter") {
+      e.currentTarget.blur();
+    }
+    rest.onKeyDown?.(e);
+  };
+
+  return (
+    <input
+      {...rest}
+      value={localVal}
+      disabled={disabled}
+      onChange={handleChange}
+      onBlur={handleBlur}
+      onKeyDown={handleKeyDown}
+      placeholder={placeholder}
+      style={style}
+      title={title}
+    />
+  );
+}
+
+function FastNumberInput({
+  value,
+  onCommit,
+  disabled,
+  placeholder,
+  style,
+  title,
+  min = 0,
+  step = 1,
+  debounceMs = 350,
+  ...rest
+}) {
+  const [localVal, setLocalVal] = useState(value == null ? "" : String(value));
+  const localValRef = useRef(localVal);
+  localValRef.current = localVal;
+  const timerRef = useRef(null);
+
+  useEffect(() => {
+    setLocalVal(value == null ? "" : String(value));
+  }, [value]);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, []);
+
+  const triggerCommit = (rawStr) => {
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    const trimmed = String(rawStr ?? "").trim();
+    const parsed = trimmed === "" ? null : Math.max(0, parseInt(trimmed, 10));
+    const finalVal = Number.isNaN(parsed) ? null : parsed;
+    if (finalVal !== value) {
+      onCommit?.(finalVal);
+    }
+  };
+
+  const handleChange = (e) => {
+    const next = e.target.value;
+    setLocalVal(next);
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(() => {
+      triggerCommit(next);
+    }, debounceMs);
+  };
+
+  const handleBlur = () => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    triggerCommit(localValRef.current);
+  };
+
+  const handleKeyDown = (e) => {
+    if (e.key === "Enter") {
+      e.currentTarget.blur();
+    }
+    rest.onKeyDown?.(e);
+  };
+
+  return (
+    <input
+      {...rest}
+      type="number"
+      min={min}
+      step={step}
+      value={localVal}
+      disabled={disabled}
+      onChange={handleChange}
+      onBlur={handleBlur}
+      onKeyDown={handleKeyDown}
+      placeholder={placeholder}
+      style={style}
+      title={title}
+    />
+  );
+}
+
+function EditIngredienteRow({ g, onSave, onCancel, isMobile }) {
+  const [nombre, setNombre] = useState(g.nombre || "");
+  const [extra, setExtra] = useState(g.extra ?? 0);
+  const [removable, setRemovable] = useState(g.removable !== false);
+  const [on, setOn] = useState(g.on !== false);
+
+  const handleSave = () => {
+    const trimmed = nombre.trim();
+    if (!trimmed) return;
+    onSave({
+      nombre: trimmed,
+      extra,
+      removable,
+      on: removable ? on : true,
+    });
+  };
+
+  return (
+    <div style={{ display: "grid", gap: 8, padding: "8px 0" }}>
+      <div style={{ display: "flex", gap: 8, flexWrap: isMobile ? "wrap" : "nowrap" }}>
+        <input
+          value={nombre}
+          onChange={e => setNombre(e.target.value)}
+          onKeyDown={e => { if (e.key === "Enter") handleSave(); if (e.key === "Escape") onCancel(); }}
+          style={{ flex: "1 1 180px", fontSize: 13 }}
+          autoFocus
+        />
+        <input
+          type="number"
+          min="0"
+          step="1"
+          value={extra}
+          onChange={e => setExtra(e.target.value)}
+          onKeyDown={e => { if (e.key === "Enter") handleSave(); if (e.key === "Escape") onCancel(); }}
+          placeholder="Precio extra ($)"
+          style={{ width: isMobile ? "100%" : 110, fontSize: 13 }}
+        />
+      </div>
+      <div style={{ display: "grid", gap: 6 }}>
+        <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", userSelect: "none" }}>
+          <div
+            onClick={() => setRemovable(v => {
+              const next = !v;
+              if (!next) setOn(true);
+              return next;
+            })}
+            style={{ width: 18, height: 18, borderRadius: 5, border: `1.5px solid ${!removable ? "#1D9E75" : "var(--color-border-secondary)"}`, background: !removable ? "#1D9E75" : "transparent", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, transition: "all .15s" }}
+          >
+            {!removable && <svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>}
+          </div>
+          <span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Ingrediente obligatorio</span>
+        </label>
+        <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: !removable ? "default" : "pointer", userSelect: "none", opacity: !removable ? 0.6 : 1 }}>
+          <div
+            onClick={!removable ? undefined : () => setOn(v => !v)}
+            style={{ width: 18, height: 18, borderRadius: 5, border: `1.5px solid ${on ? "#1D9E75" : "var(--color-border-secondary)"}`, background: on ? "#1D9E75" : "transparent", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, transition: "all .15s" }}
+          >
+            {on && <svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>}
+          </div>
+          <span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Seleccionado por defecto</span>
+        </label>
+      </div>
+      <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        <Btn small primary onClick={handleSave}>Guardar</Btn>
+        <Btn ghost small onClick={onCancel}>Cancelar</Btn>
+      </div>
+    </div>
+  );
+}
+
+function AddIngredienteRow({ item, grupo, onAdd, menuEditMode, isMobile, notify }) {
+  const [nombre, setNombre] = useState("");
+  const [extra, setExtra] = useState("");
+  const [removable, setRemovable] = useState(true);
+  const [on, setOn] = useState(true);
+
+  const handleAdd = () => {
+    if (!menuEditMode) {
+      notify?.("Activá el modo edición para realizar cambios", "warning");
+      return;
+    }
+    const trimmed = nombre.trim();
+    if (!trimmed) return;
+    onAdd(item, grupo.id, {
+      nombre: trimmed,
+      extra,
+      removable,
+      on,
+    });
+    setNombre("");
+    setExtra("");
+    setRemovable(true);
+    setOn(true);
+  };
+
+  return (
+    <div style={{ marginTop: 6, borderTop: "0.5px solid var(--color-border-tertiary)", paddingTop: 8, display: "grid", gap: 8 }}>
+      <div style={{ display: "flex", gap: 8, flexWrap: isMobile ? "wrap" : "nowrap" }}>
+        <input
+          value={nombre}
+          onChange={e => setNombre(e.target.value)}
+          onKeyDown={e => { if (e.key === "Enter") handleAdd(); }}
+          placeholder={`Nueva opción para ${grupo.nombre}...`}
+          style={{ flex: "1 1 180px", fontSize: 13 }}
+        />
+        <input
+          type="number"
+          min="0"
+          step="1"
+          value={extra}
+          onChange={e => setExtra(e.target.value)}
+          onKeyDown={e => { if (e.key === "Enter") handleAdd(); }}
+          placeholder="Extra $"
+          style={{ width: isMobile ? "100%" : 95, fontSize: 13 }}
+        />
+        <Btn small onClick={handleAdd}>Agregar</Btn>
+      </div>
+      <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
+        <label style={{ display: "flex", alignItems: "center", gap: 7, cursor: "pointer", userSelect: "none" }}>
+          <div
+            onClick={() => {
+              if (!menuEditMode) { notify?.("Activá el modo edición para realizar cambios", "warning"); return; }
+              setRemovable(v => !v);
+            }}
+            style={{ width: 17, height: 17, borderRadius: 5, border: `1.5px solid ${removable === false ? "#1D9E75" : "var(--color-border-secondary)"}`, background: removable === false ? "#1D9E75" : "transparent", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, transition: "all .15s" }}
+          >
+            {removable === false && <svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>}
+          </div>
+          <span style={{ fontSize: 12.5, color: "var(--color-text-secondary)" }}>Ingrediente obligatorio</span>
+        </label>
+        <label style={{ display: "flex", alignItems: "center", gap: 7, cursor: "pointer", userSelect: "none" }}>
+          <div
+            onClick={() => {
+              if (!menuEditMode) { notify?.("Activá el modo edición para realizar cambios", "warning"); return; }
+              setOn(v => !v);
+            }}
+            style={{ width: 17, height: 17, borderRadius: 5, border: `1.5px solid ${on !== false ? "#1D9E75" : "var(--color-border-secondary)"}`, background: on !== false ? "#1D9E75" : "transparent", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, transition: "all .15s" }}
+          >
+            {on !== false && <svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>}
+          </div>
+          <span style={{ fontSize: 12.5, color: "var(--color-text-secondary)" }}>Seleccionado por defecto</span>
+        </label>
+      </div>
+    </div>
+  );
+}
+
+function AddCategoryRow({ onAdd, disabled, isMobile, buttonLabel = "+ Categoria", inputStyle }) {
+  const [val, setVal] = useState("");
+  const handleAdd = () => {
+    const trimmed = val.trim();
+    if (!trimmed) return;
+    onAdd(trimmed);
+    setVal("");
+  };
+  return (
+    <>
+      <input
+        value={val}
+        onChange={e => setVal(e.target.value)}
+        onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); handleAdd(); } }}
+        placeholder="Nueva categoria (ej: Hamburguesas)"
+        disabled={disabled}
+        style={inputStyle || { fontSize: 13, minWidth: isMobile ? 0 : 250, flex: isMobile ? "1 1 auto" : "0 0 250px" }}
+      />
+      <Btn small disabled={disabled} onClick={handleAdd}>{buttonLabel}</Btn>
+    </>
+  );
+}
+
 function ConnectionSyncBanner({ online, pendingCount, state, onRetry }) {
   if (online && pendingCount === 0 && state !== "syncing") return null;
   const syncing = state === "syncing";
@@ -5037,6 +5357,8 @@ export default function App() {
   const dirtyComercioIdsRef = useRef(new Set());
   const dirtyComercioStateRef = useRef(new Map());
   const lastLocalComercioMutationAtRef = useRef(0);
+  const commercePersistTimerRef = useRef(null);
+  const pendingPersistComercioRef = useRef(null);
   const pedidosSeenRef = useRef(new Set());
   const pedidosSeenReadyRef = useRef(false);
   const pedidosPanelScopeKeyRef = useRef("");
@@ -6451,15 +6773,44 @@ export default function App() {
     };
   }, []);
 
-  function schedulePersistComercio(prevComercio, nextComercio) {
-    setCommerceSaveStates(previous => ({ ...previous, [Number(nextComercio?.id)]: 'saving' }));
-    const runPersist = () => {
-      const normalized = markComercioLocalDirty(nextComercio);
-      const changes = buildComercioPatch(prevComercio, normalized);
+  function schedulePersistComercio(prevComercio, nextComercio, options = {}) {
+    const isDebounced = options?.debounce === true;
+    const cidNum = Number(nextComercio?.id);
+    if (!isDebounced) {
+      if (commercePersistTimerRef.current) {
+        clearTimeout(commercePersistTimerRef.current);
+        commercePersistTimerRef.current = null;
+      }
+      const base = pendingPersistComercioRef.current?.prev || prevComercio;
+      pendingPersistComercioRef.current = null;
+      setCommerceSaveStates(previous => ({ ...previous, [cidNum]: 'saving' }));
+      const runPersist = () => {
+        const normalized = markComercioLocalDirty(nextComercio);
+        const changes = buildComercioPatch(base, normalized);
+        persistComercio(normalized, changes, { alreadyMarked: true });
+      };
+      if (typeof window !== "undefined") window.setTimeout(runPersist, 0);
+      else runPersist();
+      return;
+    }
+
+    if (!pendingPersistComercioRef.current) {
+      pendingPersistComercioRef.current = { prev: prevComercio, next: nextComercio };
+    } else {
+      pendingPersistComercioRef.current.next = nextComercio;
+    }
+
+    if (commercePersistTimerRef.current) clearTimeout(commercePersistTimerRef.current);
+    commercePersistTimerRef.current = setTimeout(() => {
+      commercePersistTimerRef.current = null;
+      const pending = pendingPersistComercioRef.current;
+      pendingPersistComercioRef.current = null;
+      if (!pending) return;
+      setCommerceSaveStates(previous => ({ ...previous, [cidNum]: 'saving' }));
+      const normalized = markComercioLocalDirty(pending.next);
+      const changes = buildComercioPatch(pending.prev, normalized);
       persistComercio(normalized, changes, { alreadyMarked: true });
-    };
-    if (typeof window !== "undefined") window.setTimeout(runPersist, 0);
-    else runPersist();
+    }, 600);
   }
 
   const upd = (id, fn) => {
@@ -6477,7 +6828,7 @@ export default function App() {
         updated = markComercioLocalDirty(fn(c), { computeSignature: false });
         return updated;
       });
-      if (updated && previous && !deferConfigurationSave) schedulePersistComercio(previous, updated);
+      if (updated && previous && !deferConfigurationSave) schedulePersistComercio(previous, updated, { debounce: true });
       return next;
     });
     if (deferConfigurationSave) {
@@ -6876,20 +7227,24 @@ export default function App() {
       },
     });
   }
-  function saveEditIngr() {
+  function saveEditIngr(customPayload) {
     if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
-    if (!editIngr?.nombre?.trim()) return;
-    const esRemovible = editIngr.removable !== false;
-    const porDefecto = esRemovible ? (editIngr.on !== false) : true;
-    const extra = normalizeIngredientExtra(editIngr.extra);
-    updItem(editIngr.itemId, itm => {
+    const target = customPayload || editIngr;
+    if (!target?.nombre?.trim()) return;
+    const itemId = target.itemId ?? editIngr?.itemId;
+    const ingrId = target.ingrId ?? editIngr?.ingrId;
+    if (itemId == null || ingrId == null) return;
+    const esRemovible = target.removable !== false;
+    const porDefecto = esRemovible ? (target.on !== false) : true;
+    const extra = normalizeIngredientExtra(target.extra);
+    updItem(itemId, itm => {
       const grupos = normalizeItemGruposOpciones(itm);
       const nextGrupos = grupos.map(g => {
         const nextIngs = g.ingredientes.map(x => {
-          if (x.id !== editIngr.ingrId) return x;
+          if (x.id !== ingrId) return x;
           return {
             ...x,
-            nombre: editIngr.nombre.trim(),
+            nombre: target.nombre.trim(),
             removable: esRemovible,
             on: porDefecto,
             extra,
@@ -6992,10 +7347,10 @@ export default function App() {
     });
   }
 
-  function addIngredienteToGroup(item, grupoId) {
+  function addIngredienteToGroup(item, grupoId, draftPayload) {
     if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
     const draftKey = `${item.id}_${grupoId}`;
-    const draft = newIngr[draftKey] || {};
+    const draft = draftPayload || newIngr[draftKey] || {};
     const nombre = (draft.nombre || "").trim();
     if (!nombre) return;
 
@@ -7024,10 +7379,12 @@ export default function App() {
       };
     });
 
-    setNewIngr(prev => ({
-      ...prev,
-      [draftKey]: { nombre: "", extra: "", removable: true, on: true },
-    }));
+    if (!draftPayload) {
+      setNewIngr(prev => ({
+        ...prev,
+        [draftKey]: { nombre: "", extra: "", removable: true, on: true },
+      }));
+    }
   }
 
   function moveIngredienteInGroup(itemId, grupoId, fromIndex, delta) {
@@ -9047,15 +9404,13 @@ export default function App() {
             Ordena, renombra o elimina categorias desde un solo lugar. Si eliminas una categoria con productos, se moveran a otra categoria disponible.
           </div>
           <div style={{ display: "flex", gap: 8, flexWrap: isMobile ? "wrap" : "nowrap" }}>
-            <input
-              value={newCatName}
-              onChange={e => setNewCatName(e.target.value)}
-              onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); addMenuCategoria(newCatName); } }}
-              placeholder="Nueva categoria (ej: Hamburguesas)"
+            <AddCategoryRow
+              onAdd={addMenuCategoria}
               disabled={!menuEditMode}
-              style={{ flex: "1 1 220px", minWidth: 0 }}
+              isMobile={isMobile}
+              buttonLabel="Agregar categoria"
+              inputStyle={{ flex: "1 1 220px", minWidth: 0 }}
             />
-            <Btn disabled={!menuEditMode} onClick={() => addMenuCategoria(newCatName)}>Agregar categoria</Btn>
           </div>
           {!menuEditMode && <div style={{ fontSize: 12, color: "var(--color-text-danger)" }}>Activa el modo edicion para modificar categorias.</div>}
           <div style={{ display: "grid", gap: 8 }}>
@@ -11040,15 +11395,11 @@ export default function App() {
               >
                 {menuSortMode ? "Finalizar orden" : "Modo ordenar"}
               </Btn>
-              <input
-                value={newCatName}
-                onChange={e => setNewCatName(e.target.value)}
-                onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); addMenuCategoria(newCatName); } }}
-                placeholder="Nueva categoria (ej: Hamburguesas)"
+              <AddCategoryRow
+                onAdd={addMenuCategoria}
                 disabled={!menuEditMode}
-                style={{ fontSize: 13, minWidth: isMobile ? 0 : 250, flex: isMobile ? "1 1 auto" : "0 0 250px" }}
+                isMobile={isMobile}
               />
-              <Btn small disabled={!menuEditMode} onClick={() => addMenuCategoria(newCatName)}>+ Categoria</Btn>
             </div>
           </div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
@@ -11311,11 +11662,11 @@ export default function App() {
                                   {/* Encabezado del grupo: Nombre editable, Mínimo, Máximo, Subir/Bajar, Eliminar */}
                                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
                                     <div style={{ display: "flex", alignItems: "center", gap: 8, flex: "1 1 200px" }}>
-                                      <input
+                                      <FastInput
                                         type="text"
                                         value={grupo.nombre}
                                         disabled={!menuEditMode}
-                                        onChange={e => updateGroupInItem(item.id, grupo.id, { nombre: e.target.value })}
+                                        onCommit={val => updateGroupInItem(item.id, grupo.id, { nombre: val })}
                                         placeholder="Nombre del apartado (ej: Toppings, Salsas, Sabores...)"
                                         style={{
                                           fontWeight: 750,
@@ -11335,16 +11686,12 @@ export default function App() {
                                     <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                                       <label style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12, color: "var(--color-text-secondary)" }}>
                                         <span style={{ fontWeight: 500 }}>Mínimo:</span>
-                                        <input
-                                          type="number"
+                                        <FastNumberInput
                                           min="0"
                                           step="1"
-                                          value={grupo.min ?? ""}
+                                          value={grupo.min}
                                           disabled={!menuEditMode}
-                                          onChange={e => {
-                                            const raw = e.target.value.trim();
-                                            updateGroupInItem(item.id, grupo.id, { min: raw === "" ? null : Math.max(0, parseInt(raw, 10)) });
-                                          }}
+                                          onCommit={val => updateGroupInItem(item.id, grupo.id, { min: val })}
                                           placeholder="Sin mín."
                                           style={{ width: 68, height: 26, fontSize: 12, padding: "0 6px", textAlign: "center", borderRadius: 6, border: "1px solid var(--color-border-secondary)", background: "var(--color-background-primary)" }}
                                           title="Cantidad mínima de opciones que el cliente debe seleccionar en este apartado"
@@ -11352,16 +11699,12 @@ export default function App() {
                                       </label>
                                       <label style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12, color: "var(--color-text-secondary)" }}>
                                         <span style={{ fontWeight: 500 }}>Máximo:</span>
-                                        <input
-                                          type="number"
+                                        <FastNumberInput
                                           min="0"
                                           step="1"
-                                          value={grupo.max ?? ""}
+                                          value={grupo.max}
                                           disabled={!menuEditMode}
-                                          onChange={e => {
-                                            const raw = e.target.value.trim();
-                                            updateGroupInItem(item.id, grupo.id, { max: raw === "" ? null : Math.max(0, parseInt(raw, 10)) });
-                                          }}
+                                          onCommit={val => updateGroupInItem(item.id, grupo.id, { max: val })}
                                           placeholder="Sin máx."
                                           style={{ width: 68, height: 26, fontSize: 12, padding: "0 6px", textAlign: "center", borderRadius: 6, border: "1px solid var(--color-border-secondary)", background: "var(--color-background-primary)" }}
                                           title="Cantidad máxima de opciones que el cliente puede seleccionar en este apartado"
@@ -11389,53 +11732,12 @@ export default function App() {
                                     {grupo.ingredientes.map((g, gi, ga) => (
                                       <div key={g.id}>
                                         {editIngr?.itemId === item.id && editIngr?.ingrId === g.id ? (
-                                          <div style={{ display: "grid", gap: 8, padding: "8px 0" }}>
-                                            <div style={{ display: "flex", gap: 8, flexWrap: isMobile ? "wrap" : "nowrap" }}>
-                                              <input
-                                                value={editIngr.nombre}
-                                                onChange={e => setEditIngr(p => ({ ...p, nombre: e.target.value }))}
-                                                onKeyDown={e => { if (e.key === "Enter") saveEditIngr(); if (e.key === "Escape") setEditIngr(null); }}
-                                                style={{ flex: "1 1 180px", fontSize: 13 }}
-                                                autoFocus
-                                              />
-                                              <input
-                                                type="number"
-                                                min="0"
-                                                step="1"
-                                                value={editIngr.extra ?? 0}
-                                                onChange={e => setEditIngr(p => ({ ...p, extra: e.target.value }))}
-                                                placeholder="Precio extra ($)"
-                                                style={{ width: isMobile ? "100%" : 110, fontSize: 13 }}
-                                              />
-                                            </div>
-                                            <div style={{ display: "grid", gap: 6 }}>
-                                              <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", userSelect: "none" }}>
-                                                <div
-                                                  onClick={() => setEditIngr(p => {
-                                                    const nextRemovable = p?.removable === false ? true : false;
-                                                    return { ...p, removable: nextRemovable, on: nextRemovable ? (p?.on !== false) : true };
-                                                  })}
-                                                  style={{ width: 18, height: 18, borderRadius: 5, border: `1.5px solid ${editIngr.removable === false ? "#1D9E75" : "var(--color-border-secondary)"}`, background: editIngr.removable === false ? "#1D9E75" : "transparent", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, transition: "all .15s" }}
-                                                >
-                                                  {editIngr.removable === false && <svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>}
-                                                </div>
-                                                <span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Ingrediente obligatorio</span>
-                                              </label>
-                                              <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: editIngr.removable === false ? "default" : "pointer", userSelect: "none", opacity: editIngr.removable === false ? 0.6 : 1 }}>
-                                                <div
-                                                  onClick={editIngr.removable === false ? undefined : () => setEditIngr(p => ({ ...p, on: p?.on === false ? true : false }))}
-                                                  style={{ width: 18, height: 18, borderRadius: 5, border: `1.5px solid ${editIngr.on !== false ? "#1D9E75" : "var(--color-border-secondary)"}`, background: editIngr.on !== false ? "#1D9E75" : "transparent", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, transition: "all .15s" }}
-                                                >
-                                                  {editIngr.on !== false && <svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>}
-                                                </div>
-                                                <span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Seleccionado por defecto</span>
-                                              </label>
-                                            </div>
-                                            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                                              <Btn small primary onClick={saveEditIngr}>Guardar</Btn>
-                                              <Btn ghost small onClick={() => setEditIngr(null)}>Cancelar</Btn>
-                                            </div>
-                                          </div>
+                                          <EditIngredienteRow
+                                            g={editIngr}
+                                            onSave={saveEditIngr}
+                                            onCancel={() => setEditIngr(null)}
+                                            isMobile={isMobile}
+                                          />
                                         ) : (
                                           <div style={{ display: "flex", alignItems: isMobile ? "flex-start" : "center", flexDirection: isMobile ? "column" : "row", justifyContent: "space-between", padding: "6px 0", gap: 8 }}>
                                             <div style={{ display: "flex", alignItems: "center", gap: 6, flex: 1, width: "100%", minWidth: 0, flexWrap: "wrap" }}>
@@ -11470,53 +11772,14 @@ export default function App() {
                                   </div>
 
                                   {/* Agregar opción a este grupo */}
-                                  <div style={{ marginTop: 6, borderTop: "0.5px solid var(--color-border-tertiary)", paddingTop: 8, display: "grid", gap: 8 }}>
-                                    <div style={{ display: "flex", gap: 8, flexWrap: isMobile ? "wrap" : "nowrap" }}>
-                                      <input
-                                        value={currentDraft.nombre || ""}
-                                        onChange={e => setNewIngr(p => ({ ...p, [draftKey]: { ...p[draftKey], nombre: e.target.value } }))}
-                                        onKeyDown={e => { if (e.key === "Enter") addIngredienteToGroup(item, grupo.id); }}
-                                        placeholder={`Nueva opción para ${grupo.nombre}...`}
-                                        style={{ flex: "1 1 180px", fontSize: 13 }}
-                                      />
-                                      <input
-                                        type="number"
-                                        min="0"
-                                        step="1"
-                                        value={currentDraft.extra ?? ""}
-                                        onChange={e => setNewIngr(p => ({ ...p, [draftKey]: { ...p[draftKey], extra: e.target.value } }))}
-                                        placeholder="Extra $"
-                                        style={{ width: isMobile ? "100%" : 95, fontSize: 13 }}
-                                      />
-                                      <Btn small onClick={() => addIngredienteToGroup(item, grupo.id)}>Agregar</Btn>
-                                    </div>
-                                    <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
-                                      <label style={{ display: "flex", alignItems: "center", gap: 7, cursor: "pointer", userSelect: "none" }}>
-                                        <div
-                                          onClick={() => {
-                                            if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
-                                            setNewIngr(p => ({ ...p, [draftKey]: { ...p[draftKey], removable: p[draftKey]?.removable === false } }));
-                                          }}
-                                          style={{ width: 17, height: 17, borderRadius: 5, border: `1.5px solid ${currentDraft.removable === false ? "#1D9E75" : "var(--color-border-secondary)"}`, background: currentDraft.removable === false ? "#1D9E75" : "transparent", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, transition: "all .15s" }}
-                                        >
-                                          {currentDraft.removable === false && <svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>}
-                                        </div>
-                                        <span style={{ fontSize: 12.5, color: "var(--color-text-secondary)" }}>Ingrediente obligatorio</span>
-                                      </label>
-                                      <label style={{ display: "flex", alignItems: "center", gap: 7, cursor: "pointer", userSelect: "none" }}>
-                                        <div
-                                          onClick={() => {
-                                            if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
-                                            setNewIngr(p => ({ ...p, [draftKey]: { ...p[draftKey], on: p[draftKey]?.on === false } }));
-                                          }}
-                                          style={{ width: 17, height: 17, borderRadius: 5, border: `1.5px solid ${currentDraft.on !== false ? "#1D9E75" : "var(--color-border-secondary)"}`, background: currentDraft.on !== false ? "#1D9E75" : "transparent", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, transition: "all .15s" }}
-                                        >
-                                          {currentDraft.on !== false && <svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>}
-                                        </div>
-                                        <span style={{ fontSize: 12.5, color: "var(--color-text-secondary)" }}>Seleccionado por defecto</span>
-                                      </label>
-                                    </div>
-                                  </div>
+                                  <AddIngredienteRow
+                                    item={item}
+                                    grupo={grupo}
+                                    onAdd={addIngredienteToGroup}
+                                    menuEditMode={menuEditMode}
+                                    isMobile={isMobile}
+                                    notify={notify}
+                                  />
                                 </div>
                               );
                             })}
