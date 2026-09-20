@@ -4200,9 +4200,18 @@ body:has(.public-menu-shell, .public-checkout-shell) #root {
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
-  border-radius: 11px;
+  border-radius: 999px;
   cursor: pointer;
-  font-size: 19px;
+  transition: transform 0.15s ease, opacity 0.15s ease, background 0.15s ease;
+}
+
+.public-menu-product-dialog__close:hover {
+  transform: scale(1.06);
+  opacity: 0.92;
+}
+
+.public-menu-product-dialog__close:active {
+  transform: scale(0.92);
 }
 
 .public-menu-product-dialog__content {

@@ -2022,7 +2022,12 @@ export default function VistaCliente({
   }
 
   if (step === "menu") return <div className="public-menu-shell" style={{ "--menu-bg": T.bg, "--menu-card": T.bgCard, "--menu-text": checkoutText, "--menu-page-text": checkoutPageText, "--menu-muted": checkoutTextSec, "--menu-page-muted": checkoutPageTextSec, "--menu-accent": T.btnBg, "--menu-accent-text": checkoutButtonText, "--menu-border": menuAccentBorder, "--menu-soft": checkoutSoftBg, background: T.bg, color: checkoutText, fontFamily: fuente.family }}>
-    {personalizando && <div className="public-menu-product-overlay">
+    {personalizando && <div
+      className="public-menu-product-overlay"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) setPersonalizando(null);
+      }}
+    >
       <div className="public-menu-product-dialog" role="dialog" aria-modal="true" aria-label={`Personalizar ${personalizando.nombre}`} style={{ background: T.bgCard, color: checkoutText, border: checkoutPanelBorder }}><div className="public-menu-product-dialog__handle" style={{ background: menuAccentBorder }} />
         {showPersonalizandoImage && <div className="public-menu-product-dialog__image-wrap">
           <img
@@ -2036,7 +2041,25 @@ export default function VistaCliente({
             style={{ border: `0.5px solid ${T.border}` }}
           />
         </div>}
-        <div className="public-menu-product-dialog__header"><div><div className="public-menu-product-dialog__title" style={{ color: checkoutText }}>{personalizando.nombre}</div>{personalizando.descripcion && <div className="public-menu-product-dialog__description" style={{ color: checkoutTextSec }}>{personalizando.descripcion}</div>}</div><button className="public-menu-product-dialog__close" aria-label="Cerrar" onClick={() => setPersonalizando(null)} style={{ background: checkoutSoftBg, border: checkoutPanelBorder, color: checkoutTextSec }}>×</button></div>
+        <div className="public-menu-product-dialog__header">
+          <div>
+            <div className="public-menu-product-dialog__title" style={{ color: checkoutText }}>{personalizando.nombre}</div>
+            {personalizando.descripcion && <div className="public-menu-product-dialog__description" style={{ color: checkoutTextSec }}>{personalizando.descripcion}</div>}
+          </div>
+          <button
+            type="button"
+            className="public-menu-product-dialog__close"
+            aria-label="Volver al menú"
+            title="Volver al menú"
+            onClick={() => setPersonalizando(null)}
+            style={{ background: checkoutSoftBg, border: checkoutPanelBorder, color: checkoutTextSec }}
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </div>
         <div className="public-menu-product-dialog__content" ref={dialogContentRef}>
         {personalizando.grupoVolumen && normalizeEscalasVolumen(personalizando.escalaVolumen).length > 0 && <div className="public-menu-combo-callout" style={{ background: checkoutSelectedBg, borderColor: menuAccentBorder, color: checkoutText }}>
           <span style={{ background: T.btnBg, color: checkoutButtonText }}><CheckoutSvgIcon name="coupon" size={20} /></span>
@@ -2484,7 +2507,7 @@ export default function VistaCliente({
                   </div>
                 )}
                 <div className="pm-wizard-footer-row">
-                  {!isFirstStep && (
+                  {!isFirstStep ? (
                     <button
                       type="button"
                       className="pm-wizard-nav-btn pm-wizard-nav-btn--prev"
@@ -2497,6 +2520,16 @@ export default function VistaCliente({
                       style={{ border: checkoutPanelBorder, color: checkoutText, background: checkoutSoftBg }}
                     >
                       ← Volver
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="pm-wizard-nav-btn pm-wizard-nav-btn--prev"
+                      onClick={() => setPersonalizando(null)}
+                      style={{ border: checkoutPanelBorder, color: checkoutText, background: checkoutSoftBg }}
+                      title="Volver al menú"
+                    >
+                      ← Menú
                     </button>
                   )}
                   {!isLastStep ? (
