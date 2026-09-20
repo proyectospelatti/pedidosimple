@@ -236,16 +236,44 @@ export default function VistaCliente({
     return parsed;
   };
   const isMenuItemAvailableInApp = (item) => isMenuItemAvailableNow(item, { requireOnline: true });
+  const getItemDiscountPercent = (item) => {
+    const explicitPct = Number(item?.descuentoPorcentaje);
+    if (Number.isFinite(explicitPct) && explicitPct > 0) {
+      return Math.min(99, Math.max(1, Math.round(explicitPct)));
+    }
+    const pOrig = Number(item?.precioOriginal || 0);
+    const pAct = Number(item?.precio || 0);
+    if (pOrig > pAct && pAct > 0) {
+      return Math.min(99, Math.max(1, Math.round((1 - (pAct / pOrig)) * 100)));
+    }
+    return 0;
+  };
   const getItemUnidadesActivas = (item) => {
+    const pct = getItemDiscountPercent(item);
     const unidades = Array.isArray(item?.unidades) ? item.unidades : [];
     return unidades
       .map((u, index) => {
-        const precio = Number(u?.precio || 0);
+        const rawPrecio = Number(u?.precio || 0);
+        const rawPrecioOriginal = Number(u?.precioOriginal || 0);
         const grupoCantidad = Math.floor(Number(u?.grupoCantidad || u?.cantidad || 0));
+
+        let precio = rawPrecio;
+        let precioOriginal = 0;
+
+        if (pct > 0 && rawPrecio > 0) {
+          const precioRegular = rawPrecioOriginal > 0 ? rawPrecioOriginal : rawPrecio;
+          precio = Math.round(precioRegular * (1 - (pct / 100)));
+          precioOriginal = precioRegular;
+        } else if (rawPrecioOriginal > rawPrecio && rawPrecio > 0) {
+          precioOriginal = Math.round(rawPrecioOriginal);
+          precio = Math.round(rawPrecio);
+        }
+
         return {
           id: Number(u?.id) || index + 1,
           nombre: String(u?.nombre || "").trim(),
           precio: Number.isFinite(precio) && precio > 0 ? Math.round(precio) : 0,
+          ...(Number.isFinite(precioOriginal) && precioOriginal > precio ? { precioOriginal: Math.round(precioOriginal) } : {}),
           ...(Number.isFinite(grupoCantidad) && grupoCantidad > 0 ? { grupoCantidad } : {}),
           esMitad: u?.esMitad === true,
           on: u?.on !== false,
@@ -2125,6 +2153,10 @@ export default function VistaCliente({
                 <div className="public-menu-product-dialog__options">
                 {unidadesPersonalizacion.map((u) => {
                   const activo = Number(unidadSeleccionadaPersonalizacion?.id) === Number(u.id);
+                  const pAct = Number(u.precio || 0);
+                  const pOrig = Number(u.precioOriginal || 0);
+                  const tienePromo = pOrig > pAct && pAct > 0;
+                  const pct = tienePromo ? Math.round((1 - (pAct / pOrig)) * 100) : 0;
                   return <button
                     key={u.id}
                     onClick={() => setUnidadTemp(u)}
@@ -2137,7 +2169,33 @@ export default function VistaCliente({
                     }}
                     className={`public-menu-product-dialog__option${activo ? " is-active" : ""}`}
                   >
-                    <span>{u.nombre}</span><strong>{formatPrice(u.precio)}</strong>
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                      <span>{u.nombre}</span>
+                      {tienePromo && pct > 0 && (
+                        <span
+                          style={{
+                            fontSize: 10,
+                            fontWeight: 800,
+                            background: "#DC2626",
+                            color: "#FFF",
+                            padding: "1px 5px",
+                            borderRadius: 4,
+                          }}
+                        >
+                          {pct}% OFF
+                        </span>
+                      )}
+                    </span>
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 6, justifyContent: "flex-end" }}>
+                      {tienePromo && (
+                        <del style={{ fontSize: 11.5, opacity: 0.65, color: checkoutTextSec }}>
+                          {formatPrice(pOrig)}
+                        </del>
+                      )}
+                      <strong style={{ color: tienePromo ? (activo ? undefined : STATUS.error.urgent) : undefined }}>
+                        {formatPrice(pAct)}
+                      </strong>
+                    </span>
                   </button>;
                 })}
               </div>
@@ -2805,9 +2863,8 @@ export default function VistaCliente({
           const showImage = imageUrl && !itemImageErrorMap[item.id];
           const comboEscalas = normalizeEscalasVolumen(item.escalaVolumen);
           const tieneCombo = Boolean(item.grupoVolumen && comboEscalas.length > 0);
-          const discountPercent = item.precioOriginal > Number(item.precio || 0) && Number(item.precioOriginal || 0) > 0
-            ? Math.max(1, Math.round((1 - (Number(item.precio || 0) / Number(item.precioOriginal))) * 100))
-            : 0;
+          const itemUnidades = getItemUnidadesActivas(item);
+          const discountPercent = getItemDiscountPercent(item);
           return <article key={item.id} className={`public-menu-product-card anim-card-hover${enC > 0 ? " is-in-cart" : ""}${esPromo ? " is-promo" : ""}`} style={{ opacity: cerrado ? .72 : 1, background: esPromo ? (isDark ? "rgba(255,107,0,0.12)" : "rgba(255,107,0,0.08)") : T.bgCard, borderColor: esPromo ? "rgba(255,107,0,0.55)" : undefined, borderRadius: T.cardRadius, color: checkoutText }}>
             {(item.etiqueta || discountPercent > 0) && <div className="public-menu-product-card__badge is-promo">{item.etiqueta || `${discountPercent}% OFF`}</div>}
             {tieneCombo && <div className="public-menu-product-card__badge is-combo">Combo</div>}
@@ -2824,9 +2881,51 @@ export default function VistaCliente({
             <div className="public-menu-product-card__body">
               <div className="public-menu-product-card__title" style={{ color: checkoutText }}>{item.nombre}</div>
               {item.descripcion && <div className="public-menu-product-card__description" style={{ color: checkoutTextSec }}>{item.descripcion}</div>}
-              {(() => { const us = getItemUnidadesActivas(item); return us.length > 1 ? <div className="public-menu-product-card__variants">{us.slice(0, 3).map(u => <span key={u.id} style={{ borderColor: menuAccentBorder, color: checkoutTextSec }}>{u.nombre} · {formatPrice(u.precio)}</span>)}</div> : null; })()}
+              {(() => {
+                const us = itemUnidades;
+                return us.length > 1 ? (
+                  <div className="public-menu-product-card__variants">
+                    {us.slice(0, 3).map(u => {
+                      const tienePromo = Number(u.precioOriginal || 0) > Number(u.precio || 0);
+                      return (
+                        <span key={u.id} style={{ borderColor: tienePromo ? "#F87171" : menuAccentBorder, color: checkoutTextSec }}>
+                          {u.nombre} · {tienePromo && <del style={{ opacity: 0.65, marginRight: 3 }}>{formatPrice(u.precioOriginal)}</del>}
+                          <strong style={{ color: tienePromo ? STATUS.error.urgent : undefined }}>{formatPrice(u.precio)}</strong>
+                        </span>
+                      );
+                    })}
+                  </div>
+                ) : null;
+              })()}
               <div className="public-menu-product-card__footer">
-                {(() => { const us = getItemUnidadesActivas(item); if (us.length > 1) return <span className="public-menu-product-card__from" style={{ color: checkoutText }}>Desde {formatPrice(Math.min(...us.map((u) => u.precio)))}</span>; return <div className="public-menu-product-card__price"><span style={{ color: item.precioOriginal > 0 ? STATUS.error.urgent : checkoutText }}>{getItemPrecioResumen(item)}</span>{item.precioOriginal > 0 && <del style={{ color: checkoutTextSec }}>$ {formatMoney(item.precioOriginal)}</del>}</div>; })()}
+                {(() => {
+                  const us = itemUnidades;
+                  if (us.length > 1) {
+                    const minPrice = Math.min(...us.map((u) => Number(u.precio) || 0));
+                    const baseUnit = us.find((u) => Number(u.precio) === minPrice) || us[0];
+                    const tieneBaseOriginal = Number(baseUnit?.precioOriginal || 0) > minPrice;
+                    return (
+                      <div className="public-menu-product-card__price">
+                        <span className="public-menu-product-card__from" style={{ color: tieneBaseOriginal ? STATUS.error.urgent : checkoutText }}>
+                          Desde {formatPrice(minPrice)}
+                        </span>
+                        {tieneBaseOriginal && (
+                          <del style={{ color: checkoutTextSec, marginLeft: 6, fontSize: "0.85em" }}>
+                            $ {formatMoney(baseUnit.precioOriginal)}
+                          </del>
+                        )}
+                      </div>
+                    );
+                  }
+                  return (
+                    <div className="public-menu-product-card__price">
+                      <span style={{ color: item.precioOriginal > 0 ? STATUS.error.urgent : checkoutText }}>
+                        {getItemPrecioResumen(item)}
+                      </span>
+                      {item.precioOriginal > 0 && <del style={{ color: checkoutTextSec }}>$ {formatMoney(item.precioOriginal)}</del>}
+                    </div>
+                  );
+                })()}
                 {item.menuDelDia === true && <Chip c="blue" small>Hoy</Chip>}
                 {item.disponibleParaDelivery === false && <Chip c="amber" small>Solo retiro</Chip>}
                 {enC > 0 && <span style={{
