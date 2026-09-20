@@ -478,6 +478,33 @@ export default function VistaCliente({
   const pedidosPorWhatsapp = gestionPedidos === "whatsapp" && Boolean(whatsappPedidosNumero);
   const isManualScrollRef = useRef(false);
   const manualScrollTimerRef = useRef(null);
+  const dialogContentRef = useRef(null);
+  const stepperRef = useRef(null);
+
+  useEffect(() => {
+    if (dialogContentRef.current) {
+      dialogContentRef.current.scrollTop = 0;
+    }
+  }, [customizationStep, personalizando?.id]);
+
+  useEffect(() => {
+    if (stepperRef.current) {
+      const activeEl = stepperRef.current.querySelector(".pm-wizard-step.is-active");
+      if (activeEl) {
+        const stepper = stepperRef.current;
+        const stepperRect = stepper.getBoundingClientRect();
+        const elRect = activeEl.getBoundingClientRect();
+        const targetScroll = stepper.scrollLeft + (elRect.left - stepperRect.left) - (stepper.clientWidth / 2) + (activeEl.clientWidth / 2);
+        stepper.scrollTo({ left: Math.max(0, targetScroll), behavior: "smooth" });
+      }
+    }
+  }, [customizationStep]);
+
+  useEffect(() => {
+    if (personalizando && stepperRef.current) {
+      stepperRef.current.scrollLeft = 0;
+    }
+  }, [personalizando?.id]);
 
   const handleCategoryClick = (cat) => {
     if (manualScrollTimerRef.current) clearTimeout(manualScrollTimerRef.current);
@@ -2010,7 +2037,7 @@ export default function VistaCliente({
           />
         </div>}
         <div className="public-menu-product-dialog__header"><div><div className="public-menu-product-dialog__title" style={{ color: checkoutText }}>{personalizando.nombre}</div>{personalizando.descripcion && <div className="public-menu-product-dialog__description" style={{ color: checkoutTextSec }}>{personalizando.descripcion}</div>}</div><button className="public-menu-product-dialog__close" aria-label="Cerrar" onClick={() => setPersonalizando(null)} style={{ background: checkoutSoftBg, border: checkoutPanelBorder, color: checkoutTextSec }}>×</button></div>
-        <div className="public-menu-product-dialog__content">
+        <div className="public-menu-product-dialog__content" ref={dialogContentRef}>
         {personalizando.grupoVolumen && normalizeEscalasVolumen(personalizando.escalaVolumen).length > 0 && <div className="public-menu-combo-callout" style={{ background: checkoutSelectedBg, borderColor: menuAccentBorder, color: checkoutText }}>
           <span style={{ background: T.btnBg, color: checkoutButtonText }}><CheckoutSvgIcon name="coupon" size={20} /></span>
           <div><strong>Combiná variedades y ahorrá</strong><small style={{ color: checkoutTextSec }}>{getEscalasCompactasTexto(personalizando.escalaVolumen)}</small></div>
@@ -2052,8 +2079,27 @@ export default function VistaCliente({
             const sectionTitle = getVariantSectionTitle(customTitle);
             return (
               <section className="public-menu-product-dialog__section" style={{ borderTop: "none", paddingTop: 0 }}>
-                <div className="public-menu-product-dialog__section-title" style={{ color: checkoutTextSec }}>{sectionTitle}</div>
-              <div className="public-menu-product-dialog__options">
+                {esModoEtapas ? (
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "2px 2px 10px", gap: 8 }}>
+                    <span style={{ fontSize: 12.5, color: checkoutTextSec }}>
+                      {customTitle ? `Elegí una opción de ${customTitle.toLowerCase()}` : "Elegí una opción"}
+                    </span>
+                    <span
+                      className="pm-custom-group__badge"
+                      style={{
+                        background: unidadTemp ? T.btnBg : checkoutSelectedBg,
+                        color: unidadTemp ? checkoutButtonText : checkoutTextSec,
+                        border: unidadTemp ? "none" : `1px solid ${menuAccentBorder}`,
+                        fontWeight: 700,
+                      }}
+                    >
+                      {unidadTemp ? "1 seleccionada" : "Requerido"}
+                    </span>
+                  </div>
+                ) : (
+                  <div className="public-menu-product-dialog__section-title" style={{ color: checkoutTextSec }}>{sectionTitle}</div>
+                )}
+                <div className="public-menu-product-dialog__options">
                 {unidadesPersonalizacion.map((u) => {
                   const activo = Number(unidadSeleccionadaPersonalizacion?.id) === Number(u.id);
                   return <button
@@ -2174,111 +2220,124 @@ export default function VistaCliente({
             );
           };
 
-          const renderCustomGroup = (grp) => {
+          const renderCustomGroup = (grp, isWizard = false) => {
             const total = grp.items.length;
             const seleccionados = grp.items.filter((g) => ingrTemp[g.id] !== false).length;
             const quitados = grp.items.filter((g) => g.removable !== false && ingrTemp[g.id] === false).length;
             const esBase = grp.id === "base" || (grp.id === "grp_1" && grp.items.every(g => Number(g.extra || 0) === 0));
 
             return (
-              <div
-                key={grp.id}
-                className="pm-custom-group"
-                style={{
-                  background: checkoutSoftBg,
-                  borderColor: menuAccentBorder,
-                }}
-              >
+              <div key={grp.id}>
+                {isWizard && (
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "2px 2px 10px", gap: 8 }}>
+                    <span style={{ fontSize: 12.5, color: checkoutTextSec }}>
+                      {grp.help || (esBase ? "Tocá para quitar lo que no quieras" : "Elegí las opciones que quieras")}
+                    </span>
+                    <div>
+                      {renderGroupBadge(grp, seleccionados, quitados, esBase)}
+                    </div>
+                  </div>
+                )}
                 <div
-                  className="pm-custom-group__header"
+                  className="pm-custom-group"
                   style={{
+                    background: checkoutSoftBg,
                     borderColor: menuAccentBorder,
                   }}
                 >
-                  <div className="pm-custom-group__header-left">
-                    <span className="pm-custom-group__icon" style={{ background: checkoutSelectedBg }}>
-                      {grp.icon}
-                    </span>
-                    <div>
-                      <h4 className="pm-custom-group__title" style={{ color: checkoutText }}>
-                        {grp.label}
-                      </h4>
-                      <p className="pm-custom-group__help" style={{ color: checkoutTextSec }}>
-                        {grp.help}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div>
-                    {renderGroupBadge(grp, seleccionados, quitados, esBase)}
-                  </div>
-                </div>
-
-                <div className="pm-custom-group__items">
-                  {grp.items.map((g) => {
-                    const seleccionado = ingrTemp[g.id] !== false;
-                    const limiteAlcanzado = grp.max && seleccionados >= grp.max;
-                    const bloqueadoPorLimite = g.removable !== false && !seleccionado && limiteAlcanzado;
-                    const extra = getIngredienteExtra(g);
-
-                    return (
-                      <div
-                        key={g.id}
-                        className={`pm-custom-row${seleccionado ? " is-selected" : ""}${!seleccionado && esBase ? " is-removed" : ""}`}
-                        style={{
-                          borderColor: menuAccentBorder,
-                          background: seleccionado && !esBase ? checkoutSelectedBg : "transparent",
-                        }}
-                      >
-                        <div className="pm-custom-row__left">
-                          <Checkbox
-                            checked={seleccionado}
-                            onChange={() => {
-                              if (g.removable === false) return;
-                              setIngrTemp((prev) => {
-                                const estabaSeleccionado = prev[g.id] !== false;
-                                if (estabaSeleccionado) return { ...prev, [g.id]: false };
-                                const seleccionadosPrev = grp.items.reduce((acc, x) => acc + (prev[x.id] !== false ? 1 : 0), 0);
-                                if (grp.max && seleccionadosPrev >= grp.max) return prev;
-                                return { ...prev, [g.id]: true };
-                              });
-                            }}
-                            label={g.nombre}
-                            muted={!seleccionado}
-                            disabled={g.removable === false || bloqueadoPorLimite}
-                            accentColor={T.btnBg}
-                            checkColor={checkoutButtonText}
-                            labelColor={!seleccionado && esBase ? checkoutTextSec : checkoutText}
-                            mutedColor={checkoutTextSec}
-                            borderColor={menuAccentBorder}
-                          />
-                          {!seleccionado && esBase && (
-                            <span style={{ fontSize: 11, fontWeight: 700, color: "#DC2626", marginLeft: 4 }}>
-                              (Sin {g.nombre})
-                            </span>
-                          )}
-                        </div>
-
-                        <div className="pm-custom-row__right">
-                          {extra > 0 && (
-                            <span
-                              className="pm-custom-row__price-pill"
-                              style={{
-                                background: seleccionado ? T.btnBg : "rgba(37, 99, 235, 0.1)",
-                                color: seleccionado ? checkoutButtonText : (checkoutText || "#2563EB"),
-                                border: `1px solid ${seleccionado ? T.btnBg : "rgba(37, 99, 235, 0.25)"}`,
-                              }}
-                            >
-                              + {formatPrice(extra)}
-                            </span>
-                          )}
-                          {g.removable === false && (
-                            <Chip c="amber" small>obligatorio</Chip>
-                          )}
+                  {!isWizard && (
+                    <div
+                      className="pm-custom-group__header"
+                      style={{
+                        borderColor: menuAccentBorder,
+                      }}
+                    >
+                      <div className="pm-custom-group__header-left">
+                        <span className="pm-custom-group__icon" style={{ background: checkoutSelectedBg }}>
+                          {grp.icon}
+                        </span>
+                        <div>
+                          <h4 className="pm-custom-group__title" style={{ color: checkoutText }}>
+                            {grp.label}
+                          </h4>
+                          <p className="pm-custom-group__help" style={{ color: checkoutTextSec }}>
+                            {grp.help}
+                          </p>
                         </div>
                       </div>
-                    );
-                  })}
+
+                      <div>
+                        {renderGroupBadge(grp, seleccionados, quitados, esBase)}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="pm-custom-group__items">
+                    {grp.items.map((g) => {
+                      const seleccionado = ingrTemp[g.id] !== false;
+                      const limiteAlcanzado = grp.max && seleccionados >= grp.max;
+                      const bloqueadoPorLimite = g.removable !== false && !seleccionado && limiteAlcanzado;
+                      const extra = getIngredienteExtra(g);
+
+                      return (
+                        <div
+                          key={g.id}
+                          className={`pm-custom-row${seleccionado ? " is-selected" : ""}${!seleccionado && esBase ? " is-removed" : ""}`}
+                          style={{
+                            borderColor: menuAccentBorder,
+                            background: seleccionado && !esBase ? checkoutSelectedBg : "transparent",
+                          }}
+                        >
+                          <div className="pm-custom-row__left">
+                            <Checkbox
+                              checked={seleccionado}
+                              onChange={() => {
+                                if (g.removable === false) return;
+                                setIngrTemp((prev) => {
+                                  const estabaSeleccionado = prev[g.id] !== false;
+                                  if (estabaSeleccionado) return { ...prev, [g.id]: false };
+                                  const seleccionadosPrev = grp.items.reduce((acc, x) => acc + (prev[x.id] !== false ? 1 : 0), 0);
+                                  if (grp.max && seleccionadosPrev >= grp.max) return prev;
+                                  return { ...prev, [g.id]: true };
+                                });
+                              }}
+                              label={g.nombre}
+                              muted={!seleccionado}
+                              disabled={g.removable === false || bloqueadoPorLimite}
+                              accentColor={T.btnBg}
+                              checkColor={checkoutButtonText}
+                              labelColor={!seleccionado && esBase ? checkoutTextSec : checkoutText}
+                              mutedColor={checkoutTextSec}
+                              borderColor={menuAccentBorder}
+                            />
+                            {!seleccionado && esBase && (
+                              <span style={{ fontSize: 11, fontWeight: 700, color: "#DC2626", marginLeft: 4 }}>
+                                (Sin {g.nombre})
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="pm-custom-row__right">
+                            {extra > 0 && (
+                              <span
+                                className="pm-custom-row__price-pill"
+                                style={{
+                                  background: seleccionado ? T.btnBg : "rgba(37, 99, 235, 0.1)",
+                                  color: seleccionado ? checkoutButtonText : (checkoutText || "#2563EB"),
+                                  border: `1px solid ${seleccionado ? T.btnBg : "rgba(37, 99, 235, 0.25)"}`,
+                                }}
+                              >
+                                + {formatPrice(extra)}
+                              </span>
+                            )}
+                            {g.removable === false && (
+                              <Chip c="amber" small>obligatorio</Chip>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
             );
@@ -2299,7 +2358,19 @@ export default function VistaCliente({
 
           return <>
             {esModoEtapas && (
-              <div className="pm-wizard-stepper" style={{ borderBottom: `1px solid ${menuAccentBorder}` }}>
+              <div
+                className="pm-wizard-stepper"
+                ref={stepperRef}
+                style={{
+                  borderBottom: `1px solid ${menuAccentBorder}`,
+                  position: "sticky",
+                  top: 0,
+                  zIndex: 10,
+                  background: T.bgCard,
+                  margin: "0 -19px 6px",
+                  padding: "8px 19px",
+                }}
+              >
                 {wizardSteps.map((st, idx) => {
                   const stepNum = idx + 1;
                   const isActive = stepNum === currentStepNum;
@@ -2309,7 +2380,12 @@ export default function VistaCliente({
                       key={st.id}
                       type="button"
                       className={`pm-wizard-step${isActive ? " is-active" : ""}${isCompleted ? " is-completed" : ""}`}
-                      onClick={() => setCustomizationStep(stepNum)}
+                      onClick={() => {
+                        setCustomizationStep(stepNum);
+                        if (dialogContentRef.current) {
+                          dialogContentRef.current.scrollTop = 0;
+                        }
+                      }}
                       style={{
                         borderColor: isActive ? T.btnBg : isCompleted ? menuAccentBorder : "transparent",
                         background: isActive ? checkoutSelectedBg : "transparent",
@@ -2337,12 +2413,12 @@ export default function VistaCliente({
             )}
 
             {esModoEtapas ? (
-              <div style={{ padding: "8px 0" }}>
+              <div style={{ padding: "4px 0" }}>
                 {currentStep?.type === "tamanos" ? (
                   renderTamanosSection()
                 ) : currentStep?.type === "grupo" ? (
-                  <div className="public-menu-customization">
-                    {renderCustomGroup(currentStep)}
+                  <div className="public-menu-customization" style={{ marginTop: 0 }}>
+                    {renderCustomGroup(currentStep, true)}
                   </div>
                 ) : null}
               </div>
@@ -2360,7 +2436,7 @@ export default function VistaCliente({
                       </div>
                     </div>
                     <div className="public-menu-customization">
-                      {groupedIngredients.map(grp => renderCustomGroup(grp))}
+                      {groupedIngredients.map(grp => renderCustomGroup(grp, false))}
                     </div>
                   </section>
                 )}
@@ -2412,7 +2488,12 @@ export default function VistaCliente({
                     <button
                       type="button"
                       className="pm-wizard-nav-btn pm-wizard-nav-btn--prev"
-                      onClick={() => setCustomizationStep(s => Math.max(1, s - 1))}
+                      onClick={() => {
+                        setCustomizationStep(s => Math.max(1, s - 1));
+                        if (dialogContentRef.current) {
+                          dialogContentRef.current.scrollTop = 0;
+                        }
+                      }}
                       style={{ border: checkoutPanelBorder, color: checkoutText, background: checkoutSoftBg }}
                     >
                       ← Volver
@@ -2423,7 +2504,12 @@ export default function VistaCliente({
                       type="button"
                       className="pm-wizard-nav-btn pm-wizard-nav-btn--next"
                       disabled={currentStepMinFaltante > 0}
-                      onClick={() => setCustomizationStep(s => Math.min(totalWizardSteps, s + 1))}
+                      onClick={() => {
+                        setCustomizationStep(s => Math.min(totalWizardSteps, s + 1));
+                        if (dialogContentRef.current) {
+                          dialogContentRef.current.scrollTop = 0;
+                        }
+                      }}
                       style={{
                         background: currentStepMinFaltante > 0 ? checkoutSoftBg : T.btnBg,
                         color: currentStepMinFaltante > 0 ? checkoutTextSec : checkoutButtonText,
@@ -2448,29 +2534,6 @@ export default function VistaCliente({
                     </div>
                   )}
                 </div>
-                {!isLastStep && !grupoInvalido && (
-                  <div className="pm-wizard-footer-sub">
-                    <span style={{ fontSize: 12.5, color: checkoutTextSec }}>
-                      Total acumulado: <strong style={{ color: checkoutText }}>{formatPrice(precioPersonalizacion)}</strong>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => agregarAlCarrito(personalizando, ingrTemp)}
-                      style={{
-                        border: "none",
-                        background: "transparent",
-                        color: T.btnBg,
-                        fontSize: 12.5,
-                        fontWeight: 750,
-                        cursor: "pointer",
-                        padding: "2px 6px",
-                        textDecoration: "underline",
-                      }}
-                    >
-                      Listo, agregar ya ({formatPrice(precioPersonalizacion)})
-                    </button>
-                  </div>
-                )}
               </div>
             );
           }
