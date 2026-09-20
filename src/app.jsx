@@ -9647,6 +9647,7 @@ export default function App() {
           maxIngredientes: "",
           etiqueta: "",
           precioOriginal: "",
+          enOferta: false,
           menuDelDia: false,
           menuDelDiaNota: "",
           grupoVolumen: "",
@@ -9672,6 +9673,35 @@ export default function App() {
           ],
         }));
       };
+      const moveVariant = (index, direction) => {
+        setForm(f => {
+          const list = [...(f.variantes || [])];
+          const targetIndex = index + direction;
+          if (targetIndex < 0 || targetIndex >= list.length) return f;
+          const temp = list[index];
+          list[index] = list[targetIndex];
+          list[targetIndex] = temp;
+          return { ...f, variantes: list };
+        });
+      };
+      const loadVariantGroupPreset = (group) => {
+        setForm(f => {
+          const existingNames = new Set((f.variantes || []).map(v => v.nombre.toLowerCase().trim()));
+          const newVariants = group.presets
+            .filter(([nombre]) => !existingNames.has(nombre.toLowerCase().trim()))
+            .map(([nombre, cantidad]) => ({
+              nombre,
+              precio: "",
+              grupoCantidad: f.grupoVolumen ? cantidad : "",
+              ...(comercio?.mitadItemRequerido ? { esMitad: inferEsMitadDesdeNombre(nombre) } : {}),
+            }));
+          return {
+            ...f,
+            tituloUnidades: f.tituloUnidades || group.titleSuggestion,
+            variantes: [...(f.variantes || []), ...newVariants],
+          };
+        });
+      };
       const saveProduct = ({ keepOpen = false } = {}) => {
         const unidades = buildUnidadesFromForm(form);
         const precioBase = normalizeMoney(form.precio);
@@ -9687,8 +9717,12 @@ export default function App() {
           return;
         }
         if (precioFinal <= 0) { notify("Indica un precio o una variante con precio.", "warning"); return; }
-        const precioOriginalFinal = normalizeMoney(form.precioOriginal);
-        if (precioOriginalFinal > 0 && precioOriginalFinal <= precioFinal) { notify("El precio original debe ser mayor al precio actual.", "error"); return; }
+        const isOferta = form.enOferta === true || (form.enOferta === undefined && Boolean(form.precioOriginal && Number(form.precioOriginal) > 0));
+        const precioOriginalFinal = isOferta ? normalizeMoney(form.precioOriginal) : 0;
+        if (isOferta && precioOriginalFinal > 0 && precioOriginalFinal <= precioFinal) {
+          notify("El precio anterior (tachado) debe ser mayor al precio de venta actual.", "error");
+          return;
+        }
         const { minIngredientes, maxIngredientes } = normalizeIngredientLimits(form.minIngredientes, form.maxIngredientes);
         const escalasVolumen = normalizeEscalaVolumenList(form.escalaVolumen);
         const categoriaSeleccionada = normalizeCategoriaNombre(form.cat);
@@ -9725,7 +9759,7 @@ export default function App() {
                 disponibleParaDelivery: form.disponibleParaDelivery !== false,
                 sector: normalizeMenuSector(form.sector),
                 etiqueta: String(form.etiqueta || "").trim(),
-                precioOriginal: normalizeMoney(form.precioOriginal),
+                precioOriginal: precioOriginalFinal,
                 menuDelDia: form.menuDelDia === true,
                 menuDelDiaNota: String(form.menuDelDiaNota || "").trim(),
                 grupoVolumen: String(form.grupoVolumen || "").trim().toLowerCase() || null,
@@ -9742,7 +9776,7 @@ export default function App() {
           const updated = withMenuCategoria(c, categoriaSeleccionada);
           return {
             ...updated,
-            menu: [...updated.menu, { id, cat: categoriaSeleccionada, nombre: nombreFinal, descripcion: form.descripcion || "", imagen: imagenFinal, imagenVersion: imagenFinal ? imagenVersionNueva : null, precio: precioFinal, unidades, tituloUnidades: String(form.tituloUnidades || "").trim() || null, minIngredientes, maxIngredientes, on: true, ingredientes: [], disponibleEnApp: form.disponibleEnApp !== false, disponibleParaDelivery: form.disponibleParaDelivery !== false, sector: normalizeMenuSector(form.sector), etiqueta: String(form.etiqueta || "").trim(), precioOriginal: normalizeMoney(form.precioOriginal), menuDelDia: form.menuDelDia === true, menuDelDiaNota: String(form.menuDelDiaNota || "").trim(), grupoVolumen: String(form.grupoVolumen || "").trim().toLowerCase() || null, escalaVolumen: escalasVolumen, horarios }],
+            menu: [...updated.menu, { id, cat: categoriaSeleccionada, nombre: nombreFinal, descripcion: form.descripcion || "", imagen: imagenFinal, imagenVersion: imagenFinal ? imagenVersionNueva : null, precio: precioFinal, unidades, tituloUnidades: String(form.tituloUnidades || "").trim() || null, minIngredientes, maxIngredientes, on: true, ingredientes: [], disponibleEnApp: form.disponibleEnApp !== false, disponibleParaDelivery: form.disponibleParaDelivery !== false, sector: normalizeMenuSector(form.sector), etiqueta: String(form.etiqueta || "").trim(), precioOriginal: precioOriginalFinal, menuDelDia: form.menuDelDia === true, menuDelDiaNota: String(form.menuDelDiaNota || "").trim(), grupoVolumen: String(form.grupoVolumen || "").trim().toLowerCase() || null, escalaVolumen: escalasVolumen, horarios }],
           };
         });
         notify("Producto agregado.", "success");
@@ -9785,7 +9819,7 @@ export default function App() {
           />}
         </Field>
         <Field label="Descripcion"><input value={form.descripcion || ""} onChange={e => setForm(f => ({ ...f, descripcion: e.target.value }))} placeholder="Descripcion breve" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
-        <Field label={hasPricedVariants ? "Precio base ($)" : "Precio ($)"} hint={hasPricedVariants ? "Respaldo: el cliente ve y paga la variedad elegida." : "Precio para vender este producto sin variantes."}><input type="number" value={form.precio || ""} onChange={e => setForm(f => ({ ...f, precio: e.target.value }))} placeholder="0" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
+        <Field label={hasPricedVariants ? "Precio base de venta ($)" : "Precio de venta ($)"} hint={hasPricedVariants ? "Respaldo: el cliente ve y paga la variedad elegida." : "Precio que paga el cliente hoy por este producto."}><input type="number" value={form.precio || ""} onChange={e => setForm(f => ({ ...f, precio: e.target.value }))} placeholder="0" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
         <div id="product-live-preview" style={{ border: "0.5px solid var(--color-border-secondary)", borderRadius: R.md, background: "var(--color-background-secondary)", padding: 12, display: "grid", gridTemplateColumns: isMobile ? "64px minmax(0, 1fr)" : "76px minmax(0, 1fr)", gap: 12, alignItems: "center" }}>
           <div style={{ width: isMobile ? 64 : 76, height: isMobile ? 64 : 76, borderRadius: R.md, overflow: "hidden", background: "var(--color-background-primary)", border: "0.5px solid var(--color-border-tertiary)", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--color-text-tertiary)", fontSize: 11, fontWeight: 700 }}>
             {form.imagen ? <img src={form.imagen} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} /> : "IMG"}
@@ -9933,12 +9967,41 @@ export default function App() {
             {MENU_SECTORES.map((sector) => <option key={sector.id} value={sector.id}>{sector.label}</option>)}
           </select>
         </Field>
-        <Field label="Variantes / Opciones" hint={form.grupoVolumen ? "Opcional. Si este producto participa en combos, podés indicar cuántas unidades aporta cada variante." : "Opcional. Ej: Unidad, Media docena, Docena. El cliente elige al agregar."}>
-          <div style={{ display: "grid", gap: 8 }}>
-            <div style={{ display: "grid", gap: 4, padding: "8px 10px", borderRadius: 8, background: "var(--color-background-secondary)", border: "0.5px solid var(--color-border-secondary)" }}>
-              <label style={{ fontSize: 12, fontWeight: 700, color: "var(--color-text-secondary)" }}>
-                Título personalizado del selector (opcional)
-              </label>
+        <Field
+          label="Tamaños, Variantes o Porciones"
+          hint="Opcional. Creá las opciones o presentaciones que el cliente podrá elegir (ej: Simple / Doble, Chica / Grande, Unidad / Docena). Cada opción tiene su precio final."
+        >
+          <div style={{ display: "grid", gap: 10 }}>
+            {/* Título personalizado del selector */}
+            <div style={{ display: "grid", gap: 6, padding: "9px 12px", borderRadius: 8, background: "var(--color-background-secondary)", border: "0.5px solid var(--color-border-secondary)" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
+                <label style={{ fontSize: 12, fontWeight: 700, color: "var(--color-text-secondary)" }}>
+                  Título del paso en el menú (opcional)
+                </label>
+                <div style={{ display: "flex", gap: 4, flexWrap: "wrap", alignItems: "center" }}>
+                  <span style={{ fontSize: 11, color: "var(--color-text-tertiary)" }}>Sugerir:</span>
+                  {["Tipo de carne", "Tamaño", "Porción", "Presentación"].map((sug) => (
+                    <button
+                      key={sug}
+                      type="button"
+                      onClick={() => setForm(f => ({ ...f, tituloUnidades: sug }))}
+                      style={{
+                        border: form.tituloUnidades === sug ? "1px solid var(--color-primary, #2563EB)" : "0.5px solid var(--color-border-secondary)",
+                        background: form.tituloUnidades === sug ? "rgba(37, 99, 235, 0.1)" : "transparent",
+                        color: form.tituloUnidades === sug ? "var(--color-primary, #2563EB)" : "var(--color-text-secondary)",
+                        borderRadius: 6,
+                        padding: "2px 7px",
+                        fontSize: 11,
+                        fontWeight: 600,
+                        cursor: "pointer",
+                      }}
+                      title={`Usar "${sug}"`}
+                    >
+                      {sug}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <input
                 value={form.tituloUnidades || ""}
                 onChange={e => setForm(f => ({ ...f, tituloUnidades: e.target.value }))}
@@ -9946,82 +10009,221 @@ export default function App() {
                 style={{ width: "100%", boxSizing: "border-box", fontSize: 13 }}
               />
               <span style={{ fontSize: 11, color: "var(--color-text-tertiary)", lineHeight: 1.35 }}>
-                Texto que verá el cliente en los pasos y títulos (ej: si ponés "Tipo de carne", dirá "Tipo de carne" y "Elegí el tipo de carne"). Si queda vacío, se usará "Tamaño".
+                Texto que verá el cliente en los pasos y títulos (ej: si ponés "Tipo de carne", dirá <em>"Elegí una opción de tipo de carne"</em>). Si queda vacío, se usará "Tamaño".
               </span>
             </div>
-            {hasPricedVariants && <div style={{ padding: "8px 10px", borderRadius: 8, background: "#EEF6FF", border: "1px solid #BBD8FA", color: "#244F91", fontSize: 12, lineHeight: 1.4 }}>
-              Al tener variantes con precio, el cliente elige una y se cobra ese valor. El precio base solo queda como respaldo si no hubiera variantes disponibles.
-            </div>}
-            <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
-              {[
-                ["Unidad", "1"],
-                ["Media docena", "6"],
-                ["Docena", "12"],
-              ].map(([nombre, cantidad]) => (
-                <button
-                  key={nombre}
-                  type="button"
-                  onClick={() => addVariantPreset(nombre, cantidad)}
-                  style={{
-                    border: "0.5px solid var(--color-border-secondary)",
-                    background: "var(--color-background-secondary)",
-                    color: "var(--color-text-primary)",
-                    borderRadius: 999,
-                    padding: "6px 10px",
-                    fontSize: 12,
-                    fontWeight: 700,
-                    cursor: "pointer",
-                  }}
-                >
-                  + {nombre}
-                </button>
-              ))}
-            </div>
-            {(form.variantes || []).map((v, i) => (
-              <div key={i} style={{ display: "grid", gap: 6 }}>
-                <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: isMobile ? "wrap" : "nowrap" }}>
-                <input value={v.nombre} onChange={e => setForm(f => ({ ...f, variantes: f.variantes.map((x, j) => {
-                  if (j !== i) return x;
-                  const nextNombre = e.target.value;
-                  const sugeridaMitadActual = inferEsMitadDesdeNombre(x.nombre);
-                  const sugeridaMitadNueva = inferEsMitadDesdeNombre(nextNombre);
-                  const puedeAutocompletarMitad = comercio?.mitadItemRequerido && (x.esMitad == null || x.esMitad === sugeridaMitadActual);
-                  if (!f.grupoVolumen) {
-                    return {
-                      ...x,
-                      nombre: nextNombre,
-                      ...(puedeAutocompletarMitad ? { esMitad: sugeridaMitadNueva } : {}),
-                    };
-                  }
-                  const actual = Math.floor(Number(x.grupoCantidad || 0));
-                  const sugeridaActual = inferGrupoCantidadDesdeNombre(x.nombre);
-                  const sugeridaNueva = inferGrupoCantidadDesdeNombre(nextNombre);
-                  const puedeAutocompletar = !actual || (sugeridaActual > 0 && actual === sugeridaActual);
-                  return {
-                    ...x,
-                    nombre: nextNombre,
-                    ...(puedeAutocompletar ? { grupoCantidad: sugeridaNueva > 0 ? String(sugeridaNueva) : "" } : {}),
-                    ...(puedeAutocompletarMitad ? { esMitad: sugeridaMitadNueva } : {}),
-                  };
-                }) }))} placeholder="Nombre (ej: Docena)" style={{ flex: 1, boxSizing: "border-box", fontSize: 13 }} />
-                <input type="number" value={v.precio} onChange={e => setForm(f => ({ ...f, variantes: f.variantes.map((x, j) => j === i ? { ...x, precio: e.target.value } : x) }))} placeholder="Precio" style={{ width: 90, boxSizing: "border-box", fontSize: 13 }} />
-                {form.grupoVolumen && <input type="number" min="1" step="1" value={v.grupoCantidad || ""} onChange={e => setForm(f => ({ ...f, variantes: f.variantes.map((x, j) => j === i ? { ...x, grupoCantidad: e.target.value } : x) }))} placeholder="Aporta" title="Cuántas unidades aporta esta variante al combo" style={{ width: isMobile ? "100%" : 88, boxSizing: "border-box", fontSize: 13 }} />}
-                <button onClick={() => setForm(f => ({ ...f, variantes: f.variantes.filter((_, j) => j !== i) }))} style={{ background: "none", border: "none", cursor: "pointer", color: "var(--color-text-tertiary)", fontSize: 16, padding: "0 4px" }}>x</button>
-                </div>
-                {comercio?.mitadItemRequerido && <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "var(--color-text-tertiary)", cursor: "pointer", userSelect: "none" }}>
-                  <input type="checkbox" checked={v.esMitad === true} onChange={e => setForm(f => ({ ...f, variantes: f.variantes.map((x, j) => j === i ? { ...x, esMitad: e.target.checked } : x) }))} />
-                  <span>Es mitad</span>
-                </label>}
+
+            {/* Presets organizados por rubro */}
+            <div style={{ display: "grid", gap: 6, padding: "8px 10px", borderRadius: 8, background: "rgba(0,0,0,0.02)", border: "0.5px dashed var(--color-border-secondary)" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
+                <span style={{ fontSize: 11.5, fontWeight: 700, color: "var(--color-text-secondary)" }}>
+                  ⚡ Carga rápida por rubro:
+                </span>
+                <span style={{ fontSize: 11, color: "var(--color-text-tertiary)" }}>
+                  Tocá para agregar opciones típicas
+                </span>
               </div>
-            ))}
-            {(variantesSinPrecio.length > 0 || variantesSinNombre.length > 0) && <div role="alert" style={{ padding: "8px 10px", borderRadius: 8, background: "#FFF8E7", border: "1px solid #F0D18A", color: "#815A08", fontSize: 12, lineHeight: 1.4 }}>
-              {variantesSinPrecio.length > 0 && `${variantesSinPrecio.length} variante${variantesSinPrecio.length === 1 ? "" : "s"} sin precio. `}
-              {variantesSinNombre.length > 0 && `${variantesSinNombre.length} variante${variantesSinNombre.length === 1 ? "" : "s"} sin nombre. `}
-              Completalas o eliminá las filas vacías antes de guardar.
-            </div>}
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                {[
+                  { label: "🍔 Hamburguesas (Simple, Doble, Triple)", titleSuggestion: "Tipo de carne", presets: [["Simple", "1"], ["Doble", "2"], ["Triple", "3"]] },
+                  { label: "🍕 Pizzas (Chica, Grande, Gigante)", titleSuggestion: "Tamaño", presets: [["Chica (4 porc.)", "1"], ["Grande (8 porc.)", "2"], ["Gigante (12 porc.)", "3"]] },
+                  { label: "🥤 Bebidas (Lata, Botella, 1.5L)", titleSuggestion: "Presentación", presets: [["Lata 354ml", "1"], ["Botella 500ml", "1"], ["Botella 1.5L", "2"]] },
+                  { label: "🥟 Empanadas (Unidad, 1/2 Doc, Docena)", titleSuggestion: "Cantidad", presets: [["Unidad", "1"], ["Media docena", "6"], ["Docena", "12"]] },
+                  { label: "☕ Cafetería (Chico, Mediano, Grande)", titleSuggestion: "Tamaño", presets: [["Chico", "1"], ["Mediano", "2"], ["Grande", "3"]] },
+                ].map(grp => (
+                  <button
+                    key={grp.label}
+                    type="button"
+                    onClick={() => loadVariantGroupPreset(grp)}
+                    style={{
+                      border: "0.5px solid var(--color-border-secondary)",
+                      background: "var(--color-background-primary, #fff)",
+                      color: "var(--color-text-primary)",
+                      borderRadius: 999,
+                      padding: "5px 10px",
+                      fontSize: 11.5,
+                      fontWeight: 650,
+                      cursor: "pointer",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 4,
+                      boxShadow: "0 1px 2px rgba(0,0,0,0.04)",
+                    }}
+                    title={`Cargar ${grp.label}`}
+                  >
+                    <span>+</span>
+                    <span>{grp.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Aclaración destacada de precio final */}
+            <div style={{ padding: "8px 11px", borderRadius: 8, background: "#EEF6FF", border: "1px solid #BBD8FA", color: "#1E40AF", fontSize: 12, lineHeight: 1.45, display: "flex", gap: 7, alignItems: "flex-start" }}>
+              <span style={{ fontSize: 14, flexShrink: 0 }}>💡</span>
+              <div>
+                <strong>Cada opción tiene su propio precio final:</strong> El cliente paga el valor exacto de la opción que elija. <em>Ejemplo: si la Simple sale $10.000 y la Doble $12.000, colocá $12.000 en la Doble (no pongas la diferencia).</em>
+              </div>
+            </div>
+
+            {/* Tabla de opciones con encabezado y controles de orden */}
+            {(form.variantes || []).length > 0 && (
+              <div style={{ display: "grid", gap: 6, marginTop: 4 }}>
+                <div style={{ display: "flex", gap: 6, alignItems: "center", padding: "0 4px", fontSize: 11, fontWeight: 700, color: "var(--color-text-tertiary)", textTransform: "uppercase", letterSpacing: "0.03em" }}>
+                  <span style={{ flex: 1 }}>Opción / Nombre</span>
+                  <span style={{ width: 110 }}>Precio final ($)</span>
+                  {form.grupoVolumen && <span style={{ width: isMobile ? 60 : 80 }}>Aporta</span>}
+                  <span style={{ width: 68, textAlign: "center" }}>Acciones</span>
+                </div>
+                {(form.variantes || []).map((v, i) => {
+                  const isFirst = i === 0;
+                  const isLast = i === (form.variantes.length - 1);
+                  return (
+                    <div key={i} style={{ display: "grid", gap: 4, padding: "2px 0" }}>
+                      <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                        <input
+                          value={v.nombre}
+                          onChange={e => setForm(f => ({ ...f, variantes: f.variantes.map((x, j) => {
+                            if (j !== i) return x;
+                            const nextNombre = e.target.value;
+                            const sugeridaMitadActual = inferEsMitadDesdeNombre(x.nombre);
+                            const sugeridaMitadNueva = inferEsMitadDesdeNombre(nextNombre);
+                            const puedeAutocompletarMitad = comercio?.mitadItemRequerido && (x.esMitad == null || x.esMitad === sugeridaMitadActual);
+                            if (!f.grupoVolumen) {
+                              return {
+                                ...x,
+                                nombre: nextNombre,
+                                ...(puedeAutocompletarMitad ? { esMitad: sugeridaMitadNueva } : {}),
+                              };
+                            }
+                            const actual = Math.floor(Number(x.grupoCantidad || 0));
+                            const sugeridaActual = inferGrupoCantidadDesdeNombre(x.nombre);
+                            const sugeridaNueva = inferGrupoCantidadDesdeNombre(nextNombre);
+                            const puedeAutocompletar = !actual || (sugeridaActual > 0 && actual === sugeridaActual);
+                            return {
+                              ...x,
+                              nombre: nextNombre,
+                              ...(puedeAutocompletar ? { grupoCantidad: sugeridaNueva > 0 ? String(sugeridaNueva) : "" } : {}),
+                              ...(puedeAutocompletarMitad ? { esMitad: sugeridaMitadNueva } : {}),
+                            };
+                          }) }))}
+                          placeholder="Nombre (ej: Doble, Grande, 1/4 kg)"
+                          style={{ flex: 1, boxSizing: "border-box", fontSize: 13 }}
+                        />
+                        <input
+                          type="number"
+                          value={v.precio}
+                          onChange={e => setForm(f => ({ ...f, variantes: f.variantes.map((x, j) => j === i ? { ...x, precio: e.target.value } : x) }))}
+                          placeholder="$ Precio final"
+                          title="Precio final de esta opción"
+                          style={{ width: 110, boxSizing: "border-box", fontSize: 13 }}
+                        />
+                        {form.grupoVolumen && (
+                          <input
+                            type="number"
+                            min="1"
+                            step="1"
+                            value={v.grupoCantidad || ""}
+                            onChange={e => setForm(f => ({ ...f, variantes: f.variantes.map((x, j) => j === i ? { ...x, grupoCantidad: e.target.value } : x) }))}
+                            placeholder="Aporta"
+                            title="Cuántas unidades aporta esta variante al combo"
+                            style={{ width: isMobile ? 60 : 80, boxSizing: "border-box", fontSize: 13 }}
+                          />
+                        )}
+                        <div style={{ display: "flex", gap: 2, alignItems: "center", width: 68, justifyContent: "center" }}>
+                          <button
+                            type="button"
+                            onClick={() => moveVariant(i, -1)}
+                            disabled={isFirst}
+                            style={{
+                              border: "0.5px solid var(--color-border-secondary)",
+                              background: "transparent",
+                              color: isFirst ? "var(--color-text-tertiary)" : "var(--color-text-secondary)",
+                              cursor: isFirst ? "default" : "pointer",
+                              borderRadius: 4,
+                              width: 22,
+                              height: 26,
+                              fontSize: 11,
+                              padding: 0,
+                              display: "inline-flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              opacity: isFirst ? 0.3 : 1,
+                            }}
+                            title="Mover arriba"
+                          >
+                            ▲
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => moveVariant(i, 1)}
+                            disabled={isLast}
+                            style={{
+                              border: "0.5px solid var(--color-border-secondary)",
+                              background: "transparent",
+                              color: isLast ? "var(--color-text-tertiary)" : "var(--color-text-secondary)",
+                              cursor: isLast ? "default" : "pointer",
+                              borderRadius: 4,
+                              width: 22,
+                              height: 26,
+                              fontSize: 11,
+                              padding: 0,
+                              display: "inline-flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              opacity: isLast ? 0.3 : 1,
+                            }}
+                            title="Mover abajo"
+                          >
+                            ▼
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setForm(f => ({ ...f, variantes: f.variantes.filter((_, j) => j !== i) }))}
+                            style={{
+                              background: "none",
+                              border: "none",
+                              cursor: "pointer",
+                              color: "var(--color-text-danger, #DC2626)",
+                              fontSize: 15,
+                              padding: "2px 4px",
+                              fontWeight: 750,
+                            }}
+                            title="Eliminar opción"
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      </div>
+                      {comercio?.mitadItemRequerido && (
+                        <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "var(--color-text-tertiary)", cursor: "pointer", userSelect: "none", marginLeft: 4 }}>
+                          <input type="checkbox" checked={v.esMitad === true} onChange={e => setForm(f => ({ ...f, variantes: f.variantes.map((x, j) => j === i ? { ...x, esMitad: e.target.checked } : x) }))} />
+                          <span>Es mitad</span>
+                        </label>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Alertas de validación */}
+            {(variantesSinPrecio.length > 0 || variantesSinNombre.length > 0) && (
+              <div role="alert" style={{ padding: "8px 10px", borderRadius: 8, background: "#FFF8E7", border: "1px solid #F0D18A", color: "#815A08", fontSize: 12, lineHeight: 1.4 }}>
+                {variantesSinPrecio.length > 0 && `${variantesSinPrecio.length} variante${variantesSinPrecio.length === 1 ? "" : "s"} sin precio. `}
+                {variantesSinNombre.length > 0 && `${variantesSinNombre.length} variante${variantesSinNombre.length === 1 ? "" : "s"} sin nombre. `}
+                Completalas o eliminá las filas vacías antes de guardar.
+              </div>
+            )}
             {form.grupoVolumen && <div style={{ fontSize: 12, color: "var(--color-text-tertiary)" }}>En "Aporta" indicás cuánto suma cada variante al combo. Ej: Unidad = 1, Media docena = 6, Docena = 12.</div>}
             {comercio?.mitadItemRequerido && <div style={{ fontSize: 12, color: "var(--color-text-tertiary)" }}>Marcá "Es mitad" en las variantes que deben completarse con otra mitad para cerrar la pizza.</div>}
-            <Btn small onClick={() => setForm(f => ({ ...f, variantes: [...(f.variantes || []), { nombre: "", precio: "", grupoCantidad: "" }] }))}>+ Variante</Btn>
+
+            {/* Botón para añadir opción manualmente */}
+            <div>
+              <Btn small onClick={() => setForm(f => ({ ...f, variantes: [...(f.variantes || []), { nombre: "", precio: "", grupoCantidad: "" }] }))}>
+                + Agregar otra opción
+              </Btn>
+            </div>
           </div>
         </Field>
         <Field label="Grupo por volumen" hint="Productos con el mismo grupo suman unidades para descuento. Ej: si 'Empanadas de carne' y 'Empanadas de verdura' tienen grupo 'empanadas', 6 de cada una = 12 empanadas y se aplica precio de docena.">
@@ -10061,11 +10263,160 @@ export default function App() {
             </div>
           </>}
         </Field>
-        <div style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: 0, color: "var(--color-text-tertiary)", paddingTop: 4 }}>Promocion y reglas</div>
-        <Field label="Etiqueta de promo" hint="Opcional. Ej: 2x1, 20% OFF, Promo"><input value={form.etiqueta || ""} onChange={e => setForm(f => ({ ...f, etiqueta: e.target.value.slice(0, 20) }))} placeholder="Dejar vacio si no hay promo" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
-        <Field label="Precio original ($)" hint="Opcional. Se muestra tachado si hay promo.">{(() => { const po = normalizeMoney(form.precioOriginal); const pb = normalizeMoney(form.precio) || (buildUnidadesFromForm(form)[0]?.precio || 0); const invalido = po > 0 && pb > 0 && po <= pb; return <><input type="number" value={form.precioOriginal || ""} onChange={e => setForm(f => ({ ...f, precioOriginal: e.target.value }))} placeholder="0" style={{ width: "100%", boxSizing: "border-box", borderColor: invalido ? "var(--color-text-danger)" : undefined }} />{invalido && <div style={{ fontSize: 12, color: "var(--color-text-danger)", marginTop: 4 }}>El precio original debe ser mayor al precio actual.</div>}</> })()}</Field>
-        <Field label="Minimo ingredientes" hint="Vacio o 0 = sin minimo"><input type="number" min="0" step="1" value={form.minIngredientes || ""} onChange={e => setForm(f => ({ ...f, minIngredientes: e.target.value }))} placeholder="Sin minimo" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
-        <Field label="Limite ingredientes" hint="Vacio o 0 = sin limite"><input type="number" min="0" step="1" value={form.maxIngredientes || ""} onChange={e => setForm(f => ({ ...f, maxIngredientes: e.target.value }))} placeholder="Sin limite" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
+        <div style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: 0, color: "var(--color-text-tertiary)", paddingTop: 4 }}>Promoción y reglas</div>
+        <Field label="Etiqueta de promo (opcional)" hint="Ej: 2x1, 20% OFF, Promo. Se muestra como distintivo visual sobre la foto."><input value={form.etiqueta || ""} onChange={e => setForm(f => ({ ...f, etiqueta: e.target.value.slice(0, 20) }))} placeholder="Dejar vacío si no hay promo" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
+        {(() => {
+          const isOferta = form.enOferta === true || (form.enOferta === undefined && Boolean(form.precioOriginal && Number(form.precioOriginal) > 0));
+          const po = normalizeMoney(form.precioOriginal);
+          const pv = normalizeMoney(form.precio) || (buildUnidadesFromForm(form)[0]?.precio || 0);
+          const invalido = isOferta && po > 0 && pv > 0 && po <= pv;
+          const ahorro = po > pv ? po - pv : 0;
+          const porcentaje = po > pv && po > 0 ? Math.max(1, Math.round((ahorro / po) * 100)) : 0;
+
+          return (
+            <div
+              style={{
+                border: isOferta ? "1.5px solid var(--color-primary, #2563EB)" : "0.5px solid var(--color-border-secondary)",
+                borderRadius: 12,
+                background: isOferta ? "rgba(37, 99, 235, 0.03)" : "var(--color-background-secondary)",
+                padding: "14px 16px",
+                display: "grid",
+                gap: 12,
+                marginTop: 6,
+                marginBottom: 10,
+                transition: "border-color .2s, background .2s",
+              }}
+            >
+              <label style={{ display: "flex", alignItems: "flex-start", gap: 10, cursor: "pointer", userSelect: "none" }}>
+                <input
+                  type="checkbox"
+                  checked={isOferta}
+                  onChange={e => {
+                    const checked = e.target.checked;
+                    setForm(f => ({
+                      ...f,
+                      enOferta: checked,
+                      precioOriginal: checked ? (f.precioOriginal || "") : "",
+                    }));
+                  }}
+                  style={{ width: 18, height: 18, marginTop: 2, cursor: "pointer", flexShrink: 0 }}
+                />
+                <div style={{ display: "grid", gap: 2 }}>
+                  <span style={{ fontSize: 13, fontWeight: 700, color: "var(--color-text-primary)" }}>
+                    🏷️ Activar precio de oferta / descuento (precio tachado)
+                  </span>
+                  <span style={{ fontSize: 12, color: "var(--color-text-secondary)", lineHeight: 1.35 }}>
+                    Muestra el precio anterior tachado en el menú y calcula automáticamente el porcentaje de descuento para tus clientes.
+                  </span>
+                </div>
+              </label>
+
+              {isOferta && (
+                <div style={{ display: "grid", gap: 12, paddingTop: 10, borderTop: "1px dashed var(--color-border-secondary)" }}>
+                  <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 12 }}>
+                    <div>
+                      <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: "var(--color-text-secondary)", marginBottom: 5 }}>
+                        Precio anterior (tachado) ($)
+                      </label>
+                      <input
+                        type="number"
+                        value={form.precioOriginal || ""}
+                        onChange={e => setForm(f => ({ ...f, precioOriginal: e.target.value }))}
+                        placeholder="Ej: 6000"
+                        style={{
+                          width: "100%",
+                          boxSizing: "border-box",
+                          fontSize: 14,
+                          borderColor: invalido ? "var(--color-text-danger, #DC2626)" : undefined,
+                        }}
+                      />
+                      <span style={{ display: "block", fontSize: 11, color: "var(--color-text-tertiary)", marginTop: 4 }}>
+                        Lo que salía antes del descuento.
+                      </span>
+                    </div>
+
+                    <div>
+                      <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: "var(--color-text-secondary)", marginBottom: 5 }}>
+                        Precio en oferta (a cobrar) ($)
+                      </label>
+                      <input
+                        type="number"
+                        value={form.precio || ""}
+                        onChange={e => setForm(f => ({ ...f, precio: e.target.value }))}
+                        placeholder="Ej: 5000"
+                        style={{ width: "100%", boxSizing: "border-box", fontSize: 14 }}
+                      />
+                      <span style={{ display: "block", fontSize: 11, color: "var(--color-text-tertiary)", marginTop: 4 }}>
+                        Lo que el cliente efectivamente paga hoy.
+                      </span>
+                    </div>
+                  </div>
+
+                  {invalido && (
+                    <div
+                      role="alert"
+                      style={{
+                        padding: "8px 12px",
+                        borderRadius: 8,
+                        background: "#FEF2F2",
+                        border: "1px solid #FCA5A5",
+                        color: "#991B1B",
+                        fontSize: 12,
+                        fontWeight: 600,
+                        lineHeight: 1.4,
+                      }}
+                    >
+                      ⚠️ El precio anterior (${po.toLocaleString("es-AR")}) debe ser mayor al precio de oferta (${pv.toLocaleString("es-AR")}) para representar un descuento real.
+                    </div>
+                  )}
+
+                  {po > 0 && pv > 0 && !invalido && (
+                    <div
+                      style={{
+                        padding: "10px 14px",
+                        borderRadius: 10,
+                        background: "var(--color-background-primary, #fff)",
+                        border: "1px solid #BFDBFE",
+                        display: "grid",
+                        gap: 6,
+                        boxShadow: "0 1px 3px rgba(37, 99, 235, 0.06)",
+                      }}
+                    >
+                      <div style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", color: "#1D4ED8", letterSpacing: 0.4 }}>
+                        👀 Vista previa para tu cliente en el menú:
+                      </div>
+                      <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                        <span style={{ fontSize: 14, textDecoration: "line-through", color: "var(--color-text-tertiary)" }}>
+                          $ {po.toLocaleString("es-AR")}
+                        </span>
+                        <span style={{ fontSize: 18, fontWeight: 800, color: "#1D9E75" }}>
+                          $ {pv.toLocaleString("es-AR")}
+                        </span>
+                        {porcentaje > 0 && (
+                          <span
+                            style={{
+                              fontSize: 11.5,
+                              fontWeight: 800,
+                              background: "#DC2626",
+                              color: "#FFF",
+                              padding: "2px 8px",
+                              borderRadius: 999,
+                            }}
+                          >
+                            {porcentaje}% OFF
+                          </span>
+                        )}
+                      </div>
+                      <div style={{ fontSize: 12, color: "#166534", fontWeight: 500 }}>
+                        🎉 Tu cliente ahorra <strong>$ {ahorro.toLocaleString("es-AR")}</strong> ({porcentaje}% de descuento).
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })()}
         </>}
         <div style={{ position: "sticky", bottom: isMobile ? -16 : -20, zIndex: 3, display: "grid", gridTemplateColumns: isMobile ? "repeat(3, 1fr)" : (isEdit ? "1fr" : "1fr 1fr"), gap: 10, margin: isMobile ? "8px -16px -16px" : "8px -22px -20px", padding: isMobile ? "12px 16px calc(12px + env(safe-area-inset-bottom))" : "12px 22px 20px", borderTop: "1px solid var(--color-border-tertiary)", background: "rgba(255,255,255,.96)", boxShadow: "0 -8px 20px rgba(18,34,68,.06)" }}>
           {isMobile && <Btn full ghost onClick={closeProductEditor}>Cancelar</Btn>}
@@ -11688,7 +12039,7 @@ export default function App() {
                         {menuEditMode && <QuickStateButton active={item.disponibleParaDelivery !== false} activeLabel="Con delivery" inactiveLabel="Sin delivery" inactiveTone="amber" onClick={() => updItem(item.id, i => ({ ...i, disponibleParaDelivery: i.disponibleParaDelivery === false }))} />}
                         <IconBtn title={expanded ? "Ocultar ingredientes y opciones" : "Ver ingredientes y opciones"} onClick={() => setExpandedItem(expanded ? null : item.id)}><svg width="14" height="14" viewBox="0 0 12 12" fill="none" style={{ transition: "transform .2s", transform: expanded ? "rotate(180deg)" : "rotate(0)" }}><path d="M2 4l4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg></IconBtn>
                         <IconBtn title="Duplicar producto" onClick={() => duplicateMenuItem(item)}>Cop.</IconBtn>
-                        <IconBtn title="Editar producto" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } const variantesDraft = getItemUnidadesActivas(item).map(u => ({ nombre: u.nombre, precio: String(u.precio), grupoCantidad: u.grupoCantidad ? String(u.grupoCantidad) : "", ...(Object.prototype.hasOwnProperty.call(u, "esMitad") ? { esMitad: u.esMitad === true } : {}) })); const variantesConSugerencias = item.grupoVolumen ? completarGrupoCantidadVariantes(variantesDraft) : variantesDraft; setItemImageMsg(""); setItemImageMsgTone("info"); setItemImageBusy(false); setItemImageProgress(0); setForm({ nombre: item.nombre, cat: item.cat, descripcion: item.descripcion || "", imagen: item.imagen || "", precio: item.precio, variantes: comercio?.mitadItemRequerido ? completarEsMitadVariantes(variantesConSugerencias) : variantesConSugerencias, tituloUnidades: item.tituloUnidades || "", minIngredientes: item.minIngredientes || "", maxIngredientes: item.maxIngredientes || "", etiqueta: item.etiqueta || "", precioOriginal: item.precioOriginal || "", menuDelDia: item.menuDelDia === true, menuDelDiaNota: item.menuDelDiaNota || "", grupoVolumen: item.grupoVolumen || "", escalaVolumen: (item.escalaVolumen || []).map(e => ({ desde: String(e.desde), precioPorUnidad: e.precioPorUnidad ? String(e.precioPorUnidad) : "", precioTotal: e.precioTotal ? String(e.precioTotal) : "" })), disponibleEnApp: item.disponibleEnApp !== false, disponibleParaDelivery: item.disponibleParaDelivery !== false, sector: normalizeMenuSector(item.sector), horarios: normalizeHorarioRowsForEditor(item.horarios || []) }); setEditId(item.id); setModal("editItem"); }}><svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></IconBtn>
+                        <IconBtn title="Editar producto" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } const variantesDraft = getItemUnidadesActivas(item).map(u => ({ nombre: u.nombre, precio: String(u.precio), grupoCantidad: u.grupoCantidad ? String(u.grupoCantidad) : "", ...(Object.prototype.hasOwnProperty.call(u, "esMitad") ? { esMitad: u.esMitad === true } : {}) })); const variantesConSugerencias = item.grupoVolumen ? completarGrupoCantidadVariantes(variantesDraft) : variantesDraft; setItemImageMsg(""); setItemImageMsgTone("info"); setItemImageBusy(false); setItemImageProgress(0); setForm({ nombre: item.nombre, cat: item.cat, descripcion: item.descripcion || "", imagen: item.imagen || "", precio: item.precio, variantes: comercio?.mitadItemRequerido ? completarEsMitadVariantes(variantesConSugerencias) : variantesConSugerencias, tituloUnidades: item.tituloUnidades || "", minIngredientes: item.minIngredientes || "", maxIngredientes: item.maxIngredientes || "", etiqueta: item.etiqueta || "", precioOriginal: item.precioOriginal || "", enOferta: Boolean(item.precioOriginal && Number(item.precioOriginal) > 0), menuDelDia: item.menuDelDia === true, menuDelDiaNota: item.menuDelDiaNota || "", grupoVolumen: item.grupoVolumen || "", escalaVolumen: (item.escalaVolumen || []).map(e => ({ desde: String(e.desde), precioPorUnidad: e.precioPorUnidad ? String(e.precioPorUnidad) : "", precioTotal: e.precioTotal ? String(e.precioTotal) : "" })), disponibleEnApp: item.disponibleEnApp !== false, disponibleParaDelivery: item.disponibleParaDelivery !== false, sector: normalizeMenuSector(item.sector), horarios: normalizeHorarioRowsForEditor(item.horarios || []) }); setEditId(item.id); setModal("editItem"); }}><svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></IconBtn>
                         <IconBtn danger title="Eliminar producto" onClick={() => deleteMenuItemWithUndo(item)}>x</IconBtn>
                       </div>
                     </div>
