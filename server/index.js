@@ -2596,7 +2596,7 @@ app.get("/api/pedidos", async (req, res) => {
     const trackingPedidoToken = normalizeTrackingToken(req.headers["x-tracking-pedido-token"]);
     const authUser = String(req.headers["x-panel-user"] || "").trim();
     if (!authUser && trackingPedidoToken) {
-      const row = await queryOne("SELECT * FROM pedidos WHERE tracking_token = ? LIMIT 1", [trackingPedidoToken]);
+      const row = await queryOne("SELECT * FROM pedidos WHERE tracking_token = ? OR id = ? LIMIT 1", [trackingPedidoToken, trackingPedidoToken]);
       const pedido = row ? await mapPedidoRowWithTracking(row) : null;
       return ok(res, pedido ? [pedido] : []);
     }
@@ -3338,7 +3338,9 @@ app.post("/api/pedidos/:id/calificacion", async (req, res) => {
     } else {
       if (!trackingPedidoToken) return fail(res, 401, "No autorizado.");
       const pedidoTrackingToken = normalizeTrackingToken(current.trackingToken);
-      if (!pedidoTrackingToken || trackingPedidoToken !== pedidoTrackingToken) {
+      const isTokenMatch = pedidoTrackingToken && trackingPedidoToken === pedidoTrackingToken;
+      const isIdMatch = String(current.id) === trackingPedidoToken;
+      if (!isTokenMatch && !isIdMatch) {
         return fail(res, 403, "No autorizado.");
       }
     }

@@ -1,6 +1,7 @@
 import { Suspense, lazy, useState, useEffect, useRef } from "react";
 import { useLayoutEffect } from "react";
 import { trackAcquisition } from './lib/acquisition';
+import VistaSeguimiento from "./views/VistaSeguimiento";
 import {
   canUseDb,
   authenticatePanelUser,
@@ -124,7 +125,6 @@ function formatGlobalAnnouncementExpiry(value) {
 
 const LazyVistaPedidos = lazy(() => import("./views/VistaPedidos"));
 const LazyVistaCliente = lazy(() => import("./views/VistaCliente"));
-const LazyVistaSeguimiento = lazy(() => import("./views/VistaSeguimiento"));
 const LazyVistaMesas = lazy(() => import("./views/VistaMesas"));
 const MerchantSetupWizard = lazy(() => import("./views/MerchantSetupWizard"));
 const LazyLanding = lazy(() => import("./Landing"));
@@ -2243,7 +2243,10 @@ function mergeFetchedPedidos(remotePedidos, localPedidos = [], options = {}) {
   for (const pedido of local) {
     const lockId = String(pedido?.id || "");
     const lockedUntil = Number(localLocks?.get(lockId)?.until || pedido?._localSyncLockedUntil || 0);
-    if (!pedido?.pendingSync && (!lockedUntil || now >= lockedUntil)) continue;
+    const isLocked = Boolean(lockedUntil && now < lockedUntil);
+    const createdAtMs = new Date(pedido?.createdAt || pedido?.hora || 0).getTime();
+    const isRecentLocal = Number.isFinite(createdAtMs) && (now - createdAtMs < 24 * 60 * 60 * 1000);
+    if (!pedido?.pendingSync && !isLocked && options?.preserveLocal !== true && !isRecentLocal) continue;
     const identityKeys = getPedidoIdentityKeys(pedido);
     if (identityKeys.some(key => knownKeys.has(key))) continue;
     merged.push(normalizePedidoModel({ ...pedido, pendingSync: pedido?.pendingSync === true, _localSyncLockedUntil: lockedUntil || undefined }));
@@ -6020,14 +6023,17 @@ export default function App() {
           ? (comerciosRes.data ? [comerciosRes.data] : [])
           : (Array.isArray(comerciosRes.data) ? comerciosRes.data : []);
         const comerciosNoEliminados = comerciosDesdeDb.filter(c => !isComercioSoftDeleted(c));
-        if (isPublicComercioRoute || isScopedAccessRoute || isPublicTrackingRoute || Array.isArray(comerciosRes.data)) {
+        if (comerciosDesdeDb.length > 0 || (Array.isArray(comerciosRes.data) && !isPublicTrackingRoute)) {
           setData(prev => mergeFetchedComercios(comerciosDesdeDb, prev, {
             dirtyIds: dirtyComercioIdsRef.current,
             dirtyState: dirtyComercioStateRef.current,
           }));
         }
         if (Array.isArray(pedidosRes.data)) {
-          setPedidos(prev => mergeFetchedPedidos(pedidosRes.data, prev, { localLocks: dirtyPedidoStateRef.current }));
+          setPedidos(prev => mergeFetchedPedidos(pedidosRes.data, prev, {
+            localLocks: dirtyPedidoStateRef.current,
+            preserveLocal: isPublicTrackingRoute || Boolean(publicPedidoTrackingId),
+          }));
         }
         if (Array.isArray(usersRes.data)) {
           setUsers(mergeFetchedUsers(usersRes.data, comerciosNoEliminados));
@@ -6045,6 +6051,23 @@ export default function App() {
     initDb();
     return () => { cancelled = true; };
   }, [usersReady, sessionRestoreDone, canUsePedidosPanel, canUseUsersPanel, publicPedidoTrackingId, isAuthOnlyRoute, isPublicLandingRoute, isAnonymousNonPublicRoute, isScopedAccessRoute, scopedAccessSlug, isPublicComercioRoute, isPublicTrackingRoute, publicComercioSlug]);
+
+  useEffect(() => {
+    if (!trackingPedidoId) return;
+    const pedido = pedidos.find(p => getPedidoTrackingKey(p) === String(trackingPedidoId) || String(p.id) === String(trackingPedidoId));
+    const targetCid = Number(pedido?.comercioId);
+    if (!Number.isFinite(targetCid) || targetCid <= 0) return;
+    if (data.some(c => Number(c.id) === targetCid)) return;
+    let cancelled = false;
+    fetchPublicComercioById(targetCid).then(({ data: comercio, error }) => {
+      if (cancelled || error || !comercio) return;
+      setData(prev => {
+        if (prev.some(c => Number(c.id) === Number(comercio.id))) return prev;
+        return [...prev, normalizeComercioModel(comercio)];
+      });
+    });
+    return () => { cancelled = true; };
+  }, [trackingPedidoId, pedidos, data]);
 
 
 
@@ -6258,7 +6281,10 @@ export default function App() {
         queuePedidosSync({ force: true, delayMs: getRetryDelayMs(pedidosErrorStreak) });
       } else if (Array.isArray(pedidosRes.data)) {
         pedidosErrorStreak = 0;
-        setPedidos(prev => mergeFetchedPedidos(pedidosRes.data, prev, { localLocks: dirtyPedidoStateRef.current }));
+        setPedidos(prev => mergeFetchedPedidos(pedidosRes.data, prev, {
+          localLocks: dirtyPedidoStateRef.current,
+          preserveLocal: isPublicTrackingRoute || Boolean(publicPedidoTrackingId),
+        }));
       }
     };
 
@@ -8501,6 +8527,7 @@ export default function App() {
     if (pedido?.comercioId != null) {
       setLastTrackingByComercio(prev => ({ ...prev, [String(pedido.comercioId)]: trackingKey }));
     }
+    setPublicTrackingPedidoId(trackingKey);
     if (typeof window !== "undefined") {
       const target = `/seguimiento/${encodeURIComponent(trackingKey)}`;
       if (window.location.pathname !== target) {
@@ -8508,6 +8535,7 @@ export default function App() {
       }
       setTrackingPedidoId(trackingKey);
       setMenuTrackingPedidoId(null);
+      setPublicMenuSlug(null);
     }
   }
 
@@ -8596,7 +8624,17 @@ export default function App() {
   }
 
   if (trackingPedidoId) {
-    if (!dbReady) {
+    let pedidoSeguimiento = pedidos.find(p => getPedidoTrackingKey(p) === String(trackingPedidoId) || String(p.id) === String(trackingPedidoId));
+    if (!pedidoSeguimiento) {
+      const persisted = loadPersistedPedidos();
+      const fromCache = persisted.find(p => getPedidoTrackingKey(p) === String(trackingPedidoId) || String(p.id) === String(trackingPedidoId));
+      if (fromCache) {
+        pedidoSeguimiento = fromCache;
+        setPedidos(prev => [fromCache, ...prev.filter(p => p.id !== fromCache.id)]);
+      }
+    }
+
+    if (!pedidoSeguimiento && !dbReady) {
       return withToasts(<div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "28px 16px" }}>
         <div style={{ ...S.card, padding: "20px 22px", maxWidth: 420, width: "100%", display: "grid", gap: 10, textAlign: "center" }}>
           <div style={{ fontSize: 18, fontWeight: 600 }}>Cargando seguimiento...</div>
@@ -8604,7 +8642,6 @@ export default function App() {
         </div>
       </div>);
     }
-    const pedidoSeguimiento = pedidos.find(p => getPedidoTrackingKey(p) === String(trackingPedidoId) || String(p.id) === String(trackingPedidoId));
     if (!pedidoSeguimiento) {
       return withToasts(<div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "28px 16px" }}>
         <div style={{ ...S.card, padding: "20px 22px", maxWidth: 420, width: "100%", display: "grid", gap: 10, textAlign: "center" }}>
@@ -8620,8 +8657,8 @@ export default function App() {
       </div>);
     }
     const comercioPedido = data.find(c => Number(c.id) === Number(pedidoSeguimiento.comercioId));
-    return withToasts(<Suspense fallback={<div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "28px 16px", color: "var(--color-text-secondary)" }}>Cargando seguimiento...</div>}>
-      <LazyVistaSeguimiento
+    return withToasts(
+      <VistaSeguimiento
         pedido={pedidoSeguimiento}
         comercio={comercioPedido || null}
         estados={ESTADOS}
@@ -8659,7 +8696,7 @@ export default function App() {
           setPublicMenuSlug(comercioPedido?.slug || null);
         }}
       />
-    </Suspense>);
+    );
   }
 
   const appIsBooting = !routeReady || !usersReady || !sessionRestoreDone || panelHydrating;
