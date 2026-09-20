@@ -1423,19 +1423,26 @@ export default function VistaPedidos({
       }
     };
 
+    const customTitle = String(menuItem?.tituloUnidades || "").trim();
+    const sectionTitle = customTitle
+      ? (customTitle.toLowerCase().startsWith("elegí") || customTitle.toLowerCase().startsWith("elegi")
+          ? customTitle
+          : `Elegí ${customTitle.toLowerCase()}`)
+      : "Elegí el tamaño";
+
     return (
       <Modal title={modalTitle} onClose={() => setEditorPersonalizando(null)} size={isMobile ? 480 : 660} zIndex={260} fullScreenMobile={isMobile}>
         <div style={{ display: "grid", gap: 14 }}>
           <div style={{ padding: "8px 12px", borderRadius: R, border: "1px solid #BFDBFE", background: "#EFF6FF", color: "#1E40AF", fontSize: 12.5, lineHeight: 1.4 }}>
-            Elegí el tamaño y seleccioná los ingredientes, toppings o salsas que llevará este producto.
+            {customTitle ? `Elegí ${customTitle.toLowerCase()} y seleccioná los ingredientes, toppings o salsas que llevará este producto.` : "Elegí el tamaño y seleccioná los ingredientes, toppings o salsas que llevará este producto."}
           </div>
 
-          {/* ── Elegí el tamaño ── */}
+          {/* ── Elegí el tamaño / variante ── */}
           {unidades.length > 0 && (
             <section style={{ display: "grid", gap: 8, padding: 12, borderRadius: R, border: "1px solid var(--color-border-secondary)", background: "var(--color-background-secondary)" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <span style={{ fontSize: 12, fontWeight: 750, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: 0.6 }}>
-                  Elegí el tamaño
+                  {sectionTitle}
                 </span>
                 <span style={{ fontSize: 11, color: "var(--color-text-tertiary)" }}>Requerido (1 opción)</span>
               </div>
@@ -1990,6 +1997,8 @@ export default function VistaPedidos({
           </div>
           {items.map((item, index) => {
             const custom = getDetalleCustomizaciones(item, comercioMenu);
+            const menuItem = (comercioMenu || []).find((m) => Number(m.id) === Number(item.itemId || item.id));
+            const variantTitle = menuItem?.tituloUnidades || "Tamaño";
             return (
               <article key={item._editKey} style={{ display: "grid", gap: 9, padding: isMobile ? 11 : 13, border: "1px solid var(--color-border-secondary)", borderRadius: R, background: "var(--color-background-secondary)" }}>
                 <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "minmax(0, 1fr) 130px", gap: 9, alignItems: "end" }}>
@@ -2023,7 +2032,7 @@ export default function VistaPedidos({
                       }}
                     >
                       <span>⚙️</span>
-                      <span>Personalizar / Tamaño</span>
+                      <span>Personalizar{menuItem?.tituloUnidades ? ` / ${menuItem.tituloUnidades}` : " / Tamaño"}</span>
                     </button>
                     <Btn small full={isMobile} primary={pedidoEditor.replaceEditKey === item._editKey} onClick={() => startPedidoEditReplacement(item)}>
                       Buscar reemplazo
@@ -2071,7 +2080,7 @@ export default function VistaPedidos({
                 )}
 
                 <div style={{ display: "flex", justifyContent: "space-between", gap: 10, color: "var(--color-text-secondary)", fontSize: 12 }}>
-                  <span>{item.unidad ? `Tamaño: ${item.unidad.nombre}` : (Array.isArray(item.ingredientes) && item.ingredientes.length ? `${item.ingredientes.length} opciones` : "Estándar")}</span>
+                  <span>{item.unidad ? `${variantTitle}: ${item.unidad.nombre}` : (Array.isArray(item.ingredientes) && item.ingredientes.length ? `${item.ingredientes.length} opciones` : "Estándar")}</span>
                   <strong style={{ color: "var(--color-text-primary)", whiteSpace: "nowrap" }}>{formatPrice(Number(item.precio || 0) * Number(item.qty || 0))}</strong>
                 </div>
               </article>
@@ -2607,7 +2616,7 @@ export default function VistaPedidos({
         <div style={{ display: "grid", gap: 12 }}>
           {unidadesPersonalizacion.length > 0 && (
             <div style={{ display: "grid", gap: 8 }}>
-              <div style={{ fontSize: 12, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: 0.7 }}>Variedad</div>
+              <div style={{ fontSize: 12, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: 0.7 }}>{personalizandoItem?.tituloUnidades || "Variedad"}</div>
               <div style={{ display: "grid", gap: 6 }}>
                 {unidadesPersonalizacion.map((unidad) => {
                   const active = Number(unidad.id) === Number(unidadSeleccionadaPersonalizacion?.id);

@@ -9651,6 +9651,7 @@ export default function App() {
           menuDelDiaNota: "",
           grupoVolumen: "",
           escalaVolumen: [],
+          tituloUnidades: "",
           disponibleEnApp: true,
           disponibleParaDelivery: true,
           sector: "cocina",
@@ -9717,6 +9718,7 @@ export default function App() {
                   : null,
                 precio: precioFinal,
                 unidades,
+                tituloUnidades: String(form.tituloUnidades || "").trim() || null,
                 minIngredientes,
                 maxIngredientes,
                 disponibleEnApp: form.disponibleEnApp !== false,
@@ -9740,7 +9742,7 @@ export default function App() {
           const updated = withMenuCategoria(c, categoriaSeleccionada);
           return {
             ...updated,
-            menu: [...updated.menu, { id, cat: categoriaSeleccionada, nombre: nombreFinal, descripcion: form.descripcion || "", imagen: imagenFinal, imagenVersion: imagenFinal ? imagenVersionNueva : null, precio: precioFinal, unidades, minIngredientes, maxIngredientes, on: true, ingredientes: [], disponibleEnApp: form.disponibleEnApp !== false, disponibleParaDelivery: form.disponibleParaDelivery !== false, sector: normalizeMenuSector(form.sector), etiqueta: String(form.etiqueta || "").trim(), precioOriginal: normalizeMoney(form.precioOriginal), menuDelDia: form.menuDelDia === true, menuDelDiaNota: String(form.menuDelDiaNota || "").trim(), grupoVolumen: String(form.grupoVolumen || "").trim().toLowerCase() || null, escalaVolumen: escalasVolumen, horarios }],
+            menu: [...updated.menu, { id, cat: categoriaSeleccionada, nombre: nombreFinal, descripcion: form.descripcion || "", imagen: imagenFinal, imagenVersion: imagenFinal ? imagenVersionNueva : null, precio: precioFinal, unidades, tituloUnidades: String(form.tituloUnidades || "").trim() || null, minIngredientes, maxIngredientes, on: true, ingredientes: [], disponibleEnApp: form.disponibleEnApp !== false, disponibleParaDelivery: form.disponibleParaDelivery !== false, sector: normalizeMenuSector(form.sector), etiqueta: String(form.etiqueta || "").trim(), precioOriginal: normalizeMoney(form.precioOriginal), menuDelDia: form.menuDelDia === true, menuDelDiaNota: String(form.menuDelDiaNota || "").trim(), grupoVolumen: String(form.grupoVolumen || "").trim().toLowerCase() || null, escalaVolumen: escalasVolumen, horarios }],
           };
         });
         notify("Producto agregado.", "success");
@@ -9932,7 +9934,21 @@ export default function App() {
           </select>
         </Field>
         <Field label="Variantes / Opciones" hint={form.grupoVolumen ? "Opcional. Si este producto participa en combos, podés indicar cuántas unidades aporta cada variante." : "Opcional. Ej: Unidad, Media docena, Docena. El cliente elige al agregar."}>
-          <div style={{ display: "grid", gap: 6 }}>
+          <div style={{ display: "grid", gap: 8 }}>
+            <div style={{ display: "grid", gap: 4, padding: "8px 10px", borderRadius: 8, background: "var(--color-background-secondary)", border: "0.5px solid var(--color-border-secondary)" }}>
+              <label style={{ fontSize: 12, fontWeight: 700, color: "var(--color-text-secondary)" }}>
+                Título personalizado del selector (opcional)
+              </label>
+              <input
+                value={form.tituloUnidades || ""}
+                onChange={e => setForm(f => ({ ...f, tituloUnidades: e.target.value }))}
+                placeholder="Ej: Tipo de carne, Tamaño, Cocción, Presentación..."
+                style={{ width: "100%", boxSizing: "border-box", fontSize: 13 }}
+              />
+              <span style={{ fontSize: 11, color: "var(--color-text-tertiary)", lineHeight: 1.35 }}>
+                Texto que verá el cliente en los pasos y títulos (ej: si ponés "Tipo de carne", dirá "Tipo de carne" y "Elegí el tipo de carne"). Si queda vacío, se usará "Tamaño".
+              </span>
+            </div>
             {hasPricedVariants && <div style={{ padding: "8px 10px", borderRadius: 8, background: "#EEF6FF", border: "1px solid #BBD8FA", color: "#244F91", fontSize: 12, lineHeight: 1.4 }}>
               Al tener variantes con precio, el cliente elige una y se cobra ese valor. El precio base solo queda como respaldo si no hubiera variantes disponibles.
             </div>}
@@ -11496,7 +11512,7 @@ export default function App() {
               {menuSearch && <button aria-label="Limpiar busqueda de productos" onClick={() => setMenuSearch("")} style={{ border: "none", background: "none", color: "var(--color-text-secondary)", cursor: "pointer", fontSize: 16, lineHeight: 1, padding: 2 }}>x</button>}
             </div>
             <Btn small disabled={!menuEditMode} onClick={() => { if (!menuEditMode) { notify("Activa el modo edicion para realizar cambios", "warning"); return; } setModal("bulkPriceAdjust"); }}>Ajuste masivo</Btn>
-            <Btn small primary disabled={!menuEditMode} onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } setItemImageMsg(""); setItemImageMsgTone("info"); setItemImageBusy(false); setItemImageProgress(0); setForm({ nombre: "", cat: cats.includes(lastEditedMenuCategory) ? lastEditedMenuCategory : (cats[0] || ""), catCustom: cats.length === 0, descripcion: "", imagen: "", precio: "", variantes: [], minIngredientes: "", maxIngredientes: "", grupoVolumen: "", escalaVolumen: [], menuDelDia: false, menuDelDiaNota: "", disponibleEnApp: true, disponibleParaDelivery: true, sector: "cocina", horarios: [] }); setModal("addItem"); }}><span aria-hidden="true" style={{ fontSize: 17, lineHeight: 1 }}>+</span> Añadir producto</Btn>
+            <Btn small primary disabled={!menuEditMode} onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } setItemImageMsg(""); setItemImageMsgTone("info"); setItemImageBusy(false); setItemImageProgress(0); setForm({ nombre: "", cat: cats.includes(lastEditedMenuCategory) ? lastEditedMenuCategory : (cats[0] || ""), catCustom: cats.length === 0, descripcion: "", imagen: "", precio: "", variantes: [], tituloUnidades: "", minIngredientes: "", maxIngredientes: "", grupoVolumen: "", escalaVolumen: [], menuDelDia: false, menuDelDiaNota: "", disponibleEnApp: true, disponibleParaDelivery: true, sector: "cocina", horarios: [] }); setModal("addItem"); }}><span aria-hidden="true" style={{ fontSize: 17, lineHeight: 1 }}>+</span> Añadir producto</Btn>
           </div>
         </div>
         <div className="merchant-menu-filters" aria-label="Filtros de productos">
@@ -11583,7 +11599,7 @@ export default function App() {
                       setItemImageBusy(false);
                       setItemImageProgress(0);
                       setProductAdvancedOpen(false);
-                      setForm({ nombre: "", cat, catCustom: false, descripcion: "", imagen: "", precio: "", variantes: [], minIngredientes: "", maxIngredientes: "", grupoVolumen: "", escalaVolumen: [], menuDelDia: false, menuDelDiaNota: "", disponibleEnApp: true, disponibleParaDelivery: true, sector: "cocina", horarios: [] });
+                      setForm({ nombre: "", cat, catCustom: false, descripcion: "", imagen: "", precio: "", variantes: [], tituloUnidades: "", minIngredientes: "", maxIngredientes: "", grupoVolumen: "", escalaVolumen: [], menuDelDia: false, menuDelDiaNota: "", disponibleEnApp: true, disponibleParaDelivery: true, sector: "cocina", horarios: [] });
                       setModal("addItem");
                     }}
                     style={{ minHeight: 34, border: "1px solid #315D99", background: "#315D99", color: "#fff", borderRadius: 10, padding: "0 11px", fontSize: 11.5, fontWeight: 850, cursor: "pointer", textTransform: "none", letterSpacing: 0, boxShadow: "0 5px 12px rgba(49,93,153,.18)" }}
@@ -11672,7 +11688,7 @@ export default function App() {
                         {menuEditMode && <QuickStateButton active={item.disponibleParaDelivery !== false} activeLabel="Con delivery" inactiveLabel="Sin delivery" inactiveTone="amber" onClick={() => updItem(item.id, i => ({ ...i, disponibleParaDelivery: i.disponibleParaDelivery === false }))} />}
                         <IconBtn title={expanded ? "Ocultar ingredientes y opciones" : "Ver ingredientes y opciones"} onClick={() => setExpandedItem(expanded ? null : item.id)}><svg width="14" height="14" viewBox="0 0 12 12" fill="none" style={{ transition: "transform .2s", transform: expanded ? "rotate(180deg)" : "rotate(0)" }}><path d="M2 4l4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg></IconBtn>
                         <IconBtn title="Duplicar producto" onClick={() => duplicateMenuItem(item)}>Cop.</IconBtn>
-                        <IconBtn title="Editar producto" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } const variantesDraft = getItemUnidadesActivas(item).map(u => ({ nombre: u.nombre, precio: String(u.precio), grupoCantidad: u.grupoCantidad ? String(u.grupoCantidad) : "", ...(Object.prototype.hasOwnProperty.call(u, "esMitad") ? { esMitad: u.esMitad === true } : {}) })); const variantesConSugerencias = item.grupoVolumen ? completarGrupoCantidadVariantes(variantesDraft) : variantesDraft; setItemImageMsg(""); setItemImageMsgTone("info"); setItemImageBusy(false); setItemImageProgress(0); setForm({ nombre: item.nombre, cat: item.cat, descripcion: item.descripcion || "", imagen: item.imagen || "", precio: item.precio, variantes: comercio?.mitadItemRequerido ? completarEsMitadVariantes(variantesConSugerencias) : variantesConSugerencias, minIngredientes: item.minIngredientes || "", maxIngredientes: item.maxIngredientes || "", etiqueta: item.etiqueta || "", precioOriginal: item.precioOriginal || "", menuDelDia: item.menuDelDia === true, menuDelDiaNota: item.menuDelDiaNota || "", grupoVolumen: item.grupoVolumen || "", escalaVolumen: (item.escalaVolumen || []).map(e => ({ desde: String(e.desde), precioPorUnidad: e.precioPorUnidad ? String(e.precioPorUnidad) : "", precioTotal: e.precioTotal ? String(e.precioTotal) : "" })), disponibleEnApp: item.disponibleEnApp !== false, disponibleParaDelivery: item.disponibleParaDelivery !== false, sector: normalizeMenuSector(item.sector), horarios: normalizeHorarioRowsForEditor(item.horarios || []) }); setEditId(item.id); setModal("editItem"); }}><svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></IconBtn>
+                        <IconBtn title="Editar producto" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } const variantesDraft = getItemUnidadesActivas(item).map(u => ({ nombre: u.nombre, precio: String(u.precio), grupoCantidad: u.grupoCantidad ? String(u.grupoCantidad) : "", ...(Object.prototype.hasOwnProperty.call(u, "esMitad") ? { esMitad: u.esMitad === true } : {}) })); const variantesConSugerencias = item.grupoVolumen ? completarGrupoCantidadVariantes(variantesDraft) : variantesDraft; setItemImageMsg(""); setItemImageMsgTone("info"); setItemImageBusy(false); setItemImageProgress(0); setForm({ nombre: item.nombre, cat: item.cat, descripcion: item.descripcion || "", imagen: item.imagen || "", precio: item.precio, variantes: comercio?.mitadItemRequerido ? completarEsMitadVariantes(variantesConSugerencias) : variantesConSugerencias, tituloUnidades: item.tituloUnidades || "", minIngredientes: item.minIngredientes || "", maxIngredientes: item.maxIngredientes || "", etiqueta: item.etiqueta || "", precioOriginal: item.precioOriginal || "", menuDelDia: item.menuDelDia === true, menuDelDiaNota: item.menuDelDiaNota || "", grupoVolumen: item.grupoVolumen || "", escalaVolumen: (item.escalaVolumen || []).map(e => ({ desde: String(e.desde), precioPorUnidad: e.precioPorUnidad ? String(e.precioPorUnidad) : "", precioTotal: e.precioTotal ? String(e.precioTotal) : "" })), disponibleEnApp: item.disponibleEnApp !== false, disponibleParaDelivery: item.disponibleParaDelivery !== false, sector: normalizeMenuSector(item.sector), horarios: normalizeHorarioRowsForEditor(item.horarios || []) }); setEditId(item.id); setModal("editItem"); }}><svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></IconBtn>
                         <IconBtn danger title="Eliminar producto" onClick={() => deleteMenuItemWithUndo(item)}>x</IconBtn>
                       </div>
                     </div>

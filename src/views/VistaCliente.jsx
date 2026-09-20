@@ -149,6 +149,40 @@ export default function VistaCliente({
     return "✨";
   };
 
+  const getVariantStepIcon = (customTitle) => {
+    if (!customTitle) return "📏";
+    const t = String(customTitle).toLowerCase();
+    if (/carne|hamburguesa|medallon|medallón|paty|pollo|bife|corte/i.test(t)) return "🥩";
+    if (/pizza|masa|harina/i.test(t)) return "🍕";
+    if (/empanada|coccion|cocción|horno|frit/i.test(t)) return "🥟";
+    if (/helado|sabor|vaso|cucurucho|pote/i.test(t)) return "🍦";
+    if (/pan|sandwich|sánguche|lomito/i.test(t)) return "🥪";
+    if (/pasta|salsa/i.test(t)) return "🍝";
+    if (/bebida|vino|cerveza|trago|gaseosa/i.test(t)) return "🥤";
+    if (/cafe|café|leche/i.test(t)) return "☕";
+    if (/tamano|tamaño|porcion|porción/i.test(t)) return "📏";
+    return "✨";
+  };
+
+  const getVariantSectionTitle = (customTitle) => {
+    const trimmed = String(customTitle || "").trim();
+    if (!trimmed) return "Elegí el tamaño";
+    const lower = trimmed.toLowerCase();
+    if (lower.startsWith("elegí") || lower.startsWith("elegi") || lower.startsWith("seleccion")) {
+      return trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
+    }
+    if (/^(tipo|punto|corte|estilo)\s+de\s+/i.test(trimmed)) {
+      return `Elegí el ${lower}`;
+    }
+    if (/^(variedad|opción|opcion|masa)\s*/i.test(trimmed)) {
+      return `Elegí la ${lower}`;
+    }
+    if (/^(el|la|los|las)\s+/i.test(trimmed)) {
+      return `Elegí ${lower}`;
+    }
+    return `Elegí ${lower}`;
+  };
+
   const getGrupoHelpText = (grp) => {
     const min = grp?.min;
     const max = grp?.max;
@@ -1541,7 +1575,7 @@ export default function VistaCliente({
       const ex = p.find((c) => c.key === key);
       return ex
         ? p.map((c) => c.key === key ? { ...c, qty: c.qty + addQty } : c)
-        : [...p, { key, itemId: item.id, nombre: nombreCarrito, imagen: String(item.imagen || "").trim(), imagenVersion: item?.imagenVersion ?? null, disponibleParaDelivery: item.disponibleParaDelivery !== false, precio: precioUnitario, precioBase, precioExtras: extrasSeleccionados, qty: addQty, ingredientes: ingActivos, ingredientesQuitados: ingQuitados, unidad: unidadSel ? { id: unidadSel.id, nombre: unidadSel.nombre, precio: unidadSel.precio, ...(unidadSel.grupoCantidad ? { grupoCantidad: unidadSel.grupoCantidad } : {}), ...(unidadSel.esMitad ? { esMitad: true } : {}) } : null, grupoCantidad: unidadSel ? getCantidadGrupoPorItem({ unidad: unidadSel }) : getCantidadGrupoPorItem(item), grupoVolumen: item.grupoVolumen || null, escalaVolumen: normalizeEscalasVolumen(item.escalaVolumen || []) }];
+        : [...p, { key, itemId: item.id, nombre: nombreCarrito, imagen: String(item.imagen || "").trim(), imagenVersion: item?.imagenVersion ?? null, disponibleParaDelivery: item.disponibleParaDelivery !== false, precio: precioUnitario, precioBase, precioExtras: extrasSeleccionados, qty: addQty, ingredientes: ingActivos, ingredientesQuitados: ingQuitados, unidad: unidadSel ? { id: unidadSel.id, nombre: unidadSel.nombre, precio: unidadSel.precio, ...(item.tituloUnidades ? { tituloUnidades: item.tituloUnidades } : {}), ...(unidadSel.grupoCantidad ? { grupoCantidad: unidadSel.grupoCantidad } : {}), ...(unidadSel.esMitad ? { esMitad: true } : {}) } : null, grupoCantidad: unidadSel ? getCantidadGrupoPorItem({ unidad: unidadSel }) : getCantidadGrupoPorItem(item), grupoVolumen: item.grupoVolumen || null, escalaVolumen: normalizeEscalasVolumen(item.escalaVolumen || []) }];
     });
     setCartBouncing(true);
     setTimeout(() => setCartBouncing(false), 500);
@@ -1748,7 +1782,11 @@ export default function VistaCliente({
     const itemLines = carrito.flatMap((item, index) => {
       const baseLine = `• ${item.qty}x ${item.nombre} — $ ${formatMoney(item.precio * item.qty)}`;
       const details = [];
-      if (item.unidad?.nombre) details.push(`  • Variedad: ${item.unidad.nombre}`);
+      if (item.unidad?.nombre) {
+        const menuItem = (comercio?.menu || []).find((m) => Number(m.id) === Number(item.itemId || item.id));
+        const unitLabel = menuItem?.tituloUnidades || item.unidad?.tituloUnidades || "Variedad";
+        details.push(`  • ${unitLabel}: ${item.unidad.nombre}`);
+      }
 
       const custom = getDetalleCustomizaciones(item, comercio?.menu);
       if (custom.hasCustomizations) {
@@ -1980,14 +2018,15 @@ export default function VistaCliente({
         {(() => {
           const tieneTamanos = unidadesPersonalizacion.length > 0;
           const activeIngredientGroups = groupedIngredients.filter(grp => grp.items.length > 0);
+          const customVariantTitle = String(personalizando.tituloUnidades || "").trim();
           const wizardSteps = [];
           if (tieneTamanos) {
             wizardSteps.push({
               id: "tamanos",
               type: "tamanos",
-              label: "Tamaño",
-              help: "Elegí la porción o tamaño",
-              icon: "📏",
+              label: customVariantTitle || "Tamaño",
+              help: customVariantTitle ? getVariantSectionTitle(customVariantTitle) : "Elegí la porción o tamaño",
+              icon: getVariantStepIcon(customVariantTitle),
             });
           }
           activeIngredientGroups.forEach(grp => {
@@ -2008,9 +2047,12 @@ export default function VistaCliente({
           const currentStepNum = Math.min(Math.max(1, customizationStep || 1), Math.max(1, totalWizardSteps));
           const currentStep = wizardSteps[currentStepNum - 1] || wizardSteps[0] || null;
 
-          const renderTamanosSection = () => (
-            <section className="public-menu-product-dialog__section" style={{ borderTop: "none", paddingTop: 0 }}>
-              <div className="public-menu-product-dialog__section-title" style={{ color: checkoutTextSec }}>Elegí el tamaño</div>
+          const renderTamanosSection = () => {
+            const customTitle = String(personalizando.tituloUnidades || "").trim();
+            const sectionTitle = getVariantSectionTitle(customTitle);
+            return (
+              <section className="public-menu-product-dialog__section" style={{ borderTop: "none", paddingTop: 0 }}>
+                <div className="public-menu-product-dialog__section-title" style={{ color: checkoutTextSec }}>{sectionTitle}</div>
               <div className="public-menu-product-dialog__options">
                 {unidadesPersonalizacion.map((u) => {
                   const activo = Number(unidadSeleccionadaPersonalizacion?.id) === Number(u.id);
@@ -2032,6 +2074,7 @@ export default function VistaCliente({
               </div>
             </section>
           );
+        };
 
           const renderGroupBadge = (grp, seleccionados, quitados, esBase) => {
             const min = grp.min;
