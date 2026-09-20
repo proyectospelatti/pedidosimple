@@ -9,7 +9,7 @@ import { STATUS, SOCIAL } from "../ui/colors";
 import { isMenuItemAvailableNow } from "../lib/itemAvailability";
 import { commerceZone, commerceDateKey, commerceDateTime } from '../lib/commerceTime';
 import { formatCommercePrice, commerceCurrency } from '../lib/commerceCurrency';
-import { getDetalleCustomizaciones, formatTicketCustomizaciones } from '../lib/pedidoCustomizations';
+import { getDetalleCustomizaciones, formatTicketCustomizaciones, getItemGruposOpciones } from '../lib/pedidoCustomizations';
 
 /** Escala compartida: controles compactos y todas las cajas principales a 14 px. */
 const R = "8px";
@@ -259,6 +259,7 @@ export default function VistaPedidos({
   const [pedidoEditor, setPedidoEditor] = useState(null); // { pedido, items, adjustment, catalogSearch, catalogCategory, addItemId, addUnidadId, replaceEditKey, saving }
   const pedidoEditorCatalogRef = useRef(null);
   const pedidoEditorSearchRef = useRef(null);
+  const [editorPersonalizando, setEditorPersonalizando] = useState(null); // { mode: 'edit'|'add'|'replace', editKey, menuItem, selectedUnidad, ingrMap, qty }
   const [deletingId, setDeletingId] = useState(null); // ID del pedido que se está eliminando
   const [rechazoDialog, setRechazoDialog] = useState(null); // { pedido, onRejected?, motivoCodigo, motivoOtroTexto }
 
@@ -1075,6 +1076,575 @@ export default function VistaPedidos({
     };
   }
 
+  function findMenuItemForOrderItem(orderItem, menu = []) {
+    if (!orderItem || !Array.isArray(menu) || menu.length === 0) return null;
+    const rawName = String(orderItem.nombre || "").trim().toLowerCase();
+    const prefixMatch = rawName.replace(/\s*\([^)]*\)\s*$/, "").trim();
+
+    // 1. By ID if ID exists and its name matches or is related
+    if (orderItem.itemId != null || orderItem.id != null) {
+      const targetId = orderItem.itemId != null ? orderItem.itemId : orderItem.id;
+      const byId = menu.find((m) => String(m.id) === String(targetId));
+      if (byId) {
+        const mName = String(byId.nombre || "").trim().toLowerCase();
+        if (!prefixMatch || mName.includes(prefixMatch) || prefixMatch.includes(mName)) {
+          return byId;
+        }
+      }
+    }
+
+    // 2. Exact name match
+    const byName = menu.find((m) => String(m.nombre || "").trim().toLowerCase() === rawName);
+    if (byName) return byName;
+
+    // 3. Prefix match before parenthesis
+    if (prefixMatch) {
+      const byPrefix = menu.find((m) => String(m.nombre || "").trim().toLowerCase() === prefixMatch);
+      if (byPrefix) return byPrefix;
+
+      const cleanPrefix = prefixMatch.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+      const byFuzzy = menu.find((m) => {
+        const cleanM = String(m.nombre || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+        return cleanM.includes(cleanPrefix) || cleanPrefix.includes(cleanM);
+      });
+      if (byFuzzy) return byFuzzy;
+    }
+
+    // 4. Fallback to byId
+    if (orderItem.itemId != null || orderItem.id != null) {
+      const targetId = orderItem.itemId != null ? orderItem.itemId : orderItem.id;
+      const byId = menu.find((m) => String(m.id) === String(targetId));
+      if (byId) return byId;
+    }
+
+    return null;
+  }
+
+  function getMenuItemForOrderItemOrFallback(orderItem, menu = []) {
+    const found = findMenuItemForOrderItem(orderItem, menu);
+    if (found) return found;
+    const rawName = String(orderItem.nombre || "").replace(/\s*\([^)]*\)\s*$/, "").trim() || "Producto";
+    return {
+      id: orderItem.itemId || orderItem.id || "custom",
+      nombre: rawName,
+      precio: Number(orderItem.precioBase || orderItem.precio || 0),
+      unidades: orderItem.unidad ? [orderItem.unidad] : [],
+      ingredientes: Array.isArray(orderItem.ingredientes) ? orderItem.ingredientes : [],
+      gruposOpciones: [],
+    };
+  }
+
+  function openPedidoEditPersonalizar(item) {
+    if (!item) return;
+    const menuItem = getMenuItemForOrderItemOrFallback(item, comercioMenu);
+    const unidades = getManualItemUnidadesActivas(menuItem);
+    let matchedUnidad = null;
+    if (item.unidad?.id != null) {
+      matchedUnidad = unidades.find((u) => String(u.id) === String(item.unidad.id));
+    }
+    if (!matchedUnidad && item.unidad?.nombre) {
+      matchedUnidad = unidades.find((u) => String(u.nombre).trim().toLowerCase() === String(item.unidad.nombre).trim().toLowerCase());
+    }
+    if (!matchedUnidad && item.nombre) {
+      const m = String(item.nombre).match(/\(([^)]+)\)$/);
+      if (m && m[1]) {
+        const vName = m[1].trim().toLowerCase();
+        matchedUnidad = unidades.find((u) => String(u.nombre).trim().toLowerCase() === vName);
+      }
+    }
+    if (!matchedUnidad && unidades.length > 0) {
+      matchedUnidad = unidades[0];
+    }
+
+    const groups = getItemGruposOpciones(menuItem);
+    const initialIngrMap = {};
+    const orderIngs = Array.isArray(item.ingredientes) ? item.ingredientes : [];
+    const orderQuitados = Array.isArray(item.ingredientesQuitados) ? item.ingredientesQuitados : [];
+    const hasHistory = orderIngs.length > 0 || orderQuitados.length > 0;
+
+    groups.forEach((grp) => {
+      grp.ingredientes.forEach((ing) => {
+        const ingIdStr = String(ing.id);
+        const ingNameLower = String(ing.nombre || "").trim().toLowerCase();
+        const inSelected = orderIngs.some(
+          (it) => String(it?.id) === ingIdStr || String(it?.nombre || "").trim().toLowerCase() === ingNameLower
+        );
+        const inQuitados = orderQuitados.some(
+          (it) => String(it?.id) === ingIdStr || String(it?.nombre || "").trim().toLowerCase() === ingNameLower
+        );
+
+        if (inSelected) {
+          initialIngrMap[ing.id] = true;
+        } else if (inQuitados) {
+          initialIngrMap[ing.id] = false;
+        } else if (hasHistory) {
+          if (ing.removable === false) {
+            initialIngrMap[ing.id] = true;
+          } else if (Number(ing.extra || 0) > 0) {
+            initialIngrMap[ing.id] = false;
+          } else {
+            initialIngrMap[ing.id] = Boolean(ing.on !== false);
+          }
+        } else {
+          if (ing.removable === false) {
+            initialIngrMap[ing.id] = true;
+          } else if (Number(ing.extra || 0) > 0) {
+            initialIngrMap[ing.id] = false;
+          } else {
+            initialIngrMap[ing.id] = Boolean(ing.on !== false);
+          }
+        }
+      });
+    });
+
+    setEditorPersonalizando({
+      mode: "edit",
+      editKey: item._editKey,
+      menuItem,
+      selectedUnidad: matchedUnidad,
+      ingrMap: initialIngrMap,
+      qty: Math.max(1, Number(item.qty || 1)),
+    });
+  }
+
+  function openPedidoEditPersonalizarCatalog(menuItem, mode = "add") {
+    if (!menuItem) return;
+    const unidades = getManualItemUnidadesActivas(menuItem);
+    const matchedUnidad = (pedidoEditor?.addUnidadId && unidades.find((u) => String(u.id) === String(pedidoEditor.addUnidadId)))
+      || unidades[0]
+      || null;
+
+    const groups = getItemGruposOpciones(menuItem);
+    const initialIngrMap = {};
+
+    groups.forEach((grp) => {
+      const max = Number(grp.max || 0);
+      let selectedCount = 0;
+      grp.ingredientes.forEach((ing) => {
+        const obligatorio = ing.removable === false;
+        const porDefecto = ing.on !== false && (ing.extra == null || Number(ing.extra) === 0);
+        if (obligatorio) {
+          initialIngrMap[ing.id] = true;
+          selectedCount++;
+        } else if (porDefecto && (!max || selectedCount < max)) {
+          initialIngrMap[ing.id] = true;
+          selectedCount++;
+        } else {
+          initialIngrMap[ing.id] = false;
+        }
+      });
+      const min = Number(grp.min || 0);
+      if (min > 0 && selectedCount < min) {
+        for (const ing of grp.ingredientes) {
+          if (selectedCount >= min) break;
+          if (!initialIngrMap[ing.id]) {
+            initialIngrMap[ing.id] = true;
+            selectedCount++;
+          }
+        }
+      }
+    });
+
+    const replaceTarget = mode === "replace" && pedidoEditor?.replaceEditKey
+      ? pedidoEditor.items.find((i) => i._editKey === pedidoEditor.replaceEditKey)
+      : null;
+
+    setEditorPersonalizando({
+      mode,
+      editKey: replaceTarget ? replaceTarget._editKey : null,
+      menuItem,
+      selectedUnidad: matchedUnidad,
+      ingrMap: initialIngrMap,
+      qty: replaceTarget ? Math.max(1, Number(replaceTarget.qty || 1)) : 1,
+    });
+  }
+
+  function savePersonalizacionInEditor() {
+    if (!editorPersonalizando) return;
+    const { mode, editKey, menuItem, selectedUnidad, ingrMap, qty } = editorPersonalizando;
+    const groups = getItemGruposOpciones(menuItem);
+
+    for (const grp of groups) {
+      const min = Number(grp.min || 0);
+      if (min > 0) {
+        const selectedCount = grp.ingredientes.filter((i) => ingrMap[i.id] === true).length;
+        if (selectedCount < min) {
+          if (typeof notify === "function") {
+            notify(`Debes seleccionar al menos ${min} opción${min > 1 ? "es" : ""} en '${grp.nombre}'.`, "warning");
+          }
+          return;
+        }
+      }
+    }
+
+    const precioBase = getManualItemPrecioBase(menuItem, selectedUnidad);
+    const ingredientesSeleccionados = [];
+    const ingredientesQuitados = [];
+
+    groups.forEach((grp) => {
+      grp.ingredientes.forEach((ing) => {
+        const isChecked = ingrMap[ing.id] === true;
+        if (isChecked) {
+          ingredientesSeleccionados.push({
+            id: ing.id,
+            nombre: String(ing.nombre || "").trim(),
+            grupoNombre: String(grp.nombre || "").trim(),
+            extra: Number(ing.extra || 0) > 0 ? Number(ing.extra) : 0,
+          });
+        } else if (ing.on !== false && (!ing.extra || Number(ing.extra) === 0)) {
+          ingredientesQuitados.push({
+            id: ing.id,
+            nombre: String(ing.nombre || "").trim(),
+          });
+        }
+      });
+    });
+
+    const precioExtras = ingredientesSeleccionados.reduce((acc, ing) => acc + Number(ing.extra || 0), 0);
+    const precioUnitario = roundManualMoney(Math.max(0, Number(precioBase || 0) + precioExtras));
+    const nombreItem = selectedUnidad
+      ? `${String(menuItem.nombre || "Producto")} (${selectedUnidad.nombre})`
+      : String(menuItem.nombre || "Producto");
+
+    const escalaVolumen = normalizeManualEscalasVolumen(menuItem?.escalaVolumen || []);
+    const updatedItem = {
+      itemId: menuItem.id != null ? (Number.isFinite(Number(menuItem.id)) ? Number(menuItem.id) : String(menuItem.id)) : null,
+      nombre: nombreItem,
+      precio: precioUnitario,
+      precioBase: roundManualMoney(precioBase),
+      precioExtras: roundManualMoney(precioExtras),
+      qty: Math.max(1, Math.floor(Number(qty || 1))),
+      esTemporario: false,
+      unidad: selectedUnidad ? {
+        id: selectedUnidad.id,
+        nombre: selectedUnidad.nombre,
+        precio: Number(selectedUnidad.precio || 0) || 0,
+        ...(selectedUnidad?.grupoCantidad ? { grupoCantidad: selectedUnidad.grupoCantidad } : {}),
+        ...(selectedUnidad?.esMitad === true ? { esMitad: true } : {}),
+      } : null,
+      ingredientes: ingredientesSeleccionados,
+      ingredientesQuitados,
+      grupoCantidad: selectedUnidad ? getManualCantidadGrupoPorItem({ unidad: selectedUnidad }) : 1,
+      grupoVolumen: String(menuItem?.grupoVolumen || "").trim().toLowerCase() || null,
+      escalaVolumen,
+      _editKey: editKey || `edit-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    };
+
+    if (mode === "edit" || mode === "replace") {
+      setPedidoEditor((current) => current ? {
+        ...current,
+        items: current.items.map((it) => it._editKey === editKey ? updatedItem : it),
+        replaceEditKey: null,
+        addItemId: "",
+        addUnidadId: "",
+      } : current);
+    } else {
+      setPedidoEditor((current) => current ? {
+        ...current,
+        items: [...current.items, updatedItem],
+        addItemId: "",
+        addUnidadId: "",
+      } : current);
+    }
+
+    setEditorPersonalizando(null);
+    if (typeof notify === "function") {
+      notify(mode === "edit" ? "Producto personalizado actualizado." : "Producto agregado al pedido.", "success");
+    }
+  }
+
+  function renderEditorPersonalizacionModal() {
+    if (!editorPersonalizando) return null;
+    const { mode, menuItem, selectedUnidad, ingrMap, qty } = editorPersonalizando;
+    const unidades = getManualItemUnidadesActivas(menuItem);
+    const groups = getItemGruposOpciones(menuItem);
+    const basePrice = getManualItemPrecioBase(menuItem, selectedUnidad);
+    const extrasPrice = groups.reduce((acc, grp) => {
+      return acc + grp.ingredientes.reduce((iAcc, ing) => {
+        return iAcc + (ingrMap[ing.id] ? Number(ing.extra || 0) : 0);
+      }, 0);
+    }, 0);
+    const unitPrice = roundManualMoney(Math.max(0, Number(basePrice || 0) + extrasPrice));
+    const totalPrice = roundManualMoney(unitPrice * Math.max(1, Number(qty || 1)));
+
+    const invalidGroup = groups.find((grp) => {
+      const min = Number(grp.min || 0);
+      if (min <= 0) return false;
+      const count = grp.ingredientes.filter((i) => ingrMap[i.id] === true).length;
+      return count < min;
+    });
+    const canSave = !invalidGroup;
+
+    const modalTitle = mode === "edit"
+      ? `Personalizar: ${displayValue(menuItem.nombre, "Producto")}`
+      : mode === "replace"
+        ? `Personalizar reemplazo: ${displayValue(menuItem.nombre, "Producto")}`
+        : `Personalizar para agregar: ${displayValue(menuItem.nombre, "Producto")}`;
+
+    const handleToggleOption = (grp, ing) => {
+      if (ing.removable === false) return;
+      const max = Number(grp.max || 0);
+      const isCurrentlyChecked = ingrMap[ing.id] === true;
+
+      if (isCurrentlyChecked) {
+        setEditorPersonalizando((prev) => prev ? {
+          ...prev,
+          ingrMap: { ...prev.ingrMap, [ing.id]: false },
+        } : prev);
+      } else {
+        if (max === 1) {
+          const nextMap = { ...editorPersonalizando.ingrMap };
+          grp.ingredientes.forEach((other) => {
+            if (other.id !== ing.id) nextMap[other.id] = false;
+          });
+          nextMap[ing.id] = true;
+          setEditorPersonalizando((prev) => prev ? {
+            ...prev,
+            ingrMap: nextMap,
+          } : prev);
+        } else if (max > 1) {
+          const selectedCount = grp.ingredientes.filter((i) => ingrMap[i.id] === true).length;
+          if (selectedCount >= max) {
+            if (typeof notify === "function") {
+              notify(`El grupo '${grp.nombre}' permite como máximo ${max} opciones.`, "warning");
+            }
+            return;
+          }
+          setEditorPersonalizando((prev) => prev ? {
+            ...prev,
+            ingrMap: { ...prev.ingrMap, [ing.id]: true },
+          } : prev);
+        } else {
+          setEditorPersonalizando((prev) => prev ? {
+            ...prev,
+            ingrMap: { ...prev.ingrMap, [ing.id]: true },
+          } : prev);
+        }
+      }
+    };
+
+    return (
+      <Modal title={modalTitle} onClose={() => setEditorPersonalizando(null)} size={isMobile ? 480 : 660} zIndex={260} fullScreenMobile={isMobile}>
+        <div style={{ display: "grid", gap: 14 }}>
+          <div style={{ padding: "8px 12px", borderRadius: R, border: "1px solid #BFDBFE", background: "#EFF6FF", color: "#1E40AF", fontSize: 12.5, lineHeight: 1.4 }}>
+            Elegí el tamaño y seleccioná los ingredientes, toppings o salsas que llevará este producto.
+          </div>
+
+          {/* ── Elegí el tamaño ── */}
+          {unidades.length > 0 && (
+            <section style={{ display: "grid", gap: 8, padding: 12, borderRadius: R, border: "1px solid var(--color-border-secondary)", background: "var(--color-background-secondary)" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <span style={{ fontSize: 12, fontWeight: 750, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: 0.6 }}>
+                  Elegí el tamaño
+                </span>
+                <span style={{ fontSize: 11, color: "var(--color-text-tertiary)" }}>Requerido (1 opción)</span>
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : `repeat(auto-fit, minmax(130px, 1fr))`, gap: 8 }}>
+                {unidades.map((u) => {
+                  const isSelected = String(u.id) === String(selectedUnidad?.id);
+                  return (
+                    <button
+                      key={u.id}
+                      type="button"
+                      onClick={() => setEditorPersonalizando((prev) => prev ? { ...prev, selectedUnidad: u } : prev)}
+                      style={{
+                        display: "flex",
+                        flexDirection: "column",
+                        justifyContent: "space-between",
+                        padding: "10px 12px",
+                        borderRadius: R,
+                        border: isSelected ? "2px solid #1D9E75" : "1px solid var(--color-border-secondary)",
+                        background: isSelected ? "#F0FDF4" : "var(--color-background-primary)",
+                        color: "var(--color-text-primary)",
+                        cursor: "pointer",
+                        textAlign: "left",
+                        font: "inherit",
+                        transition: "all 0.15s ease",
+                      }}
+                    >
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+                        <span style={{ fontSize: 13, fontWeight: isSelected ? 750 : 500 }}>{u.nombre}</span>
+                        {isSelected && <span style={{ color: "#16A34A", fontSize: 14, fontWeight: 800 }}>✓</span>}
+                      </div>
+                      <strong style={{ fontSize: 14, color: isSelected ? "#15803D" : "var(--color-text-primary)", marginTop: 4 }}>
+                        {formatPrice(u.precio)}
+                      </strong>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {/* ── Grupos de Opciones / Ingredientes / Extras ── */}
+          {groups.length > 0 && (
+            <div style={{ display: "grid", gap: 12 }}>
+              {groups.map((grp) => {
+                const min = Number(grp.min || 0);
+                const max = Number(grp.max || 0);
+                const selectedCount = grp.ingredientes.filter((i) => ingrMap[i.id] === true).length;
+                const isExact = min > 0 && max > 0 && min === max;
+                const isComplete = !min || selectedCount >= min;
+
+                return (
+                  <section key={grp.id} style={{ display: "grid", gap: 8, padding: 12, borderRadius: R, border: "1px solid var(--color-border-secondary)", background: "var(--color-background-secondary)" }}>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+                      <strong style={{ fontSize: 13 }}>{grp.nombre}</strong>
+                      <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                        {isExact ? (
+                          <span style={{
+                            fontSize: 11,
+                            fontWeight: 750,
+                            padding: "2px 8px",
+                            borderRadius: 12,
+                            background: selectedCount === min ? "#DCFCE7" : selectedCount > min ? "#FEE2E2" : "#FEF3C7",
+                            color: selectedCount === min ? "#15803D" : selectedCount > min ? "#DC2626" : "#B45309",
+                            border: `1px solid ${selectedCount === min ? "#86EFAC" : selectedCount > min ? "#FCA5A5" : "#FDE68A"}`,
+                          }}>
+                            {selectedCount} / {min}
+                          </span>
+                        ) : max === 1 ? (
+                          <span style={{ fontSize: 11, fontWeight: 650, color: "var(--color-text-secondary)" }}>
+                            {min === 1 ? "Elegí 1 (obligatorio)" : "Hasta 1 opción"}
+                          </span>
+                        ) : (
+                          <span style={{ fontSize: 11, fontWeight: 650, color: "var(--color-text-secondary)" }}>
+                            {min > 0 ? `Mín: ${min} · ` : ""}{max > 0 ? `Máx: ${max} (${selectedCount}/${max})` : "Libre"}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div style={{ border: "1px solid var(--color-border-tertiary)", borderRadius: R, background: "var(--color-background-primary)", overflow: "hidden" }}>
+                      {grp.ingredientes.map((ing) => {
+                        const checked = ingrMap[ing.id] === true;
+                        const obligatorio = ing.removable === false;
+                        const hasExtra = Number(ing.extra || 0) > 0;
+
+                        return (
+                          <label
+                            key={ing.id}
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "space-between",
+                              gap: 10,
+                              padding: "9px 11px",
+                              borderBottom: "1px solid var(--color-border-tertiary)",
+                              cursor: obligatorio ? "default" : "pointer",
+                              background: checked ? "rgba(29, 158, 117, 0.04)" : "transparent",
+                              userSelect: "none",
+                            }}
+                          >
+                            <span style={{ display: "flex", alignItems: "center", gap: 9 }}>
+                              <input
+                                type={max === 1 ? "radio" : "checkbox"}
+                                name={`grp_${grp.id}`}
+                                checked={checked}
+                                disabled={obligatorio}
+                                onChange={() => handleToggleOption(grp, ing)}
+                                style={{ width: 17, height: 17, cursor: obligatorio ? "default" : "pointer", accentColor: "#1D9E75" }}
+                              />
+                              <span style={{ fontSize: 13, fontWeight: checked ? 600 : 400, color: "var(--color-text-primary)" }}>
+                                {displayValue(ing.nombre, "Opción")}
+                              </span>
+                              {obligatorio && <Chip c="amber" small>obligatorio</Chip>}
+                            </span>
+
+                            {hasExtra && (
+                              <span style={{
+                                fontSize: 11.5,
+                                fontWeight: 700,
+                                color: "#15803D",
+                                background: "#DCFCE7",
+                                border: "1px solid #86EFAC",
+                                padding: "2px 7px",
+                                borderRadius: 10,
+                              }}>
+                                + {formatPrice(ing.extra)}
+                              </span>
+                            )}
+                          </label>
+                        );
+                      })}
+                    </div>
+
+                    {min > 0 && !isComplete && (
+                      <div role="alert" style={{ fontSize: 12, color: "#DC2626", fontWeight: 600 }}>
+                        Debes seleccionar al menos {min} opción{min === 1 ? "" : "es"} en este grupo.
+                      </div>
+                    )}
+                  </section>
+                );
+              })}
+            </div>
+          )}
+
+          {/* ── Cantidad ── */}
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 12px", borderRadius: R, border: "1px solid var(--color-border-secondary)", background: "var(--color-background-secondary)" }}>
+            <span style={{ fontSize: 13, fontWeight: 700 }}>Cantidad</span>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <button
+                type="button"
+                onClick={() => setEditorPersonalizando((prev) => prev ? { ...prev, qty: Math.max(1, Number(prev.qty || 1) - 1) } : prev)}
+                style={{ width: 34, height: 34, borderRadius: R, border: "1px solid var(--color-border-secondary)", background: "var(--color-background-primary)", color: "var(--color-text-primary)", fontSize: 18, cursor: "pointer" }}
+              >
+                −
+              </button>
+              <strong style={{ minWidth: 28, textAlign: "center", fontVariantNumeric: "tabular-nums", fontSize: 15 }}>{qty}</strong>
+              <button
+                type="button"
+                onClick={() => setEditorPersonalizando((prev) => prev ? { ...prev, qty: Number(prev.qty || 1) + 1 } : prev)}
+                style={{ width: 34, height: 34, borderRadius: R, border: "1px solid var(--color-border-secondary)", background: "var(--color-background-primary)", color: "var(--color-text-primary)", fontSize: 18, cursor: "pointer" }}
+              >
+                +
+              </button>
+            </div>
+          </div>
+
+          {/* ── Resumen de Precios ── */}
+          <section style={{ display: "grid", gap: 6, padding: "11px 13px", borderRadius: R, border: "1px solid var(--color-border-secondary)", background: "var(--color-background-primary)", fontSize: 13 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", color: "var(--color-text-secondary)" }}>
+              <span>Precio base {selectedUnidad ? `(${selectedUnidad.nombre})` : ""}</span>
+              <span>{formatPrice(basePrice)}</span>
+            </div>
+            {extrasPrice > 0 && (
+              <div style={{ display: "flex", justifyContent: "space-between", color: "#15803D", fontWeight: 650 }}>
+                <span>Extras seleccionados</span>
+                <span>+ {formatPrice(extrasPrice)}</span>
+              </div>
+            )}
+            <div style={{ display: "flex", justifyContent: "space-between", paddingTop: 4, borderTop: "1px solid var(--color-border-tertiary)" }}>
+              <span>Precio unitario</span>
+              <strong>{formatPrice(unitPrice)}</strong>
+            </div>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingTop: 4, borderTop: "1px solid var(--color-border-tertiary)" }}>
+              <strong style={{ fontSize: 14 }}>Total ítem ({qty}x)</strong>
+              <strong style={{ fontSize: 18, color: "#1D9E75" }}>{formatPrice(totalPrice)}</strong>
+            </div>
+          </section>
+
+          {/* ── Botones de acción ── */}
+          <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap", paddingTop: 4 }}>
+            <Btn onClick={() => setEditorPersonalizando(null)}>Cancelar</Btn>
+            <Btn
+              primary
+              disabled={!canSave}
+              onClick={savePersonalizacionInEditor}
+              style={{ minHeight: 38, padding: "0 18px", fontWeight: 750 }}
+            >
+              {mode === "edit"
+                ? "Guardar cambios en el producto"
+                : mode === "replace"
+                  ? "Confirmar reemplazo personalizado"
+                  : "Agregar personalizado al pedido"}
+            </Btn>
+          </div>
+        </div>
+      </Modal>
+    );
+  }
+
   function openPedidoEditor(pedido) {
     if (!pedido || !canEditPedidoContents(pedido) || isPedidoUpdating(pedido)) return;
     const items = (Array.isArray(pedido.items) ? pedido.items : []).map((item, index) => ({
@@ -1418,23 +1988,95 @@ export default function VistaPedidos({
             <strong style={{ fontSize: 14 }}>Productos del pedido</strong>
             <Chip c={items.length ? "blue" : "red"} small>{items.length} item{items.length === 1 ? "" : "s"}</Chip>
           </div>
-          {items.length === 0 && <div role="alert" style={{ padding: 18, border: "1px dashed var(--color-border-secondary)", borderRadius: R, color: "var(--color-text-secondary)", textAlign: "center", fontSize: 13 }}>Agregá un producto antes de guardar.</div>}
-          {items.map((item, index) => <article key={item._editKey} style={{ display: "grid", gap: 9, padding: isMobile ? 11 : 13, border: "1px solid var(--color-border-secondary)", borderRadius: R, background: "var(--color-background-secondary)" }}>
-            <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "minmax(0, 1fr) 130px", gap: 9, alignItems: "end" }}>
-              <label style={{ display: "grid", gap: 5, minWidth: 0 }}><span style={{ fontSize: 11, color: "var(--color-text-secondary)", fontWeight: 700 }}>Producto</span><input aria-label={`Nombre del producto ${index + 1}`} value={item.nombre || ""} onChange={(event) => updatePedidoEditItem(item._editKey, { nombre: event.target.value })} style={fieldStyle} /></label>
-              <label style={{ display: "grid", gap: 5 }}><span style={{ fontSize: 11, color: "var(--color-text-secondary)", fontWeight: 700 }}>Precio unitario</span><input aria-label={`Precio del producto ${index + 1}`} type="number" min="0" step="1" value={Number(item.precio || 0)} onChange={(event) => updatePedidoEditItem(item._editKey, { precio: Math.max(0, Number(event.target.value || 0)) })} style={fieldStyle} /></label>
-            </div>
-            <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "auto auto auto", gap: 9, alignItems: "center", justifyContent: isMobile ? "stretch" : "end" }}>
-              <Btn small full={isMobile} primary={pedidoEditor.replaceEditKey === item._editKey} onClick={() => startPedidoEditReplacement(item)}>Buscar reemplazo</Btn>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: isMobile ? "space-between" : "center", gap: 8 }}>
-                <button type="button" aria-label={`Quitar una unidad de ${item.nombre}`} onClick={() => updatePedidoEditItem(item._editKey, { qty: Math.max(1, Number(item.qty || 1) - 1) })} style={{ width: 42, height: 42, border: "1px solid var(--color-border-secondary)", borderRadius: R, background: "var(--color-background-primary)", color: "var(--color-text-primary)", fontSize: 20, cursor: "pointer" }}>−</button>
-                <strong aria-label={`Cantidad de ${item.nombre}`} style={{ minWidth: 28, textAlign: "center", fontVariantNumeric: "tabular-nums" }}>{item.qty}</strong>
-                <button type="button" aria-label={`Agregar una unidad de ${item.nombre}`} onClick={() => updatePedidoEditItem(item._editKey, { qty: Number(item.qty || 1) + 1 })} style={{ width: 42, height: 42, border: "1px solid var(--color-border-secondary)", borderRadius: R, background: "var(--color-background-primary)", color: "var(--color-text-primary)", fontSize: 20, cursor: "pointer" }}>+</button>
-              </div>
-              <Btn small danger full={isMobile} onClick={() => removePedidoEditItem(item._editKey)}>Quitar</Btn>
-            </div>
-            <div style={{ display: "flex", justifyContent: "space-between", gap: 10, color: "var(--color-text-secondary)", fontSize: 12 }}><span>{Array.isArray(item.ingredientes) && item.ingredientes.length ? `${item.ingredientes.length} ingredientes seleccionados` : "Sin personalización"}</span><strong style={{ color: "var(--color-text-primary)", whiteSpace: "nowrap" }}>{formatPrice(Number(item.precio || 0) * Number(item.qty || 0))}</strong></div>
-          </article>)}
+          {items.map((item, index) => {
+            const custom = getDetalleCustomizaciones(item, comercioMenu);
+            return (
+              <article key={item._editKey} style={{ display: "grid", gap: 9, padding: isMobile ? 11 : 13, border: "1px solid var(--color-border-secondary)", borderRadius: R, background: "var(--color-background-secondary)" }}>
+                <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "minmax(0, 1fr) 130px", gap: 9, alignItems: "end" }}>
+                  <label style={{ display: "grid", gap: 5, minWidth: 0 }}>
+                    <span style={{ fontSize: 11, color: "var(--color-text-secondary)", fontWeight: 700 }}>Producto</span>
+                    <input aria-label={`Nombre del producto ${index + 1}`} value={item.nombre || ""} onChange={(event) => updatePedidoEditItem(item._editKey, { nombre: event.target.value })} style={fieldStyle} />
+                  </label>
+                  <label style={{ display: "grid", gap: 5 }}>
+                    <span style={{ fontSize: 11, color: "var(--color-text-secondary)", fontWeight: 700 }}>Precio unitario</span>
+                    <input aria-label={`Precio del producto ${index + 1}`} type="number" min="0" step="1" value={Number(item.precio || 0)} onChange={(event) => updatePedidoEditItem(item._editKey, { precio: Math.max(0, Number(event.target.value || 0)) })} style={fieldStyle} />
+                  </label>
+                </div>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    <button
+                      type="button"
+                      onClick={() => openPedidoEditPersonalizar(item)}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 6,
+                        minHeight: 34,
+                        padding: "0 10px",
+                        borderRadius: R,
+                        border: "1px solid #93C5FD",
+                        background: "#EFF6FF",
+                        color: "#1E40AF",
+                        fontSize: 12,
+                        fontWeight: 700,
+                        cursor: "pointer",
+                      }}
+                    >
+                      <span>⚙️</span>
+                      <span>Personalizar / Tamaño</span>
+                    </button>
+                    <Btn small full={isMobile} primary={pedidoEditor.replaceEditKey === item._editKey} onClick={() => startPedidoEditReplacement(item)}>
+                      Buscar reemplazo
+                    </Btn>
+                  </div>
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: isMobile ? "space-between" : "center", gap: 8 }}>
+                    <button type="button" aria-label={`Quitar una unidad de ${item.nombre}`} onClick={() => updatePedidoEditItem(item._editKey, { qty: Math.max(1, Number(item.qty || 1) - 1) })} style={{ width: 36, height: 36, border: "1px solid var(--color-border-secondary)", borderRadius: R, background: "var(--color-background-primary)", color: "var(--color-text-primary)", fontSize: 18, cursor: "pointer" }}>−</button>
+                    <strong aria-label={`Cantidad de ${item.nombre}`} style={{ minWidth: 26, textAlign: "center", fontVariantNumeric: "tabular-nums" }}>{item.qty}</strong>
+                    <button type="button" aria-label={`Agregar una unidad de ${item.nombre}`} onClick={() => updatePedidoEditItem(item._editKey, { qty: Number(item.qty || 1) + 1 })} style={{ width: 36, height: 36, border: "1px solid var(--color-border-secondary)", borderRadius: R, background: "var(--color-background-primary)", color: "var(--color-text-primary)", fontSize: 18, cursor: "pointer" }}>+</button>
+                    <Btn small danger full={isMobile} onClick={() => removePedidoEditItem(item._editKey)}>Quitar</Btn>
+                  </div>
+                </div>
+
+                {custom.hasCustomizations && (
+                  <div style={{ display: "grid", gap: 5, padding: "8px 10px", background: "var(--color-background-primary)", borderRadius: 6, border: "1px solid var(--color-border-tertiary)" }}>
+                    {custom.grupos.map((grp, gIdx) => (
+                      <div key={gIdx} style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", fontSize: 11.5 }}>
+                        <span style={{ fontSize: 10.5, fontWeight: 750, color: "var(--color-text-tertiary)", textTransform: "uppercase" }}>{grp.nombre}:</span>
+                        {grp.items.map((entry, itIdx) => (
+                          <span key={itIdx} style={{
+                            fontSize: 11.5,
+                            padding: "1px 6px",
+                            borderRadius: 4,
+                            background: entry.extra > 0 ? "#DCFCE7" : "var(--color-background-secondary)",
+                            color: entry.extra > 0 ? "#15803D" : "var(--color-text-secondary)",
+                            border: entry.extra > 0 ? "1px solid #86EFAC" : "1px solid var(--color-border-tertiary)",
+                            fontWeight: entry.extra > 0 ? 650 : 500,
+                          }}>
+                            {entry.nombre} {entry.extra > 0 ? `(+$${entry.extra})` : ""}
+                          </span>
+                        ))}
+                      </div>
+                    ))}
+                    {custom.quitados.length > 0 && (
+                      <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", fontSize: 11.5 }}>
+                        <span style={{ fontSize: 10.5, fontWeight: 750, color: "#DC2626", textTransform: "uppercase" }}>Sin:</span>
+                        {custom.quitados.map((q, qIdx) => (
+                          <span key={qIdx} style={{ fontSize: 11.5, padding: "1px 6px", borderRadius: 4, background: "#FEE2E2", color: "#991B1B", border: "1px solid #FCA5A5", fontWeight: 650 }}>
+                            ✕ {q.nombre}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div style={{ display: "flex", justifyContent: "space-between", gap: 10, color: "var(--color-text-secondary)", fontSize: 12 }}>
+                  <span>{item.unidad ? `Tamaño: ${item.unidad.nombre}` : (Array.isArray(item.ingredientes) && item.ingredientes.length ? `${item.ingredientes.length} opciones` : "Estándar")}</span>
+                  <strong style={{ color: "var(--color-text-primary)", whiteSpace: "nowrap" }}>{formatPrice(Number(item.precio || 0) * Number(item.qty || 0))}</strong>
+                </div>
+              </article>
+            );
+          })}
         </section>
         </div>
 
@@ -1495,9 +2137,52 @@ export default function VistaPedidos({
             {catalogResults.length === 0 && <div style={{ gridColumn: "1 / -1", padding: 18, border: "1px dashed var(--color-border-secondary)", borderRadius: R, textAlign: "center", color: "var(--color-text-secondary)", fontSize: 13 }}>No encontramos productos con esa búsqueda.</div>}
           </div>
 
-          {selectedCatalogItem && <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 8, alignItems: "end", paddingTop: 2 }}>
-            {selectedCatalogUnits.length > 1 ? <label style={{ display: "grid", gap: 5 }}><span style={{ fontSize: 11, color: "var(--color-text-secondary)", fontWeight: 700 }}>Variante</span><select aria-label="Variante del producto seleccionado" value={pedidoEditor.addUnidadId || ""} onChange={(event) => setPedidoEditor((current) => current ? { ...current, addUnidadId: event.target.value } : current)} style={fieldStyle}>{selectedCatalogUnits.map((unidad) => <option key={unidad.id} value={unidad.id}>{unidad.nombre} · {formatPrice(unidad.precio || 0)}</option>)}</select></label> : <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Seleccionado: <strong style={{ color: "var(--color-text-primary)" }}>{displayValue(selectedCatalogItem.nombre, "Producto")}</strong></div>}
-            <Btn primary full onClick={addPedidoEditItem}>{replaceTarget ? "Confirmar reemplazo" : "Agregar al pedido"}</Btn>
+          {selectedCatalogItem && <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 8, alignItems: "end", paddingTop: 4 }}>
+            <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>
+              Seleccionado: <strong style={{ color: "var(--color-text-primary)" }}>{displayValue(selectedCatalogItem.nombre, "Producto")}</strong>
+            </div>
+            <div style={{ display: "grid", gap: 7 }}>
+              <button
+                type="button"
+                onClick={() => openPedidoEditPersonalizarCatalog(selectedCatalogItem, replaceTarget ? "replace" : "add")}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: 8,
+                  minHeight: 42,
+                  padding: "0 14px",
+                  borderRadius: R,
+                  border: "none",
+                  background: "#1D9E75",
+                  color: "#FFFFFF",
+                  fontSize: 13,
+                  fontWeight: 750,
+                  cursor: "pointer",
+                  width: "100%",
+                }}
+              >
+                <span>✨ Personalizar tamaño y extras</span>
+                <span>({replaceTarget ? "Reemplazar" : "Agregar"})</span>
+              </button>
+              <button
+                type="button"
+                onClick={addPedidoEditItem}
+                style={{
+                  minHeight: 34,
+                  padding: "0 10px",
+                  borderRadius: R,
+                  border: "1px solid var(--color-border-secondary)",
+                  background: "transparent",
+                  color: "var(--color-text-secondary)",
+                  fontSize: 12,
+                  cursor: "pointer",
+                  width: "100%",
+                }}
+              >
+                {replaceTarget ? "Reemplazo directo (estándar)" : "Agregar directo (estándar)"}
+              </button>
+            </div>
           </div>}
         </section>
 
@@ -3106,6 +3791,7 @@ export default function VistaPedidos({
     {renderRechazoPedidoModal()}
     {renderManualPedidoModal()}
     {renderPedidoEditorModal()}
+    {renderEditorPersonalizacionModal()}
 
     {/* ── Page header + tabs ── */}
     <AppCard

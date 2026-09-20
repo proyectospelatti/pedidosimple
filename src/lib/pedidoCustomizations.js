@@ -191,3 +191,68 @@ export function formatTicketCustomizaciones(item, comercioMenu = [], formatPrice
     sin: quitados.map((q) => q.nombre),
   };
 }
+
+/**
+ * Normaliza y devuelve los grupos de opciones de un item (ya sea de gruposOpciones o legacy ingredientes)
+ * para alimentar selectores y wizards de personalización.
+ */
+export function getItemGruposOpciones(item) {
+  if (!item) return [];
+  const rawGrupos = item?.gruposOpciones;
+  if (Array.isArray(rawGrupos) && rawGrupos.length > 0) {
+    return rawGrupos.map((g, idx) => {
+      const grupoNombre = String(g?.nombre || (idx === 0 ? "Ingredientes" : `Grupo ${idx + 1}`)).trim() || `Grupo ${idx + 1}`;
+      const min = Number(g?.min || 0) || null;
+      const max = Number(g?.max || 0) || null;
+      return {
+        id: String(g?.id || `grp_${idx + 1}`),
+        nombre: grupoNombre,
+        min,
+        max,
+        ingredientes: (Array.isArray(g?.ingredientes) ? g.ingredientes : []).map((ing, iIdx) => ({
+          id: ing?.id != null ? ing.id : `ing_${idx}_${iIdx}`,
+          nombre: String(ing?.nombre || "").trim(),
+          grupoNombre,
+          on: ing?.on !== false,
+          removable: ing?.removable !== false,
+          extra: Number(ing?.extra || 0) > 0 ? Number(ing.extra) : 0,
+        })).filter((ing) => ing.nombre),
+      };
+    }).filter((grp) => grp.ingredientes.length > 0);
+  }
+
+  const legacyIngs = Array.isArray(item?.ingredientes) ? item.ingredientes : [];
+  if (legacyIngs.length > 0) {
+    const defaultNames = {
+      base: "Ingredientes base",
+      toppings: "Toppings & Extras",
+      salsas: "Salsas & Aderezos",
+      guarnicion: "Guarnición",
+    };
+    const groupsMap = new Map();
+    legacyIngs.forEach((ing, iIdx) => {
+      const gKey = String(ing?.grupo || "base").trim().toLowerCase();
+      if (!groupsMap.has(gKey)) groupsMap.set(gKey, []);
+      const grupoNombre = defaultNames[gKey] || (gKey === "base" ? "Ingredientes base" : String(ing?.grupo || "Ingredientes"));
+      groupsMap.get(gKey).push({
+        id: ing?.id != null ? ing.id : `ing_leg_${iIdx}`,
+        nombre: String(ing?.nombre || "").trim(),
+        grupoNombre,
+        on: ing?.on !== false,
+        removable: ing?.removable !== false,
+        extra: Number(ing?.extra || 0) > 0 ? Number(ing.extra) : 0,
+      });
+    });
+
+    return Array.from(groupsMap.entries()).map(([gKey, ings], idx) => ({
+      id: `grp_${idx + 1}`,
+      nombre: defaultNames[gKey] || (idx === 0 ? "Ingredientes base" : `Grupo ${idx + 1}`),
+      min: idx === 0 ? (Number(item?.minIngredientes || 0) || null) : null,
+      max: idx === 0 ? (Number(item?.maxIngredientes || 0) || null) : null,
+      ingredientes: ings.filter((i) => i.nombre),
+    })).filter((grp) => grp.ingredientes.length > 0);
+  }
+
+  return [];
+}
+
