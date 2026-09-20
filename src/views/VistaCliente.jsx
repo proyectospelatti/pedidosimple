@@ -3375,7 +3375,7 @@ export default function VistaCliente({
             </span>
           )}
         </div>
-        <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
+        <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
           <button
             type="button"
             onClick={() => setEfectivoCon(String(total))}
@@ -3391,31 +3391,8 @@ export default function VistaCliente({
               transition: "all 140ms ease",
             }}
           >
-            Pago exacto ($ {total.toLocaleString("es-AR")})
+            Pago exacto
           </button>
-          {[Math.ceil(total / 1000) * 1000, Math.ceil(total / 1000) * 1000 + 1000, Math.ceil(total / 1000) * 1000 + 2000]
-            .filter((amt, idx, arr) => amt > total && arr.indexOf(amt) === idx)
-            .slice(0, 2)
-            .map((amt) => (
-              <button
-                key={amt}
-                type="button"
-                onClick={() => setEfectivoCon(String(amt))}
-                style={{
-                  background: efectivoCon === String(amt) ? checkoutControlColor : checkoutSoftBg,
-                  color: efectivoCon === String(amt) ? "#fff" : checkoutText,
-                  border: `1px solid ${efectivoCon === String(amt) ? checkoutControlColor : (menuAccentBorder || "#CBD5E1")}`,
-                  borderRadius: 999,
-                  padding: "6px 14px",
-                  fontSize: 12,
-                  fontWeight: 700,
-                  cursor: "pointer",
-                  transition: "all 140ms ease",
-                }}
-              >
-                $ {amt.toLocaleString("es-AR")}
-              </button>
-            ))}
         </div>
         {montoEfectivoValido && Number(efectivoCon) > total && (
           <div style={{ marginTop: 10, padding: "8px 12px", borderRadius: 10, background: "rgba(16,185,129,0.08)", border: "1px solid rgba(16,185,129,0.2)", fontSize: 12.5, color: "#065F46", fontWeight: 700, display: "flex", alignItems: "center", gap: 6 }}>
