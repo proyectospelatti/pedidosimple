@@ -3096,17 +3096,61 @@ export default function VistaCliente({
                   const custom = getDetalleCustomizaciones(c, comercio?.menu);
                   if (!custom.hasCustomizations) return null;
                   return (
-                    <div style={{ display: "grid", gap: 3, marginTop: 4 }}>
-                      {custom.grupos.map((grp, gIdx) => (
-                        <div key={gIdx} style={{ fontSize: 12, color: checkoutTextSec, display: "flex", gap: 4, flexWrap: "wrap", alignItems: "baseline" }}>
-                          <span style={{ fontWeight: 600, color: checkoutText }}>{grp.nombre}:</span>
-                          <span>
-                            {grp.items.map((i) => i.extra > 0 ? `${i.nombre} (+${formatPrice(i.extra)})` : i.nombre).join(", ")}
-                          </span>
-                        </div>
-                      ))}
+                    <div style={{ display: "grid", gap: 5, marginTop: 5 }}>
+                      {custom.grupos.map((grp, gIdx) => {
+                        const baseItems = grp.items.filter((i) => !(Number(i.extra) > 0));
+                        const extraItems = grp.items.filter((i) => Number(i.extra) > 0);
+                        return (
+                          <div key={gIdx} style={{ display: "grid", gap: 4 }}>
+                            {baseItems.length > 0 && (
+                              <div style={{ fontSize: 12, color: checkoutTextSec, display: "flex", gap: 4, flexWrap: "wrap", alignItems: "baseline", lineHeight: 1.4 }}>
+                                <span style={{ fontWeight: 650, color: checkoutText }}>{grp.nombre}:</span>
+                                <span>{baseItems.map((i) => i.nombre).join(", ")}</span>
+                              </div>
+                            )}
+                            {extraItems.length > 0 && (
+                              <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
+                                {extraItems.map((ex, exIdx) => (
+                                  <div
+                                    key={exIdx}
+                                    style={{
+                                      display: "inline-flex",
+                                      alignItems: "center",
+                                      gap: 4,
+                                      fontSize: 11.5,
+                                      color: "#059669",
+                                      background: "rgba(16, 185, 129, 0.08)",
+                                      border: "1px solid rgba(16, 185, 129, 0.22)",
+                                      padding: "2px 8px",
+                                      borderRadius: 6,
+                                      fontWeight: 700,
+                                    }}
+                                  >
+                                    <span>+ Extra: {ex.nombre} (+{formatPrice(ex.extra)})</span>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
                       {custom.quitados.length > 0 && (
-                        <div style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 11.5, color: "#DC2626", background: "rgba(220, 38, 38, 0.08)", padding: "2px 8px", borderRadius: 6, fontWeight: 700, marginTop: 4, width: "fit-content" }}>
+                        <div
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 5,
+                            fontSize: 11.5,
+                            color: "#DC2626",
+                            background: "rgba(220, 38, 38, 0.08)",
+                            border: "1px solid rgba(220, 38, 38, 0.2)",
+                            padding: "2px 8px",
+                            borderRadius: 6,
+                            fontWeight: 700,
+                            marginTop: 1,
+                            width: "fit-content",
+                          }}
+                        >
                           <span style={{ fontSize: 12, lineHeight: 1 }}>✕</span>
                           <span>Sin: {custom.quitados.map((q) => q.nombre).join(", ")}</span>
                         </div>
