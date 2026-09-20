@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MENU_FONTS } from "../ui/colors";
+import { getDetalleCustomizaciones } from "../lib/pedidoCustomizations";
 
 function parseThemeColor(value) {
   const raw = String(value || "").trim();
@@ -376,6 +377,37 @@ export default function VistaSeguimiento({ pedido, comercio, estados, ui, utils,
       <div style={{ fontSize: 15, fontWeight: 500 }}>{pedido?.cliente?.nombre || "-"}</div>
       <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 2 }}>{pedido?.cliente?.telefono || "-"}</div>
       <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 2 }}>{pedido?.cliente?.direccion || "-"}</div>
+      {Array.isArray(pedido?.items) && pedido.items.length > 0 && (
+        <div style={{ margin: "12px 0", paddingTop: 12, borderTop: `1px solid ${trackingBorderColor}`, display: "grid", gap: 10 }}>
+          <div style={{ fontSize: 11, fontWeight: 700, color: trackingMuted, textTransform: "uppercase", letterSpacing: 0.6 }}>Productos</div>
+          {pedido.items.map((it, idx) => {
+            const custom = getDetalleCustomizaciones(it, comercio?.menu);
+            return (
+              <div key={idx} style={{ display: "grid", gap: 4, fontSize: 13, paddingBottom: idx < pedido.items.length - 1 ? 8 : 0, borderBottom: idx < pedido.items.length - 1 ? `1px dashed ${trackingBorderColor}` : "none" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
+                  <span style={{ color: trackingText }}><strong style={{ color: trackingAccent }}>{it.qty}x</strong> {it.nombre}</span>
+                  <span style={{ fontWeight: 600, color: trackingText, whiteSpace: "nowrap" }}>$ {Number((it.precio || 0) * (it.qty || 1)).toLocaleString("es-AR")}</span>
+                </div>
+                {custom.hasCustomizations && (
+                  <div style={{ paddingLeft: 18, display: "grid", gap: 3, fontSize: 12, color: trackingMuted }}>
+                    {custom.grupos.map((grp, gIdx) => (
+                      <div key={gIdx} style={{ display: "flex", gap: 4, flexWrap: "wrap", alignItems: "baseline" }}>
+                        <span style={{ fontWeight: 600, color: trackingText }}>{grp.nombre}:</span>
+                        <span>{grp.items.map((i) => i.extra > 0 ? `${i.nombre} (+$ ${Number(i.extra).toLocaleString("es-AR")})` : i.nombre).join(", ")}</span>
+                      </div>
+                    ))}
+                    {custom.quitados.length > 0 && (
+                      <div style={{ color: "#E5484D", fontWeight: 600 }}>
+                        Sin: {custom.quitados.map((q) => q.nombre).join(", ")}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
       <div className="public-live-tracking__divider" />
       <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14 }}>
         <span style={{ color: "var(--color-text-secondary)" }}>Total</span>

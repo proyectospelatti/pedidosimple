@@ -3,6 +3,7 @@ import { STATUS, SOCIAL, GRADIENTS, MENU_FONTS } from "../ui/colors";
 import { isMenuItemAvailableNow } from "../lib/itemAvailability";
 import { validatePublicCuponBySlug } from "../lib/db";
 import { formatCommercePrice, commerceCurrency } from "../lib/commerceCurrency";
+import { getDetalleCustomizaciones } from "../lib/pedidoCustomizations";
 
 export default function VistaCliente({
   comercio,
@@ -1749,35 +1750,18 @@ export default function VistaCliente({
       const details = [];
       if (item.unidad?.nombre) details.push(`  • Variedad: ${item.unidad.nombre}`);
 
-      const extrasByGroup = {};
-      const extrasSinGrupo = [];
-      (item.ingredientes || []).forEach((ingredient) => {
-        const nom = String(ingredient?.nombre || "").trim();
-        if (!nom) return;
-        const extraVal = Number(ingredient?.extra || 0);
-        const extraFormatted = extraVal > 0 ? `${nom} (+${formatPrice(extraVal)})` : nom;
-        const grp = String(ingredient?.grupoNombre || "").trim();
-        if (grp) {
-          if (!extrasByGroup[grp]) extrasByGroup[grp] = [];
-          extrasByGroup[grp].push(extraFormatted);
-        } else {
-          extrasSinGrupo.push(extraFormatted);
-        }
-      });
-      const groupEntries = Object.entries(extrasByGroup);
-      if (groupEntries.length > 0) {
-        groupEntries.forEach(([grpName, itemsList]) => {
-          details.push(`  • ${grpName}: ${itemsList.join(", ")}`);
+      const custom = getDetalleCustomizaciones(item, comercio?.menu);
+      if (custom.hasCustomizations) {
+        custom.grupos.forEach((grp) => {
+          const itemsList = grp.items.map((i) => i.extra > 0 ? `${i.nombre} (+${formatPrice(i.extra)})` : i.nombre);
+          if (itemsList.length > 0) {
+            details.push(`  • ${grp.nombre}: ${itemsList.join(", ")}`);
+          }
         });
-        if (extrasSinGrupo.length > 0) {
-          details.push(`  • Otros extras: ${extrasSinGrupo.join(", ")}`);
+        if (custom.quitados.length > 0) {
+          details.push(`  • Sin: ${custom.quitados.map((q) => q.nombre).join(", ")}`);
         }
-      } else if (extrasSinGrupo.length > 0) {
-        details.push(`  • Incluye: ${extrasSinGrupo.join(", ")}`);
       }
-
-      const removed = (item.ingredientesQuitados || []).map((ingredient) => String(ingredient?.nombre || "").trim()).filter(Boolean);
-      if (removed.length) details.push(`  • Sin: ${removed.join(", ")}`);
       const lines = [baseLine, ...details];
       return index < carrito.length - 1 ? [...lines, "___________"] : lines;
     });
@@ -2782,14 +2766,29 @@ export default function VistaCliente({
             <div className="public-checkout-cart-item__heading">
               <div style={{ minWidth: 0 }}>
                 <h2 style={{ color: checkoutText }}>{c.nombre}</h2>
-                <p style={{ color: checkoutTextSec }}>{c.ingredientes.map((g) => formatIngredienteTexto(g)).filter(Boolean).join(", ")}</p>
+                {(() => {
+                  const custom = getDetalleCustomizaciones(c, comercio?.menu);
+                  if (!custom.hasCustomizations) return null;
+                  return (
+                    <div style={{ display: "grid", gap: 3, marginTop: 4 }}>
+                      {custom.grupos.map((grp, gIdx) => (
+                        <div key={gIdx} style={{ fontSize: 12, color: checkoutTextSec, display: "flex", gap: 4, flexWrap: "wrap", alignItems: "baseline" }}>
+                          <span style={{ fontWeight: 600, color: checkoutText }}>{grp.nombre}:</span>
+                          <span>
+                            {grp.items.map((i) => i.extra > 0 ? `${i.nombre} (+${formatPrice(i.extra)})` : i.nombre).join(", ")}
+                          </span>
+                        </div>
+                      ))}
+                      {custom.quitados.length > 0 && (
+                        <div style={{ fontSize: 12, color: checkoutWarningText, fontWeight: 600 }}>
+                          Sin: {custom.quitados.map((q) => q.nombre).join(", ")}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
               <strong style={{ color: checkoutText }}>{formatPrice(c.precio * c.qty)}</strong>
-            {Array.isArray(c.ingredientesQuitados) && c.ingredientesQuitados.length > 0 && (
-              <div className="public-checkout-cart-item__removed" style={{ color: checkoutWarningText }}>
-                Sin: {c.ingredientesQuitados.map((g) => String(g?.nombre || "").trim()).filter(Boolean).join(", ")}
-              </div>
-            )}
             </div>
             <div className="public-checkout-cart-item__actions">
               <div className="public-checkout-quantity" style={{ borderColor: T.searchBorder, background: checkoutSoftBg }}>

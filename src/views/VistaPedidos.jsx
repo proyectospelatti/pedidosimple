@@ -9,6 +9,7 @@ import { STATUS, SOCIAL } from "../ui/colors";
 import { isMenuItemAvailableNow } from "../lib/itemAvailability";
 import { commerceZone, commerceDateKey, commerceDateTime } from '../lib/commerceTime';
 import { formatCommercePrice, commerceCurrency } from '../lib/commerceCurrency';
+import { getDetalleCustomizaciones, formatTicketCustomizaciones } from '../lib/pedidoCustomizations';
 
 /** Escala compartida: controles compactos y todas las cajas principales a 14 px. */
 const R = "8px";
@@ -655,6 +656,7 @@ export default function VistaPedidos({
       .map((ingrediente, index) => ({
         id: ingrediente?.id ?? index + 1,
         nombre: String(ingrediente?.nombre || "").trim(),
+        grupoNombre: String(ingrediente?.grupoNombre || ingrediente?.grupo || "").trim(),
       }))
       .filter((ingrediente) => ingrediente.nombre);
   };
@@ -914,6 +916,7 @@ export default function VistaPedidos({
         return {
           id: ingrediente?.id ?? idx + 1,
           nombre,
+          grupoNombre: String(ingrediente?.grupoNombre || ingrediente?.grupo || "").trim(),
           extra: getManualIngredienteExtra(ingrediente),
         };
       })
@@ -1858,20 +1861,25 @@ export default function VistaPedidos({
                         {item?.esTemporario && <span style={{ fontSize: 10, background: "#DBEAFE", color: "#1D4ED8", padding: "1px 6px", borderRadius: 4, fontWeight: 700 }}>temp</span>}
                       </div>
                       {item?.unidad?.nombre && <div style={{ fontSize: 11, color: "var(--color-text-secondary)" }}>Variante: {displayValue(item.unidad.nombre, "-")}</div>}
-                      {Array.isArray(item?.ingredientes) && item.ingredientes.length > 0 && (
-                        <div style={{ fontSize: 11, color: "var(--color-text-secondary)" }}>
-                          Ingredientes: {item.ingredientes.map((ingrediente) => {
-                            const nombre = String(ingrediente?.nombre || "").trim();
-                            const extra = Number(ingrediente?.extra || 0);
-                            return extra > 0 ? `${nombre} (+$ ${formatManualMoney(extra)})` : nombre;
-                          }).filter(Boolean).join(", ")}
-                        </div>
-                      )}
-                      {Array.isArray(item?.ingredientesQuitados) && item.ingredientesQuitados.length > 0 && (
-                        <div style={{ fontSize: 11, color: "#B45309" }}>
-                          Sin: {item.ingredientesQuitados.map((ingrediente) => String(ingrediente?.nombre || "").trim()).filter(Boolean).join(", ")}
-                        </div>
-                      )}
+                      {(() => {
+                        const custom = getDetalleCustomizaciones(item, comercioMenu);
+                        if (!custom.hasCustomizations) return null;
+                        return (
+                          <div style={{ fontSize: 11, color: "var(--color-text-secondary)", marginTop: 2, display: "grid", gap: 2 }}>
+                            {custom.grupos.map((grp, gIdx) => (
+                              <div key={gIdx}>
+                                <strong style={{ color: "var(--color-text-primary)" }}>{grp.nombre}:</strong>{" "}
+                                {grp.items.map((i) => i.extra > 0 ? `${i.nombre} (+$ ${formatManualMoney(i.extra)})` : i.nombre).join(", ")}
+                              </div>
+                            ))}
+                            {custom.quitados.length > 0 && (
+                              <div style={{ color: "#B45309", fontWeight: 600 }}>
+                                Sin: {custom.quitados.map((q) => q.nombre).join(", ")}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
                       <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>$ {formatManualMoney(item?.precio || 0)} c/u</div>
                     </div>
                     <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
@@ -2409,17 +2417,11 @@ export default function VistaPedidos({
     const itemsAgrupados = Array.from((pedido.items || []).reduce((acc, it) => {
       const qty = Math.max(0, Number(it?.qty || 0));
       if (qty <= 0) return acc;
-      const ingredientesResumen = Array.isArray(it?.ingredientes)
-        ? it.ingredientes.map((g) => displayValue(g, "")).filter(Boolean).join(", ")
-        : "";
-      const ingredientesQuitadosResumen = Array.isArray(it?.ingredientesQuitados)
-        ? it.ingredientesQuitados.map((g) => displayValue(g, "")).filter(Boolean).join(", ")
-        : "";
+      const customTicket = formatTicketCustomizaciones(it, comercioMenu, fmtPrice);
       const key = JSON.stringify([
         String(it?.nombre || "").trim(),
         Number(it?.precio || 0),
-        ingredientesResumen,
-        ingredientesQuitadosResumen,
+        customTicket,
       ]);
       const current = acc.get(key);
       if (current) {
@@ -2428,8 +2430,7 @@ export default function VistaPedidos({
         acc.set(key, {
           ...it,
           qty,
-          _ingredientesResumen: ingredientesResumen,
-          _ingredientesQuitadosResumen: ingredientesQuitadosResumen,
+          _customTicket: customTicket,
         });
       }
       return acc;
@@ -2437,14 +2438,19 @@ export default function VistaPedidos({
     const totalItems = itemsAgrupados.reduce((acc, it) => acc + Number(it.qty || 0), 0);
     const itemsHtml = itemsAgrupados.map((it) => {
       const subtotal = Number(it.precio || 0) * Number(it.qty || 0);
-      const ingredientesResumen = String(it?._ingredientesResumen || "");
-      const ingredientesQuitadosResumen = String(it?._ingredientesQuitadosResumen || "");
+      const customTicket = it?._customTicket || { grupos: [], sin: [] };
+      const gruposHtml = (customTicket.grupos || [])
+        .map((g) => `<div class="ing"><strong>${esc(g.grupo)}:</strong> ${esc(g.texto)}</div>`)
+        .join("");
+      const sinHtml = (customTicket.sin || []).length > 0
+        ? `<div class="ing" style="font-weight: 700; color: #000;">SIN: ${esc(customTicket.sin.join(", "))}</div>`
+        : "";
       return `
         <div class="item">
           <div class="row strong"><span class="item-name">${esc(it.nombre)} x${esc(it.qty)}</span><span class="price">${fmtPrice(subtotal)}</span></div>
           ${Number(it.qty || 0) > 1 ? `<div class="row muted"><span class="item-name">Unitario</span><span class="price">${fmtPrice(it.precio)}</span></div>` : ""}
-          ${ingredientesResumen ? `<div class="ing">${esc(ingredientesResumen)}</div>` : ""}
-          ${ingredientesQuitadosResumen ? `<div class="ing">Sin: ${esc(ingredientesQuitadosResumen)}</div>` : ""}
+          ${gruposHtml}
+          ${sinHtml}
         </div>
       `;
     }).join("");
@@ -3544,27 +3550,109 @@ export default function VistaPedidos({
             <div style={{ fontSize: 11, fontWeight: 600, color: "var(--color-text-tertiary)", textTransform: "uppercase", letterSpacing: 1 }}>Productos</div>
             {canEditPedidoContents(detalle) && <button type="button" disabled={isPedidoUpdating(detalle)} onClick={() => openPedidoEditor(detalle)} style={{ minHeight: 36, padding: "0 11px", borderRadius: R, border: "1px solid #93C5FD", background: "#EFF6FF", color: "#1E40AF", fontSize: 12, fontWeight: 750, cursor: isPedidoUpdating(detalle) ? "not-allowed" : "pointer", opacity: isPedidoUpdating(detalle) ? .58 : 1 }}>Editar pedido</button>}
           </div>
-          {detalle.items.map((it, i) => (
-            <div key={i} style={{ display: "grid", gap: 5, paddingBottom: i < detalle.items.length - 1 ? 10 : 0, borderBottom: i < detalle.items.length - 1 ? "1px solid var(--color-border-tertiary)" : "none" }}>
-              <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "start", gap: 8 }}>
-                <div style={{ display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", alignItems: "start", gap: 8, minWidth: 0 }}>
-                  <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", background: "var(--color-background-secondary)", border: "1px solid var(--color-border-tertiary)", borderRadius: R, fontSize: 12, fontWeight: 700, color: "var(--color-text-primary)", minWidth: 26, height: 22, padding: "0 6px", flexShrink: 0 }}>{it.qty}x</span>
-                  <span style={{ fontSize: 14, fontWeight: 500, color: "var(--color-text-primary)", overflow: "hidden", textOverflow: isMobile ? "clip" : "ellipsis", whiteSpace: isMobile ? "normal" : "nowrap", overflowWrap: "anywhere", lineHeight: 1.4 }}>{displayValue(it.nombre, "Producto")}</span>
+          {detalle.items.map((it, i) => {
+            const custom = getDetalleCustomizaciones(it, comercioMenu);
+            return (
+              <div key={i} style={{ display: "grid", gap: 6, paddingBottom: i < detalle.items.length - 1 ? 12 : 0, borderBottom: i < detalle.items.length - 1 ? "1px solid var(--color-border-tertiary)" : "none" }}>
+                <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "start", gap: 8 }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", alignItems: "start", gap: 8, minWidth: 0 }}>
+                    <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", background: "var(--color-background-secondary)", border: "1px solid var(--color-border-tertiary)", borderRadius: R, fontSize: 12, fontWeight: 700, color: "var(--color-text-primary)", minWidth: 26, height: 22, padding: "0 6px", flexShrink: 0 }}>{it.qty}x</span>
+                    <span style={{ fontSize: 14, fontWeight: 600, color: "var(--color-text-primary)", overflow: "hidden", textOverflow: isMobile ? "clip" : "ellipsis", whiteSpace: isMobile ? "normal" : "nowrap", overflowWrap: "anywhere", lineHeight: 1.4 }}>{displayValue(it.nombre, "Producto")}</span>
+                  </div>
+                  <span style={{ fontSize: 14, fontWeight: 600, color: "var(--color-text-primary)", fontVariantNumeric: "tabular-nums", flexShrink: 0, lineHeight: 1.4, whiteSpace: "nowrap" }}>{formatPrice(it.precio * it.qty)}</span>
                 </div>
-                <span style={{ fontSize: 14, fontWeight: 600, color: "var(--color-text-primary)", fontVariantNumeric: "tabular-nums", flexShrink: 0, lineHeight: 1.4, whiteSpace: "nowrap" }}>{formatPrice(it.precio * it.qty)}</span>
+                {custom.hasCustomizations && (
+                  <div style={{ display: "grid", gap: 5, paddingLeft: 34, marginTop: 2 }}>
+                    {custom.grupos.map((grp, gIdx) => (
+                      <div key={gIdx} style={{ display: "flex", alignItems: "flex-start", gap: 8, flexWrap: "wrap" }}>
+                        <span style={{
+                          fontSize: 11,
+                          fontWeight: 700,
+                          color: "var(--color-text-tertiary)",
+                          textTransform: "uppercase",
+                          letterSpacing: 0.5,
+                          paddingTop: 3,
+                          minWidth: 70,
+                          flexShrink: 0,
+                        }}>
+                          {grp.nombre}:
+                        </span>
+                        <div style={{ display: "flex", gap: 4, flexWrap: "wrap", flex: 1 }}>
+                          {grp.items.map((entry, itIdx) => {
+                            const hasExtra = Number(entry.extra || 0) > 0;
+                            return (
+                              <span
+                                key={itIdx}
+                                style={{
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: 4,
+                                  fontSize: 12,
+                                  fontWeight: hasExtra ? 650 : 500,
+                                  color: hasExtra ? "#166534" : "var(--color-text-secondary)",
+                                  background: hasExtra ? "#DCFCE7" : "var(--color-background-secondary)",
+                                  border: hasExtra ? "1px solid #86EFAC" : "1px solid var(--color-border-tertiary)",
+                                  borderRadius: 6,
+                                  padding: "2px 8px",
+                                  lineHeight: 1.35,
+                                }}
+                              >
+                                <span>{entry.nombre}</span>
+                                {hasExtra && (
+                                  <span style={{ fontSize: 10.5, fontWeight: 700, color: "#15803D" }}>
+                                    (+{formatPrice(entry.extra)})
+                                  </span>
+                                )}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                    {custom.quitados.length > 0 && (
+                      <div style={{ display: "flex", alignItems: "flex-start", gap: 8, flexWrap: "wrap" }}>
+                        <span style={{
+                          fontSize: 11,
+                          fontWeight: 700,
+                          color: "#DC2626",
+                          textTransform: "uppercase",
+                          letterSpacing: 0.5,
+                          paddingTop: 3,
+                          minWidth: 70,
+                          flexShrink: 0,
+                        }}>
+                          Sin:
+                        </span>
+                        <div style={{ display: "flex", gap: 4, flexWrap: "wrap", flex: 1 }}>
+                          {custom.quitados.map((q, qIdx) => (
+                            <span
+                              key={qIdx}
+                              style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: 3,
+                                fontSize: 12,
+                                fontWeight: 650,
+                                color: "#991B1B",
+                                background: "#FEE2E2",
+                                border: "1px solid #FCA5A5",
+                                borderRadius: 6,
+                                padding: "2px 8px",
+                                lineHeight: 1.35,
+                              }}
+                            >
+                              <span aria-hidden="true" style={{ fontSize: 10 }}>✕</span>
+                              <span>{q.nombre}</span>
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
-              {it.ingredientes?.length > 0 && (
-                <div style={{ display: "flex", gap: 4, flexWrap: "wrap", paddingLeft: 34 }}>
-                  {it.ingredientes.map((g, j) => <Chip key={j} c="gray" small>{displayValue(g, "Extra")}</Chip>)}
-                </div>
-              )}
-              {it.ingredientesQuitados?.length > 0 && (
-                <div style={{ display: "flex", gap: 4, flexWrap: "wrap", paddingLeft: 34 }}>
-                  {it.ingredientesQuitados.map((g, j) => <Chip key={`q-${j}`} c="amber" small>{`Sin ${displayValue(g, "")}`}</Chip>)}
-                </div>
-              )}
-            </div>
-          ))}
+            );
+          })}
         </div>
 
         {/* ── Card Envío / Pago / Total ── */}
