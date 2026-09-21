@@ -4123,6 +4123,17 @@ body:has(.public-menu-shell, .public-checkout-shell) #root {
   border-radius: 14px;
 }
 
+.public-menu-product-card__placeholder svg {
+  opacity: 0.58;
+  transform: translate(-3px, -3px);
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+
+.public-menu-product-card:hover .public-menu-product-card__placeholder svg {
+  opacity: 0.85;
+  transform: translate(-3px, -3px) scale(1.08);
+}
+
 /* Add button & Stepper */
 .public-menu-product-card__add {
   position: absolute;

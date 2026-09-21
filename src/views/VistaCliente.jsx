@@ -1232,6 +1232,12 @@ export default function VistaCliente({
   };
   const menuAccentSoft = colorToRgba(accentColor || (isDark ? "#F1F5F9" : "#111827"), isDark ? 0.18 : 0.1, isDark ? "rgba(255,255,255,0.14)" : "rgba(15,23,42,0.08)");
   const menuAccentBorder = colorToRgba(accentColor || (isDark ? "#F1F5F9" : "#111827"), isDark ? 0.42 : 0.22, isDark ? "rgba(255,255,255,0.28)" : "rgba(15,23,42,0.16)");
+  const getDescripcionValida = (desc) => {
+    if (!desc) return "";
+    const trimmed = String(desc).trim();
+    if (!trimmed || /^[\.\-_,\s]+$/.test(trimmed)) return "";
+    return trimmed;
+  };
   const parseHexColor = (value) => {
     const raw = String(value || "").trim();
     const match = raw.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
@@ -2917,7 +2923,10 @@ export default function VistaCliente({
           return <article key={`daily-${item.id}`} className={`public-menu-product-card is-featured anim-card-hover${enC > 0 ? " is-in-cart" : ""}`} onClick={() => !cerrado && abrirPersonalizar(item)} style={{ opacity: cerrado ? .72 : 1, background: checkoutSelectedBg, borderColor: menuAccentBorder, borderRadius: T.cardRadius, color: checkoutText, cursor: cerrado ? "default" : "pointer" }}>
             <div className="public-menu-product-card__body">
               <h3 className="public-menu-product-card__title" style={{ color: checkoutText }}>{item.nombre}</h3>
-              {(item.menuDelDiaNota || item.descripcion) && <div className="public-menu-product-card__description" style={{ color: checkoutTextSec }}>{item.menuDelDiaNota || item.descripcion}</div>}
+              {(() => {
+                const desc = getDescripcionValida(item.menuDelDiaNota || item.descripcion);
+                return desc ? <div className="public-menu-product-card__description" style={{ color: checkoutTextSec }}>{desc}</div> : null;
+              })()}
               <div className="public-menu-product-card__footer">
                 <div className="public-menu-product-card__price"><span style={{ color: item.precioOriginal > 0 ? STATUS.error.urgent : checkoutText }}>{getItemPrecioResumen(item)}</span>{item.precioOriginal > 0 && <del style={{ color: checkoutTextSec }}>{formatPrice(item.precioOriginal)}</del>}</div>
                 <Chip c="blue" small>Especial de hoy</Chip>
@@ -2929,7 +2938,12 @@ export default function VistaCliente({
                 <div className="public-menu-product-card__media" style={{ background: productImageFallbackBg, color: checkoutTextSec, borderColor: menuAccentBorder }}>
                   {showImage
                     ? <img src={imageUrl} alt={item.nombre || "Producto"} onError={() => setItemImageErrorMap(prev => ({ ...prev, [item.id]: true }))} />
-                    : <span className="public-menu-product-card__placeholder" style={{ background: productImageFallbackIconBg, color: productImageFallbackIconColor }}>Día</span>}
+                    : <span className="public-menu-product-card__placeholder" style={{ background: productImageFallbackIconBg, color: productImageFallbackIconColor }}>
+                        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                          <path d="M6 11.5c0-3.04 2.46-5.5 5.5-5.5h1A5.5 5.5 0 0118 11.5V17a1 1 0 01-1 1H7a1 1 0 01-1-1v-5.5z" stroke="currentColor" strokeWidth="1.8" />
+                          <path d="M8 14h8M9 9.5h.01M12 8.5h.01M15 9.5h.01" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                        </svg>
+                      </span>}
                 </div>
               </div>
               {enC > 0 ? (
@@ -2970,7 +2984,17 @@ export default function VistaCliente({
         ? <div className="public-menu-section__heading is-promo" style={{ background: GRADIENTS.firePromo }}>
             <span aria-hidden="true">%</span><div><strong>{cat}</strong><small>Promociones por tiempo limitado</small></div>
           </div>
-        : <div className="public-menu-section__heading" style={{ color: checkoutPageTextSec }}><div><strong>{cat}</strong><small style={{ color: checkoutPageTextSec }}>{menuFiltrado.filter((item) => item.cat === cat).length} opciones</small></div></div>
+        : <div className="public-menu-section__heading" style={{ color: checkoutPageTextSec }}>
+            <div>
+              <strong>{cat}</strong>
+              <small style={{ color: checkoutPageTextSec }}>
+                {(() => {
+                  const count = menuFiltrado.filter((item) => item.cat === cat).length;
+                  return `${count} ${count === 1 ? "producto" : "productos"}`;
+                })()}
+              </small>
+            </div>
+          </div>
       }
       <div className="public-menu-product-list">
         {menuFiltrado.filter((i) => i.cat === cat).map((item) => {
@@ -2996,7 +3020,10 @@ export default function VistaCliente({
           >
             <div className="public-menu-product-card__body">
               <h3 className="public-menu-product-card__title" style={{ color: checkoutText }}>{item.nombre}</h3>
-              {item.descripcion && <div className="public-menu-product-card__description" style={{ color: checkoutTextSec }}>{item.descripcion}</div>}
+              {(() => {
+                const desc = getDescripcionValida(item.descripcion);
+                return desc ? <div className="public-menu-product-card__description" style={{ color: checkoutTextSec }}>{desc}</div> : null;
+              })()}
               {(() => {
                 const us = itemUnidades;
                 return us.length > 1 ? (
