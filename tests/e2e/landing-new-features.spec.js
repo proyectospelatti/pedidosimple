@@ -15,15 +15,6 @@ test('nuevas secciones interactivas y de conversion en la landing', async ({ pag
   await expect(page.getByText('✓ Con PedidoSimple')).toBeVisible();
   await expect(page.getByText('Audios interminables de WhatsApp')).toBeVisible();
 
-  // 3. Calculadora de Ahorro de comisiones interactiva
-  const calcHeading = page.getByText('Dejá de regalar hasta un 30% de tus ventas en comisiones');
-  await expect(calcHeading).toBeVisible();
-
-  const slider = page.getByLabel('Ventas mensuales estimadas');
-  await expect(slider).toBeVisible();
-
-  // Verificar que el banner de ahorro se muestre
-  await expect(page.locator('.savings-result-banner')).toContainText('Ahorro estimado en tu bolsillo');
 
   // 4. Prueba social y testimonios
   await expect(page.getByText('Gastronómicos que ya recuperaron el control de su negocio')).toBeVisible();

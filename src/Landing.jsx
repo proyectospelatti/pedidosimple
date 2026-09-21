@@ -1,4 +1,4 @@
-import { useEffect, useState, useId } from "react";
+import { useEffect, useState } from "react";
 import { trackAcquisition } from './lib/acquisition';
 import ColorfulIcon from './components/ColorfulIcon';
 import './landing-conversion.css';
@@ -55,7 +55,6 @@ function Header() {
         <nav className="desktop-nav" aria-label="Principal">
           <a href="#como-funciona">Cómo funciona</a>
           <a href="#funciones">Funciones</a>
-          <a href="#calculadora">Calculadora de ahorro</a>
           <a href="#comparativa">Comparativa</a>
           <a href="#plan">Planes</a>
           <a href="#faq">Preguntas</a>
@@ -82,7 +81,6 @@ function Header() {
         <nav id="mobile-navigation" className="mobile-nav ps-shell" aria-label="Navegación móvil">
           <a href="#como-funciona" onClick={close}>Cómo funciona</a>
           <a href="#funciones" onClick={close}>Funciones</a>
-          <a href="#calculadora" onClick={close}>Calculadora de ahorro</a>
           <a href="#comparativa" onClick={close}>Comparativa</a>
           <a href="#plan" onClick={close}>Planes</a>
           <a href="#faq" onClick={close}>Preguntas</a>
@@ -125,9 +123,9 @@ function Hero() {
               <span>Crear mi comercio gratis</span>
               <Arrow />
             </a>
-            <a className="button-secondary-hero" href="#calculadora">
-              <ColorfulIcon name="calculator" size={20} />
-              <span>Calcular mi ahorro</span>
+            <a className="button-secondary-hero" href="#como-funciona">
+              <span>Ver cómo funciona</span>
+              <Arrow />
             </a>
           </div>
 
@@ -271,117 +269,6 @@ function Hero() {
                 <strong>+35%</strong>
                 <small>Ticket promedio</small>
               </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function SavingsCalculator() {
-  const [monthlySales, setMonthlySales] = useState(6000000);
-  const [commissionRate, setCommissionRate] = useState(28);
-
-  const traditionalCommission = Math.round(monthlySales * (commissionRate / 100));
-  const pedidoSimpleCost = DEFAULT_PLAN_PRICES.pedidos;
-  const monthlySavings = Math.max(0, traditionalCommission - pedidoSimpleCost);
-  const annualSavings = monthlySavings * 12;
-
-  const sliderId = useId();
-
-  return (
-    <section id="calculadora" className="savings-section">
-      <div className="ps-shell">
-        <div className="savings-header">
-          <div className="eyebrow-pill center">
-            <ColorfulIcon name="calculator" size={18} />
-            <span>CALCULADORA DE RENTABILIDAD GASTRONÓMICA</span>
-          </div>
-          <h2>¿Cuánto dinero estás perdiendo en comisiones?</h2>
-          <p>
-            Las aplicaciones tradicionales de delivery te cobran entre el 20% y el 35% de cada plato vendido. 
-            Mirá cuánto dinero recuperás al mes al recibir pedidos directos con PedidoSimple:
-          </p>
-        </div>
-
-        <div className="savings-card">
-          <div className="savings-controls">
-            <div className="savings-control-group">
-              <div className="savings-label-row">
-                <label htmlFor={sliderId}>Tu facturación mensual en delivery y retiro:</label>
-                <strong className="savings-highlight-number">
-                  ${monthlySales.toLocaleString("es-AR")}
-                </strong>
-              </div>
-              <input
-                id={sliderId}
-                type="range"
-                min="1000000"
-                max="25000000"
-                step="500000"
-                value={monthlySales}
-                onChange={(e) => setMonthlySales(Number(e.target.value))}
-                className="savings-range-slider"
-              />
-              <div className="slider-ticks">
-                <span>$1.000.000</span>
-                <span>$10.000.000</span>
-                <span>$25.000.000</span>
-              </div>
-            </div>
-
-            <div className="savings-commission-selector">
-              <span className="selector-label">Comisión estimada que te cobran otras apps:</span>
-              <div className="commission-buttons" role="radiogroup" aria-label="Comisión estimada">
-                {[20, 25, 28, 32, 35].map((rate) => (
-                  <button
-                    key={rate}
-                    type="button"
-                    role="radio"
-                    aria-checked={commissionRate === rate}
-                    className={`rate-button${commissionRate === rate ? " is-active" : ""}`}
-                    onClick={() => setCommissionRate(rate)}
-                  >
-                    {rate}%
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          <div className="savings-results-grid">
-            <div className="result-column bad">
-              <span className="result-badge bad">✕ Con apps de delivery ({commissionRate}%)</span>
-              <div className="result-amount">
-                ${traditionalCommission.toLocaleString("es-AR")}
-                <small>/ mes en comisiones</small>
-              </div>
-              <p>Dinero que sale directamente de tu margen de ganancia todos los meses.</p>
-            </div>
-
-            <div className="result-column good">
-              <span className="result-badge good">✓ Con PedidoSimple (Abono fijo)</span>
-              <div className="result-amount">
-                ${pedidoSimpleCost.toLocaleString("es-AR")}
-                <small>/ mes fijo (0% comisiones)</small>
-              </div>
-              <p>Tarifa plana predecible. Todo lo que vendés es 100% de tu local.</p>
-            </div>
-
-            <div className="result-column hero-saving">
-              <span className="result-badge highlight">🔥 Tu ahorro neto</span>
-              <div className="result-amount-highlight">
-                +${monthlySavings.toLocaleString("es-AR")}
-                <small>de ganancia extra por mes</small>
-              </div>
-              <div className="annual-pill">
-                <strong>+${annualSavings.toLocaleString("es-AR")}</strong> al año en tu bolsillo
-              </div>
-              <a className="button-primary-savings" href="/crear-comercio">
-                <span>Recuperar mi rentabilidad</span>
-                <Arrow />
-              </a>
             </div>
           </div>
         </div>
@@ -951,7 +838,6 @@ function Footer() {
           <h4>Producto</h4>
           <a href="#como-funciona">Cómo funciona</a>
           <a href="#funciones">Funciones</a>
-          <a href="#calculadora">Calculadora de ahorro</a>
           <a href="#plan">Planes y precios</a>
         </div>
         <div className="footer-links-col">
@@ -1027,7 +913,6 @@ export default function Landing({ subscriptionPlans, catalog = false }) {
         ) : (
           <>
             <Hero />
-            <SavingsCalculator />
             <HowItWorks />
             <FeatureGrid />
             <ComparisonTable />
