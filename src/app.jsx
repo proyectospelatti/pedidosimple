@@ -1,6 +1,7 @@
 import { Suspense, lazy, useState, useEffect, useRef } from "react";
 import { useLayoutEffect } from "react";
 import { trackAcquisition } from './lib/acquisition';
+import ColorfulIcon from './components/ColorfulIcon';
 import VistaSeguimiento from "./views/VistaSeguimiento";
 import {
   canUseDb,
@@ -1982,7 +1983,7 @@ function validateHorarioRows(rows) {
   return { horarios, errors };
 }
 const RESERVED_COMMERCE_ACCESS_SLUGS = new Set([
-  "api", "crear-comercio", "delivery", "login", "menu", "menu-digital", "menu-online", "mesas", "mozo", "mozos", "panel", "recuperar-cuenta", "restablecer-contrasena", "seguimiento", "suscripcion-exitosa", "verificar-email",
+  "api", "crear-comercio", "delivery", "login", "menu", "menu-digital", "menu-online", "mesas", "mozo", "mozos", "panel", "recuperar-cuenta", "registro", "restablecer-contrasena", "seguimiento", "suscripcion-exitosa", "verificar-email",
 ]);
 function createSafeComercioSlug(value) {
   const slug = String(value || "")
@@ -2049,7 +2050,7 @@ function isLandingPath(pathname) {
 function isSignupPath(pathname) {
   const raw = String(pathname || "/");
   const clean = raw.length > 1 ? raw.replace(/\/+$/, "") : raw;
-  return /^\/crear-comercio$/i.test(clean);
+  return /^\/(crear-comercio|registro)$/i.test(clean);
 }
 function isSubscriptionSuccessPath(pathname) {
   const raw = String(pathname || "/");
@@ -3116,7 +3117,7 @@ function UnifiedAuthShell({ kind = "login", title, subtitle, commerceName, child
     <div className={`merchant-login-shell${compact ? " merchant-login-shell--compact" : ""}`}>
       <section className="merchant-login-intro" aria-label="PedidoSimple">
         <a href="/" className="merchant-login-brand" aria-label="Volver a PedidoSimple">
-          <span className="merchant-login-brand-mark"><StorefrontRoundedIcon sx={{ fontSize: 21 }} /></span>
+          <span className="merchant-login-brand-mark"><ColorfulIcon name="store" size={24} /></span>
           <span>PedidoSimple</span>
         </a>
         <div className="merchant-login-pitch">
@@ -3125,12 +3126,17 @@ function UnifiedAuthShell({ kind = "login", title, subtitle, commerceName, child
           <p>{copy.description}</p>
         </div>
         <div className="merchant-login-benefits" aria-label="Funciones principales">
-          {copy.benefits.map((benefit, index) => <span key={benefit}><strong>{String(index + 1).padStart(2, "0")}</strong> {benefit}</span>)}
+          {copy.benefits.map((benefit) => (
+            <span key={benefit}>
+              <ColorfulIcon name="check" size={18} />
+              <span>{benefit}</span>
+            </span>
+          ))}
         </div>
       </section>
 
       <section className="merchant-login-form" aria-labelledby={`${kind}-access-title`}>
-        <div className="merchant-login-mobile-brand"><span className="merchant-login-brand-mark"><StorefrontRoundedIcon sx={{ fontSize: 19 }} /></span>PedidoSimple</div>
+        <div className="merchant-login-mobile-brand"><span className="merchant-login-brand-mark"><ColorfulIcon name="store" size={22} /></span>PedidoSimple</div>
         <div className="merchant-login-heading">
           <span className="merchant-login-secure"><i /> Acceso seguro</span>
           <h2 id={`${kind}-access-title`}>{title}</h2>
@@ -3175,9 +3181,9 @@ function authInputStyle(themeName, extra = {}) {
 
 function AuthPasswordField({ themeName, value, onChange, onKeyDown, show, onToggle }) {
   const theme = AUTH_THEMES[themeName] || AUTH_THEMES.admin;
-  return <AuthField themeName={themeName} label="Contrasena" icon={<LockRoundedIcon sx={{ fontSize: 20 }} />}>
-    <input type={show ? "text" : "password"} value={value} onChange={onChange} onKeyDown={onKeyDown} placeholder="Tu contrasena" style={authInputStyle(themeName, { password: true })} />
-    <button type="button" title={show ? "Ocultar contrasena" : "Ver contrasena"} aria-label={show ? "Ocultar contrasena" : "Ver contrasena"} onClick={onToggle} style={{ position: "absolute", right: 8, top: "50%", transform: "translateY(-50%)", width: 36, height: 36, minHeight: 36, border: "none", borderRadius: 10, background: "transparent", color: theme.muted, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>{show ? <VisibilityOffRoundedIcon sx={{ fontSize: 20 }} /> : <VisibilityRoundedIcon sx={{ fontSize: 20 }} />}</button>
+  return <AuthField themeName={themeName} label="Contraseña" icon={<ColorfulIcon name="lock" size={20} />}>
+    <input type={show ? "text" : "password"} value={value} onChange={onChange} onKeyDown={onKeyDown} placeholder="Tu contraseña" style={authInputStyle(themeName, { password: true })} />
+    <button type="button" title={show ? "Ocultar contraseña" : "Ver contraseña"} aria-label={show ? "Ocultar contraseña" : "Ver contraseña"} onClick={onToggle} style={{ position: "absolute", right: 8, top: "50%", transform: "translateY(-50%)", width: 36, height: 36, minHeight: 36, border: "none", borderRadius: 10, background: "transparent", color: theme.muted, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>{show ? <VisibilityOffRoundedIcon sx={{ fontSize: 20 }} /> : <VisibilityRoundedIcon sx={{ fontSize: 20 }} />}</button>
   </AuthField>;
 }
 
@@ -4524,17 +4530,17 @@ function LoginScreen({ onLogin, users, comercios = [], comercio = null }) {
     footer={<div className="merchant-auth-footer-copy merchant-auth-footer-links"><a href="/recuperar-cuenta">¿Olvidaste tu contraseña?</a><span>¿No tenés cuenta? <a href="/crear-comercio">Creá tu comercio</a></span></div>}
   >
     {!comercioSlug && <div className="merchant-login-role-selector" role="group" aria-label="Tipo de acceso">
-      <button type="button" className={selectedRole === "comercio" ? "is-active" : ""} aria-pressed={selectedRole === "comercio"} onClick={() => selectRole("comercio")}><StorefrontRoundedIcon sx={{ fontSize: 18 }} /> Comercio</button>
-      <button type="button" className={selectedRole === "mozo" ? "is-active" : ""} aria-pressed={selectedRole === "mozo"} onClick={() => selectRole("mozo")}><RestaurantRoundedIcon sx={{ fontSize: 18 }} /> Mozo</button>
-      <button type="button" className={selectedRole === "delivery" ? "is-active" : ""} aria-pressed={selectedRole === "delivery"} onClick={() => selectRole("delivery")}><LocalShippingRoundedIcon sx={{ fontSize: 18 }} /> Delivery</button>
+      <button type="button" className={selectedRole === "comercio" ? "is-active" : ""} aria-pressed={selectedRole === "comercio"} onClick={() => selectRole("comercio")}><ColorfulIcon name="store" size={20} /> Comercio</button>
+      <button type="button" className={selectedRole === "mozo" ? "is-active" : ""} aria-pressed={selectedRole === "mozo"} onClick={() => selectRole("mozo")}><ColorfulIcon name="waiter" size={20} /> Mozo</button>
+      <button type="button" className={selectedRole === "delivery" ? "is-active" : ""} aria-pressed={selectedRole === "delivery"} onClick={() => selectRole("delivery")}><ColorfulIcon name="delivery" size={20} /> Delivery</button>
     </div>}
     {requiresComercio && <div className="merchant-login-commerce-field">
-      <AuthField themeName="admin" label="Comercio" icon={<StorefrontRoundedIcon sx={{ fontSize: 20 }} />}>
+      <AuthField themeName="admin" label="Comercio" icon={<ColorfulIcon name="store" size={20} />}>
         <input value={accessComercio} onChange={e => { setAccessComercio(e.target.value); setErr(""); }} onKeyDown={e => e.key === "Enter" && go()} placeholder="Ej: roma-empanadas" style={authInputStyle("admin")} autoComplete="organization" autoFocus />
       </AuthField>
       <small className="merchant-login-commerce-help">Es el nombre que aparece en tu enlace: pedidosimple.online/<strong>roma-empanadas</strong></small>
     </div>}
-    <AuthField themeName="admin" label="Usuario" icon={<PersonRoundedIcon sx={{ fontSize: 20 }} />}>
+    <AuthField themeName="admin" label="Usuario" icon={<ColorfulIcon name="user" size={20} />}>
       <input value={u} onChange={e => setU(e.target.value)} onKeyDown={e => e.key === "Enter" && go()} placeholder={selectedRole === "delivery" ? "Ej: repartidor" : selectedRole === "mozo" ? "Ej: juan" : "Ej: parrilla"} style={authInputStyle("admin")} autoComplete="username" autoFocus={!requiresComercio} />
     </AuthField>
     <AuthPasswordField themeName="admin" value={p} onChange={e => setP(e.target.value)} onKeyDown={e => e.key === "Enter" && go()} show={show} onToggle={() => setShow(s => !s)} />
@@ -4549,8 +4555,8 @@ function LoginScreen({ onLogin, users, comercios = [], comercio = null }) {
     {comercioSlug && <nav className="merchant-login-other-access" aria-label="Otros accesos">
       <span>Otros accesos</span>
       <div>
-        <a href={deliveryAccessUrl}><LocalShippingRoundedIcon sx={{ fontSize: 18 }} /> Repartidor</a>
-        {MESAS_FEATURE_ENABLED && <a href={mozoAccessUrl}><RestaurantRoundedIcon sx={{ fontSize: 18 }} /> Mozo</a>}
+        <a href={deliveryAccessUrl}><ColorfulIcon name="delivery" size={18} /> Repartidor</a>
+        {MESAS_FEATURE_ENABLED && <a href={mozoAccessUrl}><ColorfulIcon name="waiter" size={18} /> Mozo</a>}
       </div>
     </nav>}
   </UnifiedAuthShell>;
@@ -4636,27 +4642,30 @@ function PublicSignupScreen({ subscriptionPlans = SUBSCRIPTION_PLAN_DETAILS }) {
         {Object.values(subscriptionPlans).map(plan => {
           const selected = planId === plan.id;
           return <button key={plan.id} type="button" role="radio" aria-checked={selected} className={`merchant-signup-plan-option${selected ? " is-active" : ""}`} onClick={() => setPlanId(plan.id)}>
-            <strong>{plan.name}</strong>
-            <span>$ {plan.amount.toLocaleString("es-AR")} por mes</span>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, width: "100%" }}>
+              <ColorfulIcon name={plan.id === "pedidos_mesas" ? "tables" : "qr"} size={22} />
+              <strong>{plan.name}</strong>
+            </div>
+            <span>$ {plan.amount.toLocaleString("es-AR")} por mes · 1 mes gratis</span>
           </button>;
         })}
       </div>
     </div>
-    <AuthField themeName="admin" label="Nombre del comercio" icon={<StorefrontRoundedIcon sx={{ fontSize: 20 }} />}>
+    <AuthField themeName="admin" label="Nombre del comercio" icon={<ColorfulIcon name="store" size={20} />}>
       <input value={nombre} onChange={e => setNombre(e.target.value)} placeholder="Ej: La Parrilla del Sur" style={authInputStyle("admin")} autoFocus />
     </AuthField>
-    <AuthField themeName="admin" label="Correo electronico" icon={<EmailRoundedIcon sx={{ fontSize: 20 }} />}>
+    <AuthField themeName="admin" label="Correo electrónico" icon={<ColorfulIcon name="mail" size={20} />}>
       <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="nombre@comercio.com" style={authInputStyle("admin")} autoComplete="email" />
     </AuthField>
-    <AuthField themeName="admin" label="WhatsApp de contacto" icon={<PhoneRoundedIcon sx={{ fontSize: 20 }} />}>
+    <AuthField themeName="admin" label="WhatsApp de contacto" icon={<ColorfulIcon name="phone" size={20} />}>
       <input type="tel" value={telefono} onChange={e => setTelefono(e.target.value)} placeholder="Ej: +54 9 11 1234-5678" style={authInputStyle("admin")} autoComplete="tel" inputMode="tel" required aria-required="true" />
     </AuthField>
-    <AuthField themeName="admin" label="Usuario administrador" icon={<PersonRoundedIcon sx={{ fontSize: 20 }} />}>
+    <AuthField themeName="admin" label="Usuario administrador" icon={<ColorfulIcon name="user" size={20} />}>
       <input value={usuario} onChange={e => setUsuario(e.target.value.toLowerCase().replace(/\s+/g, ""))} placeholder="Ej: parrilla_sur" style={authInputStyle("admin")} />
     </AuthField>
     <AuthPasswordField themeName="admin" value={password} onChange={e => setPassword(e.target.value)} show={show} onToggle={() => setShow(v => !v)} />
-    <AuthField themeName="admin" label="Repetir contrasena" icon={<LockRoundedIcon sx={{ fontSize: 20 }} />}>
-      <input type={show ? "text" : "password"} value={confirm} onChange={e => setConfirm(e.target.value)} onKeyDown={e => e.key === "Enter" && submit()} placeholder="Repeti tu contrasena" style={authInputStyle("admin", { password: true })} />
+    <AuthField themeName="admin" label="Repetir contraseña" icon={<ColorfulIcon name="lock" size={20} />}>
+      <input type={show ? "text" : "password"} value={confirm} onChange={e => setConfirm(e.target.value)} onKeyDown={e => e.key === "Enter" && submit()} placeholder="Repetí tu contraseña" style={authInputStyle("admin", { password: true })} />
     </AuthField>
     {error && <AuthError themeName="admin">{error}</AuthError>}
     <AuthButton themeName="admin" onClick={submit} loading={loading}>{loading ? "Creando comercio..." : "Crear mi comercio"}</AuthButton>
@@ -4685,7 +4694,7 @@ function PasswordRecoveryScreen() {
   }
   return <UnifiedAuthShell kind="login" compact title={sent ? "Revisá tu correo" : "Recuperá tu cuenta"} subtitle={sent ? "Si encontramos una cuenta, vas a recibir un enlace válido por 30 minutos." : "Ingresá el correo registrado en tu comercio."} footer={<a className="merchant-auth-inline-link" href="/login">Volver al inicio de sesión</a>}>
     {!sent && <>
-      <AuthField themeName="admin" label="Correo electrónico" icon={<EmailRoundedIcon sx={{ fontSize: 20 }} />}>
+      <AuthField themeName="admin" label="Correo electrónico" icon={<ColorfulIcon name="mail" size={20} />}>
         <input type="email" value={email} onChange={event => setEmail(event.target.value)} onKeyDown={event => event.key === "Enter" && submit()} placeholder="nombre@comercio.com" style={authInputStyle("admin")} autoComplete="email" autoFocus />
       </AuthField>
       {error && <AuthError themeName="admin">{error}</AuthError>}
@@ -4721,7 +4730,7 @@ function PasswordResetScreen() {
   return <UnifiedAuthShell kind="login" compact title={success ? "Contraseña actualizada" : "Creá una nueva contraseña"} subtitle={success ? "Ya podés volver a ingresar a PedidoSimple." : "Usá al menos 10 caracteres y guardala en un lugar seguro."} footer={<a className="merchant-auth-inline-link" href="/login">Volver al inicio de sesión</a>}>
     {!success && <>
       <AuthPasswordField themeName="admin" value={password} onChange={event => setPassword(event.target.value)} show={show} onToggle={() => setShow(value => !value)} />
-      <AuthField themeName="admin" label="Repetir contraseña" icon={<LockRoundedIcon sx={{ fontSize: 20 }} />}>
+      <AuthField themeName="admin" label="Repetir contraseña" icon={<ColorfulIcon name="lock" size={20} />}>
         <input type={show ? "text" : "password"} value={confirm} onChange={event => setConfirm(event.target.value)} onKeyDown={event => event.key === "Enter" && submit()} placeholder="Repetí la nueva contraseña" style={authInputStyle("admin", { password: true })} autoComplete="new-password" />
       </AuthField>
       {error && <AuthError themeName="admin">{error}</AuthError>}
@@ -6298,7 +6307,7 @@ export default function App() {
       return;
     }
     const isAccountEmailPath = isPasswordRecoveryPath(path) || isPasswordResetPath(path) || isEmailVerificationPath(path);
-    if (!session && path !== "/" && path !== "/login" && path !== "/crear-comercio" && path !== "/delivery" && path !== "/mozo" && !isAccountEmailPath && !isPublicPath && !isScopedAccess) {
+    if (!session && path !== "/" && path !== "/login" && !isSignupPath(path) && path !== "/delivery" && path !== "/mozo" && !isAccountEmailPath && !isPublicPath && !isScopedAccess) {
       window.history.pushState({}, "", "/login");
       setIsLoginRoute(true);
       setIsDeliveryRoute(false);
