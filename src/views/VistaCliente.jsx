@@ -2914,24 +2914,52 @@ export default function VistaCliente({
           const showImage = imageUrl && !itemImageErrorMap[item.id];
           const comboEscalas = normalizeEscalasVolumen(item.escalaVolumen);
           const tieneCombo = Boolean(item.grupoVolumen && comboEscalas.length > 0);
-          return <article key={`daily-${item.id}`} className={`public-menu-product-card is-featured anim-card-hover${enC > 0 ? " is-in-cart" : ""}`} style={{ opacity: cerrado ? .72 : 1, background: checkoutSelectedBg, borderColor: menuAccentBorder, borderRadius: T.cardRadius, color: checkoutText }}>
-            <div className="public-menu-product-card__badge">Especial de hoy</div>
-            {tieneCombo && <div className="public-menu-product-card__badge is-combo">Combo</div>}
-            <div className="public-menu-product-card__media" style={{ background: productImageFallbackBg, color: checkoutTextSec, borderColor: T.border }}>
-              {showImage
-                ? <img src={imageUrl} alt={item.nombre || "Producto"} onError={() => setItemImageErrorMap(prev => ({ ...prev, [item.id]: true }))} />
-                : <span className="public-menu-product-card__placeholder" style={{ background: productImageFallbackIconBg, color: productImageFallbackIconColor }}>Día</span>}
-            </div>
+          return <article key={`daily-${item.id}`} className={`public-menu-product-card is-featured anim-card-hover${enC > 0 ? " is-in-cart" : ""}`} onClick={() => !cerrado && abrirPersonalizar(item)} style={{ opacity: cerrado ? .72 : 1, background: checkoutSelectedBg, borderColor: menuAccentBorder, borderRadius: T.cardRadius, color: checkoutText, cursor: cerrado ? "default" : "pointer" }}>
             <div className="public-menu-product-card__body">
-              <div className="public-menu-product-card__title" style={{ color: checkoutText }}>{item.nombre}</div>
+              <h3 className="public-menu-product-card__title" style={{ color: checkoutText }}>{item.nombre}</h3>
               {(item.menuDelDiaNota || item.descripcion) && <div className="public-menu-product-card__description" style={{ color: checkoutTextSec }}>{item.menuDelDiaNota || item.descripcion}</div>}
               <div className="public-menu-product-card__footer">
                 <div className="public-menu-product-card__price"><span style={{ color: item.precioOriginal > 0 ? STATUS.error.urgent : checkoutText }}>{getItemPrecioResumen(item)}</span>{item.precioOriginal > 0 && <del style={{ color: checkoutTextSec }}>{formatPrice(item.precioOriginal)}</del>}</div>
-                {enC > 0 && <span style={{ display: "inline-flex", alignItems: "center", minHeight: 22, padding: "3px 8px", borderRadius: 999, background: menuAccentSoft, border: `1px solid ${menuAccentBorder}`, color: checkoutText, fontSize: 11, fontWeight: 850 }}>{enC} en pedido</span>}
+                <Chip c="blue" small>Especial de hoy</Chip>
+                {tieneCombo && <span className="public-menu-product-card__combo-badge" style={{ background: menuAccentSoft, color: checkoutText, border: `1px solid ${menuAccentBorder}` }}>Combo</span>}
               </div>
-              {tieneCombo && <div className="public-menu-product-card__combo" style={{ background: menuAccentSoft, borderColor: menuAccentBorder, color: checkoutText }}><strong>Combiná y ahorrá</strong><span>{getEscalasCompactasTexto(comboEscalas)}</span></div>}
             </div>
-            <button className="public-menu-product-card__add" aria-label={`Agregar ${item.nombre}`} onClick={() => abrirPersonalizar(item)} style={{ background: cerrado ? checkoutSoftBg : T.btnBg, color: cerrado ? checkoutTextSec : checkoutButtonText, border: cerrado ? checkoutPanelBorder : T.btnBorder, cursor: cerrado ? "default" : "pointer" }}>+</button>
+            <div className="public-menu-product-card__aside">
+              <div className="public-menu-product-card__media-wrap">
+                <div className="public-menu-product-card__media" style={{ background: productImageFallbackBg, color: checkoutTextSec, borderColor: menuAccentBorder }}>
+                  {showImage
+                    ? <img src={imageUrl} alt={item.nombre || "Producto"} onError={() => setItemImageErrorMap(prev => ({ ...prev, [item.id]: true }))} />
+                    : <span className="public-menu-product-card__placeholder" style={{ background: productImageFallbackIconBg, color: productImageFallbackIconColor }}>Día</span>}
+                </div>
+              </div>
+              {enC > 0 ? (
+                <div className="public-menu-product-card__stepper" onClick={(e) => e.stopPropagation()} style={{ background: T.btnBg, color: checkoutButtonText, border: T.btnBorder }}>
+                  <button type="button" aria-label={`Disminuir ${item.nombre}`} onClick={(e) => {
+                    e.stopPropagation();
+                    const targetIndex = [...carrito].reverse().findIndex((c) => c.itemId === item.id);
+                    if (targetIndex !== -1) {
+                      const actualIndex = carrito.length - 1 - targetIndex;
+                      const target = carrito[actualIndex];
+                      if (target.qty > 1) {
+                        setCarrito((p) => p.map((x, i) => i === actualIndex ? { ...x, qty: x.qty - 1 } : x));
+                      } else {
+                        setCarrito((p) => p.filter((_, i) => i !== actualIndex));
+                      }
+                    }
+                  }}>−</button>
+                  <span className="public-menu-product-card__stepper-qty">{enC}</span>
+                  <button type="button" aria-label={`Agregar ${item.nombre}`} disabled={cerrado} onClick={(e) => {
+                    e.stopPropagation();
+                    abrirPersonalizar(item);
+                  }}>+</button>
+                </div>
+              ) : (
+                <button type="button" className="public-menu-product-card__add" disabled={cerrado} aria-label={`Agregar ${item.nombre}`} onClick={(e) => {
+                  e.stopPropagation();
+                  abrirPersonalizar(item);
+                }} style={{ background: cerrado ? checkoutSoftBg : T.btnBg, color: cerrado ? checkoutTextSec : checkoutButtonText, border: cerrado ? checkoutPanelBorder : T.btnBorder, cursor: cerrado ? "not-allowed" : "pointer" }}>+</button>
+              )}
+            </div>
           </article>;
         })}
       </div>
@@ -2953,21 +2981,21 @@ export default function VistaCliente({
           const tieneCombo = Boolean(item.grupoVolumen && comboEscalas.length > 0);
           const itemUnidades = getItemUnidadesActivas(item);
           const discountPercent = getItemDiscountPercent(item);
-          return <article key={item.id} className={`public-menu-product-card anim-card-hover${enC > 0 ? " is-in-cart" : ""}${esPromo ? " is-promo" : ""}`} style={{ opacity: cerrado ? .72 : 1, background: esPromo ? (isDark ? "rgba(255,107,0,0.12)" : "rgba(255,107,0,0.08)") : T.bgCard, borderColor: esPromo ? "rgba(255,107,0,0.55)" : undefined, borderRadius: T.cardRadius, color: checkoutText }}>
-            {(item.etiqueta || discountPercent > 0) && <div className="public-menu-product-card__badge is-promo">{item.etiqueta || `${discountPercent}% OFF`}</div>}
-            {tieneCombo && <div className="public-menu-product-card__badge is-combo">Combo</div>}
-            <div className="public-menu-product-card__media" style={{ background: productImageFallbackBg, color: checkoutTextSec, borderColor: T.border }}>
-              {showImage
-                ? <img src={imageUrl} alt={item.nombre || "Producto"} onError={() => setItemImageErrorMap(prev => ({ ...prev, [item.id]: true }))} />
-                : <span className="public-menu-product-card__placeholder" style={{ background: productImageFallbackIconBg, color: productImageFallbackIconColor }}>
-                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                      <path d="M6 11.5c0-3.04 2.46-5.5 5.5-5.5h1A5.5 5.5 0 0118 11.5V17a1 1 0 01-1 1H7a1 1 0 01-1-1v-5.5z" stroke="currentColor" strokeWidth="1.8" />
-                      <path d="M8 14h8M9 9.5h.01M12 8.5h.01M15 9.5h.01" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-                    </svg>
-                  </span>}
-            </div>
+          return <article
+            key={item.id}
+            className={`public-menu-product-card anim-card-hover${enC > 0 ? " is-in-cart" : ""}${esPromo ? " is-promo" : ""}`}
+            onClick={() => !cerrado && abrirPersonalizar(item)}
+            style={{
+              opacity: cerrado ? .72 : 1,
+              background: esPromo ? (isDark ? "rgba(255,107,0,0.12)" : "rgba(255,107,0,0.08)") : T.bgCard,
+              borderColor: esPromo ? "rgba(255,107,0,0.55)" : menuAccentBorder,
+              borderRadius: T.cardRadius,
+              color: checkoutText,
+              cursor: cerrado ? "default" : "pointer"
+            }}
+          >
             <div className="public-menu-product-card__body">
-              <div className="public-menu-product-card__title" style={{ color: checkoutText }}>{item.nombre}</div>
+              <h3 className="public-menu-product-card__title" style={{ color: checkoutText }}>{item.nombre}</h3>
               {item.descripcion && <div className="public-menu-product-card__description" style={{ color: checkoutTextSec }}>{item.descripcion}</div>}
               {(() => {
                 const us = itemUnidades;
@@ -2976,12 +3004,13 @@ export default function VistaCliente({
                     {us.slice(0, 3).map(u => {
                       const tienePromo = Number(u.precioOriginal || 0) > Number(u.precio || 0);
                       return (
-                        <span key={u.id} style={{ borderColor: tienePromo ? "#F87171" : menuAccentBorder, color: checkoutTextSec }}>
+                        <span key={u.id} style={{ borderColor: tienePromo ? "#F87171" : menuAccentBorder, background: checkoutSoftBg, color: checkoutTextSec }}>
                           {u.nombre} · {tienePromo && <del style={{ opacity: 0.65, marginRight: 3 }}>{formatPrice(u.precioOriginal)}</del>}
-                          <strong style={{ color: tienePromo ? STATUS.error.urgent : undefined }}>{formatPrice(u.precio)}</strong>
+                          <strong style={{ color: tienePromo ? STATUS.error.urgent : checkoutText }}>{formatPrice(u.precio)}</strong>
                         </span>
                       );
                     })}
+                    {us.length > 3 && <span style={{ borderColor: menuAccentBorder, background: checkoutSoftBg, color: checkoutTextSec }}>+{us.length - 3} más</span>}
                   </div>
                 ) : null;
               })()}
@@ -3016,28 +3045,52 @@ export default function VistaCliente({
                 })()}
                 {item.menuDelDia === true && <Chip c="blue" small>Hoy</Chip>}
                 {item.disponibleParaDelivery === false && <Chip c="amber" small>Solo retiro</Chip>}
-                {enC > 0 && <span style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 5,
-                  minHeight: 22,
-                  padding: "3px 8px",
-                  borderRadius: 999,
-                  background: menuAccentSoft,
-                  border: `1px solid ${menuAccentBorder}`,
-                  color: checkoutText,
-                  fontSize: 11,
-                  fontWeight: 850,
-                  lineHeight: 1,
-                  whiteSpace: "nowrap",
-                }}>
-                  <span style={{ width: 6, height: 6, borderRadius: 999, background: checkoutControlColor, opacity: 0.9 }} />
-                  {enC} en pedido
-                </span>}
+                {tieneCombo && <span className="public-menu-product-card__combo-badge" style={{ background: menuAccentSoft, color: checkoutText, border: `1px solid ${menuAccentBorder}` }}>Combo</span>}
               </div>
-              {tieneCombo && <div className="public-menu-product-card__combo" style={{ background: menuAccentSoft, borderColor: menuAccentBorder, color: checkoutText }}><strong>Combiná y ahorrá</strong><span>{getEscalasCompactasTexto(comboEscalas)}</span></div>}
             </div>
-            <button className="public-menu-product-card__add" disabled={cerrado} aria-label={`Agregar ${item.nombre}`} onClick={() => abrirPersonalizar(item)} style={{ background: cerrado ? checkoutSoftBg : T.btnBg, color: cerrado ? checkoutTextSec : checkoutButtonText, border: cerrado ? checkoutPanelBorder : T.btnBorder, cursor: cerrado ? "not-allowed" : "pointer" }}>+</button>
+
+            <div className="public-menu-product-card__aside">
+              <div className="public-menu-product-card__media-wrap">
+                {(item.etiqueta || discountPercent > 0) && <div className="public-menu-product-card__badge is-promo">{item.etiqueta || `${discountPercent}% OFF`}</div>}
+                <div className="public-menu-product-card__media" style={{ background: productImageFallbackBg, color: checkoutTextSec, borderColor: menuAccentBorder }}>
+                  {showImage
+                    ? <img src={imageUrl} alt={item.nombre || "Producto"} onError={() => setItemImageErrorMap(prev => ({ ...prev, [item.id]: true }))} />
+                    : <span className="public-menu-product-card__placeholder" style={{ background: productImageFallbackIconBg, color: productImageFallbackIconColor }}>
+                        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                          <path d="M6 11.5c0-3.04 2.46-5.5 5.5-5.5h1A5.5 5.5 0 0118 11.5V17a1 1 0 01-1 1H7a1 1 0 01-1-1v-5.5z" stroke="currentColor" strokeWidth="1.8" />
+                          <path d="M8 14h8M9 9.5h.01M12 8.5h.01M15 9.5h.01" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                        </svg>
+                      </span>}
+                </div>
+              </div>
+              {enC > 0 ? (
+                <div className="public-menu-product-card__stepper" onClick={(e) => e.stopPropagation()} style={{ background: T.btnBg, color: checkoutButtonText, border: T.btnBorder }}>
+                  <button type="button" aria-label={`Disminuir ${item.nombre}`} onClick={(e) => {
+                    e.stopPropagation();
+                    const targetIndex = [...carrito].reverse().findIndex((c) => c.itemId === item.id);
+                    if (targetIndex !== -1) {
+                      const actualIndex = carrito.length - 1 - targetIndex;
+                      const target = carrito[actualIndex];
+                      if (target.qty > 1) {
+                        setCarrito((p) => p.map((x, i) => i === actualIndex ? { ...x, qty: x.qty - 1 } : x));
+                      } else {
+                        setCarrito((p) => p.filter((_, i) => i !== actualIndex));
+                      }
+                    }
+                  }}>−</button>
+                  <span className="public-menu-product-card__stepper-qty">{enC}</span>
+                  <button type="button" aria-label={`Agregar ${item.nombre}`} disabled={cerrado} onClick={(e) => {
+                    e.stopPropagation();
+                    abrirPersonalizar(item);
+                  }}>+</button>
+                </div>
+              ) : (
+                <button type="button" className="public-menu-product-card__add" disabled={cerrado} aria-label={`Agregar ${item.nombre}`} onClick={(e) => {
+                  e.stopPropagation();
+                  abrirPersonalizar(item);
+                }} style={{ background: cerrado ? checkoutSoftBg : T.btnBg, color: cerrado ? checkoutTextSec : checkoutButtonText, border: cerrado ? checkoutPanelBorder : T.btnBorder, cursor: cerrado ? "not-allowed" : "pointer" }}>+</button>
+              )}
+            </div>
           </article>;
         })}
       </div>
