@@ -1933,37 +1933,31 @@ textarea {
 
 @keyframes checkoutStepIn {
   from {
-    opacity: 0;
-    transform: translateY(10px) scale(0.99);
+    opacity: 0.92;
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
   }
 }
 
 @keyframes checkoutItemFadeIn {
   from {
-    opacity: 0;
-    transform: translateY(8px);
+    opacity: 0.92;
   }
   to {
     opacity: 1;
-    transform: translateY(0);
   }
 }
 
 @keyframes checkoutBadgePop {
   0% {
-    transform: scale(0.8);
-    opacity: 0;
+    transform: scale(0.94);
   }
-  70% {
-    transform: scale(1.12);
+  60% {
+    transform: scale(1.08);
   }
   100% {
     transform: scale(1);
-    opacity: 1;
   }
 }
 
@@ -1980,7 +1974,7 @@ textarea {
   width: 100%;
   min-height: 100dvh !important;
   box-sizing: border-box;
-  animation: checkoutStepIn 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: checkoutStepIn 140ms ease both;
 }
 
 .public-checkout-progress {
@@ -2458,7 +2452,6 @@ textarea {
   border-radius: 20px !important;
   border: 1px solid var(--checkout-border, rgba(0,0,0,0.08)) !important;
   box-shadow: 0 2px 10px rgba(12, 28, 55, 0.03) !important;
-  animation: checkoutItemFadeIn 220ms ease both;
 }
 
 .public-checkout-summary.is-compact {
@@ -4334,9 +4327,9 @@ body:has(.public-menu-shell, .public-checkout-shell) #root {
 }
 
 @keyframes popBadge {
-  0% { transform: scale(0.6); opacity: 0.3; }
-  50% { transform: scale(1.28); }
-  100% { transform: scale(1); opacity: 1; }
+  0% { transform: scale(1); }
+  50% { transform: scale(1.18); }
+  100% { transform: scale(1); }
 }
 
 .public-menu-cart-dock__button {
@@ -4358,6 +4351,10 @@ body:has(.public-menu-shell, .public-checkout-shell) #root {
   animation: cartDockBounce 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
+.public-menu-cart-dock__button.is-bouncing .public-menu-cart-dock__count {
+  animation: popBadge 0.38s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
 .public-menu-cart-dock__summary {
   min-width: 0;
   display: flex;
@@ -4377,7 +4374,7 @@ body:has(.public-menu-shell, .public-checkout-shell) #root {
   background: rgba(255, 255, 255, 0.16);
   font-size: 13px;
   font-weight: 900;
-  animation: popBadge 0.38s cubic-bezier(0.34, 1.56, 0.64, 1);
+  transition: transform 0.2s ease;
 }
 
 .public-menu-cart-dock__copy {

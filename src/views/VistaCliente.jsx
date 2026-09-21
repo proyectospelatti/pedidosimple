@@ -5,6 +5,296 @@ import { validatePublicCuponBySlug } from "../lib/db";
 import { formatCommercePrice, commerceCurrency } from "../lib/commerceCurrency";
 import { getDetalleCustomizaciones } from "../lib/pedidoCustomizations";
 
+function CheckoutSvgIcon({ name, size = 20 }) {
+  const common = { width: size, height: size, display: "block" };
+  if (name === "cart") return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><path d="M4 5h2l1.4 9.1a2 2 0 002 1.7h7.8a2 2 0 002-1.6L20.5 8H7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/><circle cx="10" cy="19" r="1.5" fill="currentColor"/><circle cx="18" cy="19" r="1.5" fill="currentColor"/></svg>;
+  if (name === "user") return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><circle cx="12" cy="8" r="4" stroke="currentColor" strokeWidth="1.8"/><path d="M4.5 20c.8-4.2 3.3-6.3 7.5-6.3s6.7 2.1 7.5 6.3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>;
+  if (name === "phone") return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><path d="M7.2 3.5H5.1c-.9 0-1.6.8-1.5 1.7.8 8.1 7.1 14.4 15.2 15.2.9.1 1.7-.6 1.7-1.5v-2.1c0-.7-.5-1.4-1.2-1.5l-3.2-.7c-.6-.1-1.2.1-1.6.6l-.7.9a14.4 14.4 0 01-5.9-5.9l.9-.7c.5-.4.7-1 .6-1.6l-.7-3.2c-.1-.7-.8-1.2-1.5-1.2Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"/></svg>;
+  if (name === "pin") return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><path d="M20 10c0 5.8-8 11-8 11S4 15.8 4 10a8 8 0 1116 0Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"/><circle cx="12" cy="10" r="2.6" stroke="currentColor" strokeWidth="1.8"/></svg>;
+  if (name === "note") return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><path d="M6 3h12a2 2 0 012 2v11a2 2 0 01-2 2h-7l-5 3v-3a2 2 0 01-2-2V5a2 2 0 012-2Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"/><path d="M8 8h8M8 12h5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>;
+  if (name === "truck") return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><circle cx="6" cy="17" r="3" stroke="currentColor" strokeWidth="1.8"/><circle cx="18" cy="17" r="3" stroke="currentColor" strokeWidth="1.8"/><path d="M8.8 17h4.1l2.6-5.2h3.2M9 17l-2.2-6H4.5m5.3 1h4.7l1.6 5M13 8h4l1.7 3.8M10.5 8.2l2.1 1.1" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>;
+  if (name === "store") return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><path d="M4 10h16l-1-5H5l-1 5Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"/><path d="M6 10v9h12v-9M9 19v-5h6v5" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"/></svg>;
+  if (name === "card") return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3" stroke="currentColor" strokeWidth="1.8"/><path d="M3 10h18M7 15h4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>;
+  if (name === "cash") return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2" stroke="currentColor" strokeWidth="1.8"/><circle cx="12" cy="12" r="3" stroke="currentColor" strokeWidth="1.8"/><path d="M6 9h.01M18 15h.01" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/></svg>;
+  if (name === "transfer") return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><path d="M4 8h14M15 5l3 3-3 3M20 16H6M9 13l-3 3 3 3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>;
+  if (name === "coupon") return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><path d="M4 7a2 2 0 012-2h12a2 2 0 012 2v2a3 3 0 000 6v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2a3 3 0 000-6V7Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"/><path d="M9 9h.01M15 15h.01M9 15l6-6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>;
+  if (name === "trash") return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><path d="M5 7h14M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>;
+  if (name === "pencil" || name === "edit") return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>;
+  if (name === "time" || name === "clock") return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="1.8"/><path d="M12 7v5l3 2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>;
+  if (name === "lock") return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2" stroke="currentColor" strokeWidth="1.8"/><path d="M8 10V7a4 4 0 018 0v3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>;
+  return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="1.8"/><path d="m8 12 2.5 2.5L16 9" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>;
+}
+
+function ColorfulIcon({ name, size = 28, style = {} }) {
+  if (name === "scooter" || name === "delivery" || name === "truck") {
+    return (
+      <svg viewBox="0 0 36 36" fill="none" width={size} height={size} style={{ display: "block", flexShrink: 0, ...style }} aria-hidden="true">
+        <path d="M4 14h5M2 18h6M5 22h4" stroke="#38BDF8" strokeWidth="2" strokeLinecap="round" opacity="0.75" />
+        <circle cx="12" cy="27" r="4.5" fill="#1E293B" />
+        <circle cx="12" cy="27" r="2" fill="#94A3B8" />
+        <circle cx="28" cy="27" r="4.5" fill="#1E293B" />
+        <circle cx="28" cy="27" r="2" fill="#94A3B8" />
+        <path d="M12 27h6l4-7h5l3 7" stroke="#0284C7" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M18 20l3-8h5" stroke="#0284C7" strokeWidth="2.5" strokeLinecap="round" />
+        <path d="M26 12l2-4h-3l-1.5 4" fill="#BAE6FD" opacity="0.9" />
+        <circle cx="28.5" cy="14.5" r="2" fill="#FDE047" />
+        <rect x="8" y="10" width="9" height="9" rx="2" fill="#F59E0B" />
+        <rect x="7.5" y="12.5" width="10" height="2" rx="1" fill="#FBBF24" />
+        <circle cx="12.5" cy="14.5" r="1" fill="#FFFFFF" />
+        <path d="M16 19h5a1 1 0 011 1v1h-7v-1a1 1 0 011-1z" fill="#334155" />
+      </svg>
+    );
+  }
+  if (name === "store" || name === "retiro") {
+    return (
+      <svg viewBox="0 0 36 36" fill="none" width={size} height={size} style={{ display: "block", flexShrink: 0, ...style }} aria-hidden="true">
+        <rect x="7" y="16" width="22" height="15" rx="2.5" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="1.5" />
+        <path d="M14 31v-8a2 2 0 012-2h4a2 2 0 012 2v8" fill="#FDE68A" stroke="#D97706" strokeWidth="1.2" />
+        <circle cx="20.5" cy="26" r="0.8" fill="#B45309" />
+        <rect x="8.5" y="19" width="4" height="6" rx="1" fill="#BAE6FD" stroke="#38BDF8" strokeWidth="1" />
+        <path d="M5 16h26l-2-6H7l-2 6z" fill="#EF4444" />
+        <path d="M10 10l-1 6h3.5l.8-6H10zM17.5 10l-.4 6h3.8l.4-6h-3.8zM25 10l.3 6h3.7l-1.5-6H25z" fill="#FFFFFF" />
+        <path d="M5 16c1 1.5 2.5 1.5 3.5 0s2.5 1.5 3.5 0 2.5 1.5 3.5 0 2.5 1.5 3.5 0 2.5 1.5 3.5 0 2.5 1.5 3.5 0 2.5 1.5 3.5 0" stroke="#DC2626" strokeWidth="1.5" fill="#EF4444" />
+      </svg>
+    );
+  }
+  if (name === "cash" || name === "efectivo") {
+    return (
+      <svg viewBox="0 0 36 36" fill="none" width={size} height={size} style={{ display: "block", flexShrink: 0, ...style }} aria-hidden="true">
+        <rect x="6" y="8" width="22" height="13" rx="2.5" transform="rotate(-6 6 8)" fill="#34D399" stroke="#059669" strokeWidth="1.2" />
+        <rect x="5" y="13" width="23" height="14" rx="2.5" fill="#10B981" stroke="#047857" strokeWidth="1.4" />
+        <rect x="7" y="15" width="19" height="10" rx="1.5" fill="none" stroke="#6EE7B7" strokeWidth="0.9" strokeDasharray="1.5 1.5" />
+        <circle cx="16.5" cy="20" r="3" fill="#059669" />
+        <text x="16.5" y="22.2" fill="#ECFDF5" fontSize="6.5" fontWeight="900" textAnchor="middle" fontFamily="sans-serif">$</text>
+        <circle cx="26" cy="24" r="5" fill="#F59E0B" stroke="#B45309" strokeWidth="1.2" />
+        <circle cx="26" cy="24" r="3.6" fill="#FBBF24" />
+        <text x="26" y="26" fill="#78350F" fontSize="5.5" fontWeight="900" textAnchor="middle" fontFamily="sans-serif">$</text>
+      </svg>
+    );
+  }
+  if (name === "mercadopago") {
+    return (
+      <svg viewBox="0 0 36 36" fill="none" width={size} height={size} style={{ display: "block", flexShrink: 0, ...style }} aria-hidden="true">
+        <defs>
+          <linearGradient id="mpGradIcon" x1="4" y1="9" x2="32" y2="27" gradientUnits="userSpaceOnUse">
+            <stop stopColor="#00B4D8" />
+            <stop offset="1" stopColor="#0077B6" />
+          </linearGradient>
+        </defs>
+        <rect x="4" y="9" width="28" height="18" rx="3.5" fill="url(#mpGradIcon)" stroke="#0284C7" strokeWidth="1.2" />
+        <path d="M4 14h28" stroke="rgba(255,255,255,0.22)" strokeWidth="1.5" />
+        <rect x="7.5" y="16.5" width="5" height="4" rx="1" fill="#FCD34D" stroke="#D97706" strokeWidth="0.8" />
+        <circle cx="24" cy="18.5" r="4" fill="#FFFFFF" opacity="0.95" />
+        <path d="M22 18.5a2 2 0 013-1.5l1 1-2 2-1-0.5" stroke="#009EE3" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    );
+  }
+  if (name === "transfer" || name === "transferencia") {
+    return (
+      <svg viewBox="0 0 36 36" fill="none" width={size} height={size} style={{ display: "block", flexShrink: 0, ...style }} aria-hidden="true">
+        <path d="M5 13l13-6 13 6v2H5v-2z" fill="#7C3AED" stroke="#5B21B6" strokeWidth="1.2" />
+        <circle cx="18" cy="11.5" r="1.3" fill="#FBBF24" />
+        <rect x="6" y="14" width="24" height="2" fill="#8B5CF6" />
+        <rect x="8" y="16" width="3" height="9" rx="0.5" fill="#DDD6FE" stroke="#7C3AED" strokeWidth="0.8" />
+        <rect x="14.5" y="16" width="3" height="9" rx="0.5" fill="#DDD6FE" stroke="#7C3AED" strokeWidth="0.8" />
+        <rect x="21" y="16" width="3" height="9" rx="0.5" fill="#DDD6FE" stroke="#7C3AED" strokeWidth="0.8" />
+        <rect x="27.5" y="16" width="3" height="9" rx="0.5" fill="#DDD6FE" stroke="#7C3AED" strokeWidth="0.8" />
+        <rect x="5" y="25" width="26" height="3" rx="1" fill="#7C3AED" stroke="#5B21B6" strokeWidth="1" />
+        <circle cx="26" cy="24" r="5.5" fill="#F59E0B" stroke="#FFFFFF" strokeWidth="1.5" />
+        <path d="M24 23h4m-1-1.5l1.5 1.5-1.5 1.5M28 25h-4m1 1.5l-1.5-1.5 1.5-1.5" stroke="#FFFFFF" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    );
+  }
+  if (name === "card") {
+    return (
+      <svg viewBox="0 0 36 36" fill="none" width={size} height={size} style={{ display: "block", flexShrink: 0, ...style }} aria-hidden="true">
+        <defs>
+          <linearGradient id="cardGradIcon" x1="4" y1="9" x2="32" y2="27" gradientUnits="userSpaceOnUse">
+            <stop stopColor="#334155" />
+            <stop offset="1" stopColor="#0F172A" />
+          </linearGradient>
+        </defs>
+        <rect x="4" y="9" width="28" height="18" rx="3.5" fill="url(#cardGradIcon)" stroke="#475569" strokeWidth="1.2" />
+        <rect x="4" y="13" width="28" height="4" fill="#1E293B" />
+        <rect x="7.5" y="19" width="4.5" height="3.5" rx="0.8" fill="#FCD34D" stroke="#D97706" strokeWidth="0.7" />
+        <circle cx="22" cy="21" r="2.8" fill="#EF4444" opacity="0.9" />
+        <circle cx="25" cy="21" r="2.8" fill="#F59E0B" opacity="0.9" />
+      </svg>
+    );
+  }
+  if (name === "combo") {
+    return (
+      <svg viewBox="0 0 16 16" fill="none" width={size} height={size} style={{ display: "inline-block", flexShrink: 0, ...style }} aria-hidden="true">
+        <path d="M3 7.5a4 4 0 018 0H3z" fill="#F59E0B" />
+        <rect x="2.5" y="8.5" width="9" height="1.5" rx="0.7" fill="#78350F" />
+        <path d="M2.5 8h9" stroke="#10B981" strokeWidth="1" strokeLinecap="round" />
+        <rect x="3" y="10.5" width="8" height="1.5" rx="0.7" fill="#F59E0B" />
+        <path d="M12 5l-.6 6.5h2.2L13 5h-1z" fill="#EF4444" />
+        <path d="M11.5 5h2.2" stroke="#CBD5E1" strokeWidth="0.8" />
+        <path d="M13 2.5l-.5 2.5" stroke="#FDE047" strokeWidth="0.8" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (name === "store-mini") {
+    return (
+      <svg viewBox="0 0 16 16" fill="none" width={size} height={size} style={{ display: "inline-block", flexShrink: 0, ...style }} aria-hidden="true">
+        <path d="M2 6.5h12l-1-3H3l-1 3z" fill="#EF4444" />
+        <rect x="3" y="6.5" width="10" height="6.5" rx="1" fill="#FEF3C7" stroke="#D97706" strokeWidth="0.8" />
+        <path d="M6.5 13v-3.5h3V13" fill="#D97706" />
+      </svg>
+    );
+  }
+  if (name === "star-mini") {
+    return (
+      <svg viewBox="0 0 16 16" fill="none" width={size} height={size} style={{ display: "inline-block", flexShrink: 0, ...style }} aria-hidden="true">
+        <path d="M8 1.5l1.9 4 4.3.6-3.1 3.1.7 4.3L8 11.4 4.2 13.5l.7-4.3-3.1-3.1 4.3-.6L8 1.5z" fill="#F59E0B" stroke="#D97706" strokeWidth="0.6" />
+      </svg>
+    );
+  }
+  if (name === "user") {
+    return (
+      <svg viewBox="0 0 32 32" fill="none" width={size} height={size} style={{ display: "block", flexShrink: 0, ...style }} aria-hidden="true">
+        <circle cx="16" cy="16" r="14" fill="#EEF2FF" />
+        <circle cx="16" cy="11.5" r="5" fill="#FCD34D" stroke="#D97706" strokeWidth="1" />
+        <path d="M12 9.5c0-2.5 1.8-4.5 4-4.5s4 2 4 4.5" fill="#92400E" />
+        <path d="M8 25c0-4.5 3.5-7.5 8-7.5s8 3 8 7.5" fill="#4F46E5" />
+        <path d="M14 17.5l2 2.5 2-2.5" fill="#FFFFFF" />
+      </svg>
+    );
+  }
+  if (name === "phone" || name === "whatsapp") {
+    return (
+      <svg viewBox="0 0 32 32" fill="none" width={size} height={size} style={{ display: "block", flexShrink: 0, ...style }} aria-hidden="true">
+        <circle cx="16" cy="16" r="14" fill="#22C55E" />
+        <circle cx="16" cy="16" r="12" fill="#16A34A" />
+        <path d="M10 9.5c0-.8.7-1.5 1.5-1.5h2.2c.6 0 1.1.4 1.3 1 .4 1.4.9 2.7 1.6 3.9.2.4.1.9-.2 1.2l-1.3 1.3c1.5 2.5 3.5 4.5 6 6l1.3-1.3c.3-.3.8-.4 1.2-.2 1.2.7 2.5 1.2 3.9 1.6.6.2 1 .7 1 1.3v2.2c0 .8-.7 1.5-1.5 1.5-9.4 0-17-7.6-17-17z" fill="#FFFFFF" />
+      </svg>
+    );
+  }
+  if (name === "pin" || name === "address") {
+    return (
+      <svg viewBox="0 0 32 32" fill="none" width={size} height={size} style={{ display: "block", flexShrink: 0, ...style }} aria-hidden="true">
+        <ellipse cx="16" cy="27" rx="6" ry="2" fill="#94A3B8" opacity="0.4" />
+        <path d="M16 4C11 4 7 8 7 13c0 6.5 9 14 9 14s9-7.5 9-14c0-5-4-9-9-9z" fill="#EF4444" stroke="#DC2626" strokeWidth="1" />
+        <circle cx="16" cy="13" r="4" fill="#FFFFFF" />
+        <circle cx="16" cy="13" r="2.2" fill="#F59E0B" />
+      </svg>
+    );
+  }
+  if (name === "note" || name === "notes") {
+    return (
+      <svg viewBox="0 0 32 32" fill="none" width={size} height={size} style={{ display: "block", flexShrink: 0, ...style }} aria-hidden="true">
+        <rect x="7" y="5" width="18" height="22" rx="3" fill="#FFFBEB" stroke="#F59E0B" strokeWidth="1.2" />
+        <path d="M11 11h10M11 16h10M11 21h6" stroke="#D97706" strokeWidth="1.5" strokeLinecap="round" />
+        <rect x="12" y="3" width="8" height="3.5" rx="1.2" fill="#F59E0B" />
+        <circle cx="16" cy="4.75" r="0.8" fill="#FFFFFF" />
+      </svg>
+    );
+  }
+  if (name === "lock") {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" width={size} height={size} style={{ display: "block", flexShrink: 0, ...style }} aria-hidden="true">
+        <path d="M7 10V7a5 5 0 0110 0v3" stroke="#94A3B8" strokeWidth="2.2" strokeLinecap="round" />
+        <rect x="4" y="10" width="16" height="12" rx="2.5" fill="#F59E0B" stroke="#D97706" strokeWidth="1" />
+        <circle cx="12" cy="15" r="1.8" fill="#78350F" />
+        <path d="M12 16.8v2" stroke="#78350F" strokeWidth="1.5" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (name === "cart") {
+    return (
+      <svg viewBox="0 0 32 32" fill="none" width={size} height={size} style={{ display: "block", flexShrink: 0, ...style }} aria-hidden="true">
+        <circle cx="12" cy="26" r="2.5" fill="#1E293B" />
+        <circle cx="23" cy="26" r="2.5" fill="#1E293B" />
+        <path d="M5 7h4l2.5 12h13l3-9H9.5" stroke="#0284C7" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M12 11h12M13.5 15h9" stroke="#38BDF8" strokeWidth="1.4" strokeLinecap="round" />
+        <circle cx="19" cy="8" r="3.5" fill="#F59E0B" />
+        <path d="M19 6.5v3M17.5 8h3" stroke="#FFFFFF" strokeWidth="1" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (name === "fire" || name === "promo") {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" width={size} height={size} style={{ display: "inline-block", flexShrink: 0, ...style }} aria-hidden="true">
+        <path d="M12 2C9.5 6 6 8.5 6 13.5 6 17.5 8.7 21 12 21s6-3.5 6-7.5c0-5-3.5-7.5-6-11.5z" fill="#EF4444" />
+        <path d="M12 9c-1.5 2.5-3.5 4-3.5 6.5 0 2.2 1.6 4.5 3.5 4.5s3.5-2.3 3.5-4.5c0-2.5-2-4-3.5-6.5z" fill="#F59E0B" />
+        <path d="M12 14c-.8 1-1.5 1.8-1.5 3 0 1 .7 2 1.5 2s1.5-1 1.5-2c0-1.2-.7-2-1.5-3z" fill="#FEF08A" />
+      </svg>
+    );
+  }
+  if (name === "coupon") {
+    return (
+      <svg viewBox="0 0 20 20" fill="none" width={size} height={size} style={{ display: "inline-block", flexShrink: 0, ...style }} aria-hidden="true">
+        <path d="M3 6a2 2 0 012-2h10a2 2 0 012 2v2a2 2 0 000 4v2a2 2 0 01-2 2H5a2 2 0 01-2-2v-2a2 2 0 000-4V6z" fill="#F59E0B" stroke="#D97706" strokeWidth="1.2" />
+        <path d="M7.5 7.5h.01M12.5 12.5h.01M7.5 12.5l5-5" stroke="#FFFFFF" strokeWidth="1.5" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (name === "check-circle" || name === "success") {
+    return (
+      <svg viewBox="0 0 32 32" fill="none" width={size} height={size} style={{ display: "block", flexShrink: 0, ...style }} aria-hidden="true">
+        <circle cx="16" cy="16" r="14" fill="#10B981" />
+        <circle cx="16" cy="16" r="12" fill="#059669" />
+        <path d="M10 16.5l4 4 8-8" stroke="#FFFFFF" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    );
+  }
+  return null;
+}
+
+function CheckoutChoiceIcon({ kind, selected = false, softBg = "rgba(0,0,0,0.04)", accentBorder = "rgba(0,0,0,0.12)" }) {
+  const normalized = String(kind || "").toLowerCase().trim();
+  const isRetiro = normalized.includes("retiro");
+  const isDelivery = normalized.includes("delivery") || normalized.includes("envio");
+  const isCash = normalized.includes("efectivo");
+  const isMP = normalized.includes("mercado pago") || normalized.includes("mercadopago");
+  const isTransfer = normalized.includes("transferencia");
+
+  let iconName = "card";
+  let iconBg = selected ? "rgba(71, 85, 105, 0.14)" : softBg;
+  let iconBorder = selected ? "rgba(71, 85, 105, 0.35)" : accentBorder;
+
+  if (isDelivery) {
+    iconName = "scooter";
+    iconBg = selected ? "rgba(2, 132, 199, 0.16)" : "rgba(2, 132, 199, 0.08)";
+    iconBorder = selected ? "rgba(2, 132, 199, 0.4)" : "rgba(2, 132, 199, 0.2)";
+  } else if (isRetiro) {
+    iconName = "store";
+    iconBg = selected ? "rgba(239, 68, 68, 0.14)" : "rgba(239, 68, 68, 0.07)";
+    iconBorder = selected ? "rgba(239, 68, 68, 0.35)" : "rgba(239, 68, 68, 0.18)";
+  } else if (isCash) {
+    iconName = "cash";
+    iconBg = selected ? "rgba(16, 185, 129, 0.16)" : "rgba(16, 185, 129, 0.08)";
+    iconBorder = selected ? "rgba(16, 185, 129, 0.4)" : "rgba(16, 185, 129, 0.2)";
+  } else if (isMP) {
+    iconName = "mercadopago";
+    iconBg = selected ? "rgba(0, 158, 227, 0.16)" : "rgba(0, 158, 227, 0.08)";
+    iconBorder = selected ? "rgba(0, 158, 227, 0.4)" : "rgba(0, 158, 227, 0.2)";
+  } else if (isTransfer) {
+    iconName = "transfer";
+    iconBg = selected ? "rgba(124, 58, 237, 0.16)" : "rgba(124, 58, 237, 0.08)";
+    iconBorder = selected ? "rgba(124, 58, 237, 0.4)" : "rgba(124, 58, 237, 0.2)";
+  }
+
+  return (
+    <span className="public-checkout-choice__icon" style={{
+      width: 48,
+      height: 48,
+      borderRadius: 14,
+      display: "inline-flex",
+      alignItems: "center",
+      justifyContent: "center",
+      flexShrink: 0,
+      background: iconBg,
+      border: `1px solid ${iconBorder}`,
+      boxShadow: selected ? "0 4px 14px rgba(0,0,0,0.06)" : "none",
+      transition: "all 200ms ease"
+    }}>
+      <ColorfulIcon name={iconName} size={30} />
+    </span>
+  );
+}
+
 export default function VistaCliente({
   comercio,
   onBack,
@@ -652,7 +942,7 @@ export default function VistaCliente({
   }, [catActiva]);
   useEffect(() => {
     if (typeof window === "undefined") return;
-    window.requestAnimationFrame(() => window.scrollTo({ top: 0, left: 0, behavior: "auto" }));
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
   }, [step]);
   const [clienteForm, setClienteForm] = useState(() => {
     return loadClienteFormFromStorage();
@@ -662,7 +952,7 @@ export default function VistaCliente({
   const [saludoExiting, setSaludoExiting] = useState(false);
 
   useEffect(() => {
-    if (typeof window === "undefined" || !comercio?.id || pedidoConfirmadoFromUrl) return;
+    if (typeof window === "undefined" || !comercio?.id || pedidoConfirmadoFromUrl || step !== "menu") return;
     const nombreCompleto = String(clienteForm?.nombre || "").trim();
     if (!nombreCompleto) return;
 
@@ -695,7 +985,7 @@ export default function VistaCliente({
         clearTimeout(removeTimer);
       };
     } catch {}
-  }, [Boolean(clienteForm?.nombre), comercio?.id, pedidoConfirmadoFromUrl]);
+  }, [Boolean(clienteForm?.nombre), comercio?.id, pedidoConfirmadoFromUrl, step]);
 
   const dismissSaludo = () => {
     setSaludoExiting(true);
@@ -1890,297 +2180,7 @@ export default function VistaCliente({
     </div>;
   }
 
-  function CheckoutSvgIcon({ name, size = 20 }) {
-    const common = { width: size, height: size, display: "block" };
-    if (name === "cart") return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><path d="M4 5h2l1.4 9.1a2 2 0 002 1.7h7.8a2 2 0 002-1.6L20.5 8H7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/><circle cx="10" cy="19" r="1.5" fill="currentColor"/><circle cx="18" cy="19" r="1.5" fill="currentColor"/></svg>;
-    if (name === "user") return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><circle cx="12" cy="8" r="4" stroke="currentColor" strokeWidth="1.8"/><path d="M4.5 20c.8-4.2 3.3-6.3 7.5-6.3s6.7 2.1 7.5 6.3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>;
-    if (name === "phone") return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><path d="M7.2 3.5H5.1c-.9 0-1.6.8-1.5 1.7.8 8.1 7.1 14.4 15.2 15.2.9.1 1.7-.6 1.7-1.5v-2.1c0-.7-.5-1.4-1.2-1.5l-3.2-.7c-.6-.1-1.2.1-1.6.6l-.7.9a14.4 14.4 0 01-5.9-5.9l.9-.7c.5-.4.7-1 .6-1.6l-.7-3.2c-.1-.7-.8-1.2-1.5-1.2Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"/></svg>;
-    if (name === "pin") return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><path d="M20 10c0 5.8-8 11-8 11S4 15.8 4 10a8 8 0 1116 0Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"/><circle cx="12" cy="10" r="2.6" stroke="currentColor" strokeWidth="1.8"/></svg>;
-    if (name === "note") return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><path d="M6 3h12a2 2 0 012 2v11a2 2 0 01-2 2h-7l-5 3v-3a2 2 0 01-2-2V5a2 2 0 012-2Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"/><path d="M8 8h8M8 12h5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>;
-    if (name === "truck") return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><circle cx="6" cy="17" r="3" stroke="currentColor" strokeWidth="1.8"/><circle cx="18" cy="17" r="3" stroke="currentColor" strokeWidth="1.8"/><path d="M8.8 17h4.1l2.6-5.2h3.2M9 17l-2.2-6H4.5m5.3 1h4.7l1.6 5M13 8h4l1.7 3.8M10.5 8.2l2.1 1.1" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>;
-    if (name === "store") return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><path d="M4 10h16l-1-5H5l-1 5Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"/><path d="M6 10v9h12v-9M9 19v-5h6v5" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"/></svg>;
-    if (name === "card") return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3" stroke="currentColor" strokeWidth="1.8"/><path d="M3 10h18M7 15h4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>;
-    if (name === "cash") return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2" stroke="currentColor" strokeWidth="1.8"/><circle cx="12" cy="12" r="3" stroke="currentColor" strokeWidth="1.8"/><path d="M6 9h.01M18 15h.01" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/></svg>;
-    if (name === "transfer") return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><path d="M4 8h14M15 5l3 3-3 3M20 16H6M9 13l-3 3 3 3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>;
-    if (name === "coupon") return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><path d="M4 7a2 2 0 012-2h12a2 2 0 012 2v2a3 3 0 000 6v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2a3 3 0 000-6V7Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"/><path d="M9 9h.01M15 15h.01M9 15l6-6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>;
-    if (name === "trash") return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><path d="M5 7h14M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>;
-    if (name === "pencil" || name === "edit") return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>;
-    if (name === "time" || name === "clock") return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="1.8"/><path d="M12 7v5l3 2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>;
-    if (name === "lock") return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2" stroke="currentColor" strokeWidth="1.8"/><path d="M8 10V7a4 4 0 018 0v3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>;
-    return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="1.8"/><path d="m8 12 2.5 2.5L16 9" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>;
-  }
-
-  function ColorfulIcon({ name, size = 28, style = {} }) {
-    if (name === "scooter" || name === "delivery" || name === "truck") {
-      return (
-        <svg viewBox="0 0 36 36" fill="none" width={size} height={size} style={{ display: "block", flexShrink: 0, ...style }} aria-hidden="true">
-          <path d="M4 14h5M2 18h6M5 22h4" stroke="#38BDF8" strokeWidth="2" strokeLinecap="round" opacity="0.75" />
-          <circle cx="12" cy="27" r="4.5" fill="#1E293B" />
-          <circle cx="12" cy="27" r="2" fill="#94A3B8" />
-          <circle cx="28" cy="27" r="4.5" fill="#1E293B" />
-          <circle cx="28" cy="27" r="2" fill="#94A3B8" />
-          <path d="M12 27h6l4-7h5l3 7" stroke="#0284C7" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-          <path d="M18 20l3-8h5" stroke="#0284C7" strokeWidth="2.5" strokeLinecap="round" />
-          <path d="M26 12l2-4h-3l-1.5 4" fill="#BAE6FD" opacity="0.9" />
-          <circle cx="28.5" cy="14.5" r="2" fill="#FDE047" />
-          <rect x="8" y="10" width="9" height="9" rx="2" fill="#F59E0B" />
-          <rect x="7.5" y="12.5" width="10" height="2" rx="1" fill="#FBBF24" />
-          <circle cx="12.5" cy="14.5" r="1" fill="#FFFFFF" />
-          <path d="M16 19h5a1 1 0 011 1v1h-7v-1a1 1 0 011-1z" fill="#334155" />
-        </svg>
-      );
-    }
-    if (name === "store" || name === "retiro") {
-      return (
-        <svg viewBox="0 0 36 36" fill="none" width={size} height={size} style={{ display: "block", flexShrink: 0, ...style }} aria-hidden="true">
-          <rect x="7" y="16" width="22" height="15" rx="2.5" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="1.5" />
-          <path d="M14 31v-8a2 2 0 012-2h4a2 2 0 012 2v8" fill="#FDE68A" stroke="#D97706" strokeWidth="1.2" />
-          <circle cx="20.5" cy="26" r="0.8" fill="#B45309" />
-          <rect x="8.5" y="19" width="4" height="6" rx="1" fill="#BAE6FD" stroke="#38BDF8" strokeWidth="1" />
-          <path d="M5 16h26l-2-6H7l-2 6z" fill="#EF4444" />
-          <path d="M10 10l-1 6h3.5l.8-6H10zM17.5 10l-.4 6h3.8l.4-6h-3.8zM25 10l.3 6h3.7l-1.5-6H25z" fill="#FFFFFF" />
-          <path d="M5 16c1 1.5 2.5 1.5 3.5 0s2.5 1.5 3.5 0 2.5 1.5 3.5 0 2.5 1.5 3.5 0 2.5 1.5 3.5 0 2.5 1.5 3.5 0 2.5 1.5 3.5 0" stroke="#DC2626" strokeWidth="1.5" fill="#EF4444" />
-        </svg>
-      );
-    }
-    if (name === "cash" || name === "efectivo") {
-      return (
-        <svg viewBox="0 0 36 36" fill="none" width={size} height={size} style={{ display: "block", flexShrink: 0, ...style }} aria-hidden="true">
-          <rect x="6" y="8" width="22" height="13" rx="2.5" transform="rotate(-6 6 8)" fill="#34D399" stroke="#059669" strokeWidth="1.2" />
-          <rect x="5" y="13" width="23" height="14" rx="2.5" fill="#10B981" stroke="#047857" strokeWidth="1.4" />
-          <rect x="7" y="15" width="19" height="10" rx="1.5" fill="none" stroke="#6EE7B7" strokeWidth="0.9" strokeDasharray="1.5 1.5" />
-          <circle cx="16.5" cy="20" r="3" fill="#059669" />
-          <text x="16.5" y="22.2" fill="#ECFDF5" fontSize="6.5" fontWeight="900" textAnchor="middle" fontFamily="sans-serif">$</text>
-          <circle cx="26" cy="24" r="5" fill="#F59E0B" stroke="#B45309" strokeWidth="1.2" />
-          <circle cx="26" cy="24" r="3.6" fill="#FBBF24" />
-          <text x="26" y="26" fill="#78350F" fontSize="5.5" fontWeight="900" textAnchor="middle" fontFamily="sans-serif">$</text>
-        </svg>
-      );
-    }
-    if (name === "mercadopago") {
-      return (
-        <svg viewBox="0 0 36 36" fill="none" width={size} height={size} style={{ display: "block", flexShrink: 0, ...style }} aria-hidden="true">
-          <defs>
-            <linearGradient id="mpGradIcon" x1="4" y1="9" x2="32" y2="27" gradientUnits="userSpaceOnUse">
-              <stop stopColor="#00B4D8" />
-              <stop offset="1" stopColor="#0077B6" />
-            </linearGradient>
-          </defs>
-          <rect x="4" y="9" width="28" height="18" rx="3.5" fill="url(#mpGradIcon)" stroke="#0284C7" strokeWidth="1.2" />
-          <path d="M4 14h28" stroke="rgba(255,255,255,0.22)" strokeWidth="1.5" />
-          <rect x="7.5" y="16.5" width="5" height="4" rx="1" fill="#FCD34D" stroke="#D97706" strokeWidth="0.8" />
-          <circle cx="24" cy="18.5" r="4" fill="#FFFFFF" opacity="0.95" />
-          <path d="M22 18.5a2 2 0 013-1.5l1 1-2 2-1-0.5" stroke="#009EE3" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      );
-    }
-    if (name === "transfer" || name === "transferencia") {
-      return (
-        <svg viewBox="0 0 36 36" fill="none" width={size} height={size} style={{ display: "block", flexShrink: 0, ...style }} aria-hidden="true">
-          <path d="M5 13l13-6 13 6v2H5v-2z" fill="#7C3AED" stroke="#5B21B6" strokeWidth="1.2" />
-          <circle cx="18" cy="11.5" r="1.3" fill="#FBBF24" />
-          <rect x="6" y="14" width="24" height="2" fill="#8B5CF6" />
-          <rect x="8" y="16" width="3" height="9" rx="0.5" fill="#DDD6FE" stroke="#7C3AED" strokeWidth="0.8" />
-          <rect x="14.5" y="16" width="3" height="9" rx="0.5" fill="#DDD6FE" stroke="#7C3AED" strokeWidth="0.8" />
-          <rect x="21" y="16" width="3" height="9" rx="0.5" fill="#DDD6FE" stroke="#7C3AED" strokeWidth="0.8" />
-          <rect x="27.5" y="16" width="3" height="9" rx="0.5" fill="#DDD6FE" stroke="#7C3AED" strokeWidth="0.8" />
-          <rect x="5" y="25" width="26" height="3" rx="1" fill="#7C3AED" stroke="#5B21B6" strokeWidth="1" />
-          <circle cx="26" cy="24" r="5.5" fill="#F59E0B" stroke="#FFFFFF" strokeWidth="1.5" />
-          <path d="M24 23h4m-1-1.5l1.5 1.5-1.5 1.5M28 25h-4m1 1.5l-1.5-1.5 1.5-1.5" stroke="#FFFFFF" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      );
-    }
-    if (name === "card") {
-      return (
-        <svg viewBox="0 0 36 36" fill="none" width={size} height={size} style={{ display: "block", flexShrink: 0, ...style }} aria-hidden="true">
-          <defs>
-            <linearGradient id="cardGradIcon" x1="4" y1="9" x2="32" y2="27" gradientUnits="userSpaceOnUse">
-              <stop stopColor="#334155" />
-              <stop offset="1" stopColor="#0F172A" />
-            </linearGradient>
-          </defs>
-          <rect x="4" y="9" width="28" height="18" rx="3.5" fill="url(#cardGradIcon)" stroke="#475569" strokeWidth="1.2" />
-          <rect x="4" y="13" width="28" height="4" fill="#1E293B" />
-          <rect x="7.5" y="19" width="4.5" height="3.5" rx="0.8" fill="#FCD34D" stroke="#D97706" strokeWidth="0.7" />
-          <circle cx="22" cy="21" r="2.8" fill="#EF4444" opacity="0.9" />
-          <circle cx="25" cy="21" r="2.8" fill="#F59E0B" opacity="0.9" />
-        </svg>
-      );
-    }
-    if (name === "combo") {
-      return (
-        <svg viewBox="0 0 16 16" fill="none" width={size} height={size} style={{ display: "inline-block", flexShrink: 0, ...style }} aria-hidden="true">
-          <path d="M3 7.5a4 4 0 018 0H3z" fill="#F59E0B" />
-          <rect x="2.5" y="8.5" width="9" height="1.5" rx="0.7" fill="#78350F" />
-          <path d="M2.5 8h9" stroke="#10B981" strokeWidth="1" strokeLinecap="round" />
-          <rect x="3" y="10.5" width="8" height="1.5" rx="0.7" fill="#F59E0B" />
-          <path d="M12 5l-.6 6.5h2.2L13 5h-1z" fill="#EF4444" />
-          <path d="M11.5 5h2.2" stroke="#CBD5E1" strokeWidth="0.8" />
-          <path d="M13 2.5l-.5 2.5" stroke="#FDE047" strokeWidth="0.8" strokeLinecap="round" />
-        </svg>
-      );
-    }
-    if (name === "store-mini") {
-      return (
-        <svg viewBox="0 0 16 16" fill="none" width={size} height={size} style={{ display: "inline-block", flexShrink: 0, ...style }} aria-hidden="true">
-          <path d="M2 6.5h12l-1-3H3l-1 3z" fill="#EF4444" />
-          <rect x="3" y="6.5" width="10" height="6.5" rx="1" fill="#FEF3C7" stroke="#D97706" strokeWidth="0.8" />
-          <path d="M6.5 13v-3.5h3V13" fill="#D97706" />
-        </svg>
-      );
-    }
-    if (name === "star-mini") {
-      return (
-        <svg viewBox="0 0 16 16" fill="none" width={size} height={size} style={{ display: "inline-block", flexShrink: 0, ...style }} aria-hidden="true">
-          <path d="M8 1.5l1.9 4 4.3.6-3.1 3.1.7 4.3L8 11.4 4.2 13.5l.7-4.3-3.1-3.1 4.3-.6L8 1.5z" fill="#F59E0B" stroke="#D97706" strokeWidth="0.6" />
-        </svg>
-      );
-    }
-    if (name === "user") {
-      return (
-        <svg viewBox="0 0 32 32" fill="none" width={size} height={size} style={{ display: "block", flexShrink: 0, ...style }} aria-hidden="true">
-          <circle cx="16" cy="16" r="14" fill="#EEF2FF" />
-          <circle cx="16" cy="11.5" r="5" fill="#FCD34D" stroke="#D97706" strokeWidth="1" />
-          <path d="M12 9.5c0-2.5 1.8-4.5 4-4.5s4 2 4 4.5" fill="#92400E" />
-          <path d="M8 25c0-4.5 3.5-7.5 8-7.5s8 3 8 7.5" fill="#4F46E5" />
-          <path d="M14 17.5l2 2.5 2-2.5" fill="#FFFFFF" />
-        </svg>
-      );
-    }
-    if (name === "phone" || name === "whatsapp") {
-      return (
-        <svg viewBox="0 0 32 32" fill="none" width={size} height={size} style={{ display: "block", flexShrink: 0, ...style }} aria-hidden="true">
-          <circle cx="16" cy="16" r="14" fill="#22C55E" />
-          <circle cx="16" cy="16" r="12" fill="#16A34A" />
-          <path d="M10 9.5c0-.8.7-1.5 1.5-1.5h2.2c.6 0 1.1.4 1.3 1 .4 1.4.9 2.7 1.6 3.9.2.4.1.9-.2 1.2l-1.3 1.3c1.5 2.5 3.5 4.5 6 6l1.3-1.3c.3-.3.8-.4 1.2-.2 1.2.7 2.5 1.2 3.9 1.6.6.2 1 .7 1 1.3v2.2c0 .8-.7 1.5-1.5 1.5-9.4 0-17-7.6-17-17z" fill="#FFFFFF" />
-        </svg>
-      );
-    }
-    if (name === "pin" || name === "address") {
-      return (
-        <svg viewBox="0 0 32 32" fill="none" width={size} height={size} style={{ display: "block", flexShrink: 0, ...style }} aria-hidden="true">
-          <ellipse cx="16" cy="27" rx="6" ry="2" fill="#94A3B8" opacity="0.4" />
-          <path d="M16 4C11 4 7 8 7 13c0 6.5 9 14 9 14s9-7.5 9-14c0-5-4-9-9-9z" fill="#EF4444" stroke="#DC2626" strokeWidth="1" />
-          <circle cx="16" cy="13" r="4" fill="#FFFFFF" />
-          <circle cx="16" cy="13" r="2.2" fill="#F59E0B" />
-        </svg>
-      );
-    }
-    if (name === "note" || name === "notes") {
-      return (
-        <svg viewBox="0 0 32 32" fill="none" width={size} height={size} style={{ display: "block", flexShrink: 0, ...style }} aria-hidden="true">
-          <rect x="7" y="5" width="18" height="22" rx="3" fill="#FFFBEB" stroke="#F59E0B" strokeWidth="1.2" />
-          <path d="M11 11h10M11 16h10M11 21h6" stroke="#D97706" strokeWidth="1.5" strokeLinecap="round" />
-          <rect x="12" y="3" width="8" height="3.5" rx="1.2" fill="#F59E0B" />
-          <circle cx="16" cy="4.75" r="0.8" fill="#FFFFFF" />
-        </svg>
-      );
-    }
-    if (name === "lock") {
-      return (
-        <svg viewBox="0 0 24 24" fill="none" width={size} height={size} style={{ display: "block", flexShrink: 0, ...style }} aria-hidden="true">
-          <path d="M7 10V7a5 5 0 0110 0v3" stroke="#94A3B8" strokeWidth="2.2" strokeLinecap="round" />
-          <rect x="4" y="10" width="16" height="12" rx="2.5" fill="#F59E0B" stroke="#D97706" strokeWidth="1" />
-          <circle cx="12" cy="15" r="1.8" fill="#78350F" />
-          <path d="M12 16.8v2" stroke="#78350F" strokeWidth="1.5" strokeLinecap="round" />
-        </svg>
-      );
-    }
-    if (name === "cart") {
-      return (
-        <svg viewBox="0 0 32 32" fill="none" width={size} height={size} style={{ display: "block", flexShrink: 0, ...style }} aria-hidden="true">
-          <circle cx="12" cy="26" r="2.5" fill="#1E293B" />
-          <circle cx="23" cy="26" r="2.5" fill="#1E293B" />
-          <path d="M5 7h4l2.5 12h13l3-9H9.5" stroke="#0284C7" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-          <path d="M12 11h12M13.5 15h9" stroke="#38BDF8" strokeWidth="1.4" strokeLinecap="round" />
-          <circle cx="19" cy="8" r="3.5" fill="#F59E0B" />
-          <path d="M19 6.5v3M17.5 8h3" stroke="#FFFFFF" strokeWidth="1" strokeLinecap="round" />
-        </svg>
-      );
-    }
-    if (name === "fire" || name === "promo") {
-      return (
-        <svg viewBox="0 0 24 24" fill="none" width={size} height={size} style={{ display: "inline-block", flexShrink: 0, ...style }} aria-hidden="true">
-          <path d="M12 2C9.5 6 6 8.5 6 13.5 6 17.5 8.7 21 12 21s6-3.5 6-7.5c0-5-3.5-7.5-6-11.5z" fill="#EF4444" />
-          <path d="M12 9c-1.5 2.5-3.5 4-3.5 6.5 0 2.2 1.6 4.5 3.5 4.5s3.5-2.3 3.5-4.5c0-2.5-2-4-3.5-6.5z" fill="#F59E0B" />
-          <path d="M12 14c-.8 1-1.5 1.8-1.5 3 0 1 .7 2 1.5 2s1.5-1 1.5-2c0-1.2-.7-2-1.5-3z" fill="#FEF08A" />
-        </svg>
-      );
-    }
-    if (name === "coupon") {
-      return (
-        <svg viewBox="0 0 20 20" fill="none" width={size} height={size} style={{ display: "inline-block", flexShrink: 0, ...style }} aria-hidden="true">
-          <path d="M3 6a2 2 0 012-2h10a2 2 0 012 2v2a2 2 0 000 4v2a2 2 0 01-2 2H5a2 2 0 01-2-2v-2a2 2 0 000-4V6z" fill="#F59E0B" stroke="#D97706" strokeWidth="1.2" />
-          <path d="M7.5 7.5h.01M12.5 12.5h.01M7.5 12.5l5-5" stroke="#FFFFFF" strokeWidth="1.5" strokeLinecap="round" />
-        </svg>
-      );
-    }
-    if (name === "check-circle" || name === "success") {
-      return (
-        <svg viewBox="0 0 32 32" fill="none" width={size} height={size} style={{ display: "block", flexShrink: 0, ...style }} aria-hidden="true">
-          <circle cx="16" cy="16" r="14" fill="#10B981" />
-          <circle cx="16" cy="16" r="12" fill="#059669" />
-          <path d="M10 16.5l4 4 8-8" stroke="#FFFFFF" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      );
-    }
-    return null;
-  }
-
-  function CheckoutChoiceIcon({ kind, selected = false }) {
-    const normalized = normalizeText(kind);
-    const isRetiro = normalized.includes("retiro");
-    const isDelivery = normalized.includes("delivery") || normalized.includes("envio");
-    const isCash = normalized.includes("efectivo");
-    const isMP = normalized.includes("mercado pago") || normalized.includes("mercadopago");
-    const isTransfer = normalized.includes("transferencia");
-
-    let iconName = "card";
-    let iconBg = selected ? "rgba(71, 85, 105, 0.14)" : checkoutSoftBg;
-    let iconBorder = selected ? "rgba(71, 85, 105, 0.35)" : menuAccentBorder;
-
-    if (isDelivery) {
-      iconName = "scooter";
-      iconBg = selected ? "rgba(2, 132, 199, 0.16)" : "rgba(2, 132, 199, 0.08)";
-      iconBorder = selected ? "rgba(2, 132, 199, 0.4)" : "rgba(2, 132, 199, 0.2)";
-    } else if (isRetiro) {
-      iconName = "store";
-      iconBg = selected ? "rgba(239, 68, 68, 0.14)" : "rgba(239, 68, 68, 0.07)";
-      iconBorder = selected ? "rgba(239, 68, 68, 0.35)" : "rgba(239, 68, 68, 0.18)";
-    } else if (isCash) {
-      iconName = "cash";
-      iconBg = selected ? "rgba(16, 185, 129, 0.16)" : "rgba(16, 185, 129, 0.08)";
-      iconBorder = selected ? "rgba(16, 185, 129, 0.4)" : "rgba(16, 185, 129, 0.2)";
-    } else if (isMP) {
-      iconName = "mercadopago";
-      iconBg = selected ? "rgba(0, 158, 227, 0.16)" : "rgba(0, 158, 227, 0.08)";
-      iconBorder = selected ? "rgba(0, 158, 227, 0.4)" : "rgba(0, 158, 227, 0.2)";
-    } else if (isTransfer) {
-      iconName = "transfer";
-      iconBg = selected ? "rgba(124, 58, 237, 0.16)" : "rgba(124, 58, 237, 0.08)";
-      iconBorder = selected ? "rgba(124, 58, 237, 0.4)" : "rgba(124, 58, 237, 0.2)";
-    }
-
-    return (
-      <span className="public-checkout-choice__icon" style={{
-        width: 48,
-        height: 48,
-        borderRadius: 14,
-        display: "inline-flex",
-        alignItems: "center",
-        justifyContent: "center",
-        flexShrink: 0,
-        background: iconBg,
-        border: `1px solid ${iconBorder}`,
-        boxShadow: selected ? "0 4px 14px rgba(0,0,0,0.06)" : "none",
-        transition: "all 200ms ease"
-      }}>
-        <ColorfulIcon name={iconName} size={30} />
-      </span>
-    );
-  }
-
-  function StepBar({ compact = false }) {
+  function renderStepBar(compact = false) {
     if (step === "menu" || step === "confirmado") return null;
     const steps = [
       { id: "carrito", label: "Pedido", icon: "cart" },
@@ -2213,8 +2213,9 @@ export default function VistaCliente({
       })}
     </nav>;
   }
+  const StepBar = ({ compact = false }) => renderStepBar(compact);
 
-  function CheckoutHeader({ title, subtitle, backTo, backText = "Atras", chip, compact = false }) {
+  function renderCheckoutHeader({ title, subtitle, backTo, backText = "Atras", chip, compact = false }) {
     return <header className={`public-checkout-header${compact ? " is-compact" : ""}`}>
       <div className="public-checkout-header__actions">
         <button
@@ -2248,6 +2249,7 @@ export default function VistaCliente({
       </div>
     </header>;
   }
+  const CheckoutHeader = (props) => renderCheckoutHeader(props);
 
   const compactCheckoutFieldWrapStyle = { display: "grid", gap: 4 };
   const compactCheckoutFieldLabelStyle = { display: "flex", justifyContent: "space-between", gap: 8, fontSize: 12, color: checkoutTextSec, fontWeight: 750 };
@@ -2361,7 +2363,7 @@ export default function VistaCliente({
     if (typeof notify === "function") notify("Cupon aplicado.", "success");
   }
 
-  function CouponControl() {
+  function renderCouponControl() {
     if (!cuponesHabilitados || carrito.length === 0) return null;
     return <section className="public-checkout-coupon is-prominent" style={{ ...checkoutCardBase }} aria-label="Cupón del pedido">
       <div className="public-checkout-coupon__title" style={{ color: checkoutText }}>
@@ -2413,8 +2415,9 @@ export default function VistaCliente({
       {cuponInvalidoPorMinimo && <div style={{ fontSize: 12, color: "var(--color-text-danger)", padding: "2px 4px" }}>El cupón aplicado requiere una compra mínima de $ {Number(cuponVigente.minimo).toLocaleString("es-AR")}.</div>}
     </section>;
   }
+  const CouponControl = () => renderCouponControl();
 
-  function CheckoutSummary({ includeEnvio = false, compact = false }) {
+  function renderCheckoutSummary({ includeEnvio = false, compact = false } = {}) {
     const envioCosto = Number(envioSeleccionado?.costo ?? 0);
     const sinDescuento = carrito.reduce((a, c) => a + c.precio * c.qty, 0);
     const ahorro = sinDescuento - subtotal;
@@ -2460,8 +2463,9 @@ export default function VistaCliente({
       </div>
     </section>;
   }
+  const CheckoutSummary = (props) => renderCheckoutSummary(props);
 
-  function CheckoutPrimaryButton({ children, disabled, onClick, surface = "page" }) {
+  function renderCheckoutPrimaryButton({ children, disabled, onClick, surface = "page" }) {
     const disabledBackground = surface === "card" ? checkoutSoftBg : checkoutPageSoftBg;
     const disabledText = surface === "card" ? checkoutTextSec : checkoutPageTextSec;
     return <button
@@ -2482,6 +2486,7 @@ export default function VistaCliente({
       {children}
     </button>;
   }
+  const CheckoutPrimaryButton = (props) => renderCheckoutPrimaryButton(props);
 
   async function copyTransferValue(value, label) {
     const text = String(value || "").trim();
@@ -2494,7 +2499,7 @@ export default function VistaCliente({
     }
   }
 
-  function TransferDetailsCard({ confirmed = false, whatsappUrl = "" }) {
+  function renderTransferDetailsCard({ confirmed = false, whatsappUrl = "" } = {}) {
     const fields = [
       { label: "Alias", value: transferenciaInfo.alias, copy: true },
       { label: "CBU / CVU", value: transferenciaInfo.cbu, copy: true },
@@ -2519,6 +2524,7 @@ export default function VistaCliente({
       {confirmed && whatsappUrl && <a className="public-transfer-card__whatsapp" href={whatsappUrl} target="_blank" rel="noreferrer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 11.5a8.5 8.5 0 10-15.5 4.8L4 21l4.9-1.3A8.5 8.5 0 1020 11.5Z" stroke="currentColor" strokeWidth="1.8"/><path d="M8.5 8.5c.7 3.5 3.5 6.3 7 7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg><span>Enviar comprobante por WhatsApp</span></a>}
     </section>;
   }
+  const TransferDetailsCard = (props) => renderTransferDetailsCard(props);
 
   function renderPersonalizandoModal() {
     if (!personalizando) return null;
@@ -3692,7 +3698,7 @@ export default function VistaCliente({
         <div className="public-menu-cart-dock__inner">
           <button className={`public-menu-cart-dock__button anim-card-hover${cartBouncing ? " is-bouncing" : ""}`} onClick={() => setStep("carrito")} style={{ background: T.btnBg, color: checkoutButtonText, border: T.btnBorder }}>
             <span className="public-menu-cart-dock__summary">
-              <span key={totalItems} className="public-menu-cart-dock__count">{totalItems}</span>
+              <span className="public-menu-cart-dock__count">{totalItems}</span>
               <span className="public-menu-cart-dock__copy">
                 <strong>Ver pedido</strong>
                 <small>{totalItems === 1 ? "1 producto listo para revisar" : `${totalItems} productos listos para revisar`}</small>
@@ -3709,17 +3715,17 @@ export default function VistaCliente({
 
   if (step === "carrito") return <div className="public-checkout-shell" style={{ ...checkoutShellStyle, padding: `12px ${checkoutPagePaddingX} 116px` }}>
     {renderPersonalizandoModal()}
-    <StepBar compact />
-    <CheckoutHeader
-      title="Revisa tu pedido"
-      subtitle="Ajusta cantidades o elimina productos antes de continuar."
-      backTo="menu"
-      backText="Seguir eligiendo"
-      icon="cart"
-      compact
-      chip={<Chip c="gray">{totalItems} {totalItems === 1 ? "item" : "items"}</Chip>}
-    />
-    <CouponControl />
+    {renderStepBar(true)}
+    {renderCheckoutHeader({
+      title: "Revisa tu pedido",
+      subtitle: "Ajusta cantidades o elimina productos antes de continuar.",
+      backTo: "menu",
+      backText: "Seguir eligiendo",
+      icon: "cart",
+      compact: true,
+      chip: <Chip c="gray">{totalItems} {totalItems === 1 ? "item" : "items"}</Chip>
+    })}
+    {renderCouponControl()}
     <div className="public-checkout-cart-list">
       {carrito.map((c, idx) => <article key={c.key} className="public-checkout-cart-item" style={{ ...checkoutCardBase, background: T.bgCard }}>
         <div className="public-checkout-cart-item__main">
@@ -3848,27 +3854,31 @@ export default function VistaCliente({
     </div>
     {carrito.length === 0 && <div className="public-checkout-empty" style={{ ...checkoutCardBase, color: checkoutTextSec }}><span style={{ background: checkoutSoftBg, color: checkoutControlColor }}><ColorfulIcon name="cart" size={32} /></span><strong style={{ color: checkoutText }}>Tu pedido está vacío</strong><p>Agregá productos del menú para continuar.</p></div>}
     {mitadSinCompletar && <div style={{ ...S.card, padding: "12px 16px", marginBottom: 12, fontSize: 13, color: "#7A4F00", background: "#FFF8E1", borderColor: "#F5C842", display: "flex", alignItems: "center", gap: 8 }}>⚠ Te falta 1 mitad para completar la pizza. Agregá otra mitad antes de continuar.</div>}
-    {carrito.length > 0 && <CheckoutSummary compact />}
+    {carrito.length > 0 && renderCheckoutSummary({ compact: true })}
     <div className="public-checkout-footer" style={{ borderColor: T.border, background: T.stickyBg || T.bg }}>
       <div className="public-checkout-footer__inner">
         <div className="public-checkout-footer__total">
           <span className="public-checkout-footer__total-label">Subtotal</span>
           <span className="public-checkout-footer__total-amount">$ {Math.max(0, subtotal - descuentoCupon).toLocaleString("es-AR")}</span>
         </div>
-        <CheckoutPrimaryButton disabled={carrito.length === 0 || mitadSinCompletar} onClick={() => setStep("datos")}>Continuar con mis datos →</CheckoutPrimaryButton>
+        {renderCheckoutPrimaryButton({
+          disabled: carrito.length === 0 || mitadSinCompletar,
+          onClick: () => setStep("datos"),
+          children: "Continuar con mis datos →"
+        })}
       </div>
     </div>
   </div>;
 
   if (step === "datos") return <div className="public-checkout-shell" style={{ ...checkoutShellStyle, padding: `14px ${checkoutPagePaddingX} 28px` }}>
-    <StepBar compact />
-    <CheckoutHeader
-      title="Tus datos"
-      subtitle="Completá lo necesario para coordinar el pedido."
-      backTo="carrito"
-      icon="user"
-      compact
-    />
+    {renderStepBar(true)}
+    {renderCheckoutHeader({
+      title: "Tus datos",
+      subtitle: "Completá lo necesario para coordinar el pedido.",
+      backTo: "carrito",
+      icon: "user",
+      compact: true
+    })}
     <section className="public-checkout-form" style={{ ...checkoutCardBase, background: T.bgCard }}>
       <label className="public-checkout-form__field">
         <span className="public-checkout-form__label" style={{ color: checkoutTextSec }}><span style={{ fontWeight: 750, color: checkoutText }}>Nombre completo</span><span className="public-checkout-form__req-badge">Requerido</span></span>
@@ -3909,12 +3919,16 @@ export default function VistaCliente({
       <div className="public-checkout-form__privacy" style={{ color: checkoutTextSec, borderColor: menuAccentBorder }}><ColorfulIcon name="lock" size={16} /><span>La información se usa únicamente para gestionar este pedido.</span></div>
     </section>
     {(!clienteForm.nombre.trim() || !clienteForm.telefono?.trim() || !clienteForm.direccion.trim()) && <div className="public-checkout-form__required" style={{ color: checkoutTextSec }}>Completá nombre, teléfono y dirección para seguir.</div>}
-    <div className="public-checkout-submit"><CheckoutPrimaryButton disabled={!clienteForm.nombre.trim() || !clienteForm.telefono?.trim() || !clienteForm.direccion.trim()} onClick={() => setStep("envio")}>Elegir entrega →</CheckoutPrimaryButton></div>
+    <div className="public-checkout-submit">{renderCheckoutPrimaryButton({
+      disabled: !clienteForm.nombre.trim() || !clienteForm.telefono?.trim() || !clienteForm.direccion.trim(),
+      onClick: () => setStep("envio"),
+      children: "Elegir entrega →"
+    })}</div>
   </div>;
 
   if (step === "envio") return <div className="public-checkout-shell" style={{ ...checkoutShellStyle, padding: `18px ${checkoutPagePaddingX} 32px` }}>
-    <StepBar />
-    <CheckoutHeader title="Tipo de entrega" subtitle="Elegí cómo querés recibir tu pedido." backTo="datos" />
+    {renderStepBar(false)}
+    {renderCheckoutHeader({ title: "Tipo de entrega", subtitle: "Elegí cómo querés recibir tu pedido.", backTo: "datos" })}
     <div style={{ display: "grid", gap: 10, marginBottom: 16 }}>
       {enviosActivos.map((e) => {
         const estaCerrado = !e.abierto;
@@ -3968,15 +3982,15 @@ export default function VistaCliente({
     </div>
     {enviosActivos.length === 0 && <div style={{ ...checkoutCardBase, padding: "14px 16px", marginBottom: 16, fontSize: 14, color: checkoutTextSec }}>No hay tipos de envio activos.</div>}
     {carritoTieneSoloRetiro && <div style={{ ...S.card, padding: "12px 14px", marginBottom: 12, fontSize: 13, color: "#7A4F00", background: "#FFF8E1", borderColor: "#F5C842" }}>Este pedido incluye productos solo para retiro en local. El delivery queda deshabilitado.</div>}
-    {envioSelActual && <CheckoutSummary includeEnvio compact />}
+    {envioSelActual && renderCheckoutSummary({ includeEnvio: true, compact: true })}
     <div className="public-checkout-submit" style={{ marginTop: 16 }}>
-      <CheckoutPrimaryButton disabled={!envioSelActual} onClick={() => setStep("pago")}>Elegir forma de pago →</CheckoutPrimaryButton>
+      {renderCheckoutPrimaryButton({ disabled: !envioSelActual, onClick: () => setStep("pago"), children: "Elegir forma de pago →" })}
     </div>
   </div>;
 
   if (step === "pago") return <div className="public-checkout-shell" style={{ ...checkoutShellStyle, padding: `18px ${checkoutPagePaddingX} 32px` }}>
-    <StepBar />
-    <CheckoutHeader title="Método de pago" subtitle="Confirmá cómo querés abonar y revisá el total." backTo="envio" />
+    {renderStepBar(false)}
+    {renderCheckoutHeader({ title: "Método de pago", subtitle: "Confirmá cómo querés abonar y revisá el total.", backTo: "envio" })}
     <div style={{ display: "grid", gap: 10, marginBottom: 16 }}>
       {comercio.pagos.filter((p) => p.on && (!pedidosPorWhatsapp || normalizeText(p.metodo) !== "mercado pago")).map((p) => {
         const metodoTransferencia = isTransferenciaMetodo(p.metodo);
@@ -4053,7 +4067,7 @@ export default function VistaCliente({
     {!envioSeleccionado && <div style={{ ...checkoutCardBase, padding: "14px 16px", marginBottom: 16, fontSize: 14, color: checkoutTextSec }}>Selecciona un tipo de envio disponible para continuar.</div>}
     {!orderBackendReady && !pedidosPorWhatsapp && <div style={{ ...S.card, padding: "14px 16px", marginBottom: 16, fontSize: 14, color: "var(--color-text-danger)", background: "var(--color-background-danger)", border: "1px solid var(--color-border-danger)" }}>Conexion con base de datos no disponible. No se pueden enviar pedidos ahora.</div>}
     {pedidosPorWhatsapp && <div style={{ ...checkoutCardBase, padding: "12px 14px", marginBottom: 14, color: checkoutText, background: checkoutSelectedBg, borderColor: menuAccentBorder }}><strong style={{ display: "block", fontSize: 13 }}>El pedido se enviará por WhatsApp</strong><span style={{ display: "block", marginTop: 3, color: checkoutTextSec, fontSize: 12.5 }}>Abriremos un mensaje listo para revisar. El pedido se considera enviado recién cuando toques “Enviar” en WhatsApp.</span></div>}
-    {pagoSel && envioSeleccionado && <><CheckoutSummary includeEnvio />
+    {pagoSel && envioSeleccionado && <>{renderCheckoutSummary({ includeEnvio: true })}
       {pagoEsEfectivo && <div style={{ ...checkoutCardBase, padding: "16px", marginBottom: 16, background: T.bgCard }}>
         <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8, alignItems: "baseline", flexWrap: "wrap", gap: 6 }}>
           <span style={{ fontSize: 13.5, fontWeight: 800, color: checkoutText }}>¿Con cuánto abonás?</span>
@@ -4118,7 +4132,7 @@ export default function VistaCliente({
           {mercadoPagoMensajeBloqueo}
         </div>}
       </div>}
-      {pagoEsTransferencia && <TransferDetailsCard />}
+      {pagoEsTransferencia && renderTransferDetailsCard()}
       {mitadSinCompletar && <div style={{ ...S.card, padding: "12px 16px", marginBottom: 12, fontSize: 13, color: "#7A4F00", background: "#FFF8E1", borderColor: "#F5C842", display: "flex", alignItems: "center", gap: 8 }}>⚠ Te falta 1 mitad para completar el pedido. Volvé al carrito y agregá la otra mitad.</div>}
       <CheckoutPrimaryButton disabled={sendingPedido || (!orderBackendReady && !pedidosPorWhatsapp) || !montoEfectivoValido || transferenciaBloqueada || mercadoPagoBloqueado || mitadSinCompletar} onClick={async () => {
         if (sendingPedido) return;
@@ -4357,7 +4371,7 @@ export default function VistaCliente({
           </div>
         </div>
       )}
-      {pagoEsTransferencia && <TransferDetailsCard confirmed whatsappUrl={pedidoConfirmadoId ? getTransferenciaWhatsappConPedido(pedidoConfirmadoId) : transferenciaWhatsapp} />}
+      {pagoEsTransferencia && renderTransferDetailsCard({ confirmed: true, whatsappUrl: pedidoConfirmadoId ? getTransferenciaWhatsappConPedido(pedidoConfirmadoId) : transferenciaWhatsapp })}
       {carrito.map((c) => <div key={c.key} style={{ display: "flex", justifyContent: "space-between", fontSize: 14, padding: "4px 0" }}><span>{c.nombre} {c.qty}</span><span style={{ color: "var(--color-text-secondary)" }}>{formatPrice(c.precio * c.qty)}</span></div>)}
       <Divider m="10px 0" />
       {Number(pedidoConfirmado?.pago?.descuentoCupon || 0) > 0 && <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, padding: "3px 0", color: "#16A34A" }}><span>Cupón {pedidoConfirmado?.pago?.cupon?.codigo || ""}</span><span>- {formatPrice(pedidoConfirmado.pago.descuentoCupon)}</span></div>}
