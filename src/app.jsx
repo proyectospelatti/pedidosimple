@@ -463,6 +463,13 @@ const EMPTY_TRANSFERENCIA_INFO = {
   cbu: "",
   cuit: "",
   whatsappComprobante: "",
+  tipoAjuste: "ninguno",
+  recargoPorcentaje: 0,
+  descuentoPorcentaje: 0,
+};
+
+const EMPTY_EFECTIVO_INFO = {
+  descuentoPorcentaje: 0,
 };
 
 function normalizeTicketSettings(raw) {
@@ -495,13 +502,37 @@ function getComercioSupportUrl(comercio, topic = "") {
 function sanitizeTransferenciaInfo(raw) {
   const base = raw || {};
   const recargoRaw = Number(base.recargoPorcentaje || 0);
+  const descuentoRaw = Number(base.descuentoPorcentaje || 0);
+  let tipoAjuste = String(base.tipoAjuste || "").trim().toLowerCase();
+  if (tipoAjuste !== "recargo" && tipoAjuste !== "descuento" && tipoAjuste !== "ninguno") {
+    if (descuentoRaw > 0 && recargoRaw <= 0) tipoAjuste = "descuento";
+    else if (recargoRaw > 0) tipoAjuste = "recargo";
+    else tipoAjuste = "ninguno";
+  }
+  const recargoPorcentaje = tipoAjuste === "recargo"
+    ? (Number.isFinite(recargoRaw) ? Math.min(100, Math.max(0, Math.round(recargoRaw * 100) / 100)) : 0)
+    : 0;
+  const descuentoPorcentaje = tipoAjuste === "descuento"
+    ? (Number.isFinite(descuentoRaw) ? Math.min(100, Math.max(0, Math.round(descuentoRaw * 100) / 100)) : 0)
+    : 0;
+
   return {
     titular: String(base.titular || "").trim(),
     alias: String(base.alias || "").trim(),
     cbu: String(base.cbu || "").trim(),
     cuit: String(base.cuit || "").trim(),
     whatsappComprobante: String(base.whatsappComprobante || "").trim(),
-    recargoPorcentaje: Number.isFinite(recargoRaw) ? Math.min(100, Math.max(0, Math.round(recargoRaw * 100) / 100)) : 0,
+    tipoAjuste,
+    recargoPorcentaje,
+    descuentoPorcentaje,
+  };
+}
+
+function sanitizeEfectivoInfo(raw) {
+  const base = raw || {};
+  const descRaw = Number(base.descuentoPorcentaje || 0);
+  return {
+    descuentoPorcentaje: Number.isFinite(descRaw) ? Math.min(100, Math.max(0, Math.round(descRaw * 100) / 100)) : 0,
   };
 }
 
@@ -829,6 +860,7 @@ function normalizeComercioContacto(contacto) {
     logoForma: String(base.logoForma || "").trim().toLowerCase() === "cuadrado" ? "cuadrado" : "circular",
     horarios: Array.isArray(base.horarios) ? base.horarios : [],
     transferencia: sanitizeTransferenciaInfo(base.transferencia || EMPTY_TRANSFERENCIA_INFO),
+    efectivo: sanitizeEfectivoInfo(base.efectivo || EMPTY_EFECTIVO_INFO),
     ticket: normalizeTicketSettings(base.ticket),
     menuCategorias: Array.isArray(base.menuCategorias) ? base.menuCategorias : [],
     cupones: normalizeCupones(base.cupones),
@@ -1096,13 +1128,22 @@ const INIT = [
       direccion: "Av. Libertador 1500, CABA",
       banner: "",
       horarios: [{ dia: "Lunes a domingo", hora: "24 Horas" }],
-      transferencia: { ...EMPTY_TRANSFERENCIA_INFO },
+      transferencia: {
+        ...EMPTY_TRANSFERENCIA_INFO,
+        alias: "fuego.hamburguesas",
+        titular: "Fuego Hamburguesas SRL",
+        tipoAjuste: "descuento",
+        descuentoPorcentaje: 10,
+      },
+      efectivo: {
+        descuentoPorcentaje: 15,
+      },
     },
     menu: [
       { id: 1, cat: "Hamburguesas", nombre: "Fuego Serranito", precio: 4500, on: true, descripcion: "Clasica con un toque de la sierra.", ingredientes: [{ id: 1, nombre: "Queso Blanco", on: true, removable: true, grupo: "base" }, { id: 2, nombre: "Jamon", on: true, removable: true, grupo: "base" }, { id: 3, nombre: "Hamburguesa", on: true, removable: false, grupo: "base" }, { id: 4, nombre: "Lechuga", on: true, removable: true, grupo: "base" }, { id: 5, nombre: "Tomate", on: true, removable: true, grupo: "base" }] },
       { id: 2, cat: "Hamburguesas", nombre: "Fuego BBQ", precio: 4800, on: true, descripcion: "La preferida de los amantes del sabor ahumado, con toppings crocantes y salsas artesanales.", ingredientes: [{ id: 1, nombre: "Hamburguesa a las brasas", on: true, removable: false, extra: 0, grupo: "base" }, { id: 2, nombre: "Lechuga fresca", on: true, removable: true, extra: 0, grupo: "base" }, { id: 3, nombre: "Tomate en rodajas", on: true, removable: true, extra: 0, grupo: "base" }, { id: 4, nombre: "Queso Cheddar fundido", on: true, removable: true, extra: 0, grupo: "toppings" }, { id: 5, nombre: "Bacon crocante x2", on: false, removable: true, extra: 900, grupo: "toppings" }, { id: 6, nombre: "Huevo a la plancha", on: false, removable: true, extra: 650, grupo: "toppings" }, { id: 7, nombre: "Doble Cheddar extra", on: false, removable: true, extra: 800, grupo: "toppings" }, { id: 8, nombre: "Salsa Barbacoa ahumada", on: true, removable: true, extra: 0, grupo: "salsas" }, { id: 9, nombre: "Mayonesa con ajo suave", on: false, removable: true, extra: 400, grupo: "salsas" }, { id: 10, nombre: "Dip de mostaza con miel", on: false, removable: true, extra: 400, grupo: "salsas" }, { id: 11, nombre: "Papas rústicas individuales", on: false, removable: true, extra: 1500, grupo: "guarnicion" }, { id: 12, nombre: "Aros de cebolla crispy", on: false, removable: true, extra: 1800, grupo: "guarnicion" }] },
       { id: 3, cat: "Hamburguesas", nombre: "Fuego Clasica", precio: 4200, on: true, descripcion: "Simple y perfecta.", ingredientes: [{ id: 1, nombre: "Hamburguesa", on: true, removable: false }, { id: 2, nombre: "Cebolla Cruda", on: true, removable: true }, { id: 3, nombre: "Lechuga", on: true, removable: true }, { id: 4, nombre: "Tomate", on: true, removable: true }] },
-      { id: 4, cat: "Hamburguesas", nombre: "Fuego Deluxe", precio: 5100, on: true, descripcion: "Un nivel mas.", ingredientes: [{ id: 1, nombre: "Cebolla Caramelizada", on: true, removable: true }, { id: 2, nombre: "Queso Cheddar", on: true, removable: true }, { id: 3, nombre: "Hamburguesa", on: true, removable: false }, { id: 4, nombre: "Lechuga", on: true, removable: true }] },
+      { id: 4, cat: "Hamburguesas", nombre: "Fuego Deluxe", precio: 5100, on: true, descripcion: "Un nivel mas.", horarios: [{ dia: "Viernes y sabados", hora: "21:00 02:00" }], ingredientes: [{ id: 1, nombre: "Cebolla Caramelizada", on: true, removable: true }, { id: 2, nombre: "Queso Cheddar", on: true, removable: true }, { id: 3, nombre: "Hamburguesa", on: true, removable: false }, { id: 4, nombre: "Lechuga", on: true, removable: true }] },
       { id: 5, cat: "Hamburguesas", nombre: "Fuego Ranchero", precio: 4900, on: true, descripcion: "El sabor del campo en tu hamburguesa.", ingredientes: [{ id: 1, nombre: "Huevo a la Plancha", on: true, removable: true }, { id: 2, nombre: "Mostaza", on: true, removable: true }, { id: 3, nombre: "Hamburguesa", on: true, removable: false }, { id: 4, nombre: "Lechuga", on: true, removable: true }] },
       { id: 6, cat: "Hamburguesas", nombre: "Fuego Explosiva", precio: 6500, on: true, descripcion: "Doble carne, maxima explosion de sabor picante.", ingredientes: [{ id: 1, nombre: "Doble Hamburguesa", on: true, removable: false }, { id: 2, nombre: "Queso Cheddar", on: true, removable: true }, { id: 3, nombre: "Jamon", on: true, removable: true }, { id: 4, nombre: "Lechuga", on: true, removable: true }, { id: 5, nombre: "Salsa Picante", on: true, removable: true }] },
       { id: 7, cat: "Hamburguesas", nombre: "Fuego Ranchero (doble)", precio: 6200, on: true, descripcion: "Version gigante de nuestra Fuego Ranchero.", ingredientes: [{ id: 1, nombre: "Huevo a la Plancha", on: true, removable: true }, { id: 2, nombre: "Mostaza", on: true, removable: true }, { id: 3, nombre: "Doble Hamburguesa", on: true, removable: false }, { id: 4, nombre: "Lechuga", on: true, removable: true }] },
@@ -3219,7 +3260,7 @@ function TransferenciaPagosPanel({ comercio, onSave, editEnabled = true }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(() => sanitizeTransferenciaInfo(comercio?.contacto?.transferencia));
   const transferencia = sanitizeTransferenciaInfo(comercio?.contacto?.transferencia);
-  const hasTransferInfo = Boolean(transferencia.titular || transferencia.alias || transferencia.cbu || transferencia.cuit || transferencia.whatsappComprobante || transferencia.recargoPorcentaje > 0);
+  const hasTransferInfo = Boolean(transferencia.titular || transferencia.alias || transferencia.cbu || transferencia.cuit || transferencia.whatsappComprobante || transferencia.recargoPorcentaje > 0 || transferencia.descuentoPorcentaje > 0);
   const whatsappComprobanteUrl = getWhatsAppComprobanteUrl(
     transferencia.whatsappComprobante,
     `Hola! Te envio el comprobante de transferencia para ${comercio?.nombre || "el pedido"}.`,
@@ -3250,7 +3291,8 @@ function TransferenciaPagosPanel({ comercio, onSave, editEnabled = true }) {
         {transferencia.alias && <div style={{ fontSize: 13 }}><span style={{ color: "var(--color-text-secondary)" }}>Alias: </span><span>{transferencia.alias}</span></div>}
         {transferencia.cbu && <div style={{ fontSize: 13 }}><span style={{ color: "var(--color-text-secondary)" }}>CBU/CVU: </span><span>{transferencia.cbu}</span></div>}
         {transferencia.cuit && <div style={{ fontSize: 13 }}><span style={{ color: "var(--color-text-secondary)" }}>CUIT: </span><span>{transferencia.cuit}</span></div>}
-        {transferencia.recargoPorcentaje > 0 && <div style={{ fontSize: 13 }}><span style={{ color: "var(--color-text-secondary)" }}>Recargo transferencia: </span><span>{transferencia.recargoPorcentaje}%</span></div>}
+        {transferencia.recargoPorcentaje > 0 && <div style={{ fontSize: 13 }}><span style={{ color: "var(--color-text-secondary)" }}>Recargo transferencia: </span><span>+{transferencia.recargoPorcentaje}%</span></div>}
+        {transferencia.descuentoPorcentaje > 0 && <div style={{ fontSize: 13 }}><span style={{ color: "var(--color-text-secondary)" }}>Descuento transferencia: </span><span style={{ color: "#16A34A", fontWeight: 700 }}>-{transferencia.descuentoPorcentaje}%</span></div>}
         {whatsappComprobanteUrl && <div>
           <InfoActionLink
             href={whatsappComprobanteUrl}
@@ -3264,48 +3306,98 @@ function TransferenciaPagosPanel({ comercio, onSave, editEnabled = true }) {
     {editing && <div style={{ borderTop: "0.5px solid var(--color-border-tertiary)", padding: "12px 14px", background: "var(--color-background-secondary)", display: "grid", gap: 10 }}>
       <input
         value={draft.titular || ""}
-        onChange={e => setDraft(d => ({ ...sanitizeTransferenciaInfo(d), titular: e.target.value }))}
+        onChange={e => setDraft(d => ({ ...d, titular: e.target.value }))}
         placeholder="Titular de la cuenta"
         style={{ width: "100%", boxSizing: "border-box" }}
       />
       <input
         value={draft.alias || ""}
-        onChange={e => setDraft(d => ({ ...sanitizeTransferenciaInfo(d), alias: e.target.value }))}
+        onChange={e => setDraft(d => ({ ...d, alias: e.target.value }))}
         placeholder="Alias"
         style={{ width: "100%", boxSizing: "border-box" }}
       />
       <input
         value={draft.cbu || ""}
-        onChange={e => setDraft(d => ({ ...sanitizeTransferenciaInfo(d), cbu: e.target.value }))}
+        onChange={e => setDraft(d => ({ ...d, cbu: e.target.value }))}
         placeholder="CBU / CVU"
         style={{ width: "100%", boxSizing: "border-box" }}
       />
       <input
         value={draft.cuit || ""}
-        onChange={e => setDraft(d => ({ ...sanitizeTransferenciaInfo(d), cuit: e.target.value }))}
+        onChange={e => setDraft(d => ({ ...d, cuit: e.target.value }))}
         placeholder="CUIT"
         style={{ width: "100%", boxSizing: "border-box" }}
       />
       <input
         value={draft.whatsappComprobante || ""}
-        onChange={e => setDraft(d => ({ ...sanitizeTransferenciaInfo(d), whatsappComprobante: e.target.value }))}
+        onChange={e => setDraft(d => ({ ...d, whatsappComprobante: e.target.value }))}
         placeholder="WhatsApp para comprobantes (link o numero)"
         style={{ width: "100%", boxSizing: "border-box" }}
       />
-      <label style={{ display: "grid", gap: 5, fontSize: 12, color: "var(--color-text-secondary)" }}>
-        Recargo por transferencia (%)
-        <input
-          type="number"
-          min="0"
-          max="100"
-          step="0.01"
-          value={draft.recargoPorcentaje ?? 0}
-          onChange={e => setDraft(d => ({ ...sanitizeTransferenciaInfo(d), recargoPorcentaje: e.target.value }))}
-          placeholder="0"
-          style={{ width: "100%", boxSizing: "border-box" }}
-        />
-        <span style={{ fontSize: 11 }}>Se suma al total del pedido solo cuando el cliente elige Transferencia.</span>
-      </label>
+      <div style={{ display: "grid", gap: 6, fontSize: 12, color: "var(--color-text-secondary)", background: "var(--color-background-primary)", padding: "10px 12px", borderRadius: 10, border: "0.5px solid var(--color-border-tertiary)" }}>
+        <span style={{ fontWeight: 700, color: "var(--color-text-primary)" }}>Ajuste de precio por transferencia</span>
+        <div style={{ display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap", margin: "2px 0" }}>
+          <label style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer", fontSize: 12.5 }}>
+            <input
+              type="radio"
+              name="transfTipoAjuste"
+              checked={draft.tipoAjuste === "ninguno" || (!draft.tipoAjuste && !draft.recargoPorcentaje && !draft.descuentoPorcentaje)}
+              onChange={() => setDraft(d => ({ ...d, tipoAjuste: "ninguno", recargoPorcentaje: 0, descuentoPorcentaje: 0 }))}
+            />
+            Sin ajuste
+          </label>
+          <label style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer", fontSize: 12.5 }}>
+            <input
+              type="radio"
+              name="transfTipoAjuste"
+              checked={draft.tipoAjuste === "recargo"}
+              onChange={() => setDraft(d => ({ ...d, tipoAjuste: "recargo", descuentoPorcentaje: 0 }))}
+            />
+            Recargo (+)
+          </label>
+          <label style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer", fontSize: 12.5 }}>
+            <input
+              type="radio"
+              name="transfTipoAjuste"
+              checked={draft.tipoAjuste === "descuento"}
+              onChange={() => setDraft(d => ({ ...d, tipoAjuste: "descuento", recargoPorcentaje: 0 }))}
+            />
+            Descuento (-)
+          </label>
+        </div>
+        {draft.tipoAjuste === "recargo" && (
+          <div style={{ display: "grid", gap: 4, marginTop: 4 }}>
+            <span style={{ fontSize: 11.5 }}>Porcentaje de recargo (%)</span>
+            <input
+              type="number"
+              min="0"
+              max="100"
+              step="0.01"
+              value={draft.recargoPorcentaje ?? 0}
+              onChange={e => setDraft(d => ({ ...d, recargoPorcentaje: e.target.value }))}
+              placeholder="0"
+              style={{ width: "100%", boxSizing: "border-box" }}
+            />
+            <span style={{ fontSize: 11 }}>Se suma al total del pedido solo cuando el cliente elige Transferencia.</span>
+          </div>
+        )}
+        {draft.tipoAjuste === "descuento" && (
+          <div style={{ display: "grid", gap: 4, marginTop: 4 }}>
+            <span style={{ fontSize: 11.5 }}>Porcentaje de descuento (%)</span>
+            <input
+              type="number"
+              min="0"
+              max="100"
+              step="0.01"
+              value={draft.descuentoPorcentaje ?? 0}
+              onChange={e => setDraft(d => ({ ...d, descuentoPorcentaje: e.target.value }))}
+              placeholder="0"
+              style={{ width: "100%", boxSizing: "border-box" }}
+            />
+            <span style={{ fontSize: 11, color: "#16A34A" }}>Se resta del total del pedido solo cuando el cliente elige Transferencia.</span>
+          </div>
+        )}
+      </div>
       <div style={{ display: "flex", gap: 8 }}>
         <Btn primary full onClick={() => {
           const cleaned = sanitizeTransferenciaInfo(draft);
@@ -3313,6 +3405,69 @@ function TransferenciaPagosPanel({ comercio, onSave, editEnabled = true }) {
           setEditing(false);
         }}>Guardar cuenta</Btn>
         <Btn onClick={() => { setDraft(transferencia); setEditing(false); }}>Cancelar</Btn>
+      </div>
+    </div>}
+  </AppCard>;
+}
+
+function EfectivoPagosPanel({ comercio, onSave, editEnabled = true }) {
+  const [editing, setEditing] = useState(false);
+  const efectivo = sanitizeEfectivoInfo(comercio?.contacto?.efectivo);
+  const [draft, setDraft] = useState(efectivo);
+  const hasDescuento = Number(efectivo.descuentoPorcentaje || 0) > 0;
+
+  useEffect(() => {
+    if (editing) return;
+    setDraft(sanitizeEfectivoInfo(comercio?.contacto?.efectivo));
+  }, [comercio?.id, comercio?.contacto?.efectivo, editing]);
+  useEffect(() => {
+    if (!editEnabled && editing) setEditing(false);
+  }, [editEnabled, editing]);
+
+  return <AppCard sx={{ overflow: "hidden", mb: 1.5, borderColor: hasDescuento ? "rgba(16,185,129,.24)" : "rgba(127,143,169,.22)", background: hasDescuento ? "linear-gradient(135deg, #FFFFFF, #F2FCF7)" : "linear-gradient(135deg, #FFFFFF, #F8FAFC)" }}>
+    <div style={{ padding: "12px 14px", display: "grid", gap: 8 }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
+          <span aria-hidden="true" style={{ width: 34, height: 34, borderRadius: 10, display: "inline-flex", alignItems: "center", justifyContent: "center", background: hasDescuento ? "#D1FAE5" : "#F1F5F9", color: hasDescuento ? "#047857" : "#475569", fontWeight: 900 }}>$</span>
+          <div>
+            <div style={{ fontSize: 13, fontWeight: 800 }}>Pago en efectivo</div>
+            <div style={{ fontSize: 11.5, color: "var(--color-text-secondary)", marginTop: 2 }}>
+              {hasDescuento ? `Descuento del ${efectivo.descuentoPorcentaje}% activo` : "Sin descuento configurado"}
+            </div>
+          </div>
+        </div>
+        {!editing && <Btn small disabled={!editEnabled} onClick={() => { if (!editEnabled) return; setDraft(efectivo); setEditing(true); }}>{hasDescuento ? "Modificar descuento" : "Configurar descuento"}</Btn>}
+      </div>
+      <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>
+        Configurá un descuento para los clientes que eligen abonar en efectivo.
+      </div>
+    </div>
+    {!editing && hasDescuento && <div style={{ borderTop: "0.5px solid var(--color-border-tertiary)", padding: "10px 14px", background: "var(--color-background-secondary)", fontSize: 13 }}>
+      <span style={{ color: "var(--color-text-secondary)" }}>Descuento en efectivo: </span>
+      <span style={{ color: "#10B981", fontWeight: 700 }}>{efectivo.descuentoPorcentaje}% OFF</span>
+    </div>}
+    {editing && <div style={{ borderTop: "0.5px solid var(--color-border-tertiary)", padding: "12px 14px", background: "var(--color-background-secondary)", display: "grid", gap: 10 }}>
+      <label style={{ display: "grid", gap: 5, fontSize: 12, color: "var(--color-text-secondary)" }}>
+        <span style={{ fontWeight: 700, color: "var(--color-text-primary)" }}>Descuento por pago en efectivo (%)</span>
+        <input
+          type="number"
+          min="0"
+          max="100"
+          step="0.01"
+          value={draft.descuentoPorcentaje ?? 0}
+          onChange={e => setDraft(d => ({ ...d, descuentoPorcentaje: e.target.value }))}
+          placeholder="0"
+          style={{ width: "100%", boxSizing: "border-box" }}
+        />
+        <span style={{ fontSize: 11 }}>Se descuenta automáticamente del total del pedido cuando el cliente elige Efectivo. Dejá en 0 para no aplicar descuento.</span>
+      </label>
+      <div style={{ display: "flex", gap: 8 }}>
+        <Btn primary full onClick={() => {
+          const cleaned = sanitizeEfectivoInfo(draft);
+          onSave(cleaned);
+          setEditing(false);
+        }}>Guardar descuento</Btn>
+        <Btn onClick={() => { setDraft(efectivo); setEditing(false); }}>Cancelar</Btn>
       </div>
     </div>}
   </AppCard>;
@@ -13118,6 +13273,11 @@ export default function App() {
           editEnabled={menuEditMode}
           onSave={transferencia => upd(cid, c => ({ ...c, contacto: { ...normalizeComercioContacto(c.contacto), transferencia: sanitizeTransferenciaInfo(transferencia) } }))}
         />
+        <EfectivoPagosPanel
+          comercio={comercio}
+          editEnabled={menuEditMode}
+          onSave={efectivo => upd(cid, c => ({ ...c, contacto: { ...normalizeComercioContacto(c.contacto), efectivo: sanitizeEfectivoInfo(efectivo) } }))}
+        />
         {tieneMercadoPago && <AppCard sx={{ p: "13px 14px", mb: 1.5, display: "flex", alignItems: isMobile ? "flex-start" : "center", justifyContent: "space-between", flexDirection: isMobile ? "column" : "row", gap: 12, borderColor: "rgba(0,149,210,.34)", background: "linear-gradient(135deg, #F2FBFF, #FFFFFF)" }}>
           <div style={{ display: "flex", gap: 10, alignItems: "flex-start" }}><span aria-hidden="true" style={{ width: 38, height: 38, flexShrink: 0, borderRadius: 11, background: "#DDF5FF", color: "#0477A6", display: "inline-flex", alignItems: "center", justifyContent: "center", fontWeight: 900 }}>MP</span><div><div style={{ fontSize: 13, fontWeight: 850 }}>Mercado Pago</div><div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 3 }}>Generá links de pago y acreditá pagos automáticamente.</div></div></div>
           <Btn small primary disabled={!menuEditMode} onClick={() => { if (!menuEditMode) { notify("Activá la edición para configurar Mercado Pago.", "warning"); return; } openMercadoPagoConfigModal(cid); }}>Configurar</Btn>
@@ -13128,15 +13288,38 @@ export default function App() {
             <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Agrega efectivo, transferencia o Mercado Pago para habilitar el checkout del cliente.</div>
             {disp.length > 0 && <div><Btn small primary disabled={!menuEditMode} onClick={() => { if (!menuEditMode) { notify("Activa el modo edicion para realizar cambios", "warning"); return; } setForm({ metodo: disp[0] }); setModal("addPago"); }}>Agregar metodo</Btn></div>}
           </div>}
-          {comercio.pagos.map((p, idx, arr) => <div key={p.id}>
-            <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px 16px", flexWrap: isMobile ? "wrap" : "nowrap" }}>
-              <span aria-hidden="true" style={{ width: 36, height: 36, borderRadius: 10, background: normalizeText(p.metodo).includes("mercado") ? "#DDF5FF" : normalizeText(p.metodo).includes("transfer") ? "#EAF0FB" : "#EAF9F3", color: normalizeText(p.metodo).includes("mercado") ? "#0477A6" : normalizeText(p.metodo).includes("transfer") ? "#315D99" : "#17744C", display: "inline-flex", alignItems: "center", justifyContent: "center", fontWeight: 900 }}>{normalizeText(p.metodo).includes("mercado") ? "MP" : normalizeText(p.metodo).includes("transfer") ? "$" : "$"}</span>
-              <div style={{ flex: 1, minWidth: isMobile ? "calc(100% - 48px)" : "0" }}><div style={{ fontSize: 14, fontWeight: 800 }}>{p.metodo}</div><div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 2 }}>{p.on ? "Disponible para tus clientes" : "Pausado"}</div></div>
-              <Toggle val={p.on} onChange={v => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } upd(cid, c => ({ ...c, pagos: c.pagos.map(x => x.id === p.id ? { ...x, on: v } : x) })); }} />
-              <IconBtn danger title="Eliminar metodo" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } askConfirm({ title: "Eliminar metodo de pago", message: `Se eliminará \"${p.metodo}\" de las opciones disponibles.`, confirmLabel: "Eliminar metodo", onConfirm: () => upd(cid, c => ({ ...c, pagos: c.pagos.filter(x => x.id !== p.id) })), danger: true }); }}>x</IconBtn>
-            </div>
-            {idx < arr.length - 1 && <Divider />}
-          </div>)}
+          {comercio.pagos.map((p, idx, arr) => {
+            const isEfectivo = normalizeText(p.metodo) === "efectivo";
+            const isTransf = isTransferenciaMetodo(p.metodo);
+            const descEfectivo = isEfectivo && Number(comercio.contacto?.efectivo?.descuentoPorcentaje || 0);
+            const transfAjuste = isTransf ? sanitizeTransferenciaInfo(comercio.contacto?.transferencia) : null;
+            const subtitle = !p.on
+              ? "Pausado"
+              : descEfectivo > 0
+                ? `Disponible (${descEfectivo}% OFF en efectivo)`
+                : transfAjuste?.tipoAjuste === "descuento" && transfAjuste.descuentoPorcentaje > 0
+                  ? `Disponible (${transfAjuste.descuentoPorcentaje}% OFF)`
+                  : transfAjuste?.tipoAjuste === "recargo" && transfAjuste.recargoPorcentaje > 0
+                    ? `Disponible (+${transfAjuste.recargoPorcentaje}% recargo)`
+                    : "Disponible para tus clientes";
+            return <div key={p.id}>
+              <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px 16px", flexWrap: isMobile ? "wrap" : "nowrap" }}>
+                <span aria-hidden="true" style={{ width: 36, height: 36, borderRadius: 10, background: normalizeText(p.metodo).includes("mercado") ? "#DDF5FF" : normalizeText(p.metodo).includes("transfer") ? "#EAF0FB" : "#EAF9F3", color: normalizeText(p.metodo).includes("mercado") ? "#0477A6" : normalizeText(p.metodo).includes("transfer") ? "#315D99" : "#17744C", display: "inline-flex", alignItems: "center", justifyContent: "center", fontWeight: 900 }}>{normalizeText(p.metodo).includes("mercado") ? "MP" : normalizeText(p.metodo).includes("transfer") ? "$" : "$"}</span>
+                <div style={{ flex: 1, minWidth: isMobile ? "calc(100% - 48px)" : "0" }}>
+                  <div style={{ fontSize: 14, fontWeight: 800, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    <span>{p.metodo}</span>
+                    {descEfectivo > 0 && p.on && <Chip c="green" small>{descEfectivo}% OFF</Chip>}
+                    {transfAjuste?.tipoAjuste === "descuento" && transfAjuste.descuentoPorcentaje > 0 && p.on && <Chip c="green" small>{transfAjuste.descuentoPorcentaje}% OFF</Chip>}
+                    {transfAjuste?.tipoAjuste === "recargo" && transfAjuste.recargoPorcentaje > 0 && p.on && <span style={{ fontSize: 11.5, color: "var(--color-text-secondary)", fontWeight: 600 }}>(+{transfAjuste.recargoPorcentaje}%)</span>}
+                  </div>
+                  <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 2 }}>{subtitle}</div>
+                </div>
+                <Toggle val={p.on} onChange={v => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } upd(cid, c => ({ ...c, pagos: c.pagos.map(x => x.id === p.id ? { ...x, on: v } : x) })); }} />
+                <IconBtn danger title="Eliminar metodo" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } askConfirm({ title: "Eliminar metodo de pago", message: `Se eliminará \"${p.metodo}\" de las opciones disponibles.`, confirmLabel: "Eliminar metodo", onConfirm: () => upd(cid, c => ({ ...c, pagos: c.pagos.filter(x => x.id !== p.id) })), danger: true }); }}>x</IconBtn>
+              </div>
+              {idx < arr.length - 1 && <Divider />}
+            </div>;
+          })}
         </AppCard>
       </div></fieldset>;
     })()}

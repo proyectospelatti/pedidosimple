@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useMemo } from "react";
 import { STATUS, SOCIAL, GRADIENTS, MENU_FONTS } from "../ui/colors";
-import { isMenuItemAvailableNow } from "../lib/itemAvailability";
+import { isMenuItemAvailableNow, formatItemScheduleSummary } from "../lib/itemAvailability";
 import { validatePublicCuponBySlug } from "../lib/db";
 import { formatCommercePrice, commerceCurrency } from "../lib/commerceCurrency";
 import { getDetalleCustomizaciones } from "../lib/pedidoCustomizations";
@@ -484,6 +484,7 @@ export default function VistaCliente({
     } catch { return []; }
   });
   const [personalizando, setPersonalizando] = useState(null);
+  const [editingCartKey, setEditingCartKey] = useState(null);
   const [ingrTemp, setIngrTemp] = useState({});
   const [unidadTemp, setUnidadTemp] = useState(null);
   const [qtyTemp, setQtyTemp] = useState(1);
@@ -869,7 +870,7 @@ export default function VistaCliente({
     }
   }, [pedidoConfirmadoFromUrl, pedidos]);
 
-  const menuActivos = comercio.menu.filter((i) => i.on && isMenuItemAvailableInApp(i));
+  const menuActivos = comercio.menu.filter((i) => i.on !== false && i.disponibleEnApp !== false);
   const busquedaNorm = normalizeText(busqueda);
   const menuFiltradoBase = menuActivos.filter((item) => {
     if (!busquedaNorm) return true;
@@ -1085,9 +1086,24 @@ export default function VistaCliente({
   const pagoEsTransferencia = isTransferenciaMetodo(pagoSel?.metodo);
   const transferenciaBase = comercio.contacto?.transferencia || {};
   const recargoTransferenciaPorcentaje = Math.min(100, Math.max(0, Number(transferenciaBase.recargoPorcentaje || 0)));
+  const descuentoTransferenciaPorcentaje = Math.min(100, Math.max(0, Number(transferenciaBase.descuentoPorcentaje || 0)));
+  const tipoAjusteTransferencia = transferenciaBase.tipoAjuste || (recargoTransferenciaPorcentaje > 0 ? "recargo" : (descuentoTransferenciaPorcentaje > 0 ? "descuento" : "ninguno"));
+
+  const efectivoBase = comercio.contacto?.efectivo || {};
+  const descuentoEfectivoPorcentaje = Math.min(100, Math.max(0, Number(efectivoBase.descuentoPorcentaje || 0)));
+
   const totalBase = Math.max(0, subtotal - descuentoCupon) + Number(envioSeleccionado?.costo ?? 0);
-  const recargoTransferencia = pagoEsTransferencia ? Math.round(totalBase * recargoTransferenciaPorcentaje) / 100 : 0;
-  const total = totalBase + recargoTransferencia;
+  const recargoTransferencia = pagoEsTransferencia && recargoTransferenciaPorcentaje > 0
+    ? Math.round(totalBase * recargoTransferenciaPorcentaje) / 100
+    : 0;
+  const descuentoTransferencia = pagoEsTransferencia && descuentoTransferenciaPorcentaje > 0
+    ? Math.round(totalBase * descuentoTransferenciaPorcentaje) / 100
+    : 0;
+  const descuentoEfectivo = pagoEsEfectivo && descuentoEfectivoPorcentaje > 0
+    ? Math.round(totalBase * descuentoEfectivoPorcentaje) / 100
+    : 0;
+
+  const total = Math.max(0, totalBase + recargoTransferencia - descuentoTransferencia - descuentoEfectivo);
   const montoEfectivo = Number(efectivoCon || 0);
   const montoEfectivoValido = !pagoEsEfectivo || (Number.isFinite(montoEfectivo) && montoEfectivo >= total);
   const mercadoPagoConfigurado = mercadoPagoConfigState.enabled === true;
@@ -1101,7 +1117,9 @@ export default function VistaCliente({
     cbu: String(transferencia?.cbu || "").trim(),
     cuit: String(transferencia?.cuit || "").trim(),
     whatsappComprobante: String(transferencia?.whatsappComprobante || "").trim(),
+    tipoAjuste: tipoAjusteTransferencia,
     recargoPorcentaje: recargoTransferenciaPorcentaje,
+    descuentoPorcentaje: descuentoTransferenciaPorcentaje,
   };
   const transferenciaConfigurada = Boolean(
     transferenciaInfo.alias ||
@@ -1565,6 +1583,13 @@ export default function VistaCliente({
       if (typeof notify === "function") notify("El comercio no esta tomando pedidos en este momento.", "warning");
       return;
     }
+    if (!isMenuItemAvailableInApp(item)) {
+      const scheduleText = formatItemScheduleSummary(item);
+      if (typeof notify === "function") {
+        notify(`"${item.nombre}" no está disponible en este momento.${scheduleText ? ` Horario: ${scheduleText}.` : ""}`, "warning");
+      }
+      return;
+    }
     const grupos = normalizeItemGruposOpciones(item);
     const inicial = {};
 
@@ -1604,6 +1629,7 @@ export default function VistaCliente({
     });
 
     const unidades = getItemUnidadesActivas(item);
+    setEditingCartKey(null);
     setUnidadTemp(unidades[0] || null);
     setIngrTemp(inicial);
     setQtyTemp(1);
@@ -1611,7 +1637,62 @@ export default function VistaCliente({
     setPersonalizando(item);
   }
 
+  function abrirEditarCarrito(cartItem) {
+    if (cerrado) {
+      if (typeof notify === "function") notify("El comercio no esta tomando pedidos en este momento.", "warning");
+      return;
+    }
+    const item = (comercio.menu || []).find((i) => i.id === cartItem.itemId) || cartItem;
+    const grupos = normalizeItemGruposOpciones(item);
+    const inicial = {};
+
+    const ingredientesActivosIds = new Set(
+      (cartItem.ingredientes || []).map((g) => g.id != null ? String(g.id) : String(g.nombre || "").trim())
+    );
+    const ingredientesQuitadosIds = new Set(
+      (cartItem.ingredientesQuitados || []).map((g) => g.id != null ? String(g.id) : String(g.nombre || "").trim())
+    );
+
+    grupos.forEach((grp) => {
+      (grp.ingredientes || []).forEach((g) => {
+        const idKey = g.id != null ? String(g.id) : String(g.nombre || "").trim();
+        const nameKey = String(g.nombre || "").trim();
+        if (g.removable === false) {
+          inicial[g.id] = true;
+          return;
+        }
+        if (ingredientesQuitadosIds.has(idKey) || ingredientesQuitadosIds.has(nameKey)) {
+          inicial[g.id] = false;
+        } else if (ingredientesActivosIds.has(idKey) || ingredientesActivosIds.has(nameKey)) {
+          inicial[g.id] = true;
+        } else {
+          inicial[g.id] = false;
+        }
+      });
+    });
+
+    const unidades = getItemUnidadesActivas(item);
+    const unidadSel = cartItem.unidad
+      ? (unidades.find((u) => String(u.id) === String(cartItem.unidad.id)) || cartItem.unidad)
+      : (unidades[0] || null);
+
+    setEditingCartKey(cartItem.key);
+    setUnidadTemp(unidadSel);
+    setIngrTemp(inicial);
+    setQtyTemp(cartItem.qty || 1);
+    setCustomizationStep(1);
+    setPersonalizando(item);
+  }
+
   function agregarAlCarrito(item, ingr) {
+    if (!isMenuItemAvailableInApp(item)) {
+      const scheduleText = formatItemScheduleSummary(item);
+      if (typeof notify === "function") {
+        notify(`"${item.nombre}" no está disponible en este momento.${scheduleText ? ` Horario: ${scheduleText}.` : ""}`, "warning");
+      }
+      return;
+    }
+
     const grupos = normalizeItemGruposOpciones(item);
     const todosIngredientes = grupos.flatMap((g) => g.ingredientes || []);
 
@@ -1645,12 +1726,47 @@ export default function VistaCliente({
     }).join("|");
     const nombreCarrito = unidadSel ? `${item.nombre} (${unidadSel.nombre})` : item.nombre;
     const addQty = qtyTemp > 0 ? qtyTemp : 1;
-    setCarrito((p) => {
-      const ex = p.find((c) => c.key === key);
-      return ex
-        ? p.map((c) => c.key === key ? { ...c, qty: c.qty + addQty } : c)
-        : [...p, { key, itemId: item.id, nombre: nombreCarrito, imagen: String(item.imagen || "").trim(), imagenVersion: item?.imagenVersion ?? null, disponibleParaDelivery: item.disponibleParaDelivery !== false, precio: precioUnitario, precioBase, precioExtras: extrasSeleccionados, qty: addQty, ingredientes: ingActivos, ingredientesQuitados: ingQuitados, unidad: unidadSel ? { id: unidadSel.id, nombre: unidadSel.nombre, precio: unidadSel.precio, ...(item.tituloUnidades ? { tituloUnidades: item.tituloUnidades } : {}), ...(unidadSel.grupoCantidad ? { grupoCantidad: unidadSel.grupoCantidad } : {}), ...(unidadSel.esMitad ? { esMitad: true } : {}) } : null, grupoCantidad: unidadSel ? getCantidadGrupoPorItem({ unidad: unidadSel }) : getCantidadGrupoPorItem(item), grupoVolumen: item.grupoVolumen || null, escalaVolumen: normalizeEscalasVolumen(item.escalaVolumen || []) }];
-    });
+
+    const nuevoCartItem = {
+      key,
+      itemId: item.id,
+      nombre: nombreCarrito,
+      imagen: String(item.imagen || "").trim(),
+      imagenVersion: item?.imagenVersion ?? null,
+      disponibleParaDelivery: item.disponibleParaDelivery !== false,
+      precio: precioUnitario,
+      precioBase,
+      precioExtras: extrasSeleccionados,
+      qty: addQty,
+      ingredientes: ingActivos,
+      ingredientesQuitados: ingQuitados,
+      unidad: unidadSel ? { id: unidadSel.id, nombre: unidadSel.nombre, precio: unidadSel.precio, ...(item.tituloUnidades ? { tituloUnidades: item.tituloUnidades } : {}), ...(unidadSel.grupoCantidad ? { grupoCantidad: unidadSel.grupoCantidad } : {}), ...(unidadSel.esMitad ? { esMitad: true } : {}) } : null,
+      grupoCantidad: unidadSel ? getCantidadGrupoPorItem({ unidad: unidadSel }) : getCantidadGrupoPorItem(item),
+      grupoVolumen: item.grupoVolumen || null,
+      escalaVolumen: normalizeEscalasVolumen(item.escalaVolumen || []),
+    };
+
+    if (editingCartKey) {
+      setCarrito((prev) => {
+        const existingOther = prev.find((c) => c.key === key && c.key !== editingCartKey);
+        if (existingOther) {
+          return prev
+            .filter((c) => c.key !== editingCartKey)
+            .map((c) => c.key === key ? { ...c, qty: c.qty + addQty } : c);
+        }
+        return prev.map((c) => c.key === editingCartKey ? nuevoCartItem : c);
+      });
+      setEditingCartKey(null);
+      if (typeof notify === "function") notify("Item actualizado en tu pedido.", "success");
+    } else {
+      setCarrito((p) => {
+        const ex = p.find((c) => c.key === key);
+        return ex
+          ? p.map((c) => c.key === key ? { ...c, qty: c.qty + addQty } : c)
+          : [...p, nuevoCartItem];
+      });
+    }
+
     setCartBouncing(true);
     setTimeout(() => setCartBouncing(false), 500);
     if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
@@ -1725,6 +1841,9 @@ export default function VistaCliente({
     if (!personalizando) return "Agregar";
     const cantidadTexto = `${cantidadGrupoAgregarPersonalizacion} ${cantidadGrupoAgregarPersonalizacion === 1 ? "unidad" : "unidades"}`;
     const totalTexto = formatPrice(totalAgregarPersonalizacion);
+    if (editingCartKey) {
+      return `Guardar cambios (${totalTexto})`;
+    }
     const totalSinCombo = precioPersonalizacion * qtyAgregarPersonalizacion;
     const itemPreview = {
       precio: precioPersonalizacion,
@@ -1785,6 +1904,8 @@ export default function VistaCliente({
     if (name === "transfer") return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><path d="M4 8h14M15 5l3 3-3 3M20 16H6M9 13l-3 3 3 3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>;
     if (name === "coupon") return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><path d="M4 7a2 2 0 012-2h12a2 2 0 012 2v2a3 3 0 000 6v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2a3 3 0 000-6V7Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"/><path d="M9 9h.01M15 15h.01M9 15l6-6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>;
     if (name === "trash") return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><path d="M5 7h14M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>;
+    if (name === "pencil" || name === "edit") return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>;
+    if (name === "time" || name === "clock") return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="1.8"/><path d="M12 7v5l3 2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>;
     if (name === "lock") return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2" stroke="currentColor" strokeWidth="1.8"/><path d="M8 10V7a4 4 0 018 0v3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>;
     return <svg viewBox="0 0 24 24" fill="none" style={common} aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="1.8"/><path d="m8 12 2.5 2.5L16 9" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>;
   }
@@ -2178,6 +2299,8 @@ export default function VistaCliente({
       ...(cuponResumen ? [`*Cupón (${cuponResumen.codigo}):* - ${formatPrice(cuponResumen.descuento)}`] : []),
       ...(envioSeleccionado ? [`*Envío (${envioSeleccionado.tipo}):* ${envioCosto === 0 ? "Gratis" : formatPrice(envioCosto)}`] : []),
       ...(pagoEsTransferencia && recargoTransferencia > 0 ? [`*Recargo transferencia (${recargoTransferenciaPorcentaje}%):* + ${formatPrice(recargoTransferencia)}`] : []),
+      ...(pagoEsTransferencia && descuentoTransferencia > 0 ? [`*Descuento transferencia (${descuentoTransferenciaPorcentaje}%):* - ${formatPrice(descuentoTransferencia)}`] : []),
+      ...(pagoEsEfectivo && descuentoEfectivo > 0 ? [`*Descuento efectivo (${descuentoEfectivoPorcentaje}%):* - ${formatPrice(descuentoEfectivo)}`] : []),
       `*Total a pagar:* ${formatPrice(total)}`,
       "",
       `*Forma de pago:* ${pagoPedido?.metodo || "Sin especificar"}`,
@@ -2323,6 +2446,14 @@ export default function VistaCliente({
         <span>Recargo por transferencia ({recargoTransferenciaPorcentaje}%)</span>
         <span style={{ fontWeight: 750 }}>+ {formatPrice(recargoTransferencia)}</span>
       </div>}
+      {includeEnvio && pagoEsTransferencia && descuentoTransferencia > 0 && <div className="public-checkout-summary__row is-saving" style={{ color: checkoutSuccessText }}>
+        <span>Descuento por transferencia ({descuentoTransferenciaPorcentaje}%)</span>
+        <span style={{ fontWeight: 850 }}>- {formatPrice(descuentoTransferencia)}</span>
+      </div>}
+      {includeEnvio && pagoEsEfectivo && descuentoEfectivo > 0 && <div className="public-checkout-summary__row is-saving" style={{ color: checkoutSuccessText }}>
+        <span>Descuento por pago en efectivo ({descuentoEfectivoPorcentaje}%)</span>
+        <span style={{ fontWeight: 850 }}>- {formatPrice(descuentoEfectivo)}</span>
+      </div>}
       <div className="public-checkout-summary__total" style={{ borderColor: menuAccentBorder }}>
         <span style={{ fontSize: 14.5, fontWeight: 800, color: checkoutText }}>Total a pagar</span>
         <span style={{ fontSize: 23, fontWeight: 950, color: checkoutText, fontVariantNumeric: "tabular-nums", letterSpacing: "-0.02em" }}>{formatPrice(includeEnvio && envioSeleccionado ? total : Math.max(0, subtotal - descuentoCupon))}</span>
@@ -2384,17 +2515,36 @@ export default function VistaCliente({
         </div>)}
       </div>}
       {recargoTransferencia > 0 && <div className="public-transfer-card__fee" style={{ borderColor: menuAccentBorder, color: checkoutTextSec }}><span>Recargo ({recargoTransferenciaPorcentaje}%)</span><strong style={{ color: checkoutText }}>+ {formatPrice(recargoTransferencia)}</strong></div>}
+      {descuentoTransferencia > 0 && <div className="public-transfer-card__fee" style={{ borderColor: menuAccentBorder, color: checkoutSuccessText }}><span>Descuento ({descuentoTransferenciaPorcentaje}%)</span><strong style={{ color: checkoutSuccessText }}>- {formatPrice(descuentoTransferencia)}</strong></div>}
       {confirmed && whatsappUrl && <a className="public-transfer-card__whatsapp" href={whatsappUrl} target="_blank" rel="noreferrer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 11.5a8.5 8.5 0 10-15.5 4.8L4 21l4.9-1.3A8.5 8.5 0 1020 11.5Z" stroke="currentColor" strokeWidth="1.8"/><path d="M8.5 8.5c.7 3.5 3.5 6.3 7 7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg><span>Enviar comprobante por WhatsApp</span></a>}
     </section>;
   }
 
-  if (step === "menu") return <div className="public-menu-shell" style={{ "--menu-bg": T.bg, "--menu-card": T.bgCard, "--menu-text": checkoutText, "--menu-page-text": checkoutPageText, "--menu-muted": checkoutTextSec, "--menu-page-muted": checkoutPageTextSec, "--menu-accent": T.btnBg, "--menu-accent-text": checkoutButtonText, "--menu-border": menuAccentBorder, "--menu-soft": checkoutSoftBg, background: T.bg, color: checkoutText, fontFamily: fuente.family }}>
-    {personalizando && <div
-      className="public-menu-product-overlay"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) setPersonalizando(null);
-      }}
-    >
+  function renderPersonalizandoModal() {
+    if (!personalizando) return null;
+    return (
+      <div
+        className="public-menu-product-overlay"
+        style={{
+          "--menu-bg": T.bg,
+          "--menu-card": T.bgCard,
+          "--menu-text": checkoutText,
+          "--menu-page-text": checkoutPageText,
+          "--menu-muted": checkoutTextSec,
+          "--menu-page-muted": checkoutPageTextSec,
+          "--menu-accent": T.btnBg,
+          "--menu-accent-text": checkoutButtonText,
+          "--menu-border": menuAccentBorder,
+          "--menu-soft": checkoutSoftBg,
+          fontFamily: fuente.family,
+        }}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) {
+            setPersonalizando(null);
+            setEditingCartKey(null);
+          }
+        }}
+      >
       <div className="public-menu-product-dialog" role="dialog" aria-modal="true" aria-label={`Personalizar ${personalizando.nombre}`} style={{ background: T.bgCard, color: checkoutText, border: checkoutPanelBorder }}><div className="public-menu-product-dialog__handle" style={{ background: menuAccentBorder }} />
         {showPersonalizandoImage && <div className="public-menu-product-dialog__image-wrap">
           <img
@@ -2410,6 +2560,12 @@ export default function VistaCliente({
         </div>}
         <div className="public-menu-product-dialog__header">
           <div>
+            {editingCartKey && (
+              <span style={{ fontSize: 11.5, fontWeight: 800, textTransform: "uppercase", letterSpacing: 0.6, color: "#2563EB", display: "inline-flex", alignItems: "center", gap: 4, marginBottom: 4 }}>
+                <CheckoutSvgIcon name="pencil" size={13} />
+                Editando del pedido
+              </span>
+            )}
             <div className="public-menu-product-dialog__title" style={{ color: checkoutText }}>{personalizando.nombre}</div>
             {personalizando.descripcion && <div className="public-menu-product-dialog__description" style={{ color: checkoutTextSec }}>{personalizando.descripcion}</div>}
           </div>
@@ -2418,7 +2574,10 @@ export default function VistaCliente({
             className="public-menu-product-dialog__close"
             aria-label="Volver al menú"
             title="Volver al menú"
-            onClick={() => setPersonalizando(null)}
+            onClick={() => {
+              setPersonalizando(null);
+              setEditingCartKey(null);
+            }}
             style={{ background: checkoutSoftBg, border: checkoutPanelBorder, color: checkoutTextSec }}
           >
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -2878,7 +3037,7 @@ export default function VistaCliente({
                   <section className="public-menu-product-dialog__section" style={{ borderTop: tieneTamanos ? undefined : "none", paddingTop: tieneTamanos ? undefined : 0 }}>
                     <div className="public-menu-product-dialog__section-heading">
                       <div>
-                        <div className="public-menu-product-dialog__section-title" style={{ color: checkoutTextSec }}>Personalizá tu pedido</div>
+                        <div className="public-menu-product-dialog__section-title" style={{ color: checkoutTextSec }}>{editingCartKey ? "Editá las opciones del producto" : "Personalizá tu pedido"}</div>
                         <div className="public-menu-product-dialog__section-help" style={{ color: checkoutTextSec }}>
                           Elegí o retirá ingredientes y opciones a tu gusto
                         </div>
@@ -3017,7 +3176,12 @@ export default function VistaCliente({
           );
         })()}
       </div>
-    </div>}
+    </div>
+  );
+}
+
+  if (step === "menu") return <div className="public-menu-shell" style={{ "--menu-bg": T.bg, "--menu-card": T.bgCard, "--menu-text": checkoutText, "--menu-page-text": checkoutPageText, "--menu-muted": checkoutTextSec, "--menu-page-muted": checkoutPageTextSec, "--menu-accent": T.btnBg, "--menu-accent-text": checkoutButtonText, "--menu-border": menuAccentBorder, "--menu-soft": checkoutSoftBg, background: T.bg, color: checkoutText, fontFamily: fuente.family }}>
+    {renderPersonalizandoModal()}
     {saludoCliente && (
       <aside
         className={`pm-welcome-toast${saludoExiting ? " is-exiting" : ""}`}
@@ -3204,7 +3368,32 @@ export default function VistaCliente({
           const showImage = imageUrl && !itemImageErrorMap[item.id];
           const comboEscalas = normalizeEscalasVolumen(item.escalaVolumen);
           const tieneCombo = Boolean(item.grupoVolumen && comboEscalas.length > 0);
-          return <article key={`daily-${item.id}`} className={`public-menu-product-card is-featured anim-card-hover${enC > 0 ? " is-in-cart" : ""}`} onClick={() => !cerrado && abrirPersonalizar(item)} style={{ opacity: cerrado ? .72 : 1, background: checkoutSelectedBg, borderColor: menuAccentBorder, borderRadius: T.cardRadius, color: checkoutText, cursor: cerrado ? "default" : "pointer" }}>
+          const disponibleEnHorario = isMenuItemAvailableInApp(item);
+          const tieneHorariosCustom = Array.isArray(item?.horarios) && item.horarios.some((h) => h?.dia && h?.hora);
+          const fueraDeHorario = tieneHorariosCustom && !disponibleEnHorario;
+          const horarioResumen = tieneHorariosCustom ? formatItemScheduleSummary(item) : "";
+          return <article
+            key={`daily-${item.id}`}
+            className={`public-menu-product-card is-featured anim-card-hover${enC > 0 ? " is-in-cart" : ""}`}
+            onClick={() => {
+              if (cerrado) return;
+              if (fueraDeHorario) {
+                if (typeof notify === "function") {
+                  notify(`"${item.nombre}" no está disponible en este momento.${horarioResumen ? ` (${horarioResumen})` : ""}`, "warning");
+                }
+                return;
+              }
+              abrirPersonalizar(item);
+            }}
+            style={{
+              opacity: cerrado ? .72 : (fueraDeHorario ? 0.78 : 1),
+              background: checkoutSelectedBg,
+              borderColor: menuAccentBorder,
+              borderRadius: T.cardRadius,
+              color: checkoutText,
+              cursor: (cerrado || fueraDeHorario) ? "default" : "pointer",
+            }}
+          >
             <div className="public-menu-product-card__body">
               <h3 className="public-menu-product-card__title" style={{ color: checkoutText }}>{item.nombre}</h3>
               {(() => {
@@ -3213,6 +3402,22 @@ export default function VistaCliente({
               })()}
               <div className="public-menu-product-card__footer">
                 <Chip c="blue" small><span style={{ display: "inline-flex", alignItems: "center", gap: 3.5 }}><ColorfulIcon name="star-mini" size={12} />Especial de hoy</span></Chip>
+                {fueraDeHorario && (
+                  <Chip c="amber" small>
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 3.5, fontWeight: 700 }}>
+                      <CheckoutSvgIcon name="time" size={12} />
+                      {horarioResumen || "Fuera de horario"}
+                    </span>
+                  </Chip>
+                )}
+                {tieneHorariosCustom && !fueraDeHorario && horarioResumen && (
+                  <Chip c="gray" small>
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 3.5 }}>
+                      <CheckoutSvgIcon name="time" size={12} />
+                      {horarioResumen}
+                    </span>
+                  </Chip>
+                )}
                 {tieneCombo && <span className="public-menu-product-card__combo-badge" style={{ background: menuAccentSoft, color: checkoutText, border: `1px solid ${menuAccentBorder}`, display: "inline-flex", alignItems: "center", gap: 3.5 }}><ColorfulIcon name="combo" size={13} />Combo</span>}
               </div>
             </div>
@@ -3229,7 +3434,24 @@ export default function VistaCliente({
                       </span>}
                 </div>
               </div>
-              {enC > 0 ? (
+              {fueraDeHorario ? (
+                <button
+                  type="button"
+                  className="public-menu-product-card__add is-schedule-disabled"
+                  disabled={true}
+                  title={`No disponible en este horario. ${horarioResumen}`}
+                  aria-label={`${item.nombre} no disponible en este horario`}
+                  style={{
+                    background: checkoutSoftBg,
+                    color: checkoutTextSec,
+                    border: checkoutPanelBorder,
+                    cursor: "not-allowed",
+                    opacity: 0.8,
+                  }}
+                >
+                  <CheckoutSvgIcon name="time" size={16} />
+                </button>
+              ) : enC > 0 ? (
                 <div className="public-menu-product-card__stepper" onClick={(e) => e.stopPropagation()} style={{ background: T.btnBg, color: checkoutButtonText, border: T.btnBorder }}>
                   <button type="button" aria-label={`Disminuir ${item.nombre}`} onClick={(e) => {
                     e.stopPropagation();
@@ -3290,17 +3512,30 @@ export default function VistaCliente({
           const tieneCombo = Boolean(item.grupoVolumen && comboEscalas.length > 0);
           const itemUnidades = getItemUnidadesActivas(item);
           const discountPercent = getItemDiscountPercent(item);
+          const disponibleEnHorario = isMenuItemAvailableInApp(item);
+          const tieneHorariosCustom = Array.isArray(item?.horarios) && item.horarios.some((h) => h?.dia && h?.hora);
+          const fueraDeHorario = tieneHorariosCustom && !disponibleEnHorario;
+          const horarioResumen = tieneHorariosCustom ? formatItemScheduleSummary(item) : "";
           return <article
             key={item.id}
             className={`public-menu-product-card anim-card-hover${enC > 0 ? " is-in-cart" : ""}${esPromo ? " is-promo" : ""}`}
-            onClick={() => !cerrado && abrirPersonalizar(item)}
+            onClick={() => {
+              if (cerrado) return;
+              if (fueraDeHorario) {
+                if (typeof notify === "function") {
+                  notify(`"${item.nombre}" no está disponible en este momento.${horarioResumen ? ` (${horarioResumen})` : ""}`, "warning");
+                }
+                return;
+              }
+              abrirPersonalizar(item);
+            }}
             style={{
-              opacity: cerrado ? .72 : 1,
+              opacity: cerrado ? .72 : (fueraDeHorario ? 0.78 : 1),
               background: esPromo ? (isDark ? "rgba(255,107,0,0.12)" : "rgba(255,107,0,0.08)") : T.bgCard,
               borderColor: esPromo ? "rgba(255,107,0,0.55)" : menuAccentBorder,
               borderRadius: T.cardRadius,
               color: checkoutText,
-              cursor: cerrado ? "default" : "pointer"
+              cursor: (cerrado || fueraDeHorario) ? "default" : "pointer"
             }}
           >
             <div className="public-menu-product-card__body">
@@ -3357,6 +3592,22 @@ export default function VistaCliente({
                   );
                 })()}
                 {item.menuDelDia === true && <Chip c="blue" small><span style={{ display: "inline-flex", alignItems: "center", gap: 3.5 }}><ColorfulIcon name="star-mini" size={12} />Hoy</span></Chip>}
+                {fueraDeHorario && (
+                  <Chip c="amber" small>
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 3.5, fontWeight: 700 }}>
+                      <CheckoutSvgIcon name="time" size={12} />
+                      {horarioResumen || "Fuera de horario"}
+                    </span>
+                  </Chip>
+                )}
+                {tieneHorariosCustom && !fueraDeHorario && horarioResumen && (
+                  <Chip c="gray" small>
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 3.5 }}>
+                      <CheckoutSvgIcon name="time" size={12} />
+                      {horarioResumen}
+                    </span>
+                  </Chip>
+                )}
                 {item.disponibleParaDelivery === false && <Chip c="amber" small><span style={{ display: "inline-flex", alignItems: "center", gap: 3.5 }}><ColorfulIcon name="store-mini" size={12} />Solo retiro</span></Chip>}
                 {tieneCombo && <span className="public-menu-product-card__combo-badge" style={{ background: menuAccentSoft, color: checkoutText, border: `1px solid ${menuAccentBorder}`, display: "inline-flex", alignItems: "center", gap: 3.5 }}><ColorfulIcon name="combo" size={13} />Combo</span>}
               </div>
@@ -3376,7 +3627,24 @@ export default function VistaCliente({
                       </span>}
                 </div>
               </div>
-              {enC > 0 ? (
+              {fueraDeHorario ? (
+                <button
+                  type="button"
+                  className="public-menu-product-card__add is-schedule-disabled"
+                  disabled={true}
+                  title={`No disponible en este horario. ${horarioResumen}`}
+                  aria-label={`${item.nombre} no disponible en este horario`}
+                  style={{
+                    background: checkoutSoftBg,
+                    color: checkoutTextSec,
+                    border: checkoutPanelBorder,
+                    cursor: "not-allowed",
+                    opacity: 0.8,
+                  }}
+                >
+                  <CheckoutSvgIcon name="time" size={16} />
+                </button>
+              ) : enC > 0 ? (
                 <div className="public-menu-product-card__stepper" onClick={(e) => e.stopPropagation()} style={{ background: T.btnBg, color: checkoutButtonText, border: T.btnBorder }}>
                   <button type="button" aria-label={`Disminuir ${item.nombre}`} onClick={(e) => {
                     e.stopPropagation();
@@ -3440,6 +3708,7 @@ export default function VistaCliente({
   </div>;
 
   if (step === "carrito") return <div className="public-checkout-shell" style={{ ...checkoutShellStyle, padding: `12px ${checkoutPagePaddingX} 116px` }}>
+    {renderPersonalizandoModal()}
     <StepBar compact />
     <CheckoutHeader
       title="Revisa tu pedido"
@@ -3533,6 +3802,22 @@ export default function VistaCliente({
                 <span>{c.qty}</span>
                 <button aria-label={`Aumentar cantidad de ${c.nombre}`} onClick={() => setCarrito((p) => p.map((x) => x.key === c.key ? { ...x, qty: x.qty + 1 } : x))} style={{ color: checkoutText }}>+</button>
               </div>
+              {(() => {
+                const menuItem = (comercio.menu || []).find((i) => i.id === c.itemId) || c;
+                const tieneOpcionesOUnidades = normalizeItemGruposOpciones(menuItem).length > 0 || getItemUnidadesActivas(menuItem).length > 0 || (Array.isArray(menuItem.ingredientes) && menuItem.ingredientes.length > 0) || (Array.isArray(c.ingredientes) && c.ingredientes.length > 0) || (Array.isArray(c.ingredientesQuitados) && c.ingredientesQuitados.length > 0);
+                if (!tieneOpcionesOUnidades) return null;
+                return (
+                  <button
+                    type="button"
+                    className="public-checkout-cart-item__edit"
+                    title="Editar opciones"
+                    onClick={() => abrirEditarCarrito(c)}
+                  >
+                    <CheckoutSvgIcon name="pencil" size={13} />
+                    <span>Editar</span>
+                  </button>
+                );
+              })()}
               <button className="public-checkout-cart-item__remove" title="Eliminar item" onClick={() => setCarrito((p) => p.filter((x) => x.key !== c.key))}><CheckoutSvgIcon name="trash" size={16} /><span>Quitar</span></button>
             </div>
           </div>
@@ -3731,7 +4016,18 @@ export default function VistaCliente({
           }}
         >
           <CheckoutChoiceIcon kind={p.metodo} selected={isSelected} />
-          <span style={{ flex: 1, fontSize: 15.5, color: checkoutText, fontWeight: 800, textAlign: "left" }}>{p.metodo}</span>
+          <span style={{ flex: 1, fontSize: 15.5, color: checkoutText, fontWeight: 800, textAlign: "left", display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <span>{p.metodo}</span>
+            {normalizeText(p.metodo) === "efectivo" && descuentoEfectivoPorcentaje > 0 && (
+              <Chip c="green" small>{descuentoEfectivoPorcentaje}% OFF</Chip>
+            )}
+            {metodoTransferencia && descuentoTransferenciaPorcentaje > 0 && (
+              <Chip c="green" small>{descuentoTransferenciaPorcentaje}% OFF</Chip>
+            )}
+            {metodoTransferencia && recargoTransferenciaPorcentaje > 0 && (
+              <span style={{ fontSize: 12, fontWeight: 600, color: checkoutTextSec }}>(+{recargoTransferenciaPorcentaje}%)</span>
+            )}
+          </span>
           {disabled ? (
             <Chip c="red" small>{mercadoPagoDisabled && mercadoPagoConfigState.loading ? "Verificando" : "No disponible"}</Chip>
           ) : (
@@ -3842,11 +4138,26 @@ export default function VistaCliente({
         const cuponPedido = cuponResumen ? { codigo: cuponResumen.codigo, descuento: cuponResumen.descuento } : null;
         const descuentoCuponPedido = cuponResumen ? cuponResumen.descuento : 0;
         const pagoPedido = pagoEsEfectivo
-          ? { ...pagoSel, estado: "pendiente_entrega", montoCon: montoEfectivo, cambio: Math.max(0, montoEfectivo - total), ...(cuponPedido ? { cupon: cuponPedido, descuentoCupon: descuentoCuponPedido } : {}) }
+          ? {
+              ...pagoSel,
+              estado: "pendiente_entrega",
+              montoCon: montoEfectivo,
+              cambio: Math.max(0, montoEfectivo - total),
+              ...(descuentoEfectivoPorcentaje > 0 ? { descuentoPorcentaje: descuentoEfectivoPorcentaje, descuentoMonto: descuentoEfectivo } : {}),
+              ...(cuponPedido ? { cupon: cuponPedido, descuentoCupon: descuentoCuponPedido } : {}),
+            }
           : pagoEsMercadoPago
             ? { ...pagoSel, estado: "pendiente_acreditacion", mpPaymentStatus: "pending", ...(cuponPedido ? { cupon: cuponPedido, descuentoCupon: descuentoCuponPedido } : {}) }
           : pagoEsTransferencia
-            ? { ...pagoSel, transferencia: transferenciaInfo, comprobanteWhatsapp: transferenciaWhatsapp, recargoPorcentaje: recargoTransferenciaPorcentaje, recargoMonto: recargoTransferencia, estado: "pendiente_comprobante", ...(cuponPedido ? { cupon: cuponPedido, descuentoCupon: descuentoCuponPedido } : {}) }
+            ? {
+                ...pagoSel,
+                transferencia: transferenciaInfo,
+                comprobanteWhatsapp: transferenciaWhatsapp,
+                ...(recargoTransferenciaPorcentaje > 0 ? { recargoPorcentaje: recargoTransferenciaPorcentaje, recargoMonto: recargoTransferencia } : {}),
+                ...(descuentoTransferenciaPorcentaje > 0 ? { descuentoPorcentaje: descuentoTransferenciaPorcentaje, descuentoMonto: descuentoTransferencia } : {}),
+                estado: "pendiente_comprobante",
+                ...(cuponPedido ? { cupon: cuponPedido, descuentoCupon: descuentoCuponPedido } : {}),
+              }
             : { ...pagoSel, ...(cuponPedido ? { cupon: cuponPedido, descuentoCupon: descuentoCuponPedido } : {}) };
         const comentario = String(comentarioPedido || "").trim();
         if (pedidosPorWhatsapp) {

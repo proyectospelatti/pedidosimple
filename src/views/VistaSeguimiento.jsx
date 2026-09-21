@@ -419,6 +419,18 @@ export default function VistaSeguimiento({ pedido, comercio, estados, ui, utils,
           <span style={{ fontWeight: 700, color: "#16A34A" }}>- $ {Number(pedido.pago.descuentoCupon).toLocaleString("es-AR")}</span>
         </div>
       )}
+      {Number(pedido?.pago?.recargoMonto || 0) > 0 && (
+        <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, marginTop: 8 }}>
+          <span style={{ color: "var(--color-text-secondary)" }}>Recargo {pedido?.pago?.metodo || "pago"}{pedido?.pago?.recargoPorcentaje ? ` (${pedido.pago.recargoPorcentaje}%)` : ""}</span>
+          <span style={{ fontWeight: 700, color: "var(--color-text-primary)" }}>+ $ {Number(pedido.pago.recargoMonto).toLocaleString("es-AR")}</span>
+        </div>
+      )}
+      {Number(pedido?.pago?.descuentoMonto || 0) > 0 && (
+        <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, marginTop: 8 }}>
+          <span style={{ color: "var(--color-text-secondary)" }}>Descuento {pedido?.pago?.metodo || "pago"}{pedido?.pago?.descuentoPorcentaje ? ` (${pedido.pago.descuentoPorcentaje}%)` : ""}</span>
+          <span style={{ fontWeight: 700, color: "#16A34A" }}>- $ {Number(pedido.pago.descuentoMonto).toLocaleString("es-AR")}</span>
+        </div>
+      )}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 13, marginTop: 8 }}>
         <span style={{ color: "var(--color-text-secondary)" }}>Pago ({pedido?.pago?.metodo || "-"})</span>
         {pagoInfo?.label ? <Chip c={pagoInfo.color || "gray"} small>{pagoInfo.label}</Chip> : <span>-</span>}

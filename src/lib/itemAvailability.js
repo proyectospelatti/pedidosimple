@@ -90,6 +90,41 @@ export function isAbiertoAhora(horarios, now = new Date(), timeZone = commerceZo
   return today.parsedFranjas.some(({ open, close }) => isMinutesWithinRange(mins, open, close));
 }
 
+export function formatHorarioDisplay(value) {
+  const raw = String(value || "").replace(/\s+/g, " ").trim();
+  if (!raw) return "";
+  const key = normalizeText(raw);
+  if (key === "cerrado" || key === "closed") return "Cerrado";
+  if (key === "24 horas" || key === "24 hs" || key === "24hs" || key === "24h" || key === "24/7") return "24 Horas";
+  const parsed = parseHorario(raw);
+  if (!parsed) return raw;
+  const h1 = String(Math.floor(parsed.open / 60)).padStart(2, "0");
+  const m1 = String(parsed.open % 60).padStart(2, "0");
+  const h2 = String(Math.floor(parsed.close / 60)).padStart(2, "0");
+  const m2 = String(parsed.close % 60).padStart(2, "0");
+  const close = parsed.close === 1440 ? "00:00" : `${h2}:${m2}`;
+  return `${h1}:${m1} a ${close}`;
+}
+
+export function formatItemScheduleSummary(item, { now = new Date(), timeZone = commerceZone() } = {}) {
+  const horarios = sanitizeHorarios(item?.horarios);
+  if (horarios.length === 0) return "";
+
+  const today = getScheduleToday(horarios, now, timeZone);
+  if (today?.franja) {
+    const hora = formatHorarioDisplay(today.franja.hora);
+    if (hora && hora !== "Cerrado") {
+      return `Hoy: ${hora}`;
+    }
+  }
+
+  const validHorarios = horarios.filter((h) => normalizeText(h.hora) !== "cerrado");
+  const target = validHorarios[0] || horarios[0];
+  if (!target) return "";
+  const hora = formatHorarioDisplay(target.hora);
+  return `${target.dia}: ${hora}`;
+}
+
 export function isMenuItemAvailableNow(item, { requireOnline = false, now = new Date(), timeZone = commerceZone() } = {}) {
   if (item?.on === false) return false;
   if (requireOnline && item?.disponibleEnApp === false) return false;

@@ -3203,6 +3203,9 @@ export default function VistaPedidos({
     <div class="row"><span>Pago</span><span class="price">${esc(pedido.pago?.metodo || "-")}</span></div>
     ${Number(pedido.pago?.montoCon) > 0 ? `<div class="row"><span>Paga con</span><span class="price">${fmtPrice(pedido.pago?.montoCon)}</span></div>` : ""}
     ${Number(pedido.pago?.cambio) > 0 ? `<div class="row"><span>Cambio</span><span class="price">${fmtPrice(pedido.pago?.cambio)}</span></div>` : ""}
+    ${Number(pedido.pago?.descuentoCupon || 0) > 0 ? `<div class="row"><span>Cupón${getPedidoCuponCodigo(pedido) ? ` (${esc(getPedidoCuponCodigo(pedido))})` : ""}</span><span class="price">- ${fmtPrice(pedido.pago.descuentoCupon)}</span></div>` : ""}
+    ${Number(pedido.pago?.recargoMonto || 0) > 0 ? `<div class="row"><span>Recargo ${esc(pedido.pago?.metodo || "pago")}${pedido.pago?.recargoPorcentaje ? ` (${pedido.pago.recargoPorcentaje}%)` : ""}</span><span class="price">+ ${fmtPrice(pedido.pago.recargoMonto)}</span></div>` : ""}
+    ${Number(pedido.pago?.descuentoMonto || 0) > 0 ? `<div class="row"><span>Descuento ${esc(pedido.pago?.metodo || "pago")}${pedido.pago?.descuentoPorcentaje ? ` (${pedido.pago.descuentoPorcentaje}%)` : ""}</span><span class="price">- ${fmtPrice(pedido.pago.descuentoMonto)}</span></div>` : ""}
     <div class="sep"></div>
     <div class="row total"><span>Total</span><span class="price">${fmtPrice(pedido.total)}</span></div>
     ${horaEntrega ? `<div class="sep"></div><div class="row"><span class="strong">Entregado</span><span class="price">${esc(horaEntrega)}</span></div>` : ""}
@@ -4419,6 +4422,18 @@ export default function VistaPedidos({
                 <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}>
                   <span style={{ color: "var(--color-text-secondary)" }}>Descuento cupón{getPedidoCuponCodigo(detalle) ? ` ${getPedidoCuponCodigo(detalle)}` : ""}</span>
                   <span style={{ color: "#16A34A", fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>- {formatPrice(detalle.pago.descuentoCupon)}</span>
+                </div>
+              )}
+              {Number(detalle.pago?.recargoMonto || 0) > 0 && (
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}>
+                  <span style={{ color: "var(--color-text-secondary)" }}>Recargo {detalle.pago?.metodo || "pago"}{detalle.pago?.recargoPorcentaje ? ` (${detalle.pago.recargoPorcentaje}%)` : ""}</span>
+                  <span style={{ color: "var(--color-text-primary)", fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>+ {formatPrice(detalle.pago.recargoMonto)}</span>
+                </div>
+              )}
+              {Number(detalle.pago?.descuentoMonto || 0) > 0 && (
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}>
+                  <span style={{ color: "var(--color-text-secondary)" }}>Descuento {detalle.pago?.metodo || "pago"}{detalle.pago?.descuentoPorcentaje ? ` (${detalle.pago.descuentoPorcentaje}%)` : ""}</span>
+                  <span style={{ color: "#16A34A", fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>- {formatPrice(detalle.pago.descuentoMonto)}</span>
                 </div>
               )}
             </div>
