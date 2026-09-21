@@ -1239,25 +1239,6 @@ export default function VistaCliente({
     if (!trimmed || /^[\.\-_,\s]+$/.test(trimmed)) return "";
     return trimmed;
   };
-  const getCategoryIcon = (categoryName) => {
-    if (!categoryName) return "🍽️";
-    const n = String(categoryName).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-    if (/empanada|tarta|pastel/i.test(n)) return "🥟";
-    if (/pizza|calzone|focaccia/i.test(n)) return "🍕";
-    if (/burger|hamburguesa/i.test(n)) return "🍔";
-    if (/milanesa|suprema|pollo|carne|asado|bife|parrilla|chimi|cerdo|chori|entra/i.test(n)) return "🥩";
-    if (/pasta|fideo|gnoc|noqui|ravi|lasag|canelon|tallarin|spaghetti/i.test(n)) return "🍝";
-    if (/sandwich|lomito|tostad|panini|baguette|chipa/i.test(n)) return "🥪";
-    if (/bebida|gaseosa|refresco|cerveza|vino|trago|agua|jugo/i.test(n)) return "🥤";
-    if (/postre|helado|dulce|torta|flan|pud|churros/i.test(n)) return "🍰";
-    if (/ensalada|saludable|veggie|vegeta|verde/i.test(n)) return "🥗";
-    if (/sushi|roll|wok|arroz|oriental|poke/i.test(n)) return "🍣";
-    if (/taco|burrito|fajita|mexic|quesadilla/i.test(n)) return "🌮";
-    if (/cafe|cafeteria|desayuno|merienda|factura|medialuna/i.test(n)) return "☕";
-    if (/promo|oferta|combo|especial|destacad|favorito/i.test(n)) return "⭐";
-    if (/guarnicion|papa|frita|nugget|snack/i.test(n)) return "🍟";
-    return null;
-  };
   const parseHexColor = (value) => {
     const raw = String(value || "").trim();
     const match = raw.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
@@ -2917,25 +2898,10 @@ export default function VistaCliente({
         </div>
       <div className="public-menu-categories-wrap">
         <div className="public-menu-categories" ref={catsScrollRef} onScroll={(e) => { const el = e.currentTarget; setShowCatsFade(el.scrollLeft + el.clientWidth < el.scrollWidth - 4); }}>
-          <button className={`public-menu-category${!catActiva ? " is-active" : ""}`} data-cat-todo onClick={() => handleCategoryClick(null)} style={{ background: !catActiva ? T.pillActiveBg : checkoutPageSoftBg, color: !catActiva ? menuActiveControlText : checkoutPageText, borderColor: menuAccentBorder }}>
-            <span className="public-menu-category__icon" aria-hidden="true">🍽️</span>
-            <span>Todo</span>
-          </button>
+          <button className={`public-menu-category${!catActiva ? " is-active" : ""}`} data-cat-todo onClick={() => handleCategoryClick(null)} style={{ background: !catActiva ? T.pillActiveBg : checkoutPageSoftBg, color: !catActiva ? menuActiveControlText : checkoutPageText, borderColor: menuAccentBorder }}>Todo</button>
           {cats.map((cat) => {
             const active = catActiva === cat;
-            const icon = getCategoryIcon(cat);
-            return (
-              <button
-                className={`public-menu-category${active ? " is-active" : ""}`}
-                key={cat}
-                data-cat={cat}
-                onClick={() => handleCategoryClick(cat)}
-                style={{ background: active ? T.pillActiveBg : checkoutPageSoftBg, color: active ? menuActiveControlText : checkoutPageText, borderColor: menuAccentBorder }}
-              >
-                {icon && <span className="public-menu-category__icon" aria-hidden="true">{icon}</span>}
-                <span>{cat}</span>
-              </button>
-            );
+            return <button className={`public-menu-category${active ? " is-active" : ""}`} key={cat} data-cat={cat} onClick={() => handleCategoryClick(cat)} style={{ background: active ? T.pillActiveBg : checkoutPageSoftBg, color: active ? menuActiveControlText : checkoutPageText, borderColor: menuAccentBorder }}>{cat}</button>;
           })}
         </div>
         {showCatsFade && <div className="public-menu-categories-fade" style={{ background: `linear-gradient(to right, transparent, ${T.bg})` }} />}
@@ -3016,24 +2982,20 @@ export default function VistaCliente({
     {menuActivos.length > 0 && menuFiltrado.length === 0 && <div style={{ ...checkoutCardBase, padding: "14px 16px", marginBottom: 16, fontSize: 13, color: checkoutTextSec }}>No encontramos productos para esa busqueda.</div>}
     {categoriasVisibles.map((cat) => {
       const esPromo = isPromocat(cat);
-      const catIcon = getCategoryIcon(cat);
       return <section className="public-menu-section" key={cat} id={`cat-section-${normalizeText(cat)}`} data-category={cat}>
       {esPromo
         ? <div className="public-menu-section__heading is-promo" style={{ background: GRADIENTS.firePromo }}>
             <span aria-hidden="true">%</span><div><strong>{cat}</strong><small>Promociones por tiempo limitado</small></div>
           </div>
         : <div className="public-menu-section__heading" style={{ color: checkoutPageTextSec }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              {catIcon && <span style={{ fontSize: 22, lineHeight: 1 }} aria-hidden="true">{catIcon}</span>}
-              <div>
-                <strong>{cat}</strong>
-                <small style={{ color: checkoutPageTextSec }}>
-                  {(() => {
-                    const count = menuFiltrado.filter((item) => item.cat === cat).length;
-                    return `${count} ${count === 1 ? "producto" : "productos"}`;
-                  })()}
-                </small>
-              </div>
+            <div>
+              <strong>{cat}</strong>
+              <small style={{ color: checkoutPageTextSec }}>
+                {(() => {
+                  const count = menuFiltrado.filter((item) => item.cat === cat).length;
+                  return `${count} ${count === 1 ? "producto" : "productos"}`;
+                })()}
+              </small>
             </div>
           </div>
       }
