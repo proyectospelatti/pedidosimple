@@ -3029,9 +3029,10 @@ export default function VistaCliente({
               })()}
               {(() => {
                 const us = itemUnidades;
+                const maxVariants = us.length <= 4 ? 4 : 3;
                 return us.length > 1 ? (
                   <div className="public-menu-product-card__variants">
-                    {us.slice(0, 3).map(u => {
+                    {us.slice(0, maxVariants).map(u => {
                       const tienePromo = Number(u.precioOriginal || 0) > Number(u.precio || 0);
                       return (
                         <span key={u.id} style={{ borderColor: tienePromo ? "#F87171" : menuAccentBorder, background: checkoutSoftBg, color: checkoutTextSec }}>
@@ -3040,7 +3041,7 @@ export default function VistaCliente({
                         </span>
                       );
                     })}
-                    {us.length > 3 && <span style={{ borderColor: menuAccentBorder, background: checkoutSoftBg, color: checkoutTextSec }}>+{us.length - 3} más</span>}
+                    {us.length > maxVariants && <span style={{ borderColor: menuAccentBorder, background: checkoutSoftBg, color: checkoutTextSec }}>+{us.length - maxVariants} más</span>}
                   </div>
                 ) : null;
               })()}

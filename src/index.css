@@ -4146,8 +4146,8 @@ body:has(.public-menu-shell, .public-checkout-shell) #root {
 /* Add button & Stepper */
 .public-menu-product-card__add {
   position: absolute;
-  bottom: -6px;
-  right: 6px;
+  bottom: -5px;
+  right: -2px;
   width: 34px;
   height: 34px;
   display: inline-flex;
@@ -4172,8 +4172,8 @@ body:has(.public-menu-shell, .public-checkout-shell) #root {
 
 .public-menu-product-card__stepper {
   position: absolute;
-  bottom: -6px;
-  right: 4px;
+  bottom: -5px;
+  right: -2px;
   height: 32px;
   display: inline-flex;
   align-items: center;
@@ -4927,32 +4927,16 @@ body:has(.public-menu-shell, .public-checkout-shell) #root {
   }
 
   .public-menu-product-card {
-    min-height: 130px;
-    grid-template-columns: 102px minmax(0, 1fr);
-  }
-
-  .public-menu-product-card__media,
-  .public-menu-product-card__media img {
-    min-height: 130px;
-  }
-
-  .public-menu-product-card__body {
-    padding: 13px 53px 12px 12px;
+    padding: 12px 12px 12px 14px;
+    gap: 12px;
   }
 
   .public-menu-product-card__title {
-    font-size: 14.5px;
+    font-size: 15px;
   }
 
-  .public-menu-product-card__variants span:nth-child(n + 3) {
-    display: none;
-  }
-
-  .public-menu-product-card__add {
-    right: 10px;
-    bottom: 10px;
-    width: 42px;
-    height: 42px;
+  .public-menu-product-card__variants span {
+    display: inline-flex;
   }
 
   .public-menu-product-card__badge {
