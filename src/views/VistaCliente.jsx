@@ -2217,8 +2217,8 @@ export default function VistaCliente({
 
   function renderCheckoutHeader({ title, subtitle, backTo, backText = "Atras", chip, compact = false }) {
     return <header className={`public-checkout-header${compact ? " is-compact" : ""}`}>
-      <div className="public-checkout-header__actions">
-        <button
+      {(backTo || chip) && <div className="public-checkout-header__actions" style={!backTo ? { justifyContent: "flex-end" } : undefined}>
+        {backTo && <button
           type="button"
           onClick={() => setStep(backTo)}
           className="public-checkout-header__back"
@@ -2240,9 +2240,9 @@ export default function VistaCliente({
         >
           <span aria-hidden="true" style={{ fontSize: 15 }}>←</span>
           <span>{backText}</span>
-        </button>
+        </button>}
         {chip}
-      </div>
+      </div>}
       <div className="public-checkout-header__title-block">
         <h1 style={{ color: checkoutPageText }}>{title}</h1>
         {subtitle && <p style={{ color: checkoutPageTextSec }}>{subtitle}</p>}
@@ -3713,14 +3713,12 @@ export default function VistaCliente({
       </div>}
   </div>;
 
-  if (step === "carrito") return <div className="public-checkout-shell" style={{ ...checkoutShellStyle, padding: `12px ${checkoutPagePaddingX} 116px` }}>
+  if (step === "carrito") return <div className="public-checkout-shell" style={{ ...checkoutShellStyle, padding: `12px ${checkoutPagePaddingX} 136px` }}>
     {renderPersonalizandoModal()}
     {renderStepBar(true)}
     {renderCheckoutHeader({
       title: "Revisa tu pedido",
       subtitle: "Ajusta cantidades o elimina productos antes de continuar.",
-      backTo: "menu",
-      backText: "Seguir eligiendo",
       icon: "cart",
       compact: true,
       chip: <Chip c="gray">{totalItems} {totalItems === 1 ? "item" : "items"}</Chip>
@@ -3861,11 +3859,20 @@ export default function VistaCliente({
           <span className="public-checkout-footer__total-label">Subtotal</span>
           <span className="public-checkout-footer__total-amount">$ {Math.max(0, subtotal - descuentoCupon).toLocaleString("es-AR")}</span>
         </div>
-        {renderCheckoutPrimaryButton({
-          disabled: carrito.length === 0 || mitadSinCompletar,
-          onClick: () => setStep("datos"),
-          children: "Continuar con mis datos →"
-        })}
+        <div className="public-checkout-footer__cta-group">
+          {renderCheckoutPrimaryButton({
+            disabled: carrito.length === 0 || mitadSinCompletar,
+            onClick: () => setStep("datos"),
+            children: "Continuar con mis datos →"
+          })}
+          <button
+            type="button"
+            onClick={() => setStep("menu")}
+            className="public-checkout-footer__secondary-action"
+          >
+            ← Seguir eligiendo
+          </button>
+        </div>
       </div>
     </div>
   </div>;

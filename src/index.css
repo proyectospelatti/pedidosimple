@@ -2538,6 +2538,38 @@ textarea {
   color: var(--checkout-page-text, #0f172a);
 }
 
+.public-checkout-footer__cta-group {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  width: 100%;
+}
+
+.public-checkout-footer__secondary-action {
+  background: none;
+  border: none;
+  padding: 4px 8px;
+  font-size: 13px;
+  font-weight: 750;
+  color: var(--checkout-page-muted, #64748b);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  border-radius: 8px;
+  transition: color 140ms ease, background-color 140ms ease;
+  line-height: 1.2;
+}
+
+.public-checkout-footer__secondary-action:hover {
+  color: var(--checkout-page-text, #0f172a);
+  background-color: var(--checkout-soft, rgba(0, 0, 0, 0.04));
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .public-checkout-primary {
   min-height: 52px !important;
   border-radius: 16px !important;
@@ -3459,6 +3491,11 @@ textarea {
     min-height: 48px !important;
     padding-inline: 10px !important;
     font-size: 13px !important;
+  }
+
+  .public-checkout-footer__secondary-action {
+    font-size: 12px !important;
+    padding: 2px 6px !important;
   }
 
   .public-checkout-form {
