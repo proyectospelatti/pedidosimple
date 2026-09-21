@@ -1205,9 +1205,10 @@ export default function VistaCliente({
     .map((e) => String(e?.tipo || "").trim())
     .filter(Boolean);
   const hasContactoCliente = Boolean(comercio.contacto?.instagram || comercio.contacto?.telefono || comercio.contacto?.direccion || comercio.contacto?.horarios?.length > 0 || envioTiposActivos.length > 0);
-  const heroBackground = bannerUrl && showBanner && bannerEstilo !== "sin_banner"
-    ? `linear-gradient(180deg, rgba(0,0,0,0.06) 0%, rgba(0,0,0,0.32) 100%), url(${bannerUrl})`
-    : `linear-gradient(135deg, ${accentColor || (isDark ? "#1E293B" : "#111827")}, ${isDark ? "#0F172A" : "#374151"})`;
+  const hasBannerPhoto = Boolean(bannerUrl && showBanner && bannerEstilo !== "sin_banner");
+  const heroBackground = hasBannerPhoto
+    ? `linear-gradient(180deg, rgba(0,0,0,0.06) 0%, rgba(0,0,0,0.36) 100%), url(${bannerUrl})`
+    : `radial-gradient(ellipse 95% 85% at 90% 10%, ${accentColor ? `${accentColor}D0` : "rgba(234, 88, 12, 0.45)"} 0%, ${accentColor ? `${accentColor}28` : "transparent"} 65%, transparent 100%), radial-gradient(ellipse 70% 60% at 10% 90%, rgba(255, 180, 0, 0.16) 0%, transparent 60%), linear-gradient(140deg, ${isDark ? "#181e29" : "#111827"} 0%, ${isDark ? "#0d1117" : "#1f2937"} 100%)`;
   const heroMinHeight = bannerEstilo === "compacto" ? 140 : 172;
   const productImageFallbackBg = accentColor
     ? `linear-gradient(135deg, ${accentColor}18, ${accentColor}33)`
@@ -1237,6 +1238,25 @@ export default function VistaCliente({
     const trimmed = String(desc).trim();
     if (!trimmed || /^[\.\-_,\s]+$/.test(trimmed)) return "";
     return trimmed;
+  };
+  const getCategoryIcon = (categoryName) => {
+    if (!categoryName) return "🍽️";
+    const n = String(categoryName).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    if (/empanada|tarta|pastel/i.test(n)) return "🥟";
+    if (/pizza|calzone|focaccia/i.test(n)) return "🍕";
+    if (/burger|hamburguesa/i.test(n)) return "🍔";
+    if (/milanesa|suprema|pollo|carne|asado|bife|parrilla|chimi|cerdo|chori|entra/i.test(n)) return "🥩";
+    if (/pasta|fideo|gnoc|noqui|ravi|lasag|canelon|tallarin|spaghetti/i.test(n)) return "🍝";
+    if (/sandwich|lomito|tostad|panini|baguette|chipa/i.test(n)) return "🥪";
+    if (/bebida|gaseosa|refresco|cerveza|vino|trago|agua|jugo/i.test(n)) return "🥤";
+    if (/postre|helado|dulce|torta|flan|pud|churros/i.test(n)) return "🍰";
+    if (/ensalada|saludable|veggie|vegeta|verde/i.test(n)) return "🥗";
+    if (/sushi|roll|wok|arroz|oriental|poke/i.test(n)) return "🍣";
+    if (/taco|burrito|fajita|mexic|quesadilla/i.test(n)) return "🌮";
+    if (/cafe|cafeteria|desayuno|merienda|factura|medialuna/i.test(n)) return "☕";
+    if (/promo|oferta|combo|especial|destacad|favorito/i.test(n)) return "⭐";
+    if (/guarnicion|papa|frita|nugget|snack/i.test(n)) return "🍟";
+    return null;
   };
   const parseHexColor = (value) => {
     const raw = String(value || "").trim();
@@ -2756,7 +2776,7 @@ export default function VistaCliente({
       </aside>
     )}
     <header className="public-menu-hero">
-      <div className="public-menu-hero__banner" style={{ background: heroBackground, backgroundSize: "cover", backgroundPosition: "center", "--menu-hero-height": `${heroMinHeight}px` }}>
+      <div className={`public-menu-hero__banner${!hasBannerPhoto ? " has-no-photo" : ""}`} style={{ background: heroBackground, backgroundSize: "cover", backgroundPosition: "center", "--menu-hero-height": `${heroMinHeight}px` }}>
         {bannerUrl && showBanner && bannerEstilo !== "sin_banner" && <img src={bannerUrl} alt="" onError={() => setShowBanner(false)} style={{ position: "absolute", width: 1, height: 1, opacity: 0, pointerEvents: "none" }} />}
         <div className="public-menu-hero__overlay" />
         <div className="public-menu-hero__top" style={{ justifyContent: hideBack ? "flex-end" : "space-between" }}>
@@ -2897,10 +2917,25 @@ export default function VistaCliente({
         </div>
       <div className="public-menu-categories-wrap">
         <div className="public-menu-categories" ref={catsScrollRef} onScroll={(e) => { const el = e.currentTarget; setShowCatsFade(el.scrollLeft + el.clientWidth < el.scrollWidth - 4); }}>
-          <button className={`public-menu-category${!catActiva ? " is-active" : ""}`} data-cat-todo onClick={() => handleCategoryClick(null)} style={{ background: !catActiva ? T.pillActiveBg : checkoutPageSoftBg, color: !catActiva ? menuActiveControlText : checkoutPageText, borderColor: menuAccentBorder }}>Todo</button>
+          <button className={`public-menu-category${!catActiva ? " is-active" : ""}`} data-cat-todo onClick={() => handleCategoryClick(null)} style={{ background: !catActiva ? T.pillActiveBg : checkoutPageSoftBg, color: !catActiva ? menuActiveControlText : checkoutPageText, borderColor: menuAccentBorder }}>
+            <span className="public-menu-category__icon" aria-hidden="true">🍽️</span>
+            <span>Todo</span>
+          </button>
           {cats.map((cat) => {
             const active = catActiva === cat;
-            return <button className={`public-menu-category${active ? " is-active" : ""}`} key={cat} data-cat={cat} onClick={() => handleCategoryClick(cat)} style={{ background: active ? T.pillActiveBg : checkoutPageSoftBg, color: active ? menuActiveControlText : checkoutPageText, borderColor: menuAccentBorder }}>{cat}</button>;
+            const icon = getCategoryIcon(cat);
+            return (
+              <button
+                className={`public-menu-category${active ? " is-active" : ""}`}
+                key={cat}
+                data-cat={cat}
+                onClick={() => handleCategoryClick(cat)}
+                style={{ background: active ? T.pillActiveBg : checkoutPageSoftBg, color: active ? menuActiveControlText : checkoutPageText, borderColor: menuAccentBorder }}
+              >
+                {icon && <span className="public-menu-category__icon" aria-hidden="true">{icon}</span>}
+                <span>{cat}</span>
+              </button>
+            );
           })}
         </div>
         {showCatsFade && <div className="public-menu-categories-fade" style={{ background: `linear-gradient(to right, transparent, ${T.bg})` }} />}
@@ -2979,20 +3014,26 @@ export default function VistaCliente({
       </div>
     </section>}
     {menuActivos.length > 0 && menuFiltrado.length === 0 && <div style={{ ...checkoutCardBase, padding: "14px 16px", marginBottom: 16, fontSize: 13, color: checkoutTextSec }}>No encontramos productos para esa busqueda.</div>}
-    {categoriasVisibles.map((cat) => { const esPromo = isPromocat(cat); return <section className="public-menu-section" key={cat} id={`cat-section-${normalizeText(cat)}`} data-category={cat}>
+    {categoriasVisibles.map((cat) => {
+      const esPromo = isPromocat(cat);
+      const catIcon = getCategoryIcon(cat);
+      return <section className="public-menu-section" key={cat} id={`cat-section-${normalizeText(cat)}`} data-category={cat}>
       {esPromo
         ? <div className="public-menu-section__heading is-promo" style={{ background: GRADIENTS.firePromo }}>
             <span aria-hidden="true">%</span><div><strong>{cat}</strong><small>Promociones por tiempo limitado</small></div>
           </div>
         : <div className="public-menu-section__heading" style={{ color: checkoutPageTextSec }}>
-            <div>
-              <strong>{cat}</strong>
-              <small style={{ color: checkoutPageTextSec }}>
-                {(() => {
-                  const count = menuFiltrado.filter((item) => item.cat === cat).length;
-                  return `${count} ${count === 1 ? "producto" : "productos"}`;
-                })()}
-              </small>
+            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              {catIcon && <span style={{ fontSize: 22, lineHeight: 1 }} aria-hidden="true">{catIcon}</span>}
+              <div>
+                <strong>{cat}</strong>
+                <small style={{ color: checkoutPageTextSec }}>
+                  {(() => {
+                    const count = menuFiltrado.filter((item) => item.cat === cat).length;
+                    return `${count} ${count === 1 ? "producto" : "productos"}`;
+                  })()}
+                </small>
+              </div>
             </div>
           </div>
       }
