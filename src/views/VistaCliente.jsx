@@ -3585,7 +3585,6 @@ export default function VistaCliente({
       compact
     />
     <section className="public-checkout-form" style={{ ...checkoutCardBase, background: T.bgCard }}>
-      <div className="public-checkout-form__intro"><strong style={{ color: checkoutText }}>Datos de contacto</strong><small style={{ color: checkoutTextSec }}>Los usaremos para identificarte y coordinar la entrega.</small></div>
       <label className="public-checkout-form__field">
         <span className="public-checkout-form__label" style={{ color: checkoutTextSec }}><span style={{ fontWeight: 750, color: checkoutText }}>Nombre completo</span><span className="public-checkout-form__req-badge">Requerido</span></span>
         <span className={`public-checkout-form__control${clienteForm.nombre.trim() ? " is-valid" : ""}`} style={{ background: checkoutInputBg, borderColor: menuAccentBorder }}>
