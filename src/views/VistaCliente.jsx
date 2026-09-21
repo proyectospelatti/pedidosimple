@@ -534,6 +534,18 @@ export default function VistaCliente({
     }
   }, [personalizando?.id]);
 
+  useEffect(() => {
+    if (!personalizando) return;
+    const prevOverflow = document.body.style.overflow;
+    const prevOverscroll = document.body.style.overscrollBehavior;
+    document.body.style.overflow = "hidden";
+    document.body.style.overscrollBehavior = "none";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.body.style.overscrollBehavior = prevOverscroll;
+    };
+  }, [Boolean(personalizando)]);
+
   const handleCategoryClick = (cat) => {
     if (manualScrollTimerRef.current) clearTimeout(manualScrollTimerRef.current);
     isManualScrollRef.current = true;
@@ -2486,43 +2498,72 @@ export default function VistaCliente({
                   const pct = tienePromo ? Math.round((1 - (pAct / pOrig)) * 100) : 0;
                   return <button
                     key={u.id}
+                    type="button"
                     onClick={() => setUnidadTemp(u)}
                     style={{
-                      border: activo ? `1.5px solid ${T.btnBg}` : checkoutPanelBorder,
+                      border: activo ? `2px solid ${T.btnBg}` : `1.5px solid ${menuAccentBorder || "rgba(203, 213, 225, 0.7)"}`,
                       borderRadius: 14,
-                      background: activo ? checkoutSelectedBg : checkoutSoftBg,
+                      background: activo ? checkoutSelectedBg : T.bgCard,
                       color: checkoutText,
                       cursor: "pointer",
+                      padding: "12px 14px",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 12,
+                      minHeight: 52,
+                      boxShadow: activo ? "0 2px 10px rgba(0,0,0,0.04)" : "none",
+                      transition: "all 140ms ease",
                     }}
                     className={`public-menu-product-dialog__option${activo ? " is-active" : ""}`}
                   >
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                      <span>{u.nombre}</span>
+                    <div style={{ display: "flex", alignItems: "center", gap: 11, minWidth: 0 }}>
+                      <span
+                        style={{
+                          width: 20,
+                          height: 20,
+                          borderRadius: 999,
+                          border: activo ? `2px solid ${T.btnBg}` : `2px solid ${menuAccentBorder || "#CBD5E1"}`,
+                          background: activo ? T.btnBg : "transparent",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          flexShrink: 0,
+                          transition: "all 140ms ease",
+                        }}
+                      >
+                        {activo && (
+                          <span style={{ width: 7, height: 7, borderRadius: 999, background: checkoutButtonText || "#fff" }} />
+                        )}
+                      </span>
+                      <span style={{ fontSize: 15, fontWeight: activo ? 800 : 650, color: checkoutText }}>
+                        {u.nombre}
+                      </span>
                       {tienePromo && pct > 0 && (
                         <span
                           style={{
-                            fontSize: 10,
+                            fontSize: 10.5,
                             fontWeight: 800,
                             background: "#DC2626",
                             color: "#FFF",
-                            padding: "1px 5px",
-                            borderRadius: 4,
+                            padding: "2px 6px",
+                            borderRadius: 6,
                           }}
                         >
                           {pct}% OFF
                         </span>
                       )}
-                    </span>
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: 6, justifyContent: "flex-end" }}>
+                    </div>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
                       {tienePromo && (
-                        <del style={{ fontSize: 11.5, opacity: 0.65, color: checkoutTextSec }}>
+                        <del style={{ fontSize: 12, opacity: 0.65, color: checkoutTextSec }}>
                           {formatPrice(pOrig)}
                         </del>
                       )}
-                      <strong style={{ color: tienePromo ? (activo ? undefined : STATUS.error.urgent) : undefined }}>
+                      <strong style={{ fontSize: 15, fontWeight: 800, color: activo ? (checkoutControlColor || T.btnBg) : checkoutText }}>
                         {formatPrice(pAct)}
                       </strong>
-                    </span>
+                    </div>
                   </button>;
                 })}
               </div>
@@ -2892,7 +2933,7 @@ export default function VistaCliente({
                   </div>
                 )}
                 <div className="pm-wizard-footer-row">
-                  {!isFirstStep ? (
+                  {!isFirstStep && (
                     <button
                       type="button"
                       className="pm-wizard-nav-btn pm-wizard-nav-btn--prev"
@@ -2902,19 +2943,18 @@ export default function VistaCliente({
                           dialogContentRef.current.scrollTop = 0;
                         }
                       }}
-                      style={{ border: checkoutPanelBorder, color: checkoutText, background: checkoutSoftBg }}
+                      style={{
+                        border: `1.5px solid ${menuAccentBorder || "rgba(203, 213, 225, 0.7)"}`,
+                        color: checkoutText,
+                        background: T.bgCard,
+                        borderRadius: 14,
+                        height: 48,
+                        padding: "0 18px",
+                        fontSize: 14,
+                        fontWeight: 700,
+                      }}
                     >
                       ← Volver
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className="pm-wizard-nav-btn pm-wizard-nav-btn--prev"
-                      onClick={() => setPersonalizando(null)}
-                      style={{ border: checkoutPanelBorder, color: checkoutText, background: checkoutSoftBg }}
-                      title="Volver al menú"
-                    >
-                      ← Menú
                     </button>
                   )}
                   {!isLastStep ? (
@@ -2929,20 +2969,26 @@ export default function VistaCliente({
                         }
                       }}
                       style={{
+                        flex: 1,
+                        height: 48,
+                        borderRadius: 14,
+                        fontSize: 15,
+                        fontWeight: 800,
                         background: currentStepMinFaltante > 0 ? checkoutSoftBg : T.btnBg,
                         color: currentStepMinFaltante > 0 ? checkoutTextSec : checkoutButtonText,
                         cursor: currentStepMinFaltante > 0 ? "not-allowed" : "pointer",
                         opacity: currentStepMinFaltante > 0 ? 0.6 : 1,
+                        boxShadow: currentStepMinFaltante > 0 ? "none" : "0 3px 12px rgba(0,0,0,0.12)",
                       }}
                     >
                       Siguiente etapa →
                     </button>
                   ) : (
                     <div style={{ display: "flex", gap: 10, alignItems: "center", flex: 1 }}>
-                      <div className="public-menu-product-dialog__quantity" style={{ border: checkoutPanelBorder, background: checkoutSoftBg }}>
-                        <button onClick={() => setQtyTemp((q) => Math.max(1, q - 1))} style={{ width: 38, height: 44, background: "transparent", border: "none", cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center", color: checkoutText }}>-</button>
+                      <div className="public-menu-product-dialog__quantity" style={{ border: checkoutPanelBorder, background: checkoutSoftBg, borderRadius: 14, height: 48 }}>
+                        <button onClick={() => setQtyTemp((q) => Math.max(1, q - 1))} style={{ width: 40, height: 48, background: "transparent", border: "none", cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center", color: checkoutText }}>-</button>
                         <span style={{ minWidth: 32, textAlign: "center", fontWeight: 800, fontSize: 15, color: checkoutText }}>{qtyTemp}</span>
-                        <button onClick={() => setQtyTemp((q) => q + 1)} style={{ width: 38, height: 44, background: "transparent", border: "none", cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center", color: checkoutText }}>+</button>
+                        <button onClick={() => setQtyTemp((q) => q + 1)} style={{ width: 40, height: 48, background: "transparent", border: "none", cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center", color: checkoutText }}>+</button>
                       </div>
                       <div style={{ flex: 1 }}>
                         <CheckoutPrimaryButton surface="card" disabled={Boolean(grupoInvalido)} onClick={() => agregarAlCarrito(personalizando, ingrTemp)}>
