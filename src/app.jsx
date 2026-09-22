@@ -855,7 +855,7 @@ function normalizeComercioContacto(contacto) {
     moneda: String(base.moneda || "").trim(),
     instagram: String(base.instagram || ""),
     telefono: String(base.telefono || ""),
-    direccion: String(base.direccion || "").trim(),
+    direccion: String(base.direccion || ""),
     banner: String(base.banner || ""),
     logoUrl: String(base.logoUrl || "").trim(),
     logoForma: String(base.logoForma || "").trim().toLowerCase() === "cuadrado" ? "cuadrado" : "circular",
@@ -913,7 +913,13 @@ function normalizeComercioModel(comercio) {
     mesasHabilitadas: comercio?.mesasHabilitadas !== false && comercio?.contacto?.mesasHabilitadas !== false,
     mitadItemRequerido: Boolean(comercio?.mitadItemRequerido),
     forzarCierre: Boolean(comercio?.forzarCierre),
-    cierreTemporalNota: String(comercio?.cierreTemporalNota || comercio?.notaCierreTemporal || comercio?.contacto?.cierreTemporalNota || "").trim(),
+    cierreTemporalNota: String(
+      comercio?.cierreTemporalNota != null
+        ? comercio.cierreTemporalNota
+        : (comercio?.notaCierreTemporal != null
+          ? comercio.notaCierreTemporal
+          : (comercio?.contacto?.cierreTemporalNota || ""))
+    ),
     forzarApertura: Boolean(comercio?.forzarApertura),
     forzarAperturaModo,
     forzarAperturaSoloRetiro: forzarAperturaModo === "solo_retiro",
@@ -13641,7 +13647,14 @@ export default function App() {
               maxLength={180}
               onChange={(e) => {
                 if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
-                upd(cid, c => ({ ...c, cierreTemporalNota: e.target.value.slice(0, 180) }));
+                upd(cid, c => ({
+                  ...c,
+                  cierreTemporalNota: e.target.value.slice(0, 180),
+                  contacto: {
+                    ...c?.contacto,
+                    cierreTemporalNota: e.target.value.slice(0, 180),
+                  },
+                }));
               }}
               placeholder="Ej: Cerrado por mantenimiento. Volvemos a las 20 hs."
               style={{ width: "100%", boxSizing: "border-box", minHeight: 76, resize: "vertical", opacity: menuEditMode ? 1 : 0.7 }}
