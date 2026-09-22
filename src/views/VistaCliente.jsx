@@ -994,6 +994,7 @@ export default function VistaCliente({
       setSaludoExiting(false);
     }, 350);
   };
+  const [modalNoticeDismissed, setModalNoticeDismissed] = useState(false);
   const [comentarioPedido, setComentarioPedido] = useState("");
   const [pedidoConfirmadoId, setPedidoConfirmadoId] = useState(() => pedidoConfirmadoFromUrl || null);
   const [pedidoConfirmado, setPedidoConfirmado] = useState(null);
@@ -1525,6 +1526,41 @@ export default function VistaCliente({
     .map((e) => String(e?.tipo || "").trim())
     .filter(Boolean);
   const hasContactoCliente = Boolean(comercio.contacto?.instagram || comercio.contacto?.telefono || comercio.contacto?.direccion || comercio.contacto?.horarios?.length > 0 || envioTiposActivos.length > 0);
+
+  const prevCerradoRef = useRef(cerrado);
+  useEffect(() => {
+    if (cerrado && !prevCerradoRef.current) {
+      setModalNoticeDismissed(false);
+    }
+    prevCerradoRef.current = cerrado;
+  }, [cerrado]);
+
+  const prevNotaRef = useRef(cierreTemporalNota);
+  useEffect(() => {
+    if (cierreTemporalNota && cierreTemporalNota !== prevNotaRef.current) {
+      setModalNoticeDismissed(false);
+    }
+    prevNotaRef.current = cierreTemporalNota;
+  }, [cierreTemporalNota]);
+
+  const hasNoticeModal = (cerrado || Boolean(comercio?.avisoDemora)) && !pedidoConfirmadoFromUrl;
+  const showNoticeModal = hasNoticeModal && !modalNoticeDismissed && step === "menu";
+
+  useEffect(() => {
+    if (!showNoticeModal || typeof window === "undefined") return;
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape") {
+        setModalNoticeDismissed(true);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [showNoticeModal]);
+
+  const whatsappContactoNumero = String(comercio?.contacto?.pedidosWhatsapp || comercio?.contacto?.telefono || "").replace(/\D/g, "");
+  const whatsappContactoUrl = whatsappContactoNumero
+    ? `https://wa.me/${whatsappContactoNumero}?text=${encodeURIComponent(`Hola ${comercio?.nombre || ""}, quería consultar sobre su atención y pedidos.`)}`
+    : "";
   const hasBannerPhoto = Boolean(bannerUrl && showBanner && bannerEstilo !== "sin_banner");
   const heroBackground = hasBannerPhoto
     ? `linear-gradient(180deg, rgba(0,0,0,0.06) 0%, rgba(0,0,0,0.36) 100%), url(${bannerUrl})`
@@ -2524,7 +2560,172 @@ export default function VistaCliente({
       {confirmed && whatsappUrl && <a className="public-transfer-card__whatsapp" href={whatsappUrl} target="_blank" rel="noreferrer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 11.5a8.5 8.5 0 10-15.5 4.8L4 21l4.9-1.3A8.5 8.5 0 1020 11.5Z" stroke="currentColor" strokeWidth="1.8"/><path d="M8.5 8.5c.7 3.5 3.5 6.3 7 7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg><span>Enviar comprobante por WhatsApp</span></a>}
     </section>;
   }
-  const TransferDetailsCard = (props) => renderTransferDetailsCard(props);
+  function renderNoticeModal() {
+    if (!showNoticeModal) return null;
+
+    const isClosed = cerrado;
+    const isForzar = Boolean(forzarCierre);
+    const hasDelayNotice = !isClosed && Boolean(comercio?.avisoDemora);
+
+    const badgeText = isForzar
+      ? "Cierre temporal"
+      : isClosed
+        ? "Fuera de horario"
+        : "Aviso importante";
+
+    const badgeType = isClosed ? "danger" : "warning";
+
+    const title = isForzar
+      ? "Estamos cerrados temporalmente"
+      : isClosed
+        ? "Local cerrado en este momento"
+        : "Aviso de demora en pedidos";
+
+    const subtitle = isClosed
+      ? "En este momento no estamos tomando nuevos pedidos."
+      : "Tu pedido puede demorar un poco más de lo habitual.";
+
+    const customNote = isClosed ? cierreTemporalNota : "";
+
+    return (
+      <div
+        className="public-menu-notice-overlay"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="public-menu-notice-title"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) {
+            setModalNoticeDismissed(true);
+          }
+        }}
+      >
+        <div
+          className={`public-menu-notice-dialog${isDark ? " is-dark" : ""}`}
+          style={{
+            fontFamily: fuente.family,
+          }}
+        >
+          <button
+            type="button"
+            className="public-menu-notice-close-btn"
+            aria-label="Cerrar aviso"
+            onClick={() => setModalNoticeDismissed(true)}
+          >
+            ✕
+          </button>
+
+          <div className="public-menu-notice-icon-wrap">
+            <div className={`public-menu-notice-icon-pulse public-menu-notice-icon-pulse--${badgeType}`} />
+            <div className={`public-menu-notice-icon-circle public-menu-notice-icon-circle--${badgeType}`}>
+              {isClosed ? (
+                <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="10" />
+                  <polyline points="12 6 12 12 16 14" />
+                </svg>
+              ) : (
+                <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                  <line x1="12" y1="9" x2="12" y2="13" />
+                  <line x1="12" y1="17" x2="12.01" y2="17" />
+                </svg>
+              )}
+            </div>
+          </div>
+
+          <div className={`public-menu-notice-badge public-menu-notice-badge--${badgeType}`}>
+            <span className="public-menu-notice-badge__dot" />
+            <span>{badgeText}</span>
+          </div>
+
+          <h2 id="public-menu-notice-title" className="public-menu-notice-title">
+            {title}
+          </h2>
+
+          <p className="public-menu-notice-subtitle">
+            {subtitle}
+          </p>
+
+          {isClosed && (
+            customNote ? (
+              <div className="public-menu-notice-quote">
+                <div className="public-menu-notice-quote__header">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                  </svg>
+                  <span>Mensaje del local</span>
+                </div>
+                <div className="public-menu-notice-quote__body">
+                  “{customNote}”
+                </div>
+              </div>
+            ) : (
+              <div className="public-menu-notice-quote" style={{ borderLeftColor: "#94a3b8" }}>
+                <div className="public-menu-notice-quote__body" style={{ color: "inherit", opacity: 0.85, fontSize: 13.5 }}>
+                  Volvemos a abrir muy pronto para prepararte lo mejor. ¡Te esperamos!
+                </div>
+              </div>
+            )
+          )}
+
+          {hasDelayNotice && (
+            <div className="public-menu-notice-quote public-menu-notice-quote--warning">
+              <div className="public-menu-notice-quote__header">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="10" />
+                  <line x1="12" y1="8" x2="12" y2="12" />
+                  <line x1="12" y1="16" x2="12.01" y2="16" />
+                </svg>
+                <span>Atención sobre envíos</span>
+              </div>
+              <div className="public-menu-notice-quote__body">
+                Los pedidos pueden presentar demoras debido a las condiciones climáticas o alta demanda. Agradecemos su comprensión.
+              </div>
+            </div>
+          )}
+
+          {isClosed && horarioHoyLabel && (
+            <div className="public-menu-notice-schedule">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10" />
+                <polyline points="12 6 12 12 16 14" />
+              </svg>
+              <span>Horario de hoy: <strong>{horarioHoyLabel}</strong></span>
+            </div>
+          )}
+
+          {whatsappContactoUrl && (
+            <a
+              href={whatsappContactoUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="public-menu-notice-whatsapp-btn"
+            >
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.582 2.128 2.182-.573c.978.58 1.911.928 3.145.929 3.178 0 5.767-2.587 5.768-5.766.001-3.187-2.575-5.77-5.764-5.771zm3.392 8.244c-.144.405-.837.774-1.17.824-.312.045-.694.062-2.124-.531-1.83-.759-3.003-2.616-3.094-2.738-.093-.122-.74-1.026-.74-1.956 0-.931.488-1.388.662-1.579.174-.191.38-.239.506-.239.127 0 .253.002.363.008.117.006.273-.044.427.327.159.384.542 1.32.59 1.417.047.098.078.213.016.335-.062.121-.093.197-.186.306-.093.109-.196.244-.28.328-.093.093-.19.195-.082.38.109.186.483.797 1.037 1.291.713.636 1.314.834 1.5.927.186.093.295.078.404-.047.11-.125.467-.544.591-.73.125-.187.25-.156.421-.094.171.062 1.087.512 1.273.606.186.093.31.14.356.218.047.078.047.452-.097.857z" />
+              </svg>
+              <span>¿Tenés dudas? Escribinos por WhatsApp</span>
+            </a>
+          )}
+
+          <button
+            type="button"
+            className="public-menu-notice-primary-btn"
+            onClick={() => setModalNoticeDismissed(true)}
+            style={{
+              background: T.btnBg,
+              color: checkoutButtonText,
+            }}
+          >
+            <span>{isClosed ? "Ver menú de todas formas" : "Entendido, ver menú"}</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <line x1="5" y1="12" x2="19" y2="12" />
+              <polyline points="12 5 19 12 12 19" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   function renderPersonalizandoModal() {
     if (!personalizando) return null;
@@ -3188,6 +3389,7 @@ export default function VistaCliente({
 
   if (step === "menu") return <div className="public-menu-shell" style={{ "--menu-bg": T.bg, "--menu-card": T.bgCard, "--menu-text": checkoutText, "--menu-page-text": checkoutPageText, "--menu-muted": checkoutTextSec, "--menu-page-muted": checkoutPageTextSec, "--menu-accent": T.btnBg, "--menu-accent-text": checkoutButtonText, "--menu-border": menuAccentBorder, "--menu-soft": checkoutSoftBg, background: T.bg, color: checkoutText, fontFamily: fuente.family }}>
     {renderPersonalizandoModal()}
+    {renderNoticeModal()}
     {saludoCliente && (
       <aside
         className={`pm-welcome-toast${saludoExiting ? " is-exiting" : ""}`}
@@ -3262,20 +3464,55 @@ export default function VistaCliente({
         <div style={{ fontSize: 13, color: "#1E40AF", marginTop: 3, lineHeight: 1.5 }}>{limitarDeliveryPorApertura ? "En este horario solo podés pedir para retirar en el local." : limitarRetiroPorApertura ? "En este horario solo está disponible el servicio de delivery." : "Por el momento no contamos con servicio de delivery. Podés pasar a retirar tu pedido por el local."}</div>
       </div>
     </div>}
-    {comercio.avisoDemora && <div style={{ marginBottom: 14, borderRadius: 14, border: "1px solid #E8C87A", background: "#FFFBEA", padding: "14px 18px", display: "flex", alignItems: "flex-start", gap: 12 }}>
-      <span style={{ fontSize: 20, flexShrink: 0, lineHeight: 1 }}>⚠️</span>
-      <div>
-        <div style={{ fontSize: 14, fontWeight: 600, color: "#7A520D" }}>Aviso importante</div>
-        <div style={{ fontSize: 13, color: "#8A6010", marginTop: 3, lineHeight: 1.5 }}>Los pedidos pueden presentar demoras debido a las condiciones climáticas. Agradecemos su comprensión y paciencia.</div>
+    {cerrado ? (
+      <div
+        className="public-menu-notice-banner public-menu-notice-banner--danger"
+        onClick={() => setModalNoticeDismissed(false)}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setModalNoticeDismissed(false); } }}
+        aria-label="Ver aviso de cierre completo"
+      >
+        <div className="public-menu-notice-banner__left">
+          <span className="public-menu-notice-banner__icon" aria-hidden="true">
+            {forzarCierre ? "⏳" : "🌙"}
+          </span>
+          <div>
+            <div className="public-menu-notice-banner__title">
+              {forzarCierre ? "Estamos cerrados temporalmente" : "Local cerrado en este momento"}
+            </div>
+            <div className="public-menu-notice-banner__desc">
+              {forzarCierre
+                ? (cierreTemporalNota || "Volvemos pronto. ¡Gracias por tu paciencia!")
+                : (horarioHoyLabel ? `Horario de pedidos hoy: ${horarioHoyLabel}` : "Sin horario de pedidos para hoy")}
+            </div>
+          </div>
+        </div>
+        <span className="public-menu-notice-banner__action">
+          Ver aviso →
+        </span>
       </div>
-    </div>}
-    {forzarCierre && cierreTemporalNota && <div style={{ marginBottom: 14, borderRadius: 14, border: "1px solid #FECACA", background: "#FEF2F2", padding: "14px 18px", display: "flex", alignItems: "flex-start", gap: 12 }}>
-      <span style={{ fontSize: 20, flexShrink: 0, lineHeight: 1 }}>⏳</span>
-      <div>
-        <div style={{ fontSize: 14, fontWeight: 700, color: "#991B1B" }}>Estamos cerrados temporalmente</div>
-        <div style={{ fontSize: 13, color: "#B42318", marginTop: 3, lineHeight: 1.5 }}>{cierreTemporalNota}</div>
+    ) : comercio.avisoDemora ? (
+      <div
+        className="public-menu-notice-banner public-menu-notice-banner--warning"
+        onClick={() => setModalNoticeDismissed(false)}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setModalNoticeDismissed(false); } }}
+        aria-label="Ver aviso de demora completo"
+      >
+        <div className="public-menu-notice-banner__left">
+          <span className="public-menu-notice-banner__icon" aria-hidden="true">⚠️</span>
+          <div>
+            <div className="public-menu-notice-banner__title">Aviso importante de demoras</div>
+            <div className="public-menu-notice-banner__desc">Los pedidos pueden presentar demoras por condiciones climáticas o alta demanda.</div>
+          </div>
+        </div>
+        <span className="public-menu-notice-banner__action">
+          Ver aviso →
+        </span>
       </div>
-    </div>}
+    ) : null}
     {hasContactoCliente && (
       <div id="contacto-cliente-seccion">
         <ContactoClientePanel contacto={comercio.contacto} abierto={comercioAbierto} envios={envioTiposActivos} theme={{ bgCard: T.bgCard, softBg: T.bg, text: checkoutText, textSec: checkoutTextSec, border: T.border }} />
@@ -3693,7 +3930,7 @@ export default function VistaCliente({
         PedidoSimple
       </a>
     </div>
-    {cerrado && totalItems === 0 ? <div className={(isDark || hasCustom) ? undefined : "glass-panel"} style={{ position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 50, borderTop: `1px solid ${STATUS.error.border}`, background: (isDark || hasCustom) ? T.bg : undefined }}><div style={{ maxWidth: 540, margin: "0 auto", padding: "16px 20px calc(18px + env(safe-area-inset-bottom))", display: "flex", alignItems: "center", gap: 12 }}><Dot color={STATUS.error.main} /><div><div style={{ fontSize: 14, fontWeight: 700, color: STATUS.error.darkText }}>No estamos tomando pedidos ahora</div><div style={{ fontSize: 12, color: STATUS.error.text, marginTop: 2 }}>{forzarCierre ? (cierreTemporalNota || "Volvemos pronto. Gracias por tu paciencia!") : formatHorarioHoy(hoy) ? `Horario de pedidos hoy: ${formatHorarioHoy(hoy)}` : "Sin horario de pedidos para hoy"}</div></div></div></div>
+    {cerrado && totalItems === 0 ? <div className={(isDark || hasCustom) ? undefined : "glass-panel"} onClick={() => setModalNoticeDismissed(false)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setModalNoticeDismissed(false); } }} title="Tocar para ver aviso completo" style={{ position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 50, borderTop: `1px solid ${STATUS.error.border}`, background: (isDark || hasCustom) ? T.bg : undefined, cursor: "pointer" }}><div style={{ maxWidth: 540, margin: "0 auto", padding: "16px 20px calc(18px + env(safe-area-inset-bottom))", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}><div style={{ display: "flex", alignItems: "center", gap: 12 }}><Dot color={STATUS.error.main} /><div><div style={{ fontSize: 14, fontWeight: 700, color: STATUS.error.darkText }}>No estamos tomando pedidos ahora</div><div style={{ fontSize: 12, color: STATUS.error.text, marginTop: 2 }}>{forzarCierre ? (cierreTemporalNota || "Volvemos pronto. Gracias por tu paciencia!") : horarioHoyLabel ? `Horario de pedidos hoy: ${horarioHoyLabel}` : "Sin horario de pedidos para hoy"}</div></div></div><span style={{ fontSize: 12, fontWeight: 800, color: STATUS.error.main, whiteSpace: "nowrap", display: "inline-flex", alignItems: "center", gap: 4, flexShrink: 0 }}>Ver aviso →</span></div></div>
       : totalItems > 0 && <div className="public-menu-cart-dock" style={{ background: T.stickyBg || T.bg, borderColor: T.border }}>
         <div className="public-menu-cart-dock__inner">
           <button className={`public-menu-cart-dock__button anim-card-hover${cartBouncing ? " is-bouncing" : ""}`} onClick={() => setStep("carrito")} style={{ background: T.btnBg, color: checkoutButtonText, border: T.btnBorder }}>
