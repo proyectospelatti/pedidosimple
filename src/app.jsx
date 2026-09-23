@@ -13455,7 +13455,7 @@ export default function App() {
       <DeliveryUserCard comercioId={cid} comercioSlug={comercio?.slug} users={users} setUsers={setUsers} notify={notify} askConfirm={askConfirm} />
     </div></fieldset>}
 
-    {tab === "edicion" && editTab === "ajustes" && <fieldset disabled={!menuEditMode} className="merchant-settings-edit-guard"><div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+    {tab === "edicion" && editTab === "ajustes" && <div className="merchant-settings-edit-guard"><div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       {MESAS_FEATURE_ENABLED && <AppCard sx={{ p: "15px 17px", borderColor: isMesasFeatureEnabled(comercio) ? "#BCE8D6" : "var(--color-border-secondary)", background: isMesasFeatureEnabled(comercio) ? "#F3FCF7" : "var(--color-background-primary)" }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 14 }}>
           <div style={{ minWidth: 0 }}>
@@ -13637,16 +13637,14 @@ export default function App() {
               </div>
               <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3 }}>Cuando está activado, los clientes no pueden hacer pedidos. Útil para cuando no podés atender.</div>
             </div>
-            <Toggle val={Boolean(comercio?.forzarCierre)} onChange={v => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } upd(cid, c => ({ ...c, forzarCierre: v, forzarApertura: v ? false : Boolean(c?.forzarApertura), forzarAperturaModo: v ? "ambos" : String(c?.forzarAperturaModo || "ambos"), forzarAperturaSoloRetiro: false })); }} />
+            <Toggle val={Boolean(comercio?.forzarCierre)} onChange={v => { upd(cid, c => ({ ...c, forzarCierre: v, forzarApertura: v ? false : Boolean(c?.forzarApertura), forzarAperturaModo: v ? "ambos" : String(c?.forzarAperturaModo || "ambos"), forzarAperturaSoloRetiro: false })); }} />
           </div>
           <div style={{ display: "grid", gap: 6 }}>
             <label style={{ fontSize: 12, fontWeight: 700, color: "var(--color-text-secondary)", textTransform: "uppercase", letterSpacing: 0.5 }}>Mensaje para clientes</label>
             <textarea
               value={String(comercio?.cierreTemporalNota || "")}
-              disabled={!menuEditMode}
               maxLength={180}
               onChange={(e) => {
-                if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
                 upd(cid, c => ({
                   ...c,
                   cierreTemporalNota: e.target.value.slice(0, 180),
@@ -13657,7 +13655,7 @@ export default function App() {
                 }));
               }}
               placeholder="Ej: Cerrado por mantenimiento. Volvemos a las 20 hs."
-              style={{ width: "100%", boxSizing: "border-box", minHeight: 76, resize: "vertical", opacity: menuEditMode ? 1 : 0.7 }}
+              style={{ width: "100%", boxSizing: "border-box", minHeight: 76, resize: "vertical" }}
             />
             <div style={{ fontSize: 12, color: "var(--color-text-tertiary)" }}>
               Se muestra en el menú online solo mientras el comercio está cerrado temporalmente.
@@ -13678,7 +13676,6 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => {
-                  if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
                   upd(cid, c => ({ ...c, forzarAperturaModo: "ambos", forzarAperturaSoloRetiro: false }));
                 }}
                 style={{
@@ -13697,7 +13694,6 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => {
-                  if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
                   upd(cid, c => ({ ...c, forzarAperturaModo: "solo_delivery", forzarAperturaSoloRetiro: false }));
                 }}
                 style={{
@@ -13716,7 +13712,6 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => {
-                  if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
                   upd(cid, c => ({ ...c, forzarAperturaModo: "solo_retiro", forzarAperturaSoloRetiro: true }));
                 }}
                 style={{
@@ -13738,10 +13733,6 @@ export default function App() {
             small
             primary={!Boolean(comercio?.forzarApertura) || Boolean(comercio?.forzarCierre)}
             onClick={() => {
-              if (!menuEditMode) {
-                notify("Activá el modo edición para realizar cambios", "warning");
-                return;
-              }
               upd(cid, c => {
                 const nextForzarApertura = !Boolean(c?.forzarApertura);
                 return {
@@ -13855,7 +13846,7 @@ export default function App() {
             </div>
             <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3 }}>Cuando está activado, los clientes ven un aviso formal sobre posibles demoras en sus pedidos.</div>
           </div>
-          <Toggle val={Boolean(comercio?.avisoDemora)} onChange={v => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } upd(cid, c => ({ ...c, avisoDemora: v })); }} />
+          <Toggle val={Boolean(comercio?.avisoDemora)} onChange={v => { upd(cid, c => ({ ...c, avisoDemora: v })); }} />
         </div>
       </AppCard>
       <AppCard sx={{ p: "16px 18px", border: comercio?.deliverySuspendido ? "2px solid #3B82F6" : undefined }}>
@@ -13867,7 +13858,7 @@ export default function App() {
             </div>
             <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3 }}>Desactiva todos los envíos de delivery. El retiro en local sigue disponible para los clientes.</div>
           </div>
-          <Toggle val={Boolean(comercio?.deliverySuspendido)} onChange={v => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } upd(cid, c => ({ ...c, deliverySuspendido: v })); }} />
+          <Toggle val={Boolean(comercio?.deliverySuspendido)} onChange={v => { upd(cid, c => ({ ...c, deliverySuspendido: v })); }} />
         </div>
       </AppCard>
       <AppCard sx={{ p: "16px 18px" }}>
@@ -13876,7 +13867,7 @@ export default function App() {
             <div style={{ fontSize: 14, fontWeight: 500 }}>Exigir completar mitades</div>
             <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3 }}>Si el cliente pide una mitad, debe agregar otra mitad para completar la pizza antes de confirmar el pedido.</div>
           </div>
-          <Toggle val={Boolean(comercio?.mitadItemRequerido)} onChange={v => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } upd(cid, c => ({ ...c, mitadItemRequerido: v })); }} />
+          <Toggle val={Boolean(comercio?.mitadItemRequerido)} onChange={v => { upd(cid, c => ({ ...c, mitadItemRequerido: v })); }} />
         </div>
       </AppCard>
       <AppCard sx={{ p: "16px 18px" }}>
@@ -13985,7 +13976,7 @@ export default function App() {
           </div>
         </AppCard>;
       })()}
-    </div></fieldset>}
+    </div></div>}
       </main>
     </div>
     {isMobile && <div style={{ position: "fixed", left: 10, right: 10, bottom: 10, zIndex: 80, borderRadius: 10, border: "1px solid rgba(89,62,36,0.16)", background: "rgba(255,255,255,0.96)", boxShadow: "0 16px 38px rgba(75,49,22,0.18)", padding: 8, display: "grid", gridTemplateColumns: "repeat(5, minmax(0, 1fr))", gap: 6 }}>

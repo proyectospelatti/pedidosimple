@@ -3132,6 +3132,7 @@ const COMERCIO_PATCH_COLUMN_BY_FIELD = {
   colorBordeBtn: "color_borde_btn",
 };
 const COMERCIO_CONTACTO_BACKED_FIELDS = new Set([
+  "forzarCierre",
   "forzarApertura",
   "forzarAperturaModo",
   "forzarAperturaSoloRetiro",

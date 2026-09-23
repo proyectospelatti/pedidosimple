@@ -42,3 +42,31 @@ test('normalizeComercioModel preserva espacios y espacios al final en cierreTemp
   const c4 = normalize({ id: 1, cierreTemporalNota: "" });
   assert.equal(c4.cierreTemporalNota, "");
 });
+
+test('mapComercioModelToDbRow desactiva forzarCierre en contacto_json aunque contacto previo lo tuviera en true', async () => {
+  const { mapComercioModelToDbRow, mapComercioDbRowToModel } = await import('../server/lib/utils.js');
+
+  const comercioDeshabilitandoCierre = {
+    id: 1,
+    nombre: "Test",
+    forzarCierre: false,
+    contacto: {
+      forzarCierre: true, // Estado previo guardado en contacto
+      telefono: "11223344",
+    },
+  };
+
+  const dbRow = mapComercioModelToDbRow(comercioDeshabilitandoCierre);
+  assert.equal(dbRow.forzar_cierre, 0);
+
+  const contactoSaved = JSON.parse(dbRow.contacto_json);
+  assert.equal(contactoSaved.forzarCierre, false, "contacto_json debe guardar forzarCierre en false");
+
+  const restored = mapComercioDbRowToModel({
+    ...dbRow,
+    forzar_cierre: 0,
+    contacto_json: dbRow.contacto_json,
+  });
+  assert.equal(restored.forzarCierre, false, "El modelo restaurado debe tener forzarCierre en false");
+});
+

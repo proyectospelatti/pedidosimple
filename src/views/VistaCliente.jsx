@@ -1527,23 +1527,23 @@ export default function VistaCliente({
     .filter(Boolean);
   const hasContactoCliente = Boolean(comercio.contacto?.instagram || comercio.contacto?.telefono || comercio.contacto?.direccion || comercio.contacto?.horarios?.length > 0 || envioTiposActivos.length > 0);
 
-  const prevCerradoRef = useRef(cerrado);
+  const prevForzarCierreRef = useRef(forzarCierre);
   useEffect(() => {
-    if (cerrado && !prevCerradoRef.current) {
+    if (forzarCierre && !prevForzarCierreRef.current) {
       setModalNoticeDismissed(false);
     }
-    prevCerradoRef.current = cerrado;
-  }, [cerrado]);
+    prevForzarCierreRef.current = forzarCierre;
+  }, [forzarCierre]);
 
   const prevNotaRef = useRef(cierreTemporalNota);
   useEffect(() => {
-    if (cierreTemporalNota && cierreTemporalNota !== prevNotaRef.current) {
+    if (forzarCierre && cierreTemporalNota && cierreTemporalNota !== prevNotaRef.current) {
       setModalNoticeDismissed(false);
     }
     prevNotaRef.current = cierreTemporalNota;
-  }, [cierreTemporalNota]);
+  }, [forzarCierre, cierreTemporalNota]);
 
-  const hasNoticeModal = (cerrado || Boolean(comercio?.avisoDemora)) && !pedidoConfirmadoFromUrl;
+  const hasNoticeModal = (forzarCierre || Boolean(comercio?.avisoDemora)) && !pedidoConfirmadoFromUrl;
   const showNoticeModal = hasNoticeModal && !modalNoticeDismissed && step === "menu";
 
   useEffect(() => {
@@ -2563,29 +2563,24 @@ export default function VistaCliente({
   function renderNoticeModal() {
     if (!showNoticeModal) return null;
 
-    const isClosed = cerrado;
     const isForzar = Boolean(forzarCierre);
-    const hasDelayNotice = !isClosed && Boolean(comercio?.avisoDemora);
+    const hasDelayNotice = !isForzar && Boolean(comercio?.avisoDemora);
 
     const badgeText = isForzar
       ? "Cierre temporal"
-      : isClosed
-        ? "Fuera de horario"
-        : "Aviso importante";
+      : "Aviso importante";
 
-    const badgeType = isClosed ? "danger" : "warning";
+    const badgeType = isForzar ? "danger" : "warning";
 
     const title = isForzar
       ? "Estamos cerrados temporalmente"
-      : isClosed
-        ? "Local cerrado en este momento"
-        : "Aviso de demora en pedidos";
+      : "Aviso de demora en pedidos";
 
-    const subtitle = isClosed
+    const subtitle = isForzar
       ? "En este momento no estamos tomando nuevos pedidos."
       : "Tu pedido puede demorar un poco más de lo habitual.";
 
-    const customNote = isClosed ? cierreTemporalNota : "";
+    const customNote = isForzar ? cierreTemporalNota : "";
 
     return (
       <div
@@ -2617,7 +2612,7 @@ export default function VistaCliente({
           <div className="public-menu-notice-icon-wrap">
             <div className={`public-menu-notice-icon-pulse public-menu-notice-icon-pulse--${badgeType}`} />
             <div className={`public-menu-notice-icon-circle public-menu-notice-icon-circle--${badgeType}`}>
-              {isClosed ? (
+              {isForzar ? (
                 <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <circle cx="12" cy="12" r="10" />
                   <polyline points="12 6 12 12 16 14" />
@@ -2645,7 +2640,7 @@ export default function VistaCliente({
             {subtitle}
           </p>
 
-          {isClosed && (
+          {isForzar && (
             customNote ? (
               <div className="public-menu-notice-quote">
                 <div className="public-menu-notice-quote__header">
@@ -3464,7 +3459,7 @@ export default function VistaCliente({
         <div style={{ fontSize: 13, color: "#1E40AF", marginTop: 3, lineHeight: 1.5 }}>{limitarDeliveryPorApertura ? "En este horario solo podés pedir para retirar en el local." : limitarRetiroPorApertura ? "En este horario solo está disponible el servicio de delivery." : "Por el momento no contamos con servicio de delivery. Podés pasar a retirar tu pedido por el local."}</div>
       </div>
     </div>}
-    {cerrado ? (
+    {forzarCierre ? (
       <div
         className="public-menu-notice-banner public-menu-notice-banner--danger"
         onClick={() => setModalNoticeDismissed(false)}
@@ -3474,17 +3469,11 @@ export default function VistaCliente({
         aria-label="Ver aviso de cierre completo"
       >
         <div className="public-menu-notice-banner__left">
-          <span className="public-menu-notice-banner__icon" aria-hidden="true">
-            {forzarCierre ? "⏳" : "🌙"}
-          </span>
+          <span className="public-menu-notice-banner__icon" aria-hidden="true">⏳</span>
           <div>
-            <div className="public-menu-notice-banner__title">
-              {forzarCierre ? "Estamos cerrados temporalmente" : "Local cerrado en este momento"}
-            </div>
+            <div className="public-menu-notice-banner__title">Estamos cerrados temporalmente</div>
             <div className="public-menu-notice-banner__desc">
-              {forzarCierre
-                ? (cierreTemporalNota || "Volvemos pronto. ¡Gracias por tu paciencia!")
-                : (horarioHoyLabel ? `Horario de pedidos hoy: ${horarioHoyLabel}` : "Sin horario de pedidos para hoy")}
+              {cierreTemporalNota || "Volvemos pronto. ¡Gracias por tu paciencia!"}
             </div>
           </div>
         </div>
@@ -3930,7 +3919,7 @@ export default function VistaCliente({
         PedidoSimple
       </a>
     </div>
-    {cerrado && totalItems === 0 ? <div className={(isDark || hasCustom) ? undefined : "glass-panel"} onClick={() => setModalNoticeDismissed(false)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setModalNoticeDismissed(false); } }} title="Tocar para ver aviso completo" style={{ position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 50, borderTop: `1px solid ${STATUS.error.border}`, background: (isDark || hasCustom) ? T.bg : undefined, cursor: "pointer" }}><div style={{ maxWidth: 540, margin: "0 auto", padding: "16px 20px calc(18px + env(safe-area-inset-bottom))", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}><div style={{ display: "flex", alignItems: "center", gap: 12 }}><Dot color={STATUS.error.main} /><div><div style={{ fontSize: 14, fontWeight: 700, color: STATUS.error.darkText }}>No estamos tomando pedidos ahora</div><div style={{ fontSize: 12, color: STATUS.error.text, marginTop: 2 }}>{forzarCierre ? (cierreTemporalNota || "Volvemos pronto. Gracias por tu paciencia!") : horarioHoyLabel ? `Horario de pedidos hoy: ${horarioHoyLabel}` : "Sin horario de pedidos para hoy"}</div></div></div><span style={{ fontSize: 12, fontWeight: 800, color: STATUS.error.main, whiteSpace: "nowrap", display: "inline-flex", alignItems: "center", gap: 4, flexShrink: 0 }}>Ver aviso →</span></div></div>
+    {cerrado && totalItems === 0 ? <div className={(isDark || hasCustom) ? undefined : "glass-panel"} onClick={forzarCierre ? () => setModalNoticeDismissed(false) : undefined} role={forzarCierre ? "button" : undefined} tabIndex={forzarCierre ? 0 : undefined} onKeyDown={forzarCierre ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setModalNoticeDismissed(false); } } : undefined} title={forzarCierre ? "Tocar para ver aviso completo" : undefined} style={{ position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 50, borderTop: `1px solid ${STATUS.error.border}`, background: (isDark || hasCustom) ? T.bg : undefined, cursor: forzarCierre ? "pointer" : "default" }}><div style={{ maxWidth: 540, margin: "0 auto", padding: "16px 20px calc(18px + env(safe-area-inset-bottom))", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}><div style={{ display: "flex", alignItems: "center", gap: 12 }}><Dot color={STATUS.error.main} /><div><div style={{ fontSize: 14, fontWeight: 700, color: STATUS.error.darkText }}>{forzarCierre ? "Estamos cerrados temporalmente" : "No estamos tomando pedidos ahora"}</div><div style={{ fontSize: 12, color: STATUS.error.text, marginTop: 2 }}>{forzarCierre ? (cierreTemporalNota || "Volvemos pronto. Gracias por tu paciencia!") : horarioHoyLabel ? `Horario de pedidos hoy: ${horarioHoyLabel}` : "Sin horario de pedidos para hoy"}</div></div></div>{forzarCierre && <span style={{ fontSize: 12, fontWeight: 800, color: STATUS.error.main, whiteSpace: "nowrap", display: "inline-flex", alignItems: "center", gap: 4, flexShrink: 0 }}>Ver aviso →</span>}</div></div>
       : totalItems > 0 && <div className="public-menu-cart-dock" style={{ background: T.stickyBg || T.bg, borderColor: T.border }}>
         <div className="public-menu-cart-dock__inner">
           <button className={`public-menu-cart-dock__button anim-card-hover${cartBouncing ? " is-bouncing" : ""}`} onClick={() => setStep("carrito")} style={{ background: T.btnBg, color: checkoutButtonText, border: T.btnBorder }}>
