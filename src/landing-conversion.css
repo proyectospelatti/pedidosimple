@@ -797,7 +797,7 @@ body.landing-route-active {
   background: #ffffff;
   border: 1px solid var(--ps-slate-200);
   box-shadow: 0 18px 38px -6px rgba(15, 23, 42, 0.16), 0 2px 8px rgba(15, 23, 42, 0.04);
-  z-index: 2;
+  z-index: 15;
   animation: float 4s ease-in-out infinite;
 }
 
@@ -808,7 +808,7 @@ body.landing-route-active {
 
 .wa-bubble {
   left: -28px;
-  bottom: 40px;
+  bottom: 92px;
   max-width: 300px;
 }
 
@@ -836,8 +836,8 @@ body.landing-route-active {
 }
 
 .kitchen-bubble {
-  right: -16px;
-  top: 16px;
+  right: -24px;
+  top: 56px;
   animation-delay: 2s;
 }
 
@@ -858,7 +858,7 @@ body.landing-route-active {
 .floating-metric-badge {
   position: absolute;
   left: -32px;
-  top: 100px;
+  top: 140px;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -867,7 +867,7 @@ body.landing-route-active {
   background: #ffffff;
   border: 1px solid #a7f3d0;
   box-shadow: 0 14px 28px -5px rgba(16, 185, 129, 0.16), 0 2px 6px rgba(0, 0, 0, 0.04);
-  z-index: 2;
+  z-index: 15;
 }
 
 .floating-metric-badge strong {
