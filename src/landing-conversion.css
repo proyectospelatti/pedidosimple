@@ -762,9 +762,9 @@ body.landing-route-active {
 }
 
 .wa-bubble {
-  left: -48px;
+  left: -28px;
   bottom: 40px;
-  max-width: 320px;
+  max-width: 300px;
 }
 
 .wa-bubble small {
@@ -791,7 +791,7 @@ body.landing-route-active {
 }
 
 .kitchen-bubble {
-  right: -36px;
+  right: -16px;
   top: 16px;
   animation-delay: 2s;
 }
@@ -1005,6 +1005,7 @@ body.landing-route-active {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 24px;
+  align-items: stretch;
 }
 
 .comparison-col {
@@ -1129,7 +1130,7 @@ body.landing-route-active {
 .tables-showcase-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: 22px;
+  gap: 24px;
 }
 
 .showcase-card {
@@ -1152,7 +1153,12 @@ body.landing-route-active {
 }
 
 .showcase-card-featured .showcase-img-wrap {
-  aspect-ratio: 16 / 9;
+  aspect-ratio: 2.2 / 1;
+}
+
+/* Non-featured cards get a taller ratio so screenshots are readable */
+.showcase-card:not(.showcase-card-featured) .showcase-img-wrap {
+  aspect-ratio: 4 / 3;
 }
 
 .showcase-img-wrap img {
@@ -1799,6 +1805,7 @@ body.landing-route-active {
 
 .ps-footer .ps-logo img {
   height: 44px;
+  margin-bottom: 4px;
 }
 
 .footer-links-col h4 {
@@ -1897,6 +1904,9 @@ body.landing-route-active {
     grid-template-columns: 1fr;
   }
   .showcase-card-featured .showcase-img-wrap {
+    aspect-ratio: 16 / 9;
+  }
+  .showcase-card:not(.showcase-card-featured) .showcase-img-wrap {
     aspect-ratio: 16 / 9;
   }
   .final-cta-card {
@@ -2371,7 +2381,7 @@ body.landing-route-active {
 .desktop-browser-body {
   background: #ffffff;
   line-height: 0;
-  max-height: 480px;
+  max-height: 520px;
   overflow-y: auto;
 }
 
