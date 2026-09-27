@@ -62,26 +62,31 @@ body.landing-route-active {
   position: sticky;
   top: 0;
   z-index: 100;
-  background: rgba(255, 255, 255, 0.92);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  border-bottom: 1px solid var(--ps-slate-200);
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-bottom: 1px solid rgba(226, 232, 240, 0.9);
+  box-shadow: 0 2px 14px rgba(15, 23, 42, 0.04);
   transition: all 0.2s ease;
 }
 
+.ps-header .ps-shell {
+  width: min(1260px, calc(100% - 40px));
+}
+
 .header-inner {
-  min-height: 74px;
+  min-height: 72px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 20px;
+  gap: 16px;
 }
 
 .header-brand-link {
   display: inline-flex;
   align-items: center;
   text-decoration: none;
+  flex-shrink: 0;
 }
 
 .ps-logo {
@@ -90,31 +95,36 @@ body.landing-route-active {
 }
 
 .ps-logo img {
-  height: 38px;
+  height: 42px;
   width: auto;
-  max-width: 220px;
+  max-width: 230px;
   object-fit: contain;
   transition: transform 0.2s ease;
 }
 
-.brand-link:hover .ps-logo img {
+.header-brand-link:hover .ps-logo img {
   transform: scale(1.02);
 }
 
 .desktop-nav {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 6px;
   margin-left: auto;
+  margin-right: 6px;
 }
 
 .desktop-nav a {
   color: var(--ps-slate-600);
   text-decoration: none;
-  font-size: 0.93rem;
+  font-size: 0.92rem;
   font-weight: 750;
   padding: 8px 12px;
-  border-radius: 8px;
+  border-radius: 9px;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   transition: all 0.15s ease;
 }
 
@@ -123,25 +133,59 @@ body.landing-route-active {
   background: var(--ps-slate-100);
 }
 
+/* Demo in live pill */
+.nav-demo-pill {
+  background: #fff7ed !important;
+  color: #c2410c !important;
+  border: 1px solid #fed7aa !important;
+  padding: 6px 12px !important;
+  border-radius: 999px !important;
+  font-weight: 800 !important;
+  box-shadow: 0 1px 3px rgba(234, 88, 12, 0.08);
+  white-space: nowrap !important;
+}
+
+.nav-demo-pill:hover {
+  background: #ffedd5 !important;
+  border-color: #fdba74 !important;
+  color: #9a3412 !important;
+  transform: translateY(-1px);
+  box-shadow: 0 3px 8px rgba(234, 88, 12, 0.16);
+}
+
+.demo-pill-fire {
+  font-size: 0.95rem;
+  line-height: 1;
+}
+
 .header-actions {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+  flex-shrink: 0;
 }
 
 .login-link {
-  color: var(--ps-slate-700);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ps-slate-800);
   text-decoration: none;
-  font-size: 0.93rem;
+  font-size: 0.89rem;
   font-weight: 750;
-  padding: 8px 14px;
-  border-radius: 9px;
-  transition: all 0.15s ease;
+  padding: 8px 16px;
+  border-radius: 10px;
+  border: 1.5px solid var(--ps-slate-200);
+  background: #ffffff;
+  transition: all 0.18s ease;
+  white-space: nowrap;
 }
 
 .login-link:hover {
   color: var(--ps-slate-900);
-  background: var(--ps-slate-100);
+  border-color: var(--ps-slate-400);
+  background: var(--ps-slate-50);
+  transform: translateY(-1px);
 }
 
 .header-cta {
@@ -159,6 +203,7 @@ body.landing-route-active {
   box-shadow: 0 4px 14px rgba(234, 88, 12, 0.28);
   border: 1px solid rgba(255, 255, 255, 0.2);
   transition: all 0.18s ease;
+  white-space: nowrap;
 }
 
 .header-cta:hover {
@@ -1956,17 +2001,6 @@ body.landing-route-active {
    ENHANCED HERO REALISTIC MOCKUP & LIVE DEMO BADGES
    ========================================================================== */
 
-.nav-demo-highlight {
-  position: relative;
-  color: #ea580c !important;
-  font-weight: 850 !important;
-}
-
-.nav-demo-highlight::after {
-  content: "🔥";
-  font-size: 0.82rem;
-  margin-left: 4px;
-}
 
 .demo-hero-btn {
   background: #fff7ed !important;

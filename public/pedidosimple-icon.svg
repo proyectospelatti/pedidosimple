@@ -1,22 +1,22 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 360" role="img" aria-label="PedidoSimple Icono">
   <defs>
-    <linearGradient id="icon-green" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#10B981"/>
-      <stop offset="100%" stop-color="#08A86B"/>
+    <linearGradient id="icon-orange" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f97316"/>
+      <stop offset="100%" stop-color="#ea580c"/>
     </linearGradient>
   </defs>
 
   <!-- Document icon -->
   <g transform="translate(45 42) rotate(-8 145 135)">
     <rect x="18" y="12" width="205" height="250" rx="28"
-          fill="#FFFFFF" stroke="#082B63" stroke-width="26"/>
-    <rect x="63" y="75" width="105" height="18" rx="9" fill="#082B63"/>
-    <rect x="63" y="120" width="120" height="18" rx="9" fill="#082B63"/>
-    <rect x="63" y="165" width="92" height="18" rx="9" fill="#082B63"/>
+          fill="#FFFFFF" stroke="#0f172a" stroke-width="26"/>
+    <rect x="63" y="75" width="105" height="18" rx="9" fill="#0f172a"/>
+    <rect x="63" y="120" width="120" height="18" rx="9" fill="url(#icon-orange)"/>
+    <rect x="63" y="165" width="92" height="18" rx="9" fill="#0f172a"/>
   </g>
 
-  <!-- Check badge -->
-  <circle cx="280" cy="235" r="64" fill="url(#icon-green)"/>
+  <!-- Check badge in orange -->
+  <circle cx="280" cy="235" r="64" fill="url(#icon-orange)"/>
   <path d="M247 235 L269 256 L313 207"
         fill="none" stroke="#FFFFFF" stroke-width="18"
         stroke-linecap="round" stroke-linejoin="round"/>

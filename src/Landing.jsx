@@ -40,9 +40,9 @@ function Logo({ variant = "default" }) {
       <img
         src={isWhite ? "/pedidosimple-logo-white.svg" : "/pedidosimple-logo.svg"}
         alt="PedidoSimple.online"
-        width="180"
-        height="54"
-        style={{ height: isWhite ? 42 : 38, width: "auto", display: "block" }}
+        width="192"
+        height="56"
+        style={{ height: isWhite ? 44 : 42, width: "auto", display: "block" }}
       />
     </span>
   );
@@ -60,7 +60,10 @@ function Header() {
         </a>
         <nav className="desktop-nav" aria-label="Principal">
           <a href="#como-funciona">Cómo funciona</a>
-          <a href="#demo-interactiva" className="nav-demo-highlight">Demostración en vivo</a>
+          <a href="#demo-interactiva" className="nav-demo-pill">
+            <span className="demo-pill-fire" aria-hidden="true">🔥</span>
+            <span>Demo en vivo</span>
+          </a>
           <a href="#funciones">Funciones</a>
           <a href="#comparativa">Comparativa</a>
           <a href="#plan">Planes</a>
@@ -87,7 +90,10 @@ function Header() {
       {open && (
         <nav id="mobile-navigation" className="mobile-nav ps-shell" aria-label="Navegación móvil">
           <a href="#como-funciona" onClick={close}>Cómo funciona</a>
-          <a href="#demo-interactiva" onClick={close} className="nav-demo-highlight">Demostración en vivo</a>
+          <a href="#demo-interactiva" onClick={close} className="nav-demo-pill mobile">
+            <span className="demo-pill-fire" aria-hidden="true">🔥</span>
+            <span>Demo en vivo</span>
+          </a>
           <a href="#funciones" onClick={close}>Funciones</a>
           <a href="#comparativa" onClick={close}>Comparativa</a>
           <a href="#plan" onClick={close}>Planes</a>

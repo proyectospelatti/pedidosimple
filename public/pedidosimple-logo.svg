@@ -1,40 +1,40 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 360" role="img" aria-labelledby="title desc">
   <title id="title">PedidoSimple.online</title>
-  <desc id="desc">Logo de PedidoSimple.online con un documento y check verde.</desc>
+  <desc id="desc">Logo de PedidoSimple.online con comanda y check gastronómico.</desc>
 
   <defs>
-    <linearGradient id="green" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#10B981"/>
-      <stop offset="100%" stop-color="#08A86B"/>
+    <linearGradient id="brand-orange" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f97316"/>
+      <stop offset="100%" stop-color="#ea580c"/>
     </linearGradient>
   </defs>
 
-  <!-- Icon -->
+  <!-- Document / Order Ticket Icon -->
   <g transform="translate(35 38) rotate(-8 145 135)">
     <rect x="18" y="12" width="205" height="250" rx="28"
-          fill="none" stroke="#082B63" stroke-width="26"/>
-    <rect x="63" y="75" width="105" height="18" rx="9" fill="#082B63"/>
-    <rect x="63" y="120" width="120" height="18" rx="9" fill="#082B63"/>
-    <rect x="63" y="165" width="92" height="18" rx="9" fill="#082B63"/>
+          fill="none" stroke="#0f172a" stroke-width="26"/>
+    <rect x="63" y="75" width="105" height="18" rx="9" fill="#0f172a"/>
+    <rect x="63" y="120" width="120" height="18" rx="9" fill="url(#brand-orange)"/>
+    <rect x="63" y="165" width="92" height="18" rx="9" fill="#0f172a"/>
   </g>
 
-  <!-- Check badge -->
-  <circle cx="270" cy="230" r="64" fill="url(#green)"/>
+  <!-- Check badge in brand orange -->
+  <circle cx="270" cy="230" r="64" fill="url(#brand-orange)"/>
   <path d="M237 230 L259 251 L303 202"
         fill="none" stroke="#FFFFFF" stroke-width="18"
         stroke-linecap="round" stroke-linejoin="round"/>
 
-  <!-- Wordmark -->
+  <!-- Wordmark: Pedido (Slate 900) + Simple (Gastronomic Orange) -->
   <text x="350" y="188"
-        font-family="Arial, Helvetica, sans-serif"
-        font-size="112" font-weight="700"
-        letter-spacing="-5">
-    <tspan fill="#082B63">Pedido</tspan><tspan fill="#0BB477">Simple</tspan>
+        font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
+        font-size="112" font-weight="900"
+        letter-spacing="-3">
+    <tspan fill="#0f172a">Pedido</tspan><tspan fill="url(#brand-orange)">Simple</tspan>
   </text>
 
-  <!-- Domain -->
+  <!-- Domain: Slate 500 -->
   <text x="355" y="275"
-        font-family="Arial, Helvetica, sans-serif"
+        font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
         font-size="68" font-weight="700"
-        letter-spacing="-2" fill="#082B63">.online</text>
+        letter-spacing="-1" fill="#64748b">.online</text>
 </svg>
