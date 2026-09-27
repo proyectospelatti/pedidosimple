@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Cartelería QR para Mesas - PedidoSimple</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      background: radial-gradient(circle at 50% 20%, #1e293b 0%, #0b0f19 100%);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 40px 20px;
+      color: #0f172a;
+    }
+    .stand-container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      filter: drop-shadow(0 25px 35px rgba(0, 0, 0, 0.5));
+    }
+    .card {
+      background: #ffffff;
+      width: 360px;
+      border-radius: 26px;
+      padding: 32px 28px 24px;
+      text-align: center;
+      position: relative;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.4);
+    }
+    .top-bar {
+      position: absolute;
+      top: 0; left: 0; right: 0; height: 8px;
+      background: linear-gradient(90deg, #dc2626, #ea580c, #f59e0b);
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #fef2f2;
+      color: #dc2626;
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      padding: 6px 14px;
+      border-radius: 9999px;
+      border: 1px solid #fee2e2;
+      margin-bottom: 14px;
+    }
+    .brand-title {
+      font-size: 26px;
+      font-weight: 900;
+      color: #0f172a;
+      letter-spacing: -0.5px;
+      margin-bottom: 4px;
+    }
+    .brand-sub {
+      font-size: 13.5px;
+      color: #64748b;
+      margin-bottom: 20px;
+      font-weight: 500;
+      line-height: 1.4;
+    }
+    .qr-frame {
+      background: #f8fafc;
+      border: 2px dashed #cbd5e1;
+      border-radius: 22px;
+      padding: 16px;
+      display: inline-block;
+      margin-bottom: 18px;
+      box-shadow: inset 0 2px 6px rgba(0,0,0,0.03);
+    }
+    .qr-img {
+      width: 220px;
+      height: 220px;
+      display: block;
+      border-radius: 12px;
+    }
+    .steps {
+      display: grid;
+      gap: 9px;
+      text-align: left;
+      background: #f8fafc;
+      padding: 14px 16px;
+      border-radius: 16px;
+      margin-bottom: 18px;
+    }
+    .step-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+      color: #334155;
+      font-weight: 600;
+    }
+    .step-num {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #dc2626;
+      color: #ffffff;
+      font-size: 11px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .table-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #0f172a;
+      color: #ffffff;
+      padding: 7px 16px;
+      border-radius: 9999px;
+      font-size: 12px;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+    .footer-url {
+      font-size: 11.5px;
+      color: #94a3b8;
+      font-weight: 600;
+    }
+    .acrylic-base {
+      width: 280px;
+      height: 16px;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.35) 0%, rgba(255, 255, 255, 0.1) 100%);
+      border-radius: 0 0 12px 12px;
+      box-shadow: 0 15px 30px rgba(0,0,0,0.6);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-top: none;
+      margin-top: -1px;
+    }
+  </style>
+</head>
+<body>
+  <div class="stand-container">
+    <div class="card">
+      <div class="top-bar"></div>
+      <div class="badge">📱 Menú Digital QR</div>
+      <h1 class="brand-title">Fuego Burgers</h1>
+      <p class="brand-sub">Escaneá con tu celular para ver la carta y pedir</p>
+      
+      <div class="qr-frame">
+        <img class="qr-img" src="data:image/png;base64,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" alt="QR Fuego Burgers" />
+      </div>
+
+      <div class="steps">
+        <div class="step-item">
+          <span class="step-num">1</span>
+          <span>Abrí la cámara de tu celular</span>
+        </div>
+        <div class="step-item">
+          <span class="step-num">2</span>
+          <span>Apuntá al código QR</span>
+        </div>
+        <div class="step-item">
+          <span class="step-num">3</span>
+          <span>Elegí tus platos y confirmá al instante</span>
+        </div>
+      </div>
+
+      <div class="table-tag">📍 Mesa 04 • Salón Principal</div>
+      <div class="footer-url">Sin descargar apps • pedidosimple.online</div>
+    </div>
+    <div class="acrylic-base"></div>
+  </div>
+</body>
+</html>

@@ -213,6 +213,26 @@ function loadPersistedComercios() {
           };
         }
       }
+      if (c?.slug === "pizzeria-napolitana" || Number(c?.id) === 2) {
+        return {
+          ...INIT[1],
+          forzarCierre: false,
+          contacto: {
+            ...INIT[1].contacto,
+            horarios: [{ dia: "Lunes a domingo", hora: "24 Horas" }],
+          },
+        };
+      }
+      if (c?.slug === "parrilla-del-sur" || Number(c?.id) === 1) {
+        return {
+          ...INIT[0],
+          forzarCierre: false,
+          contacto: {
+            ...INIT[0].contacto,
+            horarios: [{ dia: "Lunes a domingo", hora: "24 Horas" }],
+          },
+        };
+      }
       return c;
     });
   } catch {
@@ -1088,57 +1108,158 @@ function clearLegacyLocalOrderStorage() {
 
 const INIT = [
   {
-    id: 1, nombre: "La Parrilla del Sur", siglas: "PS", slug: "parrilla-del-sur", color: "#E6F1FB", textColor: "#0C447C", activo: true,
-    descripcion: "Parrilla tradicional argentina con cortes premium.",
+    id: 1, nombre: "La Parrilla del Sur", siglas: "PS", slug: "parrilla-del-sur", color: "#FEE2E2", textColor: "#991B1B", activo: true,
+    colorPrimario: "#DC2626",
+    logoUrl: "https://images.unsplash.com/photo-1544025162-d76694265947?w=360&auto=format&fit=crop&q=80",
+    bannerEstilo: "completo",
+    descripcion: "Parrilla tradicional argentina • Cortes premium a las brasas de quebracho blanco, empanadas criollas y vinos selectos.",
     contacto: {
-      instagram: "laparrilladelsur",
+      instagram: "laparrilladelsur.ba",
       telefono: "11 4523-8899",
       direccion: "Av. Corrientes 1234, CABA",
-      banner: "",
-      horarios: [{ dia: "Lunes a viernes", hora: "12:00  23:00" }, { dia: "Sabados", hora: "12:00  00:00" }, { dia: "Domingos", hora: "13:00  22:00" }],
-      transferencia: { ...EMPTY_TRANSFERENCIA_INFO },
+      banner: "https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=1200&auto=format&fit=crop&q=80",
+      logoUrl: "https://images.unsplash.com/photo-1544025162-d76694265947?w=360&auto=format&fit=crop&q=80",
+      horarios: [{ dia: "Lunes a domingo", hora: "12:00 a 00:00" }],
+      transferencia: { ...EMPTY_TRANSFERENCIA_INFO, alias: "parrilla.sur.mp" },
     },
     menu: [
-      { id: 1, cat: "Entradas", nombre: "Empanadas x6", precio: 2800, on: true, descripcion: "Rellenas de carne cortada a cuchillo.", ingredientes: [{ id: 1, nombre: "Carne picada", on: true, removable: true }, { id: 2, nombre: "Cebolla", on: true, removable: true }, { id: 3, nombre: "Huevo duro", on: true, removable: true }, { id: 4, nombre: "Aceitunas", on: true, removable: false }] },
-      { id: 2, cat: "Principales", nombre: "Bife de chorizo", precio: 7500, on: true, descripcion: "400g de bife jugoso a las brasas.", ingredientes: [{ id: 1, nombre: "Bife de chorizo", on: true, removable: false }, { id: 2, nombre: "Chimichurri", on: true, removable: true }, { id: 3, nombre: "Papas fritas", on: true, removable: true }, { id: 4, nombre: "Ensalada mixta", on: true, removable: true }] },
-      { id: 3, cat: "Principales", nombre: "Pollo a la parrilla", precio: 4800, on: true, descripcion: "Medio pollo con hierbas y limon.", ingredientes: [{ id: 1, nombre: "Pollo", on: true, removable: false }, { id: 2, nombre: "Limon", on: true, removable: true }, { id: 3, nombre: "Papas fritas", on: true, removable: true }] },
-      { id: 4, cat: "Bebidas", nombre: "Coca-Cola", precio: 900, on: true, descripcion: "Lata 354ml.", ingredientes: [] },
+      {
+        id: 1, cat: "Parrilla", nombre: "Ojo de Bife con Papas Rústicas (450g)", precio: 16500, precioOriginal: 18500, descuentoPorcentaje: 10, on: true,
+        descripcion: "Corte premium a la parrilla servido en su punto ideal de terneza, con papas rústicas al romero y dip de chimichurri casero.",
+        imagen: "https://images.unsplash.com/photo-1558030006-450675393462?w=800&auto=format&fit=crop&q=80",
+        ingredientes: [
+          { id: 1, nombre: "Ojo de Bife 450g", on: true, removable: false, extra: 0, grupo: "base" },
+          { id: 2, nombre: "Punto: Jugoso", on: true, removable: true, extra: 0, grupo: "punto" },
+          { id: 3, nombre: "Punto: A punto", on: false, removable: true, extra: 0, grupo: "punto" },
+          { id: 4, nombre: "Punto: Bien cocido", on: false, removable: true, extra: 0, grupo: "punto" },
+          { id: 5, nombre: "Guarnición: Papas rústicas", on: true, removable: true, extra: 0, grupo: "guarnicion" },
+          { id: 6, nombre: "Extra Chimichurri ahumado", on: false, removable: true, extra: 500, grupo: "salsas" },
+          { id: 7, nombre: "Extra Salsa Criolla", on: false, removable: true, extra: 500, grupo: "salsas" },
+        ]
+      },
+      {
+        id: 2, cat: "Parrilla", nombre: "Asado de Tira al Quebracho (500g)", precio: 15200, on: true,
+        descripcion: "Costillar vacuno asado lentamente a las brasas de quebracho blanco, dorado por fuera y tierno con sal marina.",
+        imagen: "https://images.unsplash.com/photo-1544025162-d76694265947?w=800&auto=format&fit=crop&q=80",
+        ingredientes: [
+          { id: 1, nombre: "Asado de tira 500g", on: true, removable: false, extra: 0, grupo: "base" },
+          { id: 2, nombre: "Sal parrillera", on: true, removable: true, extra: 0, grupo: "base" }
+        ]
+      },
+      {
+        id: 3, cat: "Entradas", nombre: "Provoleta Especial a las Brasas", precio: 7800, on: true,
+        descripcion: "Queso provolone fundido con costra dorada crocante, tomates secos confitados, orégano silvestre y aceite de oliva virgen.",
+        imagen: "https://images.unsplash.com/photo-1628840042765-356cda07504e?w=800&auto=format&fit=crop&q=80",
+        ingredientes: [
+          { id: 1, nombre: "Provolone fundido", on: true, removable: false, extra: 0, grupo: "base" },
+          { id: 2, nombre: "Tomates confitados", on: true, removable: true, extra: 0, grupo: "base" },
+          { id: 3, nombre: "Orégano silvestre", on: true, removable: true, extra: 0, grupo: "base" }
+        ]
+      },
+      {
+        id: 4, cat: "Entradas", nombre: "Empanadas Criollas de Lomo (x3)", precio: 4500, on: true,
+        descripcion: "Carne de lomo cortada a cuchillo, cebolla de verdeo, huevo duro y pimentón de Cachi. Horneadas a leña.",
+        imagen: "https://images.unsplash.com/photo-1626700051175-6818013e1d4f?w=800&auto=format&fit=crop&q=80",
+        ingredientes: [
+          { id: 1, nombre: "Carne a cuchillo", on: true, removable: false, extra: 0, grupo: "base" }
+        ]
+      },
+      {
+        id: 5, cat: "Postres", nombre: "Flan Casero con Dulce de Leche y Crema", precio: 4200, on: true,
+        descripcion: "Flan casero tradicional de huevos de campo y vainilla, acompañado de generoso dulce de leche colonial y crema chantilly.",
+        imagen: "https://images.unsplash.com/photo-1528975604071-b4dc52a2d18c?w=800&auto=format&fit=crop&q=80",
+        ingredientes: []
+      }
     ],
-    envios: [{ id: 1, tipo: "Delivery propio", costo: 500, on: true }, { id: 2, tipo: "Retiro en local", costo: 0, on: true }],
-    pagos: [{ id: 1, metodo: "Efectivo", on: true }, { id: 2, metodo: "Mercado Pago", on: false }, { id: 3, metodo: "Transferencia", on: true }],
-  },
-  {
-    id: 2, nombre: "Pizzeria Napolitana", siglas: "PN", slug: "pizzeria-napolitana", color: "#E1F5EE", textColor: "#085041", activo: true,
-    descripcion: "Pizzas artesanales con masa madre e ingredientes importados.",
-    contacto: {
-      instagram: "pizzerianapolitana",
-      telefono: "11 3087-4421",
-      direccion: "Av. Cabildo 2450, CABA",
-      banner: "",
-      horarios: [{ dia: "Martes a domingo", hora: "18:00  00:00" }, { dia: "Lunes", hora: "Cerrado" }],
-      transferencia: { ...EMPTY_TRANSFERENCIA_INFO },
-    },
-    menu: [
-      { id: 1, cat: "Pizzas", nombre: "Mozzarella", precio: 5200, on: true, descripcion: "Clasica con salsa casera.", ingredientes: [{ id: 1, nombre: "Salsa de tomate", on: true, removable: false }, { id: 2, nombre: "Mozzarella", on: true, removable: false }, { id: 3, nombre: "Oregano", on: true, removable: true }] },
-      { id: 2, cat: "Pizzas", nombre: "Napolitana", precio: 5800, on: true, descripcion: "Con tomate fresco y ajo confitado.", ingredientes: [{ id: 1, nombre: "Salsa de tomate", on: true, removable: false }, { id: 2, nombre: "Mozzarella", on: true, removable: false }, { id: 3, nombre: "Tomate en rodajas", on: true, removable: true }, { id: 4, nombre: "Ajo", on: true, removable: true }] },
-      { id: 3, cat: "Empanadas", nombre: "Empanada de jamon", precio: 650, on: false, descripcion: "Con jamon cocido y queso.", ingredientes: [{ id: 1, nombre: "Jamon", on: true, removable: false }, { id: 2, nombre: "Queso", on: true, removable: true }] },
-    ],
-    envios: [{ id: 1, tipo: "Delivery propio", costo: 400, on: true }, { id: 2, tipo: "PedidosYa", costo: 0, on: true }],
+    envios: [{ id: 1, tipo: "Delivery propio", costo: 1200, on: true }, { id: 2, tipo: "Retiro en local", costo: 0, on: true }],
     pagos: [{ id: 1, metodo: "Efectivo", on: true }, { id: 2, metodo: "Mercado Pago", on: true }, { id: 3, metodo: "Transferencia", on: true }],
   },
   {
-    id: 3, nombre: "Fuego Hamburguesas", siglas: "FH", slug: "fuego-hamburguesas", color: "#FFECE5", textColor: "#8A2A0D", activo: true,
-    descripcion: "Especialistas en hamburguesas a las brasas hechas con pasion y fuego.",
+    id: 2, nombre: "Pizzeria Napolitana", siglas: "PN", slug: "pizzeria-napolitana", color: "#DCFCE7", textColor: "#166534", activo: true,
+    colorPrimario: "#16A34A",
+    logoUrl: "https://images.unsplash.com/photo-1513104890138-7c749659a591?w=360&auto=format&fit=crop&q=80",
+    bannerEstilo: "completo",
+    descripcion: "Pizzería Napolitana Auténtica • Masa madre con 48hs de fermentación, salsa de tomates San Marzano y horno a leña a 450°C.",
     contacto: {
-      instagram: "fuegohamburguesas",
+      instagram: "pizzerianapolitana.ba",
+      telefono: "11 3087-4421",
+      direccion: "Av. Cabildo 2450, Belgrano",
+      banner: "https://images.unsplash.com/photo-1555396273-367ea4eb4db5?w=1200&auto=format&fit=crop&q=80",
+      logoUrl: "https://images.unsplash.com/photo-1513104890138-7c749659a591?w=360&auto=format&fit=crop&q=80",
+      horarios: [{ dia: "Martes a domingo", hora: "19:00 a 00:30" }, { dia: "Lunes", hora: "Cerrado" }],
+      transferencia: { ...EMPTY_TRANSFERENCIA_INFO, alias: "pizzeria.napolitana.mp" },
+    },
+    menu: [
+      {
+        id: 1, cat: "Pizzas Napolitanas", nombre: "Pizza Margherita D.O.P.", precio: 11500, precioOriginal: 13000, descuentoPorcentaje: 12, on: true,
+        descripcion: "Salsa de tomate San Marzano D.O.P., mozzarella fior di latte artesanal, albahaca fresca de huerta orgánica y aceite de oliva extra virgen.",
+        imagen: "https://images.unsplash.com/photo-1604382354936-07c5d9983bd3?w=800&auto=format&fit=crop&q=80",
+        ingredientes: [
+          { id: 1, nombre: "Salsa San Marzano", on: true, removable: false, extra: 0, grupo: "base" },
+          { id: 2, nombre: "Fior di latte artesanal", on: true, removable: false, extra: 0, grupo: "base" },
+          { id: 3, nombre: "Albahaca fresca", on: true, removable: true, extra: 0, grupo: "base" },
+          { id: 4, nombre: "Aceite de oliva virgen", on: true, removable: true, extra: 0, grupo: "base" },
+          { id: 5, nombre: "Extra Burrata fresca 120g", on: false, removable: true, extra: 2400, grupo: "toppings" },
+          { id: 6, nombre: "Extra Jamón Crudo Prosciutto", on: false, removable: true, extra: 1900, grupo: "toppings" },
+          { id: 7, nombre: "Extra Hongos Portobello salteados", on: false, removable: true, extra: 1200, grupo: "toppings" },
+        ]
+      },
+      {
+        id: 2, cat: "Pizzas Napolitanas", nombre: "Pizza Cuatro Quesos con Miel & Nueces", precio: 13200, on: true,
+        descripcion: "Fior di latte, provolone estacionado, gorgonzola suave y reggianito rallado con lluvia de nueces tostadas y toque de miel.",
+        imagen: "https://images.unsplash.com/photo-1573821663912-569905455b1c?w=800&auto=format&fit=crop&q=80",
+        ingredientes: [
+          { id: 1, nombre: "Cuatro quesos seleccionados", on: true, removable: false, extra: 0, grupo: "base" },
+          { id: 2, nombre: "Nueces tostadas", on: true, removable: true, extra: 0, grupo: "base" },
+          { id: 3, nombre: "Toque de miel orgánica", on: true, removable: true, extra: 0, grupo: "base" }
+        ]
+      },
+      {
+        id: 3, cat: "Pizzas Napolitanas", nombre: "Fugazzeta Rellena Artesanal", precio: 12800, on: true,
+        descripcion: "Doble masa rellena con 500g de mozzarella y jamón cocido natural, cubierta con abundante cebolla caramelizada y orégano.",
+        imagen: "https://images.unsplash.com/photo-1593560708920-61dd98c46a4e?w=800&auto=format&fit=crop&q=80",
+        ingredientes: [
+          { id: 1, nombre: "500g Mozzarella", on: true, removable: false, extra: 0, grupo: "base" },
+          { id: 2, nombre: "Jamón cocido natural", on: true, removable: true, extra: 0, grupo: "base" },
+          { id: 3, nombre: "Cebolla caramelizada", on: true, removable: true, extra: 0, grupo: "base" }
+        ]
+      },
+      {
+        id: 4, cat: "Calzones", nombre: "Calzone Tradizionale Napolitano", precio: 11900, on: true,
+        descripcion: "Masa plegada rellena de ricota cremosa, fior di latte, jamón cocido natural, salame napolitano y pimienta negra molida.",
+        imagen: "https://images.unsplash.com/photo-1534308983496-4fabb1a015ee?w=800&auto=format&fit=crop&q=80",
+        ingredientes: [
+          { id: 1, nombre: "Ricota cremosa y fior di latte", on: true, removable: false, extra: 0, grupo: "base" }
+        ]
+      },
+      {
+        id: 5, cat: "Postres", nombre: "Tiramisú Tradicional della Casa", precio: 5400, on: true,
+        descripcion: "Vainillas embebidas en café espresso italiano y Amaretto, suave crema de queso mascarpone y cacao amargo espolvoreado.",
+        imagen: "https://images.unsplash.com/photo-1571877227200-a0d98ea607e9?w=800&auto=format&fit=crop&q=80",
+        ingredientes: []
+      }
+    ],
+    envios: [{ id: 1, tipo: "Delivery propio", costo: 1100, on: true }, { id: 2, tipo: "Retiro en pizzería", costo: 0, on: true }],
+    pagos: [{ id: 1, metodo: "Efectivo", on: true }, { id: 2, metodo: "Mercado Pago", on: true }, { id: 3, metodo: "Transferencia", on: true }],
+  },
+  {
+    id: 3, nombre: "Fuego Hamburguesas & Brasas", siglas: "FH", slug: "fuego-hamburguesas", color: "#FFECE5", textColor: "#8A2A0D", activo: true,
+    colorPrimario: "#EA580C",
+    logoUrl: "https://images.unsplash.com/photo-1550547660-d9450f859349?w=360&auto=format&fit=crop&q=80",
+    bannerEstilo: "completo",
+    descripcion: "Hamburguesería artesanal a las brasas • Carnes seleccionadas, pan brioche horneado diario y salsas de autor.",
+    contacto: {
+      instagram: "fuegoburgers.ba",
       telefono: "11 5566-7788",
-      direccion: "Av. Libertador 1500, CABA",
-      banner: "",
-      horarios: [{ dia: "Lunes a domingo", hora: "24 Horas" }],
+      direccion: "Av. Del Libertador 1850, Recoleta",
+      banner: "https://images.unsplash.com/photo-1555396273-367ea4eb4db5?w=1200&auto=format&fit=crop&q=80",
+      logoUrl: "https://images.unsplash.com/photo-1550547660-d9450f859349?w=360&auto=format&fit=crop&q=80",
+      horarios: [{ dia: "Lunes a domingo", hora: "12:00 a 01:00" }],
       transferencia: {
         ...EMPTY_TRANSFERENCIA_INFO,
-        alias: "fuego.hamburguesas",
-        titular: "Fuego Hamburguesas SRL",
+        alias: "fuego.hamburguesas.mp",
+        cbu: "0000003100012345678901",
+        titular: "Fuego Brasas SRL",
         tipoAjuste: "descuento",
         descuentoPorcentaje: 10,
       },
@@ -1147,24 +1268,113 @@ const INIT = [
       },
     },
     menu: [
-      { id: 1, cat: "Hamburguesas", nombre: "Fuego Serranito", precio: 4500, on: true, descripcion: "Clasica con un toque de la sierra.", ingredientes: [{ id: 1, nombre: "Queso Blanco", on: true, removable: true, grupo: "base" }, { id: 2, nombre: "Jamon", on: true, removable: true, grupo: "base" }, { id: 3, nombre: "Hamburguesa", on: true, removable: false, grupo: "base" }, { id: 4, nombre: "Lechuga", on: true, removable: true, grupo: "base" }, { id: 5, nombre: "Tomate", on: true, removable: true, grupo: "base" }] },
-      { id: 2, cat: "Hamburguesas", nombre: "Fuego BBQ", precio: 4800, on: true, descripcion: "La preferida de los amantes del sabor ahumado, con toppings crocantes y salsas artesanales.", ingredientes: [{ id: 1, nombre: "Hamburguesa a las brasas", on: true, removable: false, extra: 0, grupo: "base" }, { id: 2, nombre: "Lechuga fresca", on: true, removable: true, extra: 0, grupo: "base" }, { id: 3, nombre: "Tomate en rodajas", on: true, removable: true, extra: 0, grupo: "base" }, { id: 4, nombre: "Queso Cheddar fundido", on: true, removable: true, extra: 0, grupo: "toppings" }, { id: 5, nombre: "Bacon crocante x2", on: false, removable: true, extra: 900, grupo: "toppings" }, { id: 6, nombre: "Huevo a la plancha", on: false, removable: true, extra: 650, grupo: "toppings" }, { id: 7, nombre: "Doble Cheddar extra", on: false, removable: true, extra: 800, grupo: "toppings" }, { id: 8, nombre: "Salsa Barbacoa ahumada", on: true, removable: true, extra: 0, grupo: "salsas" }, { id: 9, nombre: "Mayonesa con ajo suave", on: false, removable: true, extra: 400, grupo: "salsas" }, { id: 10, nombre: "Dip de mostaza con miel", on: false, removable: true, extra: 400, grupo: "salsas" }, { id: 11, nombre: "Papas rústicas individuales", on: false, removable: true, extra: 1500, grupo: "guarnicion" }, { id: 12, nombre: "Aros de cebolla crispy", on: false, removable: true, extra: 1800, grupo: "guarnicion" }] },
-      { id: 3, cat: "Hamburguesas", nombre: "Fuego Clasica", precio: 4200, on: true, descripcion: "Simple y perfecta.", ingredientes: [{ id: 1, nombre: "Hamburguesa", on: true, removable: false }, { id: 2, nombre: "Cebolla Cruda", on: true, removable: true }, { id: 3, nombre: "Lechuga", on: true, removable: true }, { id: 4, nombre: "Tomate", on: true, removable: true }] },
-      { id: 4, cat: "Hamburguesas", nombre: "Fuego Deluxe", precio: 5100, on: true, descripcion: "Un nivel mas.", horarios: [{ dia: "Viernes y sabados", hora: "21:00 02:00" }], ingredientes: [{ id: 1, nombre: "Cebolla Caramelizada", on: true, removable: true }, { id: 2, nombre: "Queso Cheddar", on: true, removable: true }, { id: 3, nombre: "Hamburguesa", on: true, removable: false }, { id: 4, nombre: "Lechuga", on: true, removable: true }] },
-      { id: 5, cat: "Hamburguesas", nombre: "Fuego Ranchero", precio: 4900, on: true, descripcion: "El sabor del campo en tu hamburguesa.", ingredientes: [{ id: 1, nombre: "Huevo a la Plancha", on: true, removable: true }, { id: 2, nombre: "Mostaza", on: true, removable: true }, { id: 3, nombre: "Hamburguesa", on: true, removable: false }, { id: 4, nombre: "Lechuga", on: true, removable: true }] },
-      { id: 6, cat: "Hamburguesas", nombre: "Fuego Explosiva", precio: 6500, on: true, descripcion: "Doble carne, maxima explosion de sabor picante.", ingredientes: [{ id: 1, nombre: "Doble Hamburguesa", on: true, removable: false }, { id: 2, nombre: "Queso Cheddar", on: true, removable: true }, { id: 3, nombre: "Jamon", on: true, removable: true }, { id: 4, nombre: "Lechuga", on: true, removable: true }, { id: 5, nombre: "Salsa Picante", on: true, removable: true }] },
-      { id: 7, cat: "Hamburguesas", nombre: "Fuego Ranchero (doble)", precio: 6200, on: true, descripcion: "Version gigante de nuestra Fuego Ranchero.", ingredientes: [{ id: 1, nombre: "Huevo a la Plancha", on: true, removable: true }, { id: 2, nombre: "Mostaza", on: true, removable: true }, { id: 3, nombre: "Doble Hamburguesa", on: true, removable: false }, { id: 4, nombre: "Lechuga", on: true, removable: true }] },
-      { id: 8, cat: "Acompañamientos", nombre: "Papas Fuego Cheddar & Bacon", precio: 3800, on: true, descripcion: "Papas rústicas bañadas en cheddar fundido y panceta crocante.", ingredientes: [] },
-      { id: 9, cat: "Acompañamientos", nombre: "Aros de Cebolla Crispy", precio: 3200, on: true, descripcion: "Aros de cebolla rebozados con salsa barbacoa.", ingredientes: [] },
-      { id: 10, cat: "Acompañamientos", nombre: "Bastoncitos de Muzzarella x6", precio: 3600, on: true, descripcion: "6 bastones de mozzarella dorados y crocantes.", ingredientes: [] },
-      { id: 11, cat: "Bebidas", nombre: "Gaseosa Línea Coca 354ml", precio: 1500, on: true, descripcion: "Lata 354ml a elección fría.", ingredientes: [] },
-      { id: 12, cat: "Bebidas", nombre: "Cerveza Artesanal IPA 473ml", precio: 3400, on: true, descripcion: "Lata 473ml bien helada.", ingredientes: [] },
-      { id: 13, cat: "Bebidas", nombre: "Agua Mineral 500ml", precio: 1200, on: true, descripcion: "Con o sin gas.", ingredientes: [] },
-      { id: 14, cat: "Postres", nombre: "Volcán de Chocolate con Americana", precio: 3900, on: true, descripcion: "Volcán tibio de chocolate belga con bocha de helado.", ingredientes: [] },
-      { id: 15, cat: "Postres", nombre: "Chocotorta Clásica", precio: 3500, on: true, descripcion: "Receta tradicional con abundante dulce de leche.", ingredientes: [] },
+      {
+        id: 1, cat: "Hamburguesas", nombre: "Fuego BBQ Triple Bacon", precio: 7200, precioOriginal: 8500, descuentoPorcentaje: 15, on: true,
+        descripcion: "Doble medallón 120g smash a las brasas, queso cheddar inglés fundido, triple panceta crocante ahumada, cebolla crispy y barbacoa casera al bourbon en pan brioche artesanal.",
+        imagen: "https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=800&auto=format&fit=crop&q=80",
+        ingredientes: [
+          { id: 1, nombre: "Doble medallón de res (120g c/u)", on: true, removable: false, extra: 0, grupo: "base" },
+          { id: 2, nombre: "Pan brioche artesanal", on: true, removable: false, extra: 0, grupo: "base" },
+          { id: 3, nombre: "Queso Cheddar fundido", on: true, removable: true, extra: 0, grupo: "base" },
+          { id: 4, nombre: "Triple Bacon crocante", on: true, removable: true, extra: 0, grupo: "base" },
+          { id: 5, nombre: "Cebolla crispy", on: true, removable: true, extra: 0, grupo: "base" },
+          { id: 6, nombre: "Salsa Barbacoa al bourbon", on: true, removable: true, extra: 0, grupo: "base" },
+          { id: 7, nombre: "Extra Medallón de Res 120g", on: false, removable: true, extra: 1800, grupo: "toppings" },
+          { id: 8, nombre: "Doble Cheddar extra", on: false, removable: true, extra: 1100, grupo: "toppings" },
+          { id: 9, nombre: "Huevo frito a la chapa", on: false, removable: true, extra: 900, grupo: "toppings" },
+          { id: 10, nombre: "Dip salsa BBQ ahumada", on: false, removable: true, extra: 600, grupo: "salsas" },
+          { id: 11, nombre: "Dip mayonesa con ajo asado", on: false, removable: true, extra: 600, grupo: "salsas" },
+          { id: 12, nombre: "Sumar Papas rústicas clásicas", on: false, removable: true, extra: 1900, grupo: "guarnicion" }
+        ]
+      },
+      {
+        id: 2, cat: "Hamburguesas", nombre: "Fuego Clásica Cheese Burger", precio: 5900, precioOriginal: 6800, descuentoPorcentaje: 13, on: true,
+        descripcion: "Medallón 150g a la parrilla, triple queso cheddar suave, pepinillos agridulces encurtidos, mostaza Dijon y salsa especial.",
+        imagen: "https://images.unsplash.com/photo-1586190848861-99aa4a171e90?w=800&auto=format&fit=crop&q=80",
+        ingredientes: [
+          { id: 1, nombre: "Medallón de res 150g", on: true, removable: false, extra: 0, grupo: "base" },
+          { id: 2, nombre: "Triple Cheddar inglés", on: true, removable: true, extra: 0, grupo: "base" },
+          { id: 3, nombre: "Pepinillos agridulces", on: true, removable: true, extra: 0, grupo: "base" },
+          { id: 4, nombre: "Cebolla morada braseada", on: true, removable: true, extra: 0, grupo: "base" }
+        ]
+      },
+      {
+        id: 3, cat: "Hamburguesas", nombre: "Fuego Serranito Gourmet", precio: 6600, on: true,
+        descripcion: "Medallón de entraña y bife a la leña, provoleta crocante fundida, jamón crudo serrano, rúcula selvática fresca y chimichurri ahumado.",
+        imagen: "https://images.unsplash.com/photo-1572802419224-296b0aeee0d9?w=800&auto=format&fit=crop&q=80",
+        ingredientes: [
+          { id: 1, nombre: "Carne a las brasas", on: true, removable: false, extra: 0 },
+          { id: 2, nombre: "Provoleta fundida", on: true, removable: true, extra: 0 },
+          { id: 3, nombre: "Jamón serrano", on: true, removable: true, extra: 0 },
+          { id: 4, nombre: "Rúcula fresca", on: true, removable: true, extra: 0 }
+        ]
+      },
+      {
+        id: 4, cat: "Hamburguesas", nombre: "Fuego Ranchera Doble Huevo", precio: 6900, on: true,
+        descripcion: "Doble carne a la leña, huevo de campo a la chapa con yema tierna, panceta ahumada, lechuga capuchina y emulsión de pimientos.",
+        imagen: "https://images.unsplash.com/photo-1594212699903-ec8a3eca50f5?w=800&auto=format&fit=crop&q=80",
+        ingredientes: [
+          { id: 1, nombre: "Doble carne a las brasas", on: true, removable: false, extra: 0 },
+          { id: 2, nombre: "Huevo a la plancha", on: true, removable: true, extra: 0 },
+          { id: 3, nombre: "Panceta crocante", on: true, removable: true, extra: 0 }
+        ]
+      },
+      {
+        id: 5, cat: "Hamburguesas", nombre: "Fuego Explosiva Cuádruple Smash", precio: 8900, precioOriginal: 10500, descuentoPorcentaje: 15, on: true,
+        descripcion: "Para los más exigentes: 4 medallones smash ultrafinos con costra caramelizada, 4 fetas de cheddar americano derretido, pulled pork y jalapeños.",
+        imagen: "https://images.unsplash.com/photo-1583032015879-c5c8397a76d8?w=800&auto=format&fit=crop&q=80",
+        ingredientes: [
+          { id: 1, nombre: "Cuádruple medallón smash", on: true, removable: false, extra: 0 },
+          { id: 2, nombre: "Cuádruple Cheddar", on: true, removable: true, extra: 0 },
+          { id: 3, nombre: "Pulled pork ahumado", on: true, removable: true, extra: 0 },
+          { id: 4, nombre: "Jalapeños encurtidos", on: true, removable: true, extra: 0 }
+        ]
+      },
+      {
+        id: 6, cat: "Acompañamientos", nombre: "Papas Fuego Cheddar & Bacon Especial", precio: 4500, precioOriginal: 5200, descuentoPorcentaje: 13, on: true,
+        descripcion: "Porción gigante de papas rústicas de triple cocción bañadas en queso cheddar fundido, abundante panceta crocante y verdeo fresco picado.",
+        imagen: "https://images.unsplash.com/photo-1573080496219-bb080dd4f877?w=800&auto=format&fit=crop&q=80",
+        ingredientes: []
+      },
+      {
+        id: 7, cat: "Acompañamientos", nombre: "Aros de Cebolla Crispy Dorados", precio: 3900, on: true,
+        descripcion: "Aros de cebolla morada rebozados con panko extra crujiente, servidos con dip de barbacoa ahumada artesanal.",
+        imagen: "https://images.unsplash.com/photo-1639024471287-032f66e7456e?w=800&auto=format&fit=crop&q=80",
+        ingredientes: []
+      },
+      {
+        id: 8, cat: "Acompañamientos", nombre: "Bastoncitos de Mozzarella Hilada x6", precio: 4200, on: true,
+        descripcion: "6 bastones de mozzarella artesanal con costra crocante de hierbas, acompañados con salsa pomodoro italiana.",
+        imagen: "https://images.unsplash.com/photo-1548340748-6d2b7d7da280?w=800&auto=format&fit=crop&q=80",
+        ingredientes: []
+      },
+      {
+        id: 9, cat: "Bebidas", nombre: "Cerveza Artesanal IPA 473ml", precio: 3800, on: true,
+        descripcion: "Lata 473ml helada. Amargor cítrico pronunciado con aromas frutales de lúpulo patagónico, maridaje ideal para smash burgers.",
+        imagen: "https://images.unsplash.com/photo-1608270114002-36c5b964aa8a?w=800&auto=format&fit=crop&q=80",
+        ingredientes: []
+      },
+      {
+        id: 10, cat: "Bebidas", nombre: "Coca-Cola Sabor Original 354ml", precio: 1800, on: true,
+        descripcion: "Lata 354ml fría al instante.",
+        imagen: "https://images.unsplash.com/photo-1622483767028-3f66f32aef97?w=800&auto=format&fit=crop&q=80",
+        ingredientes: []
+      },
+      {
+        id: 11, cat: "Postres", nombre: "Volcán Tibio de Chocolate Belga", precio: 4600, precioOriginal: 5400, descuentoPorcentaje: 15, on: true,
+        descripcion: "Bizcochuelo tibio con corazón fluido de chocolate 70% cacao, acompañado de bocha artesanal de crema americana.",
+        imagen: "https://images.unsplash.com/photo-1606313564200-e75d5e30476c?w=800&auto=format&fit=crop&q=80",
+        ingredientes: []
+      },
+      {
+        id: 12, cat: "Postres", nombre: "Chocotorta Clásica en Frasco", precio: 4200, on: true,
+        descripcion: "Capas de galletitas Chocolinas mojadas en café suave, dulce de leche repostero premium y crema mascarpone.",
+        imagen: "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=800&auto=format&fit=crop&q=80",
+        ingredientes: []
+      },
     ],
-    envios: [{ id: 1, tipo: "Delivery propio", costo: 600, on: true }, { id: 2, tipo: "Retiro en local", costo: 0, on: true }],
-    pagos: [{ id: 1, metodo: "Efectivo", on: true }, { id: 2, metodo: "Mercado Pago", on: true }, { id: 3, metodo: "Transferencia", on: true }],
+    envios: [{ id: 1, tipo: "Delivery express (30-40 min)", costo: 800, on: true }, { id: 2, tipo: "Retiro en el local (Take Away)", costo: 0, on: true }],
+    pagos: [{ id: 1, metodo: "Efectivo", on: true }, { id: 2, metodo: "Transferencia Bancaria", on: true }, { id: 3, metodo: "Mercado Pago", on: false }],
   },
 ];
 
@@ -4500,7 +4710,7 @@ function LoginScreen({ onLogin, users, comercios = [], comercio = null }) {
           setUnverifiedEmail(String(error?.details?.email || ""));
         }
       }
-      if (canUseDb()) {
+      if (canUseDb() && !adminUsers.some(x => x.usuario === inputUser)) {
         setErr(error?.message || "Usuario o contrasena incorrectos.");
         return;
       }

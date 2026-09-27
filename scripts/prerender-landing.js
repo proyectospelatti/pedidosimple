@@ -15,7 +15,7 @@ try {
     const markup = renderToStaticMarkup(React.createElement(Landing, { catalog }));
     let html = template.replace(/<div id="root">[\s\S]*?<\/div>\s*(?=<\/body>|<script)/, `<div id="root">${markup}</div>`);
     html = html.replace('</head>', styles + '</head>').replace('<body>', '<body class="landing-route-active">');
-    html = html.replaceAll('Menú digital y pedidos para restaurantes | PedidoSimple', 'Menú digital con QR y pedidos por WhatsApp | PedidoSimple');
+    html = html.replaceAll('Menú digital y pedidos para restaurantes | PedidoSimple', 'Menú Online y Carta Virtual QR para Restaurantes | PedidoSimple');
     html = html.replace(/(<script id="pedidosimple-structured-data"[^>]*>)([\s\S]*?)(<\/script>)/, (_, start, json, end) => {
       const data = JSON.parse(json);
       const page = data['@graph'].find(item => item['@type'] === 'WebPage');

@@ -7,14 +7,14 @@ const SUPPORT_URL = "https://wa.me/542352487435?text=Hola%2C%20quiero%20conocer%
 const TRANSFER_URL = "https://wa.me/542352487435?text=Hola%2C%20quiero%20pagar%20mi%20plan%20de%20PedidoSimple%20por%20transferencia.";
 
 export const FAQS = [
-  ["¿Qué es un menú digital con QR?", "Es una carta interactiva que tus clientes abren al escanear un código QR desde su celular o mediante un enlace web. En PedidoSimple, además de ver fotos y precios actualizados, el cliente arma su pedido con variantes, agregados y notas sin tener que llamar al mozo ni esperar."],
-  ["¿Los pedidos pueden llegar directamente por WhatsApp?", "Sí. Tenés total libertad: podés configurar PedidoSimple para recibir un mensaje de WhatsApp 100% armado con productos, cantidades, variantes, dirección, medio de pago y total, o gestionarlo todo desde el panel de pedidos en tiempo real."],
-  ["¿Cobran comisiones por las ventas?", "No. Cobramos 0% de comisión por pedido. Tu local abona un plan fijo mensual muy accesible y el 100% de la ganancia de cada plato o delivery queda en tu negocio."],
-  ["¿Puedo administrar mesas, salón y mozos?", "Sí. Con el plan 'Menú online + mesas' podés dibujar el plano del salón, crear sectores (interior, terraza, barra), abrir cuentas por mesa, enviar comandas a la cocina y permitir que cada mozo cargue pedidos desde su propio celular."],
-  ["¿Cómo funciona el mes de prueba gratis?", "Tenés 30 días corridos de prueba totalmente gratis para usar todas las funciones. No te pedimos tarjeta de crédito ni datos bancarios para comenzar. Si decidís continuar, pagás cómodamente por transferencia bancaria."],
-  ["¿Sirve para cualquier tipo de comercio gastronómico?", "Sí. Se adapta a restaurantes, pizzerías, hamburgueserías, cervecerías, cafeterías, rotiserías, casas de empanadas, food trucks y dark kitchens."],
-  ["¿Funciona en cualquier país de Latinoamérica?", "Sí. Podés configurar la moneda local ($ ARS, CLP, UYU, COP, USD, etc.), zona horaria, impuestos y número de WhatsApp de tu país."],
-  ["¿Se necesita equipamiento o impresoras especiales?", "No. Funciona desde cualquier celular, tablet, notebook o PC conectada a internet. Si tenés impresora térmica, podés imprimir comandas en 1 clic."],
+  ["¿Qué es un menú online o menú virtual interactivo?", "Un menú online o menú virtual es una carta digital interactiva que tus clientes abren al escanear un código QR con la cámara de su celular o ingresando a un enlace web desde Instagram o Google Maps. En PedidoSimple, tus comensales pueden explorar fotos en alta definición, elegir variantes o aderezos, y enviar su pedido en segundos sin tener que descargar ninguna app."],
+  ["¿Por qué un menú virtual interactivo es mejor que un menú en archivo PDF?", "Un menú en PDF es lento, difícil de leer en pantallas de celular y te obliga a volver a diseñarlo, exportarlo y reimprimir nuevos códigos QR cada vez que cambias un precio. El menú online de PedidoSimple se actualiza en 5 segundos desde tu celular, carga al instante y permite que el cliente arme su pedido directamente con opciones, notas para cocina y cálculo de total."],
+  ["¿Los pedidos del menú online llegan directamente por WhatsApp?", "Sí. Tenés total libertad: podés configurar PedidoSimple para recibir un mensaje de WhatsApp 100% estructurado con productos, cantidades, variantes, dirección en Google Maps, método de pago y total, o gestionarlo todo desde la pantalla de cocina y comanderas en tiempo real."],
+  ["¿El menú online cobra comisiones por las ventas o pedidos?", "No. Cobramos 0% de comisión por pedido. Tu local abona un plan mensual fijo muy accesible y el 100% de la ganancia de cada plato, trago o delivery queda en tu negocio."],
+  ["¿Puedo administrar mesas, salón y mozos móviles con el menú virtual?", "Sí. Con el plan 'Menú online + mesas' podés dibujar el plano del salón, crear sectores (interior, terraza, barra), abrir cuentas por mesa, enviar comandas instantáneas a la cocina y permitir que cada mozo cargue pedidos desde su propio celular."],
+  ["¿Cómo funciona el mes de prueba gratis del menú online?", "Tenés 30 días corridos de prueba totalmente gratis para usar todas las funciones. No te pedimos tarjeta de crédito ni datos bancarios para comenzar. Creás tu menú en 5 minutos y si decidís continuar, pagás cómodamente por transferencia bancaria."],
+  ["¿Sirve para restaurantes, pizzerías, hamburgueserías y cafeterías?", "Sí. Se adapta a restaurantes, pizzerías, hamburgueserías, cervecerías, cafeterías, rotiserías, casas de empanadas, bares, heladerías, food trucks y dark kitchens."],
+  ["¿Se necesita equipamiento o impresoras especiales para usarlo?", "No. Funciona desde cualquier celular, tablet, notebook o PC conectada a internet. Si tenés impresora térmica (de 58mm u 80mm), podés imprimir comandas y tickets fiscales con 1 solo clic."],
 ];
 
 const DEFAULT_PLAN_PRICES = { pedidos: 25000, pedidos_mesas: 50000 };
@@ -54,6 +54,7 @@ function Header() {
         </a>
         <nav className="desktop-nav" aria-label="Principal">
           <a href="#como-funciona">Cómo funciona</a>
+          <a href="#demo-interactiva" className="nav-demo-highlight">Demostración en vivo</a>
           <a href="#funciones">Funciones</a>
           <a href="#comparativa">Comparativa</a>
           <a href="#plan">Planes</a>
@@ -80,6 +81,7 @@ function Header() {
       {open && (
         <nav id="mobile-navigation" className="mobile-nav ps-shell" aria-label="Navegación móvil">
           <a href="#como-funciona" onClick={close}>Cómo funciona</a>
+          <a href="#demo-interactiva" onClick={close} className="nav-demo-highlight">Demostración en vivo</a>
           <a href="#funciones" onClick={close}>Funciones</a>
           <a href="#comparativa" onClick={close}>Comparativa</a>
           <a href="#plan" onClick={close}>Planes</a>
@@ -96,6 +98,8 @@ function Header() {
 }
 
 function Hero() {
+  const [heroPreviewMode, setHeroPreviewMode] = useState('menu');
+
   return (
     <section className="hero-section">
       <div className="hero-bg-glow glow-1" aria-hidden="true" />
@@ -105,28 +109,35 @@ function Hero() {
         <div className="hero-copy">
           <div className="eyebrow-pill">
             <span className="eyebrow-badge-pulse" />
-            <span>0% COMISIONES · SOFTWARE PARA GASTRONOMÍA</span>
+            <span>0% COMISIONES · EL MENÚ ONLINE #1 PARA GASTRONOMÍA</span>
           </div>
 
           <h1>
-            Tu <em>menú digital con QR.</em><br />
-            Tus pedidos, sin comisiones.
+            El <em>Menú Online</em> y <em>Menú Virtual QR</em> que multiplica tus pedidos.
           </h1>
 
           <p className="hero-subheading">
-            Tus clientes piden desde el celular en 3 toques. Vos recibís los pedidos ordenados en 
-            WhatsApp o en tu pantalla de cocina, con delivery, mozos, mesas y salón conectados.
+            Tus clientes exploran tu carta digital interactiva y piden desde su celular en 3 toques.
+            Recibí los pedidos ordenados directo en tu WhatsApp o en pantalla de cocina, con delivery,
+            mozos y mesas sincronizados en tiempo real.
           </p>
 
           <div className="hero-buttons">
             <a className="button-primary-hero" href="/crear-comercio">
-              <span>Crear mi comercio gratis</span>
+              <span>Crear mi menú online gratis</span>
               <Arrow />
             </a>
-            <a className="button-secondary-hero" href="#como-funciona">
-              <span>Ver cómo funciona</span>
+            <a className="button-secondary-hero demo-hero-btn" href="/menu/fuego-hamburguesas" target="_blank" rel="noreferrer">
+              <span>Ver menú demo en vivo 🔥</span>
               <Arrow />
             </a>
+          </div>
+
+          <div className="hero-perks-row">
+            <span className="hero-perk-item">✓ 1 mes de prueba gratis</span>
+            <span className="hero-perk-item">✓ 0% comisión por venta</span>
+            <span className="hero-perk-item">✓ Sin descargar apps</span>
+            <span className="hero-perk-item">✓ Listo en 5 minutos</span>
           </div>
 
           <div className="hero-trust-bar">
@@ -163,80 +174,39 @@ function Hero() {
 
         <div className="hero-preview-col">
           <div className="preview-container">
-            {/* Phone Frame */}
-            <div className="phone-device">
-              <div className="phone-notch">
+            {/* Real Device Mockup */}
+            <div className="phone-device-realistic">
+              <div className="phone-realistic-notch">
                 <span className="notch-camera" />
                 <span className="notch-speaker" />
               </div>
 
-              <div className="phone-screen">
-                {/* Menu Header inside Phone */}
-                <div className="phone-restaurant-header">
-                  <div className="phone-restaurant-logo">
-                    <span>🔥</span>
-                  </div>
-                  <div className="phone-restaurant-info">
-                    <strong>Fuego & Brasa Restó</strong>
-                    <div className="phone-restaurant-meta">
-                      <span className="status-dot-open" />
-                      <span>Abierto ahora · 15-30 min</span>
-                    </div>
-                  </div>
-                </div>
+              <div className="phone-screen-screenshot-wrap">
+                <img
+                  src={heroPreviewMode === 'platos' ? "/screenshots/01b_platos_mobile.png" : "/screenshots/01_menu_digital_mobile.png"}
+                  alt="Menú online y carta virtual con QR en celular"
+                  className="hero-phone-img"
+                  width="375"
+                  height="750"
+                  fetchpriority="high"
+                />
 
-                {/* Categories Bar */}
-                <div className="phone-category-strip">
-                  <span className="category-pill active">🔥 Populares</span>
-                  <span className="category-pill">🍕 Pizzas</span>
-                  <span className="category-pill">🍔 Burgers</span>
-                  <span className="category-pill">🥗 Ensaladas</span>
-                </div>
-
-                {/* Featured Product Card */}
-                <div className="phone-product-card">
-                  <div className="phone-product-media">
-                    <img
-                      src="/landing-pizza.jpg"
-                      alt="Pizza artesanal en menú digital con QR"
-                      width="380"
-                      height="170"
-                      loading="eager"
-                    />
-                    <span className="phone-product-tag">Más vendido</span>
-                  </div>
-                  <div className="phone-product-body">
-                    <div className="phone-product-title-row">
-                      <h4>Pizza Napolitana Fior Di Latte</h4>
-                      <span className="phone-product-price">$ 12.800</span>
-                    </div>
-                    <p>Salsa de tomate San Marzano, mozzarella fior di latte y albahaca fresca de huerta.</p>
-                    <div className="phone-product-actions">
-                      <span className="phone-product-badge-time">⏱️ 15 min</span>
-                      <button type="button" className="phone-add-button" aria-label="Agregar plato">
-                        + Agregar
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Second Compact Product Card */}
-                <div className="phone-product-compact">
-                  <div className="phone-product-compact-info">
-                    <strong>Hamburguesa Doble Smash</strong>
-                    <span>Doble medallón 120g, cheddar fundido y salsa casera.</span>
-                    <b>$ 11.500</b>
-                  </div>
-                  <button type="button" className="phone-add-compact-btn">+</button>
-                </div>
-
-                {/* Floating Bottom Cart in Phone */}
-                <div className="phone-cart-bar">
-                  <div className="phone-cart-info">
-                    <span>🛒 2 productos</span>
-                    <strong>$ 24.300</strong>
-                  </div>
-                  <span className="phone-cart-action">Ver pedido →</span>
+                {/* Interactive Mode Switcher at bottom of phone */}
+                <div className="phone-mode-switcher" aria-label="Cambiar vista en teléfono">
+                  <button
+                    type="button"
+                    className={`switcher-pill ${heroPreviewMode === 'menu' ? 'is-active' : ''}`}
+                    onClick={() => setHeroPreviewMode('menu')}
+                  >
+                    Vista Menú QR
+                  </button>
+                  <button
+                    type="button"
+                    className={`switcher-pill ${heroPreviewMode === 'platos' ? 'is-active' : ''}`}
+                    onClick={() => setHeroPreviewMode('platos')}
+                  >
+                    Platos y Promos (15% OFF)
+                  </button>
                 </div>
               </div>
             </div>
@@ -248,8 +218,8 @@ function Hero() {
               </div>
               <div className="floating-bubble-body">
                 <small>Nuevo pedido por WhatsApp</small>
-                <strong>#148 · Pizza Napolitana + Burger ($ 24.300)</strong>
-                <span>Entrega en Av. San Martín 420 · Pago transferencia</span>
+                <strong>#148 · Doble Cheese Bacon + Papas ($ 18.500)</strong>
+                <span>Av. Rivadavia 1240 · Pago transferencia</span>
               </div>
             </div>
 
@@ -258,8 +228,8 @@ function Hero() {
                 <ColorfulIcon name="chef" size={28} />
               </div>
               <div className="floating-bubble-body">
-                <small>Comanda a Cocina</small>
-                <strong>Mesa 4 · 2 platos en preparación</strong>
+                <small>Comanda a Cocina (KDS)</small>
+                <strong>Mesa 3 · 2 burgers en marcha (⏱️ 4 min)</strong>
               </div>
             </div>
 
@@ -282,20 +252,20 @@ function HowItWorks() {
     {
       step: "01",
       icon: "qr",
-      title: "Creá tu carta digital en 5 minutos",
-      desc: "Cargá tus platos, fotos, categorías y precios desde cualquier celular o PC. Obtenés un código QR listo para imprimir y tu enlace propio.",
+      title: "Creá tu menú online y QR en 5 minutos",
+      desc: "Cargá tus platos, fotos, categorías y precios desde cualquier celular o PC. Obtenés tu enlace web propio y un código QR listo para imprimir en las mesas o pegar en la vidriera.",
     },
     {
       step: "02",
       icon: "whatsapp",
-      title: "Tu cliente pide en 3 toques",
-      desc: "Escanea desde la mesa o abre tu enlace en Instagram. Elige productos, personaliza variantes y selecciona retiro, delivery o número de mesa.",
+      title: "Tu comensal abre el menú virtual y pide en 3 toques",
+      desc: "Escanea desde la mesa o abre tu enlace en Instagram. Elige productos, personaliza variantes y selecciona delivery a domicilio, retiro en el local o número de mesa.",
     },
     {
       step: "03",
       icon: "chef",
-      title: "Recibí el pedido ordenado y despachá",
-      desc: "El pedido entra ordenado por WhatsApp o en la pantalla de cocina. Sin audios confusos, sin llamadas perdidas y sin errores de preparación.",
+      title: "Recibí el pedido ordenado y despachá sin errores",
+      desc: "El pedido entra ordenado por WhatsApp con dirección y pago, o en la pantalla de cocina KDS con comandas en tiempo real. Cero audios confusos y cero papelitos perdidos.",
     },
   ];
 
@@ -305,10 +275,10 @@ function HowItWorks() {
         <div className="section-title-wrap">
           <div className="eyebrow-pill center">
             <ColorfulIcon name="rocket" size={18} />
-            <span>FLUJO SIMPLE Y SIN VUELTAS</span>
+            <span>FLUJO SIMPLE Y SIN VUELTAS · 100% DIGITAL</span>
           </div>
-          <h2>Tan fácil para vos como para tus clientes</h2>
-          <p>Olvidate de los sistemas antiguos y complicados. PedidoSimple se implementa en el día sin necesidad de capacitaciones eternas.</p>
+          <h2>Cómo funciona tu Menú Online en 3 simples pasos</h2>
+          <p>Olvidate de los sistemas antiguos, manuales y complicados. PedidoSimple se implementa en el día sin necesidad de capacitaciones eternas.</p>
         </div>
 
         <div className="steps-grid">
@@ -330,12 +300,348 @@ function HowItWorks() {
   );
 }
 
+function MenuInteractiveShowcase() {
+  const [activeTab, setActiveTab] = useState(0);
+  const [activeSubView, setActiveSubView] = useState(0);
+
+  const handleTabChange = (index) => {
+    setActiveTab(index);
+    setActiveSubView(0);
+  };
+
+  const tabs = [
+    {
+      id: "menu-online",
+      label: "Menú Online & QR",
+      icon: "qr",
+      badge: "Carta Virtual Interactiva",
+      title: "Tu Menú Online moderno, ultra rápido y con código QR",
+      desc: "Reemplazá las cartas de papel y los PDFs pesados por una carta digital interactiva que cautiva a tus clientes. Diseñada para celulares y computadoras, permite navegar categorías, ver fotos HD, buscar por texto y pedir sin descargar ninguna app.",
+      bullets: [
+        "Carga instantánea en menos de 1 segundo en cualquier celular o PC",
+        "Fotos gastronómicas en alta definición y badges de ofertas (ej. 15% OFF)",
+        "Buscador en tiempo real por nombre de plato o ingredientes",
+        "Apertura / cierre de cocina y horarios por turno en tiempo real",
+        "Cambios de precio y productos pausados reflejados al instante"
+      ],
+      ctaText: "Ver Menú Demo en Vivo 🔥",
+      ctaLink: "/menu/fuego-hamburguesas",
+      isDemo: true,
+      views: [
+        {
+          label: "Vista Móvil (Celular)",
+          type: "mobile",
+          src: "/screenshots/01_menu_digital_mobile.png",
+          alt: "Menú online para celular con categorías y buscador",
+          caption: "Experiencia 100% fluida: el cliente navega categorías, fotos y promociones sin salir de la página."
+        },
+        {
+          label: "Vista Panorámica (Escritorio)",
+          type: "desktop",
+          src: "/screenshots/04_menu_digital_desktop.png",
+          alt: "Menú online versión escritorio con catálogo completo",
+          caption: "Diseño adaptable: ideal para pedidos desde la oficina, notebook o pedidos corporativos."
+        }
+      ]
+    },
+    {
+      id: "personalizador",
+      label: "Personalizador de Platos",
+      icon: "star",
+      badge: "Más Rentabilidad",
+      title: "Personalizador de ingredientes, toppings y punto de cocción",
+      desc: "Aumentá tu ticket promedio hasta un 35% dejando que tus comensales agreguen extras con costo adicional (doble cheddar, huevo frito, bacon crocante) o indiquen el punto de cocción exacto de la carne.",
+      bullets: [
+        "Grupos de opciones obligatorias (Punto de carne: Jugoso, A punto, Cocido)",
+        "Toppings y adicionales con precio que suma automáticamente al total",
+        "Selección de aderezos y salsas artesanales",
+        "Notas especiales para la cocina ('Sin cebolla', 'Aderezo aparte')",
+        "Cero errores de preparación: cada comanda especifica los extras exactos"
+      ],
+      ctaText: "Probar Personalizador en la Demo 🍔",
+      ctaLink: "/menu/fuego-hamburguesas",
+      isDemo: true,
+      views: [
+        {
+          label: "Modal de Personalización",
+          type: "mobile",
+          src: "/screenshots/02_modal_personalizador.png",
+          alt: "Modal de personalización de hamburguesa con extras y toppings",
+          caption: "El cliente elige punto de cocción, extras pagos y notas especiales con interfaz táctil intuitiva."
+        },
+        {
+          label: "Desglose en el Carrito",
+          type: "mobile",
+          src: "/screenshots/03a_checkout_resumen.png",
+          alt: "Resumen de pedido con extras desglosados",
+          caption: "Transparencia total: cada plato muestra sus agregados seleccionados y el cálculo del total."
+        }
+      ]
+    },
+    {
+      id: "checkout",
+      label: "Checkout & WhatsApp",
+      icon: "whatsapp",
+      badge: "0% Fricción",
+      title: "Checkout inteligente con pedidos directos por WhatsApp",
+      desc: "Tus clientes confirman su pedido sin fricción. Eligen entre Delivery a domicilio o Retiro en el local (Takeaway), aplican cupones de descuento y envían un mensaje estructurado que entra directo a tu WhatsApp listo para despachar.",
+      bullets: [
+        "Selección ágil entre Delivery a domicilio o Retiro en mostrador (Takeaway)",
+        "Cálculo inteligente de costos de envío por zonas o distancia",
+        "Integración con cupones de descuento y promociones de pago",
+        "Envío con 1 toque de mensaje estructurado a WhatsApp con dirección y pago",
+        "Medios de pago configurables: Efectivo, Transferencia / Alias bancario y Mercado Pago"
+      ],
+      ctaText: "Simular Pedido en la Demo 🛒",
+      ctaLink: "/menu/fuego-hamburguesas",
+      isDemo: true,
+      views: [
+        {
+          label: "Checkout y Selección de Envío",
+          type: "mobile",
+          src: "/screenshots/03_checkout_pedido.png",
+          alt: "Pantalla de checkout con delivery, retiro y cupones de descuento",
+          caption: "El comensal completa sus datos de entrega en 20 segundos y despacha el pedido formateado."
+        }
+      ]
+    },
+    {
+      id: "mesas",
+      label: "Salón, Mesas & Mozos",
+      icon: "tables",
+      badge: "Control de Salón",
+      title: "Plano visual interactivo de mesas y comandera móvil para mozos",
+      desc: "Llevá el control total de tu salón como en la vida real. Diseñá el plano con mesas, barras y sectores. Los mozos toman comandas desde su propio smartphone junto a la mesa y dividen las cuentas con un clic.",
+      bullets: [
+        "Diseñador de plano visual: Salón principal, Terraza, Patio, Barra y Vereda",
+        "Tarjetas operativas de mesas con tiempos transcurridos, mozo asignado y total",
+        "Comandera táctil móvil para mozos con buscador rápido de platos",
+        "Detalle de ticket con notas de preparación y adición de platos en vivo",
+        "División de cuenta por comensal, propina y cobro en efectivo / transferencia"
+      ],
+      ctaText: "Probar 1 mes gratis con Mesas 🗺️",
+      ctaLink: "/crear-comercio?plan=pedidos_mesas",
+      isDemo: false,
+      views: [
+        {
+          label: "Plano Visual del Salón (Desktop)",
+          type: "desktop",
+          src: "/screenshots/05_mapa_mesas_desktop.png",
+          alt: "Plano visual interactivo del salón con mesas y sectores",
+          caption: "Vista de salón interactiva: identificá de inmediato mesas libres, ocupadas y en espera."
+        },
+        {
+          label: "Comandera Móvil para Mozos (Celular)",
+          type: "mobile",
+          src: "/screenshots/08_comandera_mozo_mobile.png",
+          alt: "Comandera móvil para mozos en smartphone",
+          caption: "Los mozos cargan comandas al lado del cliente: el pedido viaja directo a cocina en 1 segundo."
+        },
+        {
+          label: "Tarjetas de Estado Operativo",
+          type: "desktop",
+          src: "/screenshots/06_mesas_tarjetas_y_estados.png",
+          alt: "Tarjetas operativas de mesas con mozos y tiempos",
+          caption: "Control ágil en horas pico: visualizá totales acumulados, tiempo de espera y cobros pendientes."
+        }
+      ]
+    },
+    {
+      id: "cocina",
+      label: "Cocina KDS & Kanban",
+      icon: "chef",
+      badge: "Cero Papelitos",
+      title: "Pantalla de Cocina KDS y Tablero Kanban en tiempo real",
+      desc: "Terminá con los gritos y los tickets de papel perdidos. Tu equipo de cocina y despacho visualizan los pedidos por orden de llegada con cronómetros de tiempo y alertas sonoras.",
+      bullets: [
+        "Tablero Kanban por columnas: Pendientes, En preparación, Listos y Despachados",
+        "Alerta sonora y visual inmediata con cada nuevo pedido entrante",
+        "Cronómetro con minutos transcurridos para controlar la demora de entrega",
+        "Impresión de tickets para comanderas térmicas de 58mm y 80mm",
+        "Métricas del día en vivo: facturación acumulada, ticket promedio y despachos"
+      ],
+      ctaText: "Crear mi cocina digital gratis 🍳",
+      ctaLink: "/crear-comercio",
+      isDemo: false,
+      views: [
+        {
+          label: "Tablero Kanban de Cocina KDS",
+          type: "desktop",
+          src: "/screenshots/07b_kanban_pedidos_kds.png",
+          alt: "Tablero Kanban de cocina KDS en vivo",
+          caption: "Gestión visual por columnas con estados y cronómetro de cocción para cada pedido."
+        },
+        {
+          label: "Panel General de Pedidos y Métricas",
+          type: "desktop",
+          src: "/screenshots/07_panel_pedidos_kds.png",
+          alt: "Panel de gestión de pedidos y métricas del día",
+          caption: "Monitoreo integral: facturación diaria, filtros de pedidos y acciones de WhatsApp en un clic."
+        }
+      ]
+    }
+  ];
+
+  const currentTab = tabs[activeTab] || tabs[0];
+  const currentView = currentTab.views[activeSubView] || currentTab.views[0];
+
+  return (
+    <section id="demo-interactiva" className="interactive-showcase-section">
+      <div className="ps-shell">
+        <div className="section-title-wrap">
+          <div className="eyebrow-pill center">
+            <span className="eyebrow-badge-pulse" />
+            <span>DEMOSTRACIÓN INTERACTIVA EN VIVO</span>
+          </div>
+          <h2>Conocé el Menú Online y la plataforma por dentro</h2>
+          <p>
+            Explorá cada pantalla del sistema: desde cómo tus comensales arman su pedido en el menú virtual, 
+            hasta el control de cocina, mesas y WhatsApp.
+          </p>
+        </div>
+
+        {/* Tab Navigation Bar */}
+        <div className="showcase-tabs-nav" role="tablist" aria-label="Pantallas del sistema">
+          {tabs.map((tab, idx) => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === idx}
+              className={`showcase-tab-btn ${activeTab === idx ? 'is-active' : ''}`}
+              onClick={() => handleTabChange(idx)}
+            >
+              <ColorfulIcon name={tab.icon} size={22} />
+              <span>{tab.label}</span>
+            </button>
+          ))}
+        </div>
+
+        {/* Tab Content Body */}
+        <div className="showcase-tab-content">
+          <div className="showcase-info-col">
+            <div className="showcase-badge-row">
+              <span className="showcase-feature-badge">{currentTab.badge}</span>
+              {currentTab.isDemo && (
+                <span className="showcase-demo-badge">🔥 Menú Demo Activo</span>
+              )}
+            </div>
+
+            <h3>{currentTab.title}</h3>
+            <p className="showcase-lead-desc">{currentTab.desc}</p>
+
+            <ul className="showcase-bullets-list">
+              {currentTab.bullets.map((b, i) => (
+                <li key={i}>
+                  <div className="bullet-check-icon">
+                    <ColorfulIcon name="check" size={16} />
+                  </div>
+                  <span>{b}</span>
+                </li>
+              ))}
+            </ul>
+
+            <div className="showcase-actions-row">
+              {currentTab.isDemo ? (
+                <a
+                  href={currentTab.ctaLink}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="showcase-cta-btn demo-btn"
+                >
+                  <span>{currentTab.ctaText}</span>
+                  <Arrow />
+                </a>
+              ) : (
+                <a
+                  href={currentTab.ctaLink}
+                  className="showcase-cta-btn"
+                >
+                  <span>{currentTab.ctaText}</span>
+                  <Arrow />
+                </a>
+              )}
+              <span className="showcase-hint-text">
+                {currentTab.isDemo ? "Se abre en una pestaña nueva · Sin registro" : "30 días gratis · Sin tarjeta"}
+              </span>
+            </div>
+          </div>
+
+          <div className="showcase-preview-col">
+            {/* Sub-view switcher pills if multiple views exist */}
+            {currentTab.views.length > 1 && (
+              <div className="showcase-subview-switcher">
+                {currentTab.views.map((v, vIdx) => (
+                  <button
+                    key={vIdx}
+                    type="button"
+                    className={`subview-pill ${activeSubView === vIdx ? 'is-active' : ''}`}
+                    onClick={() => setActiveSubView(vIdx)}
+                  >
+                    <span>{v.label}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* Frame based on desktop or mobile view */}
+            {currentView.type === "desktop" ? (
+              <div className="desktop-browser-frame">
+                <div className="desktop-browser-header">
+                  <div className="browser-dots">
+                    <span className="dot dot-red" />
+                    <span className="dot dot-yellow" />
+                    <span className="dot dot-green" />
+                  </div>
+                  <div className="browser-address-bar">
+                    <span className="browser-lock-icon">🔒</span>
+                    <span className="browser-url">pedidosimple.online/{currentTab.id === 'mesas' ? 'panel/mesas' : currentTab.id === 'cocina' ? 'panel/pedidos' : 'fuego-hamburguesas'}</span>
+                  </div>
+                </div>
+                <div className="desktop-browser-body">
+                  <img
+                    src={currentView.src}
+                    alt={currentView.alt}
+                    className="browser-screenshot-img"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className="mobile-phone-showcase-frame">
+                <div className="phone-realistic-notch">
+                  <span className="notch-camera" />
+                  <span className="notch-speaker" />
+                </div>
+                <div className="phone-showcase-screen">
+                  <img
+                    src={currentView.src}
+                    alt={currentView.alt}
+                    className="phone-showcase-screenshot-img"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                </div>
+              </div>
+            )}
+
+            <p className="showcase-img-caption">
+              <span>💡</span> {currentView.caption}
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function FeatureGrid() {
   const features = [
     {
       icon: "qr",
-      title: "Menú QR Inteligente & Siempre al Día",
-      text: "Modificá precios o pausá productos agotados en 5 segundos desde tu celular. Categorías, horarios por producto y fotos irresistibles.",
+      title: "Menú Online y QR Siempre al Día",
+      text: "Modificá precios o pausá productos agotados en 5 segundos desde tu celular. Categorías, fotos HD y variantes personalizadas.",
       chips: ["Actualización en vivo", "Variantes y extras", "Horarios por plato"],
     },
     {
@@ -346,7 +652,7 @@ function FeatureGrid() {
     },
     {
       icon: "chef",
-      title: "Pantalla de Cocina & Comandas",
+      title: "Pantalla de Cocina KDS & Comandas",
       text: "Visualizá los pedidos en preparación, organizá los despachos por orden de llegada e imprimí tickets claros para los cocineros.",
       chips: ["Tickets térmicos", "Tiempos de despacho", "Cero papelitos perdidos"],
     },
@@ -376,10 +682,10 @@ function FeatureGrid() {
         <div className="section-title-wrap">
           <div className="eyebrow-pill center">
             <ColorfulIcon name="store" size={18} />
-            <span>TODO EN UNA SOLA PLATAFORMA</span>
+            <span>TODO EN UNA SOLA PLATAFORMA GASTRONÓMICA</span>
           </div>
-          <h2>Las herramientas que tu local necesita para escalar</h2>
-          <p>Desde una pequeña rotisería hasta un restaurante con salón lleno y 20 mesas: todo funciona conectado en tiempo real.</p>
+          <h2>Todo lo que incluye tu Menú Online y Sistema Gastronómico</h2>
+          <p>Desde una carta virtual para delivery por WhatsApp hasta el control de un restaurante con salón lleno y 20 mesas: todo funciona conectado en tiempo real.</p>
         </div>
 
         <div className="features-cards-grid">
@@ -420,8 +726,8 @@ function ComparisonTable() {
       solution: "Pausás o activás cualquier producto al instante desde tu celular en 5 segundos",
     },
     {
-      pain: "Cartas de papel manchadas, rotas o con precios tachados a mano con birome",
-      solution: "Código QR elegante, moderno y siempre actualizado con fotos de alta calidad",
+      pain: "Cartas de papel manchadas o PDFs pesados imposibles de leer en el celular",
+      solution: "Menú online ultra rápido, interactivo con fotos HD y siempre actualizado",
     },
     {
       pain: "Mozos corriendo a los gritos a la cocina con comandas ilegibles en papel",
@@ -437,7 +743,7 @@ function ComparisonTable() {
             <ColorfulIcon name="shield" size={18} />
             <span>LA DIFERENCIA ES TOTAL</span>
           </div>
-          <h2>El caos de todos los días vs. la tranquilidad con PedidoSimple</h2>
+          <h2>Menú Online vs. Cartas de papel, PDFs y apps con 35% de comisión</h2>
           <p>Mirá cómo se transforma la operación de tu negocio cuando dejás atrás los métodos manuales y las comisiones abusivas:</p>
         </div>
 
@@ -445,7 +751,7 @@ function ComparisonTable() {
           <div className="comparison-col comparison-col-bad">
             <div className="comparison-col-header">
               <span className="comparison-header-badge bad">✕ El método tradicional</span>
-              <h3>Lento, caótico y con fugas constantes de dinero</h3>
+              <h3>Lento, caótico y con comisiones abusivas</h3>
             </div>
             <ul className="comparison-list">
               {comparisons.map((c, i) => (
@@ -485,22 +791,22 @@ function ComparisonTable() {
 function TablesShowcase() {
   const screens = [
     {
-      src: "/landing-mesas-plano.png",
-      title: "Plano visual del salón",
-      text: "Diseñá y ubicá mesas, barras, entradas y sectores tal como están en tu local real.",
+      src: "/screenshots/05_mapa_mesas_desktop.png",
+      title: "Plano visual interactivo del salón",
+      text: "Diseñá y ubicá mesas, barras, entradas y sectores (Salón principal, Terraza, Patio) con visualización instantánea.",
       alt: "Plano interactivo del salón en PedidoSimple",
     },
     {
-      src: "/landing-mesas-compacta.png",
-      title: "Operación ágil en horas pico",
-      text: "Detectá de un vistazo mesas libres, ocupadas, con cuenta pedida o reservadas.",
-      alt: "Vista compacta de mesas en PedidoSimple",
+      src: "/screenshots/06_mesas_tarjetas_y_estados.png",
+      title: "Operación ágil con tarjetas y tiempos",
+      text: "Detectá de un vistazo mesas libres, ocupadas, cuenta pedida o reservadas, con mozo asignado y total acumulado.",
+      alt: "Tarjetas operativas de mesas con tiempos y mozos en PedidoSimple",
     },
     {
-      src: "/landing-mesas-reservas.png",
-      title: "Gestión de reservas sin cruces",
-      text: "Anotá reservas con comensales, horario de llegada y notas especiales para el equipo.",
-      alt: "Control de reservas gastronómicas en PedidoSimple",
+      src: "/screenshots/06a_mesa_detalle_comanda.png",
+      title: "Detalle de comanda, notas y cobro rápido",
+      text: "Controlá platos en preparación, notas especiales para cocina y dividí cuentas por comensal en 1 toque.",
+      alt: "Detalle de ticket y comanda de mesa en PedidoSimple",
     },
   ];
 
@@ -859,8 +1165,8 @@ function Footer() {
 export default function Landing({ subscriptionPlans, catalog = false }) {
   useEffect(() => {
     document.title = catalog
-      ? "Funciones para tu comercio gastronómico | PedidoSimple"
-      : "Menú Digital con QR y Pedidos por WhatsApp | PedidoSimple";
+      ? "Menú Online y Funciones para Restaurantes | PedidoSimple"
+      : "Menú Online y Carta Virtual QR para Restaurantes | PedidoSimple";
     document.body.classList.add("landing-route-active");
     return () => document.body.classList.remove("landing-route-active");
   }, [catalog]);
@@ -906,6 +1212,7 @@ export default function Landing({ subscriptionPlans, catalog = false }) {
               <a href="/" className="back-link">← Volver al inicio</a>
               <h1>Funciones completas para tu comercio gastronómico</h1>
             </div>
+            <MenuInteractiveShowcase />
             <FeatureGrid />
             <TablesShowcase />
             <FinalCtaSection />
@@ -914,6 +1221,7 @@ export default function Landing({ subscriptionPlans, catalog = false }) {
           <>
             <Hero />
             <HowItWorks />
+            <MenuInteractiveShowcase />
             <FeatureGrid />
             <ComparisonTable />
             <TablesShowcase />

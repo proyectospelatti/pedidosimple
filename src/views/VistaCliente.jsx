@@ -2678,7 +2678,7 @@ export default function VistaCliente({
             </div>
           )}
 
-          {isClosed && horarioHoyLabel && (
+          {cerrado && horarioHoyLabel && (
             <div className="public-menu-notice-schedule">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <circle cx="12" cy="12" r="10" />
@@ -2711,7 +2711,7 @@ export default function VistaCliente({
               color: checkoutButtonText,
             }}
           >
-            <span>{isClosed ? "Ver menú de todas formas" : "Entendido, ver menú"}</span>
+            <span>{cerrado ? "Ver menú de todas formas" : "Entendido, ver menú"}</span>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <line x1="5" y1="12" x2="19" y2="12" />
               <polyline points="12 5 19 12 12 19" />
