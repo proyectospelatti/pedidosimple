@@ -87,20 +87,18 @@ body.landing-route-active {
 .ps-logo {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
 }
 
-.ps-logo img:first-child {
-  width: 34px;
-  height: 34px;
+.ps-logo img {
+  height: 38px;
+  width: auto;
+  max-width: 220px;
   object-fit: contain;
-  filter: drop-shadow(0 2px 6px rgba(249, 115, 22, 0.35));
+  transition: transform 0.2s ease;
 }
 
-.ps-logo img:last-child {
-  width: 130px;
-  height: auto;
-  object-fit: contain;
+.brand-link:hover .ps-logo img {
+  transform: scale(1.02);
 }
 
 .desktop-nav {
@@ -1799,8 +1797,8 @@ body.landing-route-active {
   max-width: 380px;
 }
 
-.ps-footer .ps-logo img:last-child {
-  filter: brightness(0) invert(1);
+.ps-footer .ps-logo img {
+  height: 44px;
 }
 
 .footer-links-col h4 {

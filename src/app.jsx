@@ -3332,9 +3332,8 @@ function UnifiedAuthShell({ kind = "login", title, subtitle, commerceName, child
   return <main className={`merchant-login-page merchant-login-page--${kind}`}>
     <div className={`merchant-login-shell${compact ? " merchant-login-shell--compact" : ""}`}>
       <section className="merchant-login-intro" aria-label="PedidoSimple">
-        <a href="/" className="merchant-login-brand" aria-label="Volver a PedidoSimple">
-          <span className="merchant-login-brand-mark"><ColorfulIcon name="store" size={24} /></span>
-          <span>PedidoSimple</span>
+        <a href="/" className="merchant-login-brand" aria-label="Volver a PedidoSimple" style={{ textDecoration: "none" }}>
+          <img src="/pedidosimple-logo-white.svg" alt="PedidoSimple.online" style={{ height: 42, width: "auto", display: "block" }} />
         </a>
         <div className="merchant-login-pitch">
           <span className="merchant-login-kicker">{copy.kicker}</span>
@@ -3352,7 +3351,9 @@ function UnifiedAuthShell({ kind = "login", title, subtitle, commerceName, child
       </section>
 
       <section className="merchant-login-form" aria-labelledby={`${kind}-access-title`}>
-        <div className="merchant-login-mobile-brand"><span className="merchant-login-brand-mark"><ColorfulIcon name="store" size={22} /></span>PedidoSimple</div>
+        <div className="merchant-login-mobile-brand" style={{ marginBottom: 12 }}>
+          <img src="/pedidosimple-logo.svg" alt="PedidoSimple.online" style={{ height: 36, width: "auto", display: "block" }} />
+        </div>
         <div className="merchant-login-heading">
           <span className="merchant-login-secure"><i /> Acceso seguro</span>
           <h2 id={`${kind}-access-title`}>{title}</h2>

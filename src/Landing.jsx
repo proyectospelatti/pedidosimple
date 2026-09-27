@@ -33,11 +33,17 @@ function Arrow() {
   );
 }
 
-function Logo() {
+function Logo({ variant = "default" }) {
+  const isWhite = variant === "white";
   return (
-    <span className="ps-logo" aria-label="PedidoSimple">
-      <img src="/pedidosimple-icon.png" alt="PedidoSimple Logo" width="36" height="36" />
-      <img src="/pedidosimple-wordmark.png" alt="PedidoSimple" width="130" height="28" />
+    <span className={`ps-logo ${isWhite ? "ps-logo--white" : ""}`} aria-label="PedidoSimple">
+      <img
+        src={isWhite ? "/pedidosimple-logo-white.svg" : "/pedidosimple-logo.svg"}
+        alt="PedidoSimple.online"
+        width="180"
+        height="54"
+        style={{ height: isWhite ? 42 : 38, width: "auto", display: "block" }}
+      />
     </span>
   );
 }
@@ -1137,7 +1143,7 @@ function Footer() {
     <footer className="ps-footer">
       <div className="ps-shell footer-inner">
         <div className="footer-brand-col">
-          <Logo />
+          <Logo variant="white" />
           <p>El sistema de pedidos, menú digital QR y gestión gastronómica para locales independientes en Argentina y Sudamérica.</p>
         </div>
         <div className="footer-links-col">
