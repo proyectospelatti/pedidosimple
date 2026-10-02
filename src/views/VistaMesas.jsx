@@ -289,8 +289,10 @@ function getMesaPlanoPosition(mesa, pw, ph) {
 
 function tiempoDesde(iso) {
   if (!iso) return "";
-  const diff = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
-  if (diff < 1) return "recien";
+  const timeMs = new Date(iso).getTime();
+  if (!Number.isFinite(timeMs)) return "";
+  const diff = Math.max(0, Math.floor((Date.now() - timeMs) / 60000));
+  if (diff < 1) return "recién";
   if (diff < 60) return `${diff} min`;
   return `${Math.floor(diff / 60)}h ${diff % 60}m`;
 }

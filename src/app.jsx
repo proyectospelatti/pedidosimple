@@ -2374,7 +2374,14 @@ function getPagoEstadoInfo(estado, metodo) {
   return { id: "", label: "Sin estado", color: "gray" };
 }
 function toIsoOrNull(value) {
-  const d = new Date(value);
+  if (!value) return null;
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? null : value.toISOString();
+  }
+  const str = String(value).trim();
+  if (!str) return null;
+  const normalized = str.includes(" ") && !str.includes("T") ? str.replace(" ", "T") : str;
+  const d = new Date(normalized);
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
 }
 function toLocalDateKey(value) {
@@ -2691,7 +2698,22 @@ function isAbierto(hs, timeZone = commerceZone()) {
   const { mins } = zonedClock(now, timeZone);
   return parsedFranjas.some(({ open, close }) => isMinutesWithinRange(mins, open, close));
 }
-function timeAgo(iso) { const diff = Math.floor((Date.now() - new Date(iso)) / 1000); if (diff < 60) return `hace ${diff}s`; if (diff < 3600) return `hace ${Math.floor(diff / 60)}min`; return `hace ${Math.floor(diff / 3600)}h`; }
+function timeAgo(iso) {
+  if (!iso) return "";
+  const timeMs = new Date(iso).getTime();
+  if (!Number.isFinite(timeMs)) return "";
+  const diff = Math.max(0, Math.floor((Date.now() - timeMs) / 1000));
+  if (diff <= 5) return "recién";
+  if (diff < 60) return `hace ${diff}s`;
+  if (diff < 3600) return `hace ${Math.floor(diff / 60)} min`;
+  const h = Math.floor(diff / 3600);
+  const m = Math.floor((diff % 3600) / 60);
+  if (diff < 86400) {
+    return m > 0 ? `hace ${h}h ${m}min` : `hace ${h}h`;
+  }
+  const d = Math.floor(diff / 86400);
+  return `hace ${d}d`;
+}
 function normalizeInstagramHandle(value) {
   return String(value || "").trim().replace(/^@+/, "").replace(/\s+/g, "");
 }
@@ -4519,10 +4541,17 @@ function VistaDelivery({ comercio, pedidos, repartidorNombre, onMarcarEntregado,
   const [orden, setOrden] = useState("nuevo");
 
   function tiempoTranscurrido(hora) {
-    const diff = Math.floor((Date.now() - new Date(hora).getTime()) / 1000);
-    if (diff < 60) return "hace menos de 1 min";
+    if (!hora) return "";
+    const timeMs = new Date(hora).getTime();
+    if (!Number.isFinite(timeMs)) return "";
+    const diff = Math.max(0, Math.floor((Date.now() - timeMs) / 1000));
+    if (diff < 60) return "recién";
     if (diff < 3600) return `hace ${Math.floor(diff / 60)} min`;
-    if (diff < 86400) return `hace ${Math.floor(diff / 3600)}h ${Math.floor((diff % 3600) / 60)}min`;
+    if (diff < 86400) {
+      const h = Math.floor(diff / 3600);
+      const m = Math.floor((diff % 3600) / 60);
+      return m > 0 ? `hace ${h}h ${m}min` : `hace ${h}h`;
+    }
     return `hace ${Math.floor(diff / 86400)}d`;
   }
 
@@ -8058,9 +8087,16 @@ export default function App() {
     }
     const maxAttempts = (dbEnabled && dbReady) ? 4 : 1;
     for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-      const nowIso = new Date().toISOString();
-      const createdAt = toIsoOrNull(pedido?.createdAt) || nowIso;
-      const hora = toIsoOrNull(pedido?.hora) || createdAt;
+      const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
+      let createdAt = toIsoOrNull(pedido?.createdAt) || nowIso;
+      if (new Date(createdAt).getTime() > nowMs) {
+        createdAt = nowIso;
+      }
+      let hora = toIsoOrNull(pedido?.hora) || createdAt;
+      if (new Date(hora).getTime() > nowMs) {
+        hora = nowIso;
+      }
       const fechaDia = String(pedido?.fechaDia || "").trim() || toLocalDateKey(createdAt);
       const nuevoPedido = normalizePedidoModel({
         ...pedido,
