@@ -95,7 +95,7 @@ export const MENU_THEMES = {
 };
 
 export const MENU_FONTS = [
-  { id: "default", name: "Inter", family: '"Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif' },
+  { id: "default", name: "Nunito", family: '"Nunito", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif' },
 ];
 
 export const BANNER_STYLES = [

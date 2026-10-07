@@ -138,7 +138,7 @@ export default function LandingView({ onGoToAdmin, onGoToDelivery }) {
         }
 
         .landing-root {
-          font-family: var(--font-sans, "Inter", ui-sans-serif, system-ui, sans-serif);
+          font-family: var(--font-sans, "Nunito", ui-sans-serif, system-ui, sans-serif);
           color: var(--text);
           background: var(--bg);
           line-height: 1.6;

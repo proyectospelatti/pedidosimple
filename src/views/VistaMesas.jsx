@@ -3398,7 +3398,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       </x:ExcelWorkbook>
     </xml><![endif]-->
     <style>
-      body { font-family: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+      body { font-family: "Nunito", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
       table { border-collapse: collapse; width: 100%; }
       td, th { border: 1px solid #d9d9d9; padding: 6px 8px; vertical-align: top; }
       th { background: #f3f7f5; font-weight: 700; }
@@ -3511,11 +3511,11 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     <title>Cierre de mesas ${esc(historialFechaFiltro || "completo")}</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
     <style>
       @page { margin: 15mm; }
       * { box-sizing: border-box; }
-      body { font-family: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 12px; color: #111; margin: 0; }
+      body { font-family: "Nunito", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 12px; color: #111; margin: 0; }
       h1 { font-size: 20px; margin: 0 0 2px; }
       .sub { font-size: 12px; color: #555; margin-bottom: 16px; }
       .hero { border: 1px solid #d8e4e0; padding: 12px 14px; background: #f7fbf9; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; gap: 18px; }

@@ -7428,11 +7428,11 @@ export default function App() {
     <title>${title}</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
     <style>
       @page { margin: 12mm; }
       * { box-sizing: border-box; }
-      body { margin: 0; font-family: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #0f172a; }
+      body { margin: 0; font-family: "Nunito", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #0f172a; }
       .wrap { min-height: 100vh; display: grid; place-items: center; padding: 18px; }
       .card { border: 1px solid #cbd5e1; border-radius: 14px; padding: 22px 24px; text-align: center; width: min(520px, 100%); }
       h1 { margin: 0 0 6px; font-size: 26px; }
