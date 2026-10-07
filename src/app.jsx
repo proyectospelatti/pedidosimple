@@ -8414,11 +8414,11 @@ export default function App() {
           ? prev
           : sortPedidosByRecency([...prev, pedidoSnapshot])
       ));
-      notify("No se pudo eliminar el pedido del historial.", "error");
+      notify("No se pudo eliminar el pedido.", "error");
       syncPedidosNowRef.current?.();
       return result;
     }
-    notify("Pedido eliminado del historial.", "success");
+    notify("Pedido eliminado.", "success");
     return { ok: true };
   }
 

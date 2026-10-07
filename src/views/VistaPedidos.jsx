@@ -2889,11 +2889,16 @@ export default function VistaPedidos({
       }
     };
 
+    const dialogTitle = isClosed(pedido) ? "Eliminar pedido del historial" : "Borrar pedido";
+    const dialogMessage = isClosed(pedido)
+      ? `Se eliminará el pedido #${String(pedido.id).padStart(4, "0")} de forma permanente. Esta acción no se puede deshacer. ¿Querés continuar?`
+      : `Se eliminará el pedido #${String(pedido.id).padStart(4, "0")}. Esta acción no se puede deshacer. ¿Querés continuar?`;
+
     if (typeof askConfirm === "function") {
       askConfirm({
-        title: "Eliminar pedido del historial",
-        message: `Se eliminara el pedido #${String(pedido.id).padStart(4, "0")} de forma permanente. Esta accion no se puede deshacer. Queres continuar?`,
-        confirmLabel: "Si, eliminar",
+        title: dialogTitle,
+        message: dialogMessage,
+        confirmLabel: "Sí, eliminar",
         cancelLabel: "Cancelar",
         onConfirm: executeDelete,
         danger: true,
@@ -2903,7 +2908,7 @@ export default function VistaPedidos({
 
     const confirmed = typeof window === "undefined"
       ? true
-      : window.confirm(`Se eliminara el pedido #${String(pedido.id).padStart(4, "0")} de forma permanente. Esta accion no se puede deshacer. Queres continuar?`);
+      : window.confirm(dialogMessage);
     if (confirmed) executeDelete();
   }
   function marcarComprobanteTransferencia(pedido, recibido) {
@@ -3692,9 +3697,14 @@ export default function VistaPedidos({
                         {updating ? "Actualizando..." : "Tomar Pedido"}
                       </Btn>
                     ) : (
-                      <Btn small primary full={isMobile || compact} disabled={updating} onClick={() => nextEstado(ped)}>
-                        {updating ? "Actualizando..." : "Entregado"}
-                      </Btn>
+                      <>
+                        <Btn small danger full={isMobile || compact} disabled={updating || deletingId === ped.id} onClick={() => solicitarEliminarPedido(ped)}>
+                          {deletingId === ped.id ? "Borrando..." : "Borrar pedido"}
+                        </Btn>
+                        <Btn small primary full={isMobile || compact} disabled={updating || deletingId === ped.id} onClick={() => nextEstado(ped)}>
+                          {updating ? "Actualizando..." : "Entregado"}
+                        </Btn>
+                      </>
                     )}
                   </>
                 ) : (
@@ -4643,12 +4653,17 @@ export default function VistaPedidos({
                     {isPedidoUpdating(detalle) ? "Actualizando..." : "Tomar Pedido"}
                   </Btn>
                 ) : (
-                  <Btn primary full disabled={isPedidoUpdating(detalle)} onClick={async () => {
-                    const advanced = await nextEstado(detalle);
-                    if (advanced) setDetalle((current) => current ? { ...current, estado: "entregado" } : current);
-                  }}>
-                    {isPedidoUpdating(detalle) ? "Actualizando..." : "Entregado"}
-                  </Btn>
+                  <>
+                    <Btn danger full disabled={isPedidoUpdating(detalle) || deletingId === detalle.id} onClick={() => solicitarEliminarPedido(detalle, { onDeleted: () => setDetalle(null) })}>
+                      {deletingId === detalle.id ? "Borrando..." : "Borrar pedido"}
+                    </Btn>
+                    <Btn primary full disabled={isPedidoUpdating(detalle) || deletingId === detalle.id} onClick={async () => {
+                      const advanced = await nextEstado(detalle);
+                      if (advanced) setDetalle((current) => current ? { ...current, estado: "entregado" } : current);
+                    }}>
+                      {isPedidoUpdating(detalle) ? "Actualizando..." : "Entregado"}
+                    </Btn>
+                  </>
                 )}
               </div>
             );
