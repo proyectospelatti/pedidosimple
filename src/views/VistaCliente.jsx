@@ -909,7 +909,12 @@ export default function VistaCliente({
       return next;
     });
   };
-  const historialPedidos = useMemo(() => historialIds.map(id => pedidos.find(p => getPedidoTrackingKey(p) === String(id) || String(p.id) === String(id))).filter(Boolean), [historialIds, pedidos]);
+  const historialPedidos = useMemo(() => {
+    if (pedidosPorWhatsapp) return [];
+    return historialIds
+      .map(id => pedidos.find(p => getPedidoTrackingKey(p) === String(id) || String(p.id) === String(id)))
+      .filter(p => p && !p.esWhatsapp && p.origen !== "whatsapp");
+  }, [pedidosPorWhatsapp, historialIds, pedidos]);
   const catsScrollRef = useRef(null);
   const [showCatsFade, setShowCatsFade] = useState(true);
 
@@ -1007,11 +1012,13 @@ export default function VistaCliente({
   const onCheckMercadoPagoConfigRef = useRef(onCheckMercadoPagoConfig);
   const trackingFromUrl = typeof window !== "undefined" ? (new URLSearchParams(window.location.search).get("seguimiento") || "").trim() : "";
   const trackingDisponible = useMemo(() => {
+    if (pedidosPorWhatsapp) return "";
     const raw = String(lastTrackingPedidoId || trackingFromUrl || "").trim();
     if (!raw) return "";
     const pedidoMatch = pedidos.find((p) => getPedidoTrackingKey(p) === raw || String(p?.id) === raw);
+    if (!pedidoMatch || pedidoMatch?.esWhatsapp || pedidoMatch?.origen === "whatsapp") return "";
     return String(getPedidoTrackingKey(pedidoMatch) || "").trim();
-  }, [lastTrackingPedidoId, trackingFromUrl, pedidos]);
+  }, [pedidosPorWhatsapp, lastTrackingPedidoId, trackingFromUrl, pedidos]);
   const pedidoConfirmadoEstadoKey = normalizeText(pedidoConfirmado?.rechazado ? "rechazado" : pedidoConfirmado?.estado || "pendiente").replace(/\s+/g, "_");
   const pedidoConfirmadoRechazado = pedidoConfirmadoEstadoKey === "rechazado";
   const seguimientoSteps = [
@@ -3516,13 +3523,13 @@ export default function VistaCliente({
       <span className="public-menu-tracking-entry__copy"><strong>Seguí tu pedido en vivo</strong><small style={{ color: checkoutTextSec }}>Consultá su estado y los cambios en tiempo real</small></span>
       <span className="public-menu-tracking-entry__action" style={{ color: checkoutControlColor }}>Ver seguimiento <b aria-hidden="true">→</b></span>
     </button>}
-    {historialIds.length > 0 && <div style={{ marginBottom: 12 }}>
+    {!pedidosPorWhatsapp && historialPedidos.length > 0 && <div style={{ marginBottom: 12 }}>
       <button onClick={() => setShowHistorial(!showHistorial)} style={{ width: "100%", background: T.bgCard, border: checkoutPanelBorder, borderRadius: T.cardRadius, padding: "12px 14px", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", color: checkoutText, fontSize: 14, fontWeight: 700 }}>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
           <span style={{ width: 26, height: 26, borderRadius: 8, background: "rgba(59, 130, 246, 0.12)", display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#2563EB" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
           </span>
-          <span>Mis pedidos anteriores ({historialIds.length})</span>
+          <span>Mis pedidos anteriores ({historialPedidos.length})</span>
         </span>
         <span style={{ width: 24, height: 24, display: "inline-flex", alignItems: "center", justifyContent: "center", borderRadius: 999, background: checkoutSoftBg, color: checkoutTextSec, fontSize: 12, transform: showHistorial ? "rotate(180deg)" : "none", transition: "transform 0.2s" }}>▼</span>
       </button>
@@ -4475,15 +4482,8 @@ export default function VistaCliente({
           setCarrito([]);
           if (carritoStorageKey) try { localStorage.removeItem(carritoStorageKey); } catch {}
           if (createdOrder) {
-            const pedidoTrackId = getPedidoTrackingKey(createdOrder);
-            guardarEnHistorial(pedidoTrackId || pedidoId);
             setPedidoConfirmadoId(pedidoId);
             setPedidoConfirmado(createdOrder);
-            if ((pedidoTrackId || pedidoId) && typeof window !== "undefined") {
-              const url = new URL(window.location);
-              url.searchParams.set("pedidoConfirmado", pedidoTrackId || pedidoId);
-              window.history.pushState({}, "", url.toString());
-            }
           }
           setStep("whatsapp");
           setSendingPedido(false);

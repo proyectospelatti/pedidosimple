@@ -2527,7 +2527,7 @@ function mergeFetchedPedidos(remotePedidos, localPedidos = [], options = {}) {
 function resolveActiveTrackingId(id, pedidos) {
   if (!id) return null;
   const pedido = pedidos.find(p => getPedidoTrackingKey(p) === String(id) || String(p.id) === String(id));
-  if (pedido && isPedidoFinalizado(pedido)) return null;
+  if (pedido && (isPedidoFinalizado(pedido) || pedido?.esWhatsapp || pedido?.origen === "whatsapp")) return null;
   return pedido ? getPedidoTrackingKey(pedido) : id;
 }
 function generatePedidoId() {
@@ -8132,7 +8132,7 @@ export default function App() {
             savePersistedPedidos(next);
             return next;
           });
-          if (pedidoGuardado?.comercioId != null) {
+          if (pedidoGuardado?.comercioId != null && !pedidoGuardado?.esWhatsapp && pedidoGuardado?.origen !== "whatsapp") {
             const trackingKey = getPedidoTrackingKey(pedidoGuardado);
             if (trackingKey) {
               setLastTrackingByComercio(prev => ({ ...prev, [String(pedidoGuardado.comercioId)]: trackingKey }));
