@@ -3,6 +3,7 @@ import { useLayoutEffect } from "react";
 import { trackAcquisition } from './lib/acquisition';
 import ColorfulIcon from './components/ColorfulIcon';
 import VistaSeguimiento from "./views/VistaSeguimiento";
+import { DEMO_COMMERCE, DEMO_MENU_SLUG } from "./demoMenu";
 import {
   canUseDb,
   authenticatePanelUser,
@@ -5754,6 +5755,7 @@ export default function App() {
   const isAccountEmailRoute = isPasswordRecoveryRoute || isPasswordResetRoute || isEmailVerificationRoute;
   const isAuthOnlyRoute = !session && (isLoginRoute || isSignupRoute || isAccountEmailRoute || ((isDeliveryRoute || isMozoRoute) && !staffSlug));
   const isPublicLandingRoute = !session && isLandingRoute;
+  const isDemoMenuRoute = publicMenuSlug === DEMO_MENU_SLUG;
   const isPublicSignupRoute = !session && isSignupRoute;
   const publicComercioSlug = publicMenuSlug;
   const isPublicComercioRoute = !session && Boolean(publicMenuSlug);
@@ -6396,6 +6398,11 @@ export default function App() {
 
     async function initDb() {
       try {
+        if (isDemoMenuRoute) {
+          setDbEnabled(false);
+          setPublicMenuUnavailable(null);
+          return;
+        }
         if (!canUseDb()) {
           setDbEnabled(false);
           return;
@@ -6464,7 +6471,7 @@ export default function App() {
 
     initDb();
     return () => { cancelled = true; };
-  }, [usersReady, sessionRestoreDone, canUsePedidosPanel, canUseUsersPanel, publicPedidoTrackingId, isAuthOnlyRoute, isPublicLandingRoute, isAnonymousNonPublicRoute, isScopedAccessRoute, scopedAccessSlug, isPublicComercioRoute, isPublicTrackingRoute, publicComercioSlug]);
+  }, [usersReady, sessionRestoreDone, canUsePedidosPanel, canUseUsersPanel, publicPedidoTrackingId, isAuthOnlyRoute, isPublicLandingRoute, isAnonymousNonPublicRoute, isScopedAccessRoute, scopedAccessSlug, isPublicComercioRoute, isPublicTrackingRoute, publicComercioSlug, isDemoMenuRoute]);
 
   useEffect(() => {
     if (!trackingPedidoId) return;
@@ -6649,7 +6656,7 @@ export default function App() {
   }, [dbEnabled, dbReady, session, trackingPedidoId, pedidos, data]);
 
   useEffect(() => {
-    if (!dbEnabled || !dbReady || isAuthOnlyRoute || isScopedAccessRoute || isPublicLandingRoute || isAnonymousNonPublicRoute) return;
+    if (!dbEnabled || !dbReady || isAuthOnlyRoute || isScopedAccessRoute || isPublicLandingRoute || isAnonymousNonPublicRoute || isDemoMenuRoute) return;
     let cancelled = false;
     let pedidosSyncTimer = null;
     let comerciosSyncTimer = null;
@@ -9141,7 +9148,9 @@ export default function App() {
     </div>);
   }
 
-  const comercioPublico = publicMenuSlug ? data.find(c => c.slug === publicMenuSlug && c.activo) : null;
+  const comercioPublico = isDemoMenuRoute
+    ? DEMO_COMMERCE
+    : publicMenuSlug ? data.find(c => c.slug === publicMenuSlug && c.activo) : null;
 
   if (publicMenuSlug) {
     if (!dbReady) {
@@ -9171,6 +9180,7 @@ export default function App() {
     return withToasts(<Suspense fallback={<div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "28px 16px", color: "var(--color-text-secondary)" }}>Cargando menu...</div>}>
       <LazyVistaCliente
         comercio={comercioPublico}
+        demoMode={isDemoMenuRoute}
         hideBack
         onBack={() => { }}
         onNuevoPedido={onNuevoPedido}
@@ -9180,7 +9190,7 @@ export default function App() {
         onOpenTracking={openTrackingPedido}
         lastTrackingPedidoId={resolveActiveTrackingId(menuTrackingPedidoId || lastTrackingByComercio[String(comercioPublico.id)] || null, pedidos)}
         pedidos={pedidos}
-        orderBackendReady={dbEnabled && dbReady}
+        orderBackendReady={!isDemoMenuRoute && dbEnabled && dbReady}
         ui={lazySharedUi}
         utils={lazySharedUtils}
       />

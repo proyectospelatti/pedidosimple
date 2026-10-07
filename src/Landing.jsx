@@ -138,8 +138,8 @@ function Hero() {
               <span>Crear mi menú online gratis</span>
               <Arrow />
             </a>
-            <a className="button-secondary-hero demo-hero-btn" href="/menu/fuego-hamburguesas" target="_blank" rel="noreferrer">
-              <span>Ver menú demo en vivo 🔥</span>
+            <a className="button-secondary-hero demo-hero-btn" href="/menu/demo-pedidosimple" target="_blank" rel="noreferrer">
+              <span>Ver menú de demostración</span>
               <Arrow />
             </a>
           </div>
@@ -335,8 +335,8 @@ function MenuInteractiveShowcase() {
         "Horarios del comercio y disponibilidad por producto",
         "Cambios del menú publicados desde el panel"
       ],
-      ctaText: "Ver Menú Demo en Vivo 🔥",
-      ctaLink: "/menu/fuego-hamburguesas",
+      ctaText: "Ver menú de demostración",
+      ctaLink: "/menu/demo-pedidosimple",
       isDemo: true,
       views: [
         {
@@ -369,8 +369,8 @@ function MenuInteractiveShowcase() {
         "Notas especiales para la cocina ('Sin cebolla', 'Aderezo aparte')",
         "El pedido muestra las opciones seleccionadas"
       ],
-      ctaText: "Probar Personalizador en la Demo 🍔",
-      ctaLink: "/menu/fuego-hamburguesas",
+      ctaText: "Probar personalizador",
+      ctaLink: "/menu/demo-pedidosimple",
       isDemo: true,
       views: [
         {
@@ -403,8 +403,8 @@ function MenuInteractiveShowcase() {
         "Mensaje estructurado a WhatsApp con productos, dirección y pago",
         "Medios de pago configurables según las opciones del comercio"
       ],
-      ctaText: "Simular Pedido en la Demo 🛒",
-      ctaLink: "/menu/fuego-hamburguesas",
+      ctaText: "Probar el pedido de demostración",
+      ctaLink: "/menu/demo-pedidosimple",
       isDemo: true,
       views: [
         {
@@ -606,7 +606,7 @@ function MenuInteractiveShowcase() {
                   </div>
                   <div className="browser-address-bar">
                     <span className="browser-lock-icon">🔒</span>
-                    <span className="browser-url">pedidosimple.online/{currentTab.id === 'mesas' ? 'panel/mesas' : currentTab.id === 'cocina' ? 'panel/pedidos' : 'fuego-hamburguesas'}</span>
+                    <span className="browser-url">pedidosimple.online/{currentTab.id === 'mesas' ? 'panel/mesas' : currentTab.id === 'cocina' ? 'panel/pedidos' : 'menu/demo-pedidosimple'}</span>
                   </div>
                 </div>
                 <div className="desktop-browser-body">
@@ -1042,8 +1042,8 @@ function TestimonialsSection() {
               </div>
               <p className="testimonial-quote">“{t.text}”</p>
               <div className="testimonial-author">
-                <div className="testimonial-avatar">
-                  {t.name.split(" ").map((n) => n[0]).join("")}
+                <div className="testimonial-avatar" aria-hidden="true">
+                  <ColorfulIcon name={t.icon} size={25} />
                 </div>
                 <div>
                   <strong>{t.name}</strong>

@@ -1557,15 +1557,15 @@ body.landing-route-active {
 }
 
 .testimonial-avatar {
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  background: var(--ps-blue-600);
-  color: #ffffff;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  border: 1px solid #dbe7f3;
+  border-radius: 14px;
+  background: linear-gradient(145deg, #eff6ff 0%, #fff7ed 100%);
   display: grid;
   place-items: center;
-  font-size: 0.9rem;
-  font-weight: 900;
+  box-shadow: 0 5px 12px rgba(31, 61, 103, 0.08);
 }
 
 .testimonial-author strong {

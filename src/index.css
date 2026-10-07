@@ -2063,6 +2063,51 @@ textarea {
   margin-bottom: 20px;
 }
 
+.public-menu-demo-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 11px 13px;
+  border: 1px solid var(--demo-notice-border, rgba(196, 81, 36, 0.28));
+  border-radius: 14px;
+  background: var(--demo-notice-bg, rgba(255, 244, 232, 0.94));
+  color: var(--demo-notice-text, #47220f);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.public-menu-demo-notice > :first-child {
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+
+.public-menu-demo-notice__icon {
+  width: 18px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.public-menu-demo-notice > :last-child {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.public-menu-demo-notice strong {
+  font-weight: 850;
+}
+
+.public-menu-demo-notice--menu {
+  margin: 2px 0 12px;
+}
+
+.public-menu-demo-notice--checkout {
+  margin-bottom: 2px;
+}
+
 .public-checkout-header.is-compact {
   margin-bottom: 16px;
 }

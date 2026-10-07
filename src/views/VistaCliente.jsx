@@ -307,6 +307,7 @@ export default function VistaCliente({
   hideBack = false,
   backLabel = "Volver",
   orderBackendReady = true,
+  demoMode = false,
   pedidos = [],
   ui,
   utils,
@@ -756,7 +757,7 @@ export default function VistaCliente({
     try { localStorage.setItem(clienteStorageKey, JSON.stringify(payload)); } catch {}
   };
   const [carrito, setCarrito] = useState(() => {
-    if (!carritoStorageKey) return [];
+    if (demoMode || !carritoStorageKey) return [];
     // Si hay pedido confirmado en URL, limpiar storage y no restaurar
     if (pedidoConfirmadoFromUrl) {
       try { localStorage.removeItem(carritoStorageKey); } catch {}
@@ -950,7 +951,7 @@ export default function VistaCliente({
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
   }, [step]);
   const [clienteForm, setClienteForm] = useState(() => {
-    return loadClienteFormFromStorage();
+    return demoMode ? { ...EMPTY_CLIENTE_FORM } : loadClienteFormFromStorage();
   });
 
   const [saludoCliente, setSaludoCliente] = useState(null);
@@ -1049,6 +1050,7 @@ export default function VistaCliente({
   }, []);
 
   const canPersistOrders = orderBackendReady && isBrowserOnline;
+  const canContinueCheckout = demoMode || canPersistOrders;
   const mostrarCalificacionConfirmado = pedidoConfirmadoEstadoKey === "entregado" && !pedidoConfirmadoRechazado && Boolean(pedidoConfirmado?.id);
   const calificacionEtiquetas = {
     1: "Muy mala",
@@ -1102,18 +1104,20 @@ export default function VistaCliente({
   // -- Persistir carrito en localStorage --
   const carritoGuardadoRef = useRef(false);
   useEffect(() => {
+    if (demoMode) return;
     if (!carritoStorageKey) return;
     // No guardar si estamos en pantalla de confirmado (pedido ya enviado)
     if (step === "confirmado") { try { localStorage.removeItem(carritoStorageKey); } catch {} return; }
     if (carrito.length === 0) { localStorage.removeItem(carritoStorageKey); return; }
     carritoGuardadoRef.current = true;
     try { localStorage.setItem(carritoStorageKey, JSON.stringify({ items: carrito, ts: Date.now() })); } catch {}
-  }, [carrito, carritoStorageKey, step]);
+  }, [carrito, carritoStorageKey, step, demoMode]);
 
   // -- Persistir datos del cliente --
   useEffect(() => {
+    if (demoMode) return;
     saveClienteFormToStorage(clienteForm);
-  }, [clienteForm, clienteStorageKey]);
+  }, [clienteForm, clienteStorageKey, demoMode]);
 
   useEffect(() => {
     if (pedidoConfirmadoId && pedidos.length > 0) {
@@ -1414,7 +1418,7 @@ export default function VistaCliente({
 
   const total = Math.max(0, totalBase + recargoTransferencia - descuentoTransferencia - descuentoEfectivo);
   const montoEfectivo = Number(efectivoCon || 0);
-  const montoEfectivoValido = !pagoEsEfectivo || (Number.isFinite(montoEfectivo) && montoEfectivo >= total);
+  const montoEfectivoValido = demoMode || !pagoEsEfectivo || (Number.isFinite(montoEfectivo) && montoEfectivo >= total);
   const mercadoPagoConfigurado = mercadoPagoConfigState.enabled === true;
   const mercadoPagoMensajeBloqueo = mercadoPagoConfigState.loading
     ? "Verificando configuracion de Mercado Pago..."
@@ -2271,6 +2275,10 @@ export default function VistaCliente({
 
   function renderCheckoutHeader({ title, subtitle, backTo, backText = "Atras", chip, compact = false }) {
     return <header className={`public-checkout-header${compact ? " is-compact" : ""}`}>
+      {demoMode && <div className="public-menu-demo-notice public-menu-demo-notice--checkout" role="status" style={{ "--demo-notice-border": menuAccentBorder, "--demo-notice-bg": checkoutSelectedBg, "--demo-notice-text": checkoutText }}>
+        <span className="public-menu-demo-notice__icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"/><path d="m19 15 .9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15Z" fill="currentColor"/></svg></span>
+        <span><strong>Menú de demostración.</strong> Podés probar el recorrido; los pedidos y tus datos no se guardan ni se envían.</span>
+      </div>}
       {(backTo || chip) && <div className="public-checkout-header__actions" style={!backTo ? { justifyContent: "flex-end" } : undefined}>
         {backTo && <button
           type="button"
@@ -3407,6 +3415,10 @@ export default function VistaCliente({
   if (step === "menu") return <div className="public-menu-shell" style={{ "--menu-bg": T.bg, "--menu-card": T.bgCard, "--menu-text": checkoutText, "--menu-page-text": checkoutPageText, "--menu-muted": checkoutTextSec, "--menu-page-muted": checkoutPageTextSec, "--menu-accent": T.btnBg, "--menu-accent-text": checkoutButtonText, "--menu-border": menuAccentBorder, "--menu-soft": checkoutSoftBg, background: T.bg, color: checkoutText, fontFamily: fuente.family }}>
     {renderPersonalizandoModal()}
     {renderNoticeModal()}
+    {demoMode && <div className="public-menu-demo-notice public-menu-demo-notice--menu" role="status" style={{ "--demo-notice-border": menuAccentBorder, "--demo-notice-bg": checkoutSelectedBg, "--demo-notice-text": checkoutText }}>
+      <span className="public-menu-demo-notice__icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"/><path d="m19 15 .9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15Z" fill="currentColor"/></svg></span>
+      <span><strong>Menú de demostración.</strong> Explorá los platos, personalizá y avanzá con un pedido de prueba. No se enviará ni quedará guardado.</span>
+    </div>}
     {saludoCliente && (
       <aside
         className={`pm-welcome-toast${saludoExiting ? " is-exiting" : ""}`}
@@ -4320,10 +4332,10 @@ export default function VistaCliente({
       })}
     </div>
     {!envioSeleccionado && <div style={{ ...checkoutCardBase, padding: "14px 16px", marginBottom: 16, fontSize: 14, color: checkoutTextSec }}>Selecciona un tipo de envio disponible para continuar.</div>}
-    {!canPersistOrders && <div style={{ ...S.card, padding: "14px 16px", marginBottom: 16, fontSize: 14, color: "var(--color-text-danger)", background: "var(--color-background-danger)", border: "1px solid var(--color-border-danger)" }}>{pedidosPorWhatsapp ? "Conectate a internet para registrar el pedido en la aplicación y abrir WhatsApp." : "Conexión con el sistema no disponible. No se pueden enviar pedidos ahora."}</div>}
+    {!canPersistOrders && !demoMode && <div style={{ ...S.card, padding: "14px 16px", marginBottom: 16, fontSize: 14, color: "var(--color-text-danger)", background: "var(--color-background-danger)", border: "1px solid var(--color-border-danger)" }}>{pedidosPorWhatsapp ? "Conectate a internet para registrar el pedido en la aplicación y abrir WhatsApp." : "Conexión con el sistema no disponible. No se pueden enviar pedidos ahora."}</div>}
     {pedidosPorWhatsapp && <div style={{ ...checkoutCardBase, padding: "12px 14px", marginBottom: 14, color: checkoutText, background: checkoutSelectedBg, borderColor: menuAccentBorder }}><strong style={{ display: "block", fontSize: 13 }}>El pedido se enviará por WhatsApp</strong><span style={{ display: "block", marginTop: 3, color: checkoutTextSec, fontSize: 12.5 }}>Abriremos un mensaje listo para revisar. El pedido se considera enviado recién cuando toques “Enviar” en WhatsApp.</span></div>}
     {pagoSel && envioSeleccionado && <>{renderCheckoutSummary({ includeEnvio: true })}
-      {pagoEsEfectivo && <div style={{ ...checkoutCardBase, padding: "16px", marginBottom: 16, background: T.bgCard }}>
+      {pagoEsEfectivo && !demoMode && <div style={{ ...checkoutCardBase, padding: "16px", marginBottom: 16, background: T.bgCard }}>
         <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8, alignItems: "baseline", flexWrap: "wrap", gap: 6 }}>
           <span style={{ fontSize: 13.5, fontWeight: 800, color: checkoutText }}>¿Con cuánto abonás?</span>
           <span style={{ fontSize: 12, fontWeight: 700, color: checkoutTextSec }}>Total exacto: $ {total.toLocaleString("es-AR")}</span>
@@ -4389,7 +4401,7 @@ export default function VistaCliente({
       </div>}
       {pagoEsTransferencia && renderTransferDetailsCard()}
       {mitadSinCompletar && <div style={{ ...S.card, padding: "12px 16px", marginBottom: 12, fontSize: 13, color: "#7A4F00", background: "#FFF8E1", borderColor: "#F5C842", display: "flex", alignItems: "center", gap: 8 }}>⚠ Te falta 1 mitad para completar el pedido. Volvé al carrito y agregá la otra mitad.</div>}
-      <CheckoutPrimaryButton disabled={sendingPedido || !canPersistOrders || !montoEfectivoValido || transferenciaBloqueada || mercadoPagoBloqueado || mitadSinCompletar} onClick={async () => {
+      <CheckoutPrimaryButton disabled={sendingPedido || !canContinueCheckout || !montoEfectivoValido || transferenciaBloqueada || mercadoPagoBloqueado || mitadSinCompletar} onClick={async () => {
         if (sendingPedido) return;
         if (transferenciaBloqueada) {
           if (typeof notify === "function") {
@@ -4457,6 +4469,23 @@ export default function VistaCliente({
           grupoVolumen: c.grupoVolumen || null,
           escalaVolumen: Array.isArray(c.escalaVolumen) ? c.escalaVolumen.map((escala) => ({ ...escala })) : [],
         }));
+
+        if (demoMode) {
+          setPedidoConfirmadoId(null);
+          setPedidoConfirmado({
+            estado: "pendiente",
+            hora: new Date().toISOString(),
+            cliente: { ...clienteForm, comentario },
+            items: pedidoItems,
+            envio: envioSeleccionado,
+            pago: pagoPedido,
+            total,
+          });
+          setCarrito([]);
+          setStep("confirmado");
+          setSendingPedido(false);
+          return;
+        }
 
         if (pedidosPorWhatsapp) {
           let createdOrder = null;
@@ -4566,7 +4595,7 @@ export default function VistaCliente({
           }
         }
         setSendingPedido(false);
-      }}>{sendingPedido ? "Preparando..." : pedidosPorWhatsapp ? "Enviar pedido por WhatsApp" : "Confirmar pedido"}</CheckoutPrimaryButton></>}
+      }}>{sendingPedido ? "Preparando..." : demoMode ? "Simular pedido" : pedidosPorWhatsapp ? "Enviar pedido por WhatsApp" : "Confirmar pedido"}</CheckoutPrimaryButton></>}
   </div>;
 
   if (step === "whatsapp") return <div className="public-confirmed-shell" style={{ ...checkoutShellStyle, padding: "28px 12px 44px" }}>
@@ -4587,6 +4616,27 @@ export default function VistaCliente({
     </section>
     <CheckoutPrimaryButton onClick={() => { if (whatsappOrderUrl && typeof window !== "undefined") window.open(whatsappOrderUrl, "_blank", "noopener,noreferrer"); }}>Abrir WhatsApp nuevamente</CheckoutPrimaryButton>
     <button type="button" onClick={() => { setCarrito([]); setWhatsappOrderUrl(""); setStep("menu"); setEnvioSel(null); setPagoSel(null); setEfectivoCon(""); setComentarioPedido(""); }} style={{ width: "100%", minHeight: 44, marginTop: 10, borderRadius: 12, border: checkoutPanelBorder, background: T.bgCard, color: checkoutText, fontWeight: 800, cursor: "pointer" }}>Volver al menú</button>
+  </div>;
+
+  if (demoMode) return <div className="public-confirmed-shell" style={{ ...checkoutShellStyle, padding: "28px 12px 44px" }}>
+    <section className="public-confirmed-hero" style={{ color: checkoutPageText }}>
+      <span className="public-confirmed-hero__icon" style={{ background: checkoutSelectedBg, border: `1px solid ${menuAccentBorder}`, color: checkoutControlColor }}><ColorfulIcon name="check-circle" size={32} /></span>
+      <div>
+        <h1>¡Así se vería tu pedido!</h1>
+        <p style={{ color: checkoutPageTextSec }}>Esta fue una simulación. No se creó ningún pedido ni se enviaron tus datos al comercio.</p>
+      </div>
+    </section>
+    <section className="public-checkout-summary" style={{ ...checkoutCardBase, background: T.bgCard, marginBottom: 16 }} aria-label="Resumen del pedido de demostración">
+      <div className="public-checkout-summary__title" style={{ color: checkoutText }}>Resumen de la prueba</div>
+      {(pedidoConfirmado?.items || []).map((item, index) => <div key={`${item.itemId || item.nombre}-${index}`} className="public-checkout-summary__row">
+        <span style={{ color: checkoutTextSec }}>{item.qty} × {item.nombre}</span>
+        <strong style={{ color: checkoutText }}>{formatPrice(Number(item.precio || 0) * Number(item.qty || 1))}</strong>
+      </div>)}
+      <div className="public-checkout-summary__row"><span style={{ color: checkoutTextSec }}>{pedidoConfirmado?.envio?.tipo || "Envío"}</span><strong style={{ color: checkoutText }}>{Number(pedidoConfirmado?.envio?.costo || 0) === 0 ? "Gratis" : formatPrice(pedidoConfirmado?.envio?.costo || 0)}</strong></div>
+      <div className="public-checkout-summary__row"><span style={{ color: checkoutTextSec }}>Pago</span><strong style={{ color: checkoutText }}>{pedidoConfirmado?.pago?.metodo || "Efectivo"}</strong></div>
+      <div className="public-checkout-summary__total" style={{ borderColor: menuAccentBorder }}><span style={{ color: checkoutText }}>Total de ejemplo</span><strong style={{ color: checkoutText }}>{formatPrice(pedidoConfirmado?.total || 0)}</strong></div>
+    </section>
+    <button type="button" onClick={() => { setPedidoConfirmado(null); setPedidoConfirmadoId(null); setCarrito([]); setStep("menu"); setEnvioSel(null); setPagoSel(null); setEfectivoCon(""); setComentarioPedido(""); }} style={{ width: "100%", minHeight: 48, borderRadius: 14, border: T.btnBorder || `1px solid ${menuAccentBorder}`, background: T.btnBg, color: checkoutButtonText, fontWeight: 850, cursor: "pointer" }}>Volver al menú</button>
   </div>;
 
   return <div className="public-confirmed-shell" style={{ ...checkoutShellStyle, padding: "28px 12px 44px" }}>
