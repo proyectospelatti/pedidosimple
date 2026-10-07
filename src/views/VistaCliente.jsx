@@ -2291,7 +2291,7 @@ export default function VistaCliente({
   const compactCheckoutFieldLabelStyle = { display: "flex", justifyContent: "space-between", gap: 8, fontSize: 12, color: checkoutTextSec, fontWeight: 750 };
   const compactCheckoutFieldHintStyle = { fontWeight: 600, opacity: 0.8 };
 
-  function buildWhatsappOrderUrl({ pagoPedido, comentario }) {
+  function buildWhatsappOrderUrl({ pagoPedido, comentario, pedidoId }) {
     const itemLines = carrito.flatMap((item, index) => {
       const baseLine = `• ${item.qty}x ${item.nombre} — $ ${formatMoney(item.precio * item.qty)}`;
       const details = [];
@@ -2321,8 +2321,12 @@ export default function VistaCliente({
     const ahorroVolumen = sinDescuento - subtotal;
     const envioCosto = Number(envioSeleccionado?.costo ?? 0);
 
+    const tituloPedido = pedidoId
+      ? `*Nuevo pedido #${String(pedidoId).padStart(4, "0")} para ${comercio.nombre}*`
+      : `*Nuevo pedido para ${comercio.nombre}*`;
+
     const lines = [
-      `*Nuevo pedido para ${comercio.nombre}*`,
+      tituloPedido,
       "",
       `*Cliente:* ${clienteForm.nombre}`,
       `*Teléfono:* ${clienteForm.telefono}`,
@@ -4407,47 +4411,97 @@ export default function VistaCliente({
               }
             : { ...pagoSel, ...(cuponPedido ? { cupon: cuponPedido, descuentoCupon: descuentoCuponPedido } : {}) };
         const comentario = String(comentarioPedido || "").trim();
+        const pedidoItems = carrito.map((c) => ({
+          itemId: c.itemId,
+          nombre: c.nombre,
+          disponibleParaDelivery: c.disponibleParaDelivery !== false,
+          qty: c.qty,
+          precio: c.precio,
+          precioBase: c.precioBase,
+          precioExtras: c.precioExtras,
+          ingredientes: c.ingredientes.map((g) => ({
+            ...(g?.id != null ? { id: g.id } : {}),
+            nombre: String(g?.nombre || "").trim(),
+            ...(g?.grupoNombre ? { grupoNombre: g.grupoNombre } : {}),
+            ...(Number(g?.extra || 0) > 0 ? { extra: Number(g.extra) } : {}),
+          })).filter((g) => g.nombre),
+          ingredientesQuitados: Array.isArray(c.ingredientesQuitados)
+            ? c.ingredientesQuitados
+              .map((g, idx) => ({
+                id: g?.id ?? idx + 1,
+                nombre: String(g?.nombre || "").trim(),
+                ...(g?.grupoNombre ? { grupoNombre: g.grupoNombre } : {}),
+              }))
+              .filter((g) => g.nombre)
+            : [],
+          unidad: c.unidad ? { ...c.unidad } : null,
+          grupoCantidad: c.grupoCantidad,
+          grupoVolumen: c.grupoVolumen || null,
+          escalaVolumen: Array.isArray(c.escalaVolumen) ? c.escalaVolumen.map((escala) => ({ ...escala })) : [],
+        }));
+
         if (pedidosPorWhatsapp) {
-          const whatsappUrl = buildWhatsappOrderUrl({ pagoPedido, comentario });
+          let createdOrder = null;
+          try {
+            if (typeof onNuevoPedido === "function") {
+              const res = await onNuevoPedido({
+                comercioId: comercio.id,
+                estado: "pendiente",
+                hora: new Date().toISOString(),
+                esWhatsapp: true,
+                origen: "whatsapp",
+                cliente: { ...clienteForm, comentario, origen: "whatsapp" },
+                items: pedidoItems,
+                envio: envioSeleccionado,
+                pago: {
+                  ...pagoPedido,
+                  metodo: pagoPedido?.metodo || "whatsapp",
+                },
+                ...(cuponPedido ? { cupon: cuponPedido } : {}),
+                total,
+              }, { requireMercadoPagoCheckout: false });
+              if (res?.ok) {
+                createdOrder = res.pedido;
+              }
+            }
+          } catch (err) {
+            console.warn("No se pudo registrar pedido en el sistema antes de WhatsApp:", err);
+          }
+
+          const pedidoId = createdOrder?.id ?? null;
+          const whatsappUrl = buildWhatsappOrderUrl({ pagoPedido, comentario, pedidoId });
           setWhatsappOrderUrl(whatsappUrl);
           saveClienteFormToStorage(clienteForm);
+          setCarrito([]);
           if (carritoStorageKey) try { localStorage.removeItem(carritoStorageKey); } catch {}
+          if (createdOrder) {
+            const pedidoTrackId = getPedidoTrackingKey(createdOrder);
+            guardarEnHistorial(pedidoTrackId || pedidoId);
+            setPedidoConfirmadoId(pedidoId);
+            setPedidoConfirmado(createdOrder);
+            if ((pedidoTrackId || pedidoId) && typeof window !== "undefined") {
+              const url = new URL(window.location);
+              url.searchParams.set("pedidoConfirmado", pedidoTrackId || pedidoId);
+              window.history.pushState({}, "", url.toString());
+            }
+          }
           setStep("whatsapp");
           setSendingPedido(false);
           if (typeof window !== "undefined") window.open(whatsappUrl, "_blank", "noopener,noreferrer");
           return;
         }
-        const result = await onNuevoPedido({ comercioId: comercio.id, estado: "pendiente", hora: new Date().toISOString(),
+
+        const result = await onNuevoPedido({
+          comercioId: comercio.id,
+          estado: "pendiente",
+          hora: new Date().toISOString(),
           cliente: { ...clienteForm, comentario },
-          items: carrito.map((c) => ({
-            itemId: c.itemId,
-            nombre: c.nombre,
-            disponibleParaDelivery: c.disponibleParaDelivery !== false,
-            qty: c.qty,
-            precio: c.precio,
-            precioBase: c.precioBase,
-            precioExtras: c.precioExtras,
-            ingredientes: c.ingredientes.map((g) => ({
-              ...(g?.id != null ? { id: g.id } : {}),
-              nombre: String(g?.nombre || "").trim(),
-              ...(g?.grupoNombre ? { grupoNombre: g.grupoNombre } : {}),
-              ...(Number(g?.extra || 0) > 0 ? { extra: Number(g.extra) } : {}),
-            })).filter((g) => g.nombre),
-            ingredientesQuitados: Array.isArray(c.ingredientesQuitados)
-              ? c.ingredientesQuitados
-                .map((g, idx) => ({
-                  id: g?.id ?? idx + 1,
-                  nombre: String(g?.nombre || "").trim(),
-                  ...(g?.grupoNombre ? { grupoNombre: g.grupoNombre } : {}),
-                }))
-                .filter((g) => g.nombre)
-              : [],
-            unidad: c.unidad ? { ...c.unidad } : null,
-            grupoCantidad: c.grupoCantidad,
-            grupoVolumen: c.grupoVolumen || null,
-            escalaVolumen: Array.isArray(c.escalaVolumen) ? c.escalaVolumen.map((escala) => ({ ...escala })) : [],
-          })),
-          envio: envioSeleccionado, pago: pagoPedido, ...(cuponPedido ? { cupon: cuponPedido } : {}), total }, { requireMercadoPagoCheckout: pagoEsMercadoPago });
+          items: pedidoItems,
+          envio: envioSeleccionado,
+          pago: pagoPedido,
+          ...(cuponPedido ? { cupon: cuponPedido } : {}),
+          total,
+        }, { requireMercadoPagoCheckout: pagoEsMercadoPago });
         if (result?.ok) {
           saveClienteFormToStorage(clienteForm);
           // Limpiar carrito del estado y localStorage al confirmar (antes de cualquier redirect)
@@ -4494,7 +4548,14 @@ export default function VistaCliente({
   if (step === "whatsapp") return <div className="public-confirmed-shell" style={{ ...checkoutShellStyle, padding: "28px 12px 44px" }}>
     <section className="public-confirmed-hero" style={{ color: checkoutPageText }}>
       <span className="public-confirmed-hero__icon" style={{ background: "rgba(34, 197, 94, 0.14)", borderColor: "rgba(34, 197, 94, 0.35)", width: 54, height: 54, borderRadius: 18, display: "inline-flex", alignItems: "center", justifyContent: "center" }}><ColorfulIcon name="whatsapp" size={32} /></span>
-      <div><h1>Tu pedido está listo</h1><p style={{ color: checkoutPageTextSec }}>Abrimos WhatsApp con el pedido armado para <strong>{comercio.nombre}</strong>.</p></div>
+      <div>
+        <h1>Tu pedido está listo</h1>
+        <p style={{ color: checkoutPageTextSec }}>
+          {pedidoConfirmadoId
+            ? <>Registramos tu pedido <strong>#{String(pedidoConfirmadoId).padStart(4, "0")}</strong> y preparamos el mensaje de WhatsApp para <strong>{comercio.nombre}</strong>.</>
+            : <>Abrimos WhatsApp con el pedido armado para <strong>{comercio.nombre}</strong>.</>}
+        </p>
+      </div>
     </section>
     <section style={{ ...checkoutCardBase, padding: "18px", marginBottom: 14, background: checkoutSoftBg }}>
       <strong style={{ display: "block", color: checkoutText, fontSize: 15 }}>Falta un último paso</strong>

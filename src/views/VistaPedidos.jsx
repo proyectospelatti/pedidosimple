@@ -339,6 +339,13 @@ export default function VistaPedidos({
   );
   const isRejected = (p) => String(p?.estado || "").toLowerCase() === "rechazado" || p?.rechazado === true;
   const isClosed = (p) => String(p?.estado || "").toLowerCase() === "entregado" || isRejected(p);
+  const isWhatsappPedido = (p) => Boolean(
+    p?.esWhatsapp === true ||
+    p?.origen === "whatsapp" ||
+    p?.cliente?.origen === "whatsapp" ||
+    p?.pago?.metodo === "whatsapp" ||
+    String(p?.canal || "").toLowerCase() === "whatsapp"
+  );
   const canEditPedidoContents = (p) => !isClosed(p) && String(p?.estado || "").toLowerCase() !== "en_camino";
   const normalizePedidoCalificacion = (value) => {
     const parsed = Math.floor(Number(value));
@@ -603,6 +610,13 @@ export default function VistaPedidos({
 
   async function nextEstado(pedido) {
     if (isPedidoUpdating(pedido)) return false;
+
+    if (isWhatsappPedido(pedido)) {
+      const nextTarget = pedido.estado === "pendiente" ? "preparado" : "entregado";
+      const result = await onUpdatePedido(pedido.id, { estado: nextTarget });
+      return result?.ok === true;
+    }
+
     const est = ESTADOS.find((e) => e.id === pedido.estado);
     if (!est?.next) return false;
     const requiereComprobante = est.id === "pendiente" && pedido?.esPedidoManual !== true && isTransferenciaPago(pedido?.pago);
@@ -3232,6 +3246,29 @@ export default function VistaPedidos({
     );
   };
 
+  const WhatsappBadge = () => (
+    <span
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        gap: 4,
+        background: "#DCFCE7",
+        color: "#15803D",
+        border: "1px solid #86EFAC",
+        fontSize: 11,
+        fontWeight: 700,
+        padding: "2px 8px",
+        borderRadius: R,
+      }}
+    >
+      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" style={{ flexShrink: 0 }}>
+        <path d="M20 11.5a8.5 8.5 0 10-15.5 4.8L4 21l4.9-1.3A8.5 8.5 0 1020 11.5z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M9.6 8.9c.2-.4.4-.4.6-.4h.5c.2 0 .4 0 .6.4.2.5.8 1.9.9 2 .1.2.1.4 0 .6l-.4.5c-.1.1-.2.3-.1.5.2.3.7 1.2 1.8 1.9 1.4.9 2.5 1.2 2.8 1.3.3.1.5.1.7-.1l.8-.9c.2-.2.4-.3.7-.2.2.1 1.6.8 1.9.9.3.1.4.2.5.3.1.1.1.7-.2 1.3-.3.6-1.6 1.2-2.2 1.3-.6.1-1.4.1-2.3-.2-.5-.2-1.1-.5-1.9-.9-3.4-1.9-5.6-5.1-5.8-5.3-.2-.2-1.4-1.8-1.4-3.4 0-1.6.8-2.4 1.1-2.7z" fill="currentColor" />
+      </svg>
+      WhatsApp
+    </span>
+  );
+
   function playAlertSound() {
     try {
       const ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -3427,6 +3464,7 @@ export default function VistaPedidos({
                 Pedido manual
               </span>
             )}
+            {isWhatsappPedido(ped) && <WhatsappBadge />}
             <span style={{ fontSize: 11.5, color: esDemorado ? "#991B1B" : "var(--color-text-tertiary)", marginLeft: "auto", flexShrink: 0, fontVariantNumeric: "tabular-nums", fontWeight: esDemorado ? 700 : 500, background: estadoVisual.bg, border: "1px solid var(--color-border-tertiary)", padding: "2px 8px", borderRadius: R }}>
               {timeAgo(ped.hora)}
             </span>
@@ -3633,7 +3671,7 @@ export default function VistaPedidos({
               )}
             </div>
 
-            {(ped.estado === "pendiente" || bloqueoTomarPedido || est?.next) && (
+            {(ped.estado === "pendiente" || bloqueoTomarPedido || est?.next || isWhatsappPedido(ped)) && (
               <div style={{
                 display: "flex",
                 flexWrap: "wrap",
@@ -3644,21 +3682,40 @@ export default function VistaPedidos({
                 minWidth: 0,
               }}
               >
-                {ped.estado === "pendiente" && (
-                  <Btn small danger full={isMobile || compact} disabled={updating} onClick={() => rechazar(ped)}>Rechazar</Btn>
-                )}
-                {bloqueoTomarPedido && (
-                  <Btn small primary full={isMobile || compact} disabled={updating} onClick={() => marcarComprobanteTransferencia(ped, true)}>
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-                      <svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M3 8l3.5 3.5L13 4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
-                      Comprobante
-                    </span>
-                  </Btn>
-                )}
-                {est?.next && (
-                  <Btn small primary full={isMobile || compact} disabled={bloqueoTomarPedido || updating} onClick={() => nextEstado(ped)}>
-                    {updating ? "Actualizando..." : est.nextLabel}
-                  </Btn>
+                {isWhatsappPedido(ped) ? (
+                  <>
+                    {ped.estado === "pendiente" && (
+                      <Btn small danger full={isMobile || compact} disabled={updating} onClick={() => rechazar(ped)}>Rechazar</Btn>
+                    )}
+                    {ped.estado === "pendiente" ? (
+                      <Btn small primary full={isMobile || compact} disabled={updating} onClick={() => nextEstado(ped)}>
+                        {updating ? "Actualizando..." : "Tomar Pedido"}
+                      </Btn>
+                    ) : (
+                      <Btn small primary full={isMobile || compact} disabled={updating} onClick={() => nextEstado(ped)}>
+                        {updating ? "Actualizando..." : "Entregado"}
+                      </Btn>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    {ped.estado === "pendiente" && (
+                      <Btn small danger full={isMobile || compact} disabled={updating} onClick={() => rechazar(ped)}>Rechazar</Btn>
+                    )}
+                    {bloqueoTomarPedido && (
+                      <Btn small primary full={isMobile || compact} disabled={updating} onClick={() => marcarComprobanteTransferencia(ped, true)}>
+                        <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                          <svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M3 8l3.5 3.5L13 4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                          Comprobante
+                        </span>
+                      </Btn>
+                    )}
+                    {est?.next && (
+                      <Btn small primary full={isMobile || compact} disabled={bloqueoTomarPedido || updating} onClick={() => nextEstado(ped)}>
+                        {updating ? "Actualizando..." : est.nextLabel}
+                      </Btn>
+                    )}
+                  </>
                 )}
               </div>
             )}
@@ -4165,6 +4222,7 @@ export default function VistaPedidos({
         <div style={{ ...PEDIDO_DETAIL_SECTION, display: "grid", gap: 8, borderLeft: `4px solid ${getEstadoVisual(detalle).accent}` }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: isMobile ? "wrap" : "nowrap" }}>
             {estadoChip(detalle)}
+            {isWhatsappPedido(detalle) && <WhatsappBadge />}
             {detalleCalificacion != null && (
               <span style={{ display: "inline-flex", alignItems: "center", background: "#DBEAFE", color: "#1E3A8A", fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: R, border: "1px solid #BFDBFE" }}>
                 Calificacion {detalleCalificacion}/5
@@ -4568,6 +4626,34 @@ export default function VistaPedidos({
           const comprobanteRecibido = detalle.pago?.comprobanteTransferenciaRecibido === true;
           const esManual = detalle?.esPedidoManual === true;
           const bloqueoTomarPedido = detalle?.estado === "pendiente" && !esManual && esTransferencia && !transferenciaComprobanteValidado(detalle?.pago);
+
+          if (isWhatsappPedido(detalle)) {
+            return (
+              <div style={{ display: "flex", gap: 8, paddingTop: 4, flexWrap: "wrap" }}>
+                {detalle.estado === "pendiente" && (
+                  <Btn danger full disabled={isPedidoUpdating(detalle)} onClick={() => rechazar(detalle, { onRejected: () => setDetalle(null) })}>
+                    Rechazar pedido
+                  </Btn>
+                )}
+                {detalle.estado === "pendiente" ? (
+                  <Btn primary full disabled={isPedidoUpdating(detalle)} onClick={async () => {
+                    const advanced = await nextEstado(detalle);
+                    if (advanced) setDetalle((current) => current ? { ...current, estado: "preparado" } : current);
+                  }}>
+                    {isPedidoUpdating(detalle) ? "Actualizando..." : "Tomar Pedido"}
+                  </Btn>
+                ) : (
+                  <Btn primary full disabled={isPedidoUpdating(detalle)} onClick={async () => {
+                    const advanced = await nextEstado(detalle);
+                    if (advanced) setDetalle((current) => current ? { ...current, estado: "entregado" } : current);
+                  }}>
+                    {isPedidoUpdating(detalle) ? "Actualizando..." : "Entregado"}
+                  </Btn>
+                )}
+              </div>
+            );
+          }
+
           return <div style={{ display: "flex", gap: 8, paddingTop: 4, flexWrap: "wrap" }}>
             {esTransferencia && !esManual && (
               comprobanteRecibido

@@ -2450,6 +2450,8 @@ function normalizePedidoModel(pedido) {
     ...(motivoRechazoAt ? { motivoRechazoAt } : {}),
     estado: normalizePedidoEstado(pedido?.estado),
     pago: normalizePagoModel(pedido?.pago),
+    esWhatsapp: Boolean(pedido?.esWhatsapp || pedido?.origen === "whatsapp" || clienteRaw?.origen === "whatsapp"),
+    origen: pedido?.origen || (pedido?.esWhatsapp || clienteRaw?.origen === "whatsapp" ? "whatsapp" : "web"),
     deliveryAt: toIsoOrNull(pedido?.deliveryAt || pedido?.delivery_at),
     pendingSync: Boolean(pedido?.pendingSync || pedido?.localOnly),
   };
