@@ -3,14 +3,18 @@ import { loginAsSuperAdmin } from './helpers'
 
 test('la landing y el registro muestran los precios vigentes por defecto', async ({ page }) => {
   await page.goto('/')
-  await expect(page.getByText('$25.000', { exact: true })).toBeVisible()
-  await expect(page.getByText('$50.000', { exact: true })).toBeVisible()
-  await expect(page.getByText('1 mes', { exact: true }).first()).toBeVisible()
+  await page.locator('#plan').scrollIntoViewIfNeeded()
+  const landingPlans = page.locator('.pricing-card')
+  await expect(landingPlans).toHaveCount(2)
+  await expect(landingPlans.nth(0)).toContainText('25.000')
+  await expect(landingPlans.nth(1)).toContainText('50.000')
+  await expect(page.getByText('1 mes de prueba gratis', { exact: true })).toBeVisible()
 
   await page.goto('/crear-comercio')
-  await expect(page.getByText('$ 25.000 por mes', { exact: true })).toBeVisible()
-  await expect(page.getByText('$ 50.000 por mes', { exact: true })).toBeVisible()
-  await expect(page.getByText(/Tenés 1 mes gratis/)).toBeVisible()
+  await expect(page.getByText('1 mes gratis · luego $25.000/mes')).toBeVisible()
+  await expect(page.getByText('1 mes gratis · luego $50.000/mes')).toBeVisible()
+  await expect(page.getByText(/No necesitás tarjeta para empezar/)).toBeVisible()
+  await expect(page.getByText(/salón, planos, reservas y acceso para mozos/)).toBeVisible()
 })
 
 test('la landing explica las funciones completas y se adapta a celular', async ({ page }) => {

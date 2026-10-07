@@ -3336,7 +3336,7 @@ const UNIFIED_AUTH_COPY = {
     kicker: "Empezá hoy",
     headline: "Tu comercio online en minutos.",
     description: "Configurá el menú, recibí pedidos y organizá tu operación desde un panel simple.",
-    benefits: ["1 mes de prueba gratuita", "Sin tarjeta para comenzar", "Soporte directo por WhatsApp"],
+    benefits: ["Menú guiado desde el inicio", "Pedidos por WhatsApp o desde el panel", "Soporte directo por WhatsApp"],
   },
   delivery: {
     kicker: "Acceso delivery",
@@ -3421,10 +3421,10 @@ function authInputStyle(themeName, extra = {}) {
   };
 }
 
-function AuthPasswordField({ themeName, value, onChange, onKeyDown, show, onToggle }) {
+function AuthPasswordField({ themeName, value, onChange, onKeyDown, show, onToggle, required = false, autoComplete, inputId, describedBy }) {
   const theme = AUTH_THEMES[themeName] || AUTH_THEMES.admin;
   return <AuthField themeName={themeName} label="Contraseña" icon={<ColorfulIcon name="lock" size={20} />}>
-    <input type={show ? "text" : "password"} value={value} onChange={onChange} onKeyDown={onKeyDown} placeholder="Tu contraseña" style={authInputStyle(themeName, { password: true })} />
+    <input id={inputId} aria-describedby={describedBy} type={show ? "text" : "password"} value={value} onChange={onChange} onKeyDown={onKeyDown} placeholder="Tu contraseña" style={authInputStyle(themeName, { password: true })} required={required} aria-required={required || undefined} minLength={required ? 6 : undefined} autoComplete={autoComplete} />
     <button type="button" title={show ? "Ocultar contraseña" : "Ver contraseña"} aria-label={show ? "Ocultar contraseña" : "Ver contraseña"} onClick={onToggle} style={{ position: "absolute", right: 8, top: "50%", transform: "translateY(-50%)", width: 36, height: 36, minHeight: 36, border: "none", borderRadius: 10, background: "transparent", color: theme.muted, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>{show ? <VisibilityOffRoundedIcon sx={{ fontSize: 20 }} /> : <VisibilityRoundedIcon sx={{ fontSize: 20 }} />}</button>
   </AuthField>;
 }
@@ -4899,7 +4899,7 @@ function PublicSignupScreen({ subscriptionPlans = SUBSCRIPTION_PLAN_DETAILS }) {
   return <UnifiedAuthShell
     kind="signup"
     title="Empezá a vender hoy"
-    subtitle="Creá tu comercio en minutos. Tenés 1 mes gratis y no pedimos tarjeta."
+    subtitle="Elegí el plan y completá tus datos. No necesitás tarjeta para empezar."
     footer={<a className="merchant-auth-inline-link" href="/login">Ya tengo cuenta</a>}
   >
     <div className="merchant-signup-plan-field">
@@ -4907,35 +4907,54 @@ function PublicSignupScreen({ subscriptionPlans = SUBSCRIPTION_PLAN_DETAILS }) {
       <div className="merchant-signup-plan-options" role="radiogroup" aria-label="Plan elegido">
         {Object.values(subscriptionPlans).map(plan => {
           const selected = planId === plan.id;
-          return <button key={plan.id} type="button" role="radio" aria-checked={selected} className={`merchant-signup-plan-option${selected ? " is-active" : ""}`} onClick={() => setPlanId(plan.id)}>
+          return <button key={plan.id} type="button" role="radio" aria-checked={selected} className={`merchant-signup-plan-option${selected ? " is-active" : ""}`} onClick={() => { setPlanId(plan.id); setError(""); }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, width: "100%" }}>
               <ColorfulIcon name={plan.id === "pedidos_mesas" ? "tables" : "qr"} size={22} />
               <strong>{plan.name}</strong>
             </div>
-            <span>$ {plan.amount.toLocaleString("es-AR")} por mes · 1 mes gratis</span>
+            <span className="merchant-signup-plan-price">1 mes gratis · luego ${plan.amount.toLocaleString("es-AR")}/mes</span>
+            <small className="merchant-signup-plan-description">{plan.description}</small>
           </button>;
         })}
       </div>
     </div>
-    <AuthField themeName="admin" label="Nombre del comercio" icon={<ColorfulIcon name="store" size={20} />}>
-      <input value={nombre} onChange={e => setNombre(e.target.value)} placeholder="Ej: La Parrilla del Sur" style={authInputStyle("admin")} autoFocus />
-    </AuthField>
-    <AuthField themeName="admin" label="Correo electrónico" icon={<ColorfulIcon name="mail" size={20} />}>
-      <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="nombre@comercio.com" style={authInputStyle("admin")} autoComplete="email" />
-    </AuthField>
-    <AuthField themeName="admin" label="WhatsApp de contacto" icon={<ColorfulIcon name="phone" size={20} />}>
-      <input type="tel" value={telefono} onChange={e => setTelefono(e.target.value)} placeholder="Ej: +54 9 11 1234-5678" style={authInputStyle("admin")} autoComplete="tel" inputMode="tel" required aria-required="true" />
-    </AuthField>
-    <AuthField themeName="admin" label="Usuario administrador" icon={<ColorfulIcon name="user" size={20} />}>
-      <input value={usuario} onChange={e => setUsuario(e.target.value.toLowerCase().replace(/\s+/g, ""))} placeholder="Ej: parrilla_sur" style={authInputStyle("admin")} />
-    </AuthField>
-    <AuthPasswordField themeName="admin" value={password} onChange={e => setPassword(e.target.value)} show={show} onToggle={() => setShow(v => !v)} />
-    <AuthField themeName="admin" label="Repetir contraseña" icon={<ColorfulIcon name="lock" size={20} />}>
-      <input type={show ? "text" : "password"} value={confirm} onChange={e => setConfirm(e.target.value)} onKeyDown={e => e.key === "Enter" && submit()} placeholder="Repetí tu contraseña" style={authInputStyle("admin", { password: true })} />
-    </AuthField>
+    <section className="merchant-signup-section" aria-labelledby="signup-business-title">
+      <div className="merchant-signup-section-heading">
+        <h3 id="signup-business-title">Datos del comercio</h3>
+        <p>Nombre y formas de contacto del local.</p>
+      </div>
+      <AuthField themeName="admin" label="Nombre del comercio" icon={<ColorfulIcon name="store" size={20} />}>
+        <input value={nombre} onChange={e => { setNombre(e.target.value); setError(""); }} placeholder="Ej: La Parrilla del Sur" style={authInputStyle("admin")} autoComplete="organization" autoFocus required aria-required="true" />
+      </AuthField>
+      <AuthField themeName="admin" label="Correo electrónico" icon={<ColorfulIcon name="mail" size={20} />}>
+        <input type="email" value={email} onChange={e => { setEmail(e.target.value); setError(""); }} placeholder="nombre@comercio.com" style={authInputStyle("admin")} autoComplete="email" required aria-required="true" />
+      </AuthField>
+      <AuthField themeName="admin" label="WhatsApp de contacto" icon={<ColorfulIcon name="phone" size={20} />}>
+        <input type="tel" value={telefono} onChange={e => { setTelefono(e.target.value); setError(""); }} placeholder="Ej: +54 9 11 1234-5678" style={authInputStyle("admin")} autoComplete="tel" inputMode="tel" required aria-required="true" />
+        <small className="merchant-signup-field-help">Se mostrará como contacto en tu menú público y podremos escribirte para ayudarte con tu comercio.</small>
+      </AuthField>
+    </section>
+    <section className="merchant-signup-section" aria-labelledby="signup-access-details-title">
+      <div className="merchant-signup-section-heading">
+        <h3 id="signup-access-details-title">Acceso al panel</h3>
+        <p>Estos datos te servirán para iniciar sesión.</p>
+      </div>
+      <AuthField themeName="admin" label="Usuario administrador" icon={<ColorfulIcon name="user" size={20} />}>
+        <input value={usuario} onChange={e => { setUsuario(e.target.value.toLowerCase().replace(/\s+/g, "")); setError(""); }} placeholder="Ej: parrilla_sur" style={authInputStyle("admin")} autoComplete="username" required aria-required="true" />
+        <small className="merchant-signup-field-help">De 3 a 40 caracteres, sin espacios: letras, números, punto, guion o guion bajo.</small>
+      </AuthField>
+      <div className="merchant-signup-password-field">
+        <AuthPasswordField themeName="admin" value={password} onChange={e => { setPassword(e.target.value); setError(""); }} show={show} onToggle={() => setShow(v => !v)} required autoComplete="new-password" inputId="signup-password" describedBy="signup-password-help" />
+        <small id="signup-password-help" className={`merchant-signup-field-help${password.length >= 6 ? " is-valid" : ""}`}>{password.length >= 6 ? "Contraseña lista: tiene al menos 6 caracteres." : "Usá al menos 6 caracteres."}</small>
+      </div>
+      <AuthField themeName="admin" label="Repetir contraseña" icon={<ColorfulIcon name="lock" size={20} />}>
+        <input id="signup-confirm-password" aria-describedby={confirm.length > 0 ? "signup-confirm-password-help" : undefined} aria-invalid={confirm.length > 0 && password !== confirm} minLength={6} type={show ? "text" : "password"} value={confirm} onChange={e => { setConfirm(e.target.value); setError(""); }} onKeyDown={e => e.key === "Enter" && submit()} placeholder="Repetí tu contraseña" style={authInputStyle("admin", { password: true })} autoComplete="new-password" required aria-required="true" />
+        {confirm.length > 0 && <small id="signup-confirm-password-help" className={`merchant-signup-field-help${password === confirm ? " is-valid" : " is-invalid"}`}>{password === confirm ? "Las contraseñas coinciden." : "Todavía no coinciden."}</small>}
+      </AuthField>
+    </section>
     {error && <AuthError themeName="admin">{error}</AuthError>}
     <AuthButton themeName="admin" onClick={submit} loading={loading}>{loading ? "Creando comercio..." : "Crear mi comercio"}</AuthButton>
-    <div style={{ textAlign: "center", color: AUTH_THEMES.admin.muted, fontSize: 12, lineHeight: 1.45 }}>Al continuar, tu comercio queda activo durante el primer mes de prueba con {getSubscriptionPlanDetails(planId, subscriptionPlans).name}. El correo se registra una sola vez por comercio.</div>
+    <div className="merchant-signup-next-step">Después del mes gratis, el servicio continúa al precio mensual indicado para el plan elegido. Para ingresar, verificá el correo que te enviaremos.</div>
   </UnifiedAuthShell>;
 }
 
