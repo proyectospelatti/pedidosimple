@@ -117,7 +117,7 @@ export const DEMO_COMMERCE = {
     {
       id: 10, cat: "Acompañamientos", nombre: "Aros de cebolla", precio: 4300, on: true,
       descripcion: "Aros de cebolla rebozados en panko, bien crocantes, con salsa barbacoa.",
-      imagen: menuPhoto("photo-1639024471287-032f66e7456e"),
+      imagen: menuPhoto("photo-1630825533949-74f62f54553a"),
       ingredientes: [],
     },
     {
@@ -129,7 +129,7 @@ export const DEMO_COMMERCE = {
     {
       id: 12, cat: "Bebidas", nombre: "Limonada de la casa", precio: 2800, on: true,
       descripcion: "Limón exprimido, menta fresca y un toque de jengibre. 500 ml.",
-      imagen: menuPhoto("photo-1513558161293-cdaf765edfd7"),
+      imagen: menuPhoto("photo-1704643402530-679e16ae4d3c"),
       ingredientes: [],
     },
     {
@@ -141,7 +141,7 @@ export const DEMO_COMMERCE = {
     {
       id: 14, cat: "Bebidas", nombre: "Agua mineral", precio: 1800, on: true,
       descripcion: "Agua mineral sin gas, 500 ml.",
-      imagen: menuPhoto("photo-1523362628745-0c100150b0b1"),
+      imagen: menuPhoto("photo-1616118132534-381148898bb4"),
       ingredientes: [],
     },
     {
