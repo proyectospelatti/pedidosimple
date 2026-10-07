@@ -3329,8 +3329,8 @@ const UNIFIED_AUTH_COPY = {
   login: {
     kicker: "Acceso a PedidoSimple",
     headline: "Todo tu local, en un solo lugar.",
-    description: "Pedidos, menú, delivery y salón organizados para que puedas enfocarte en vender.",
-    benefits: ["Pedidos en tiempo real", "Menú siempre actualizado", "Operación desde cualquier dispositivo"],
+    description: "Pedidos, menú y delivery en un solo panel.",
+    benefits: [],
   },
   signup: {
     kicker: "Empezá hoy",
@@ -3365,18 +3365,18 @@ function UnifiedAuthShell({ kind = "login", title, subtitle, commerceName, child
           <h1>{copy.headline}</h1>
           <p>{copy.description}</p>
         </div>
-        <div className="merchant-login-benefits" aria-label="Funciones principales">
+        {copy.benefits.length > 0 && <div className="merchant-login-benefits" aria-label="Funciones principales">
           {copy.benefits.map((benefit) => (
             <span key={benefit}>
               <ColorfulIcon name="check" size={18} />
               <span>{benefit}</span>
             </span>
           ))}
-        </div>
+        </div>}
       </section>
 
       <section className="merchant-login-form" aria-labelledby={`${kind}-access-title`}>
-        <div className="merchant-login-mobile-brand" style={{ marginBottom: 12 }}>
+        <div className="merchant-login-mobile-brand">
           <img src="/pedidosimple-logo.svg" alt="PedidoSimple.online" style={{ height: 36, width: "auto", display: "block" }} />
         </div>
         <div className="merchant-login-heading">
@@ -3440,6 +3440,15 @@ function AuthButton({ themeName = "admin", loading, children, onClick }) {
 function AuthError({ themeName = "admin", children }) {
   const theme = AUTH_THEMES[themeName] || AUTH_THEMES.admin;
   return <div role="alert" style={{ fontSize: 13, color: themeName === "admin" ? "var(--color-text-danger)" : "#fecaca", background: themeName === "admin" ? "var(--color-background-danger)" : "rgba(239,68,68,0.16)", border: "1px solid rgba(239,68,68,0.24)", borderRadius: 12, padding: "10px 12px", lineHeight: 1.4 }}>{children}</div>;
+}
+
+function AuthRoleIcon({ name, size = 20 }) {
+  const paths = {
+    store: <><path d="M4 10.5 6 4h12l2 6.5" /><path d="M5 10v9h14v-9M9 19v-6h6v6M4 10a2 2 0 0 0 4 0 2 2 0 0 0 4 0 2 2 0 0 0 4 0 2 2 0 0 0 4 0" /></>,
+    waiter: <><circle cx="12" cy="6" r="2.5" /><path d="M7 20v-2.5a5 5 0 0 1 10 0V20M5 10h14M12 10v3" /></>,
+    delivery: <><circle cx="6.5" cy="17.5" r="2.5" /><circle cx="17.5" cy="17.5" r="2.5" /><path d="M9 17.5h5l2-5h-5l-2-3H5v5h2M16 12.5h2.5l2 3v2h-1" /></>,
+  };
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">{paths[name] || null}</svg>;
 }
 
 function AuthLinkButton({ themeName = "admin", children, onClick }) {
@@ -4711,15 +4720,23 @@ function LoginScreen({ onLogin, users, comercios = [], comercio = null }) {
     const inputUser = selectedRole === "delivery"
       ? `d.${rawInputUser.replace(/^d\./, "")}`
       : rawInputUser;
-    if (!rawInputUser || !p) {
-      setErr("Usuario o contrasena incorrectos.");
-      return;
-    }
-    const requestedComercioSlug = comercioSlug || (requiresComercio ? normalizeComercioAccessInput(accessComercio) : "");
-    if (requiresComercio && !requestedComercioSlug) {
+    if (requiresComercio && !normalizeComercioAccessInput(accessComercio)) {
       setErr("Ingresá el nombre que aparece en el enlace de tu comercio.");
       return;
     }
+    if (!rawInputUser && !p) {
+      setErr("Completá tu usuario y contraseña.");
+      return;
+    }
+    if (!rawInputUser) {
+      setErr("Ingresá tu usuario.");
+      return;
+    }
+    if (!p) {
+      setErr("Ingresá tu contraseña.");
+      return;
+    }
+    const requestedComercioSlug = comercioSlug || (requiresComercio ? normalizeComercioAccessInput(accessComercio) : "");
     setLoading(true);
     setUnverifiedEmail("");
     try {
@@ -4744,7 +4761,7 @@ function LoginScreen({ onLogin, users, comercios = [], comercio = null }) {
         }
       }
       if (canUseDb() && !adminUsers.some(x => x.usuario === inputUser)) {
-        setErr(error?.message || "Usuario o contrasena incorrectos.");
+        setErr(error?.message || "Usuario o contraseña incorrectos.");
         return;
       }
       const requestedComercioId = requiresComercio
@@ -4757,7 +4774,7 @@ function LoginScreen({ onLogin, users, comercios = [], comercio = null }) {
           && Number(x.comercioId) === requestedComercioId
           && x.activo !== false);
       if (!user) {
-        setErr("Usuario o contrasena incorrectos.");
+        setErr("Usuario o contraseña incorrectos.");
         return;
       }
       const ok = await verifyUserPassword(user, p);
@@ -4765,7 +4782,7 @@ function LoginScreen({ onLogin, users, comercios = [], comercio = null }) {
         setErr("");
         onLogin(toSessionUser(user, p));
       } else {
-        setErr("Usuario o contrasena incorrectos.");
+        setErr("Usuario o contraseña incorrectos.");
       }
     } finally {
       setLoading(false);
@@ -4779,9 +4796,9 @@ function LoginScreen({ onLogin, users, comercios = [], comercio = null }) {
     footer={<div className="merchant-auth-footer-copy merchant-auth-footer-links"><a href="/recuperar-cuenta">¿Olvidaste tu contraseña?</a><span>¿No tenés cuenta? <a href="/crear-comercio">Creá tu comercio</a></span></div>}
   >
     {!comercioSlug && <div className="merchant-login-role-selector" role="group" aria-label="Tipo de acceso">
-      <button type="button" className={selectedRole === "comercio" ? "is-active" : ""} aria-pressed={selectedRole === "comercio"} onClick={() => selectRole("comercio")}><ColorfulIcon name="store" size={20} /> Comercio</button>
-      <button type="button" className={selectedRole === "mozo" ? "is-active" : ""} aria-pressed={selectedRole === "mozo"} onClick={() => selectRole("mozo")}><ColorfulIcon name="waiter" size={20} /> Mozo</button>
-      <button type="button" className={selectedRole === "delivery" ? "is-active" : ""} aria-pressed={selectedRole === "delivery"} onClick={() => selectRole("delivery")}><ColorfulIcon name="delivery" size={20} /> Delivery</button>
+      <button type="button" className={selectedRole === "comercio" ? "is-active" : ""} aria-pressed={selectedRole === "comercio"} onClick={() => selectRole("comercio")}><AuthRoleIcon name="store" /> Comercio</button>
+      <button type="button" className={selectedRole === "mozo" ? "is-active" : ""} aria-pressed={selectedRole === "mozo"} onClick={() => selectRole("mozo")}><AuthRoleIcon name="waiter" /> Mozo</button>
+      <button type="button" className={selectedRole === "delivery" ? "is-active" : ""} aria-pressed={selectedRole === "delivery"} onClick={() => selectRole("delivery")}><AuthRoleIcon name="delivery" /> Delivery</button>
     </div>}
     {requiresComercio && <div className="merchant-login-commerce-field">
       <AuthField themeName="admin" label="Comercio" icon={<ColorfulIcon name="store" size={20} />}>
@@ -4790,9 +4807,9 @@ function LoginScreen({ onLogin, users, comercios = [], comercio = null }) {
       <small className="merchant-login-commerce-help">Es el nombre que aparece en tu enlace: pedidosimple.online/<strong>roma-empanadas</strong></small>
     </div>}
     <AuthField themeName="admin" label="Usuario" icon={<ColorfulIcon name="user" size={20} />}>
-      <input value={u} onChange={e => setU(e.target.value)} onKeyDown={e => e.key === "Enter" && go()} placeholder={selectedRole === "delivery" ? "Ej: repartidor" : selectedRole === "mozo" ? "Ej: juan" : "Ej: parrilla"} style={authInputStyle("admin")} autoComplete="username" autoFocus={!requiresComercio} />
+      <input value={u} onChange={e => { setU(e.target.value); setErr(""); }} onKeyDown={e => e.key === "Enter" && go()} placeholder={selectedRole === "delivery" ? "Ej: repartidor" : selectedRole === "mozo" ? "Ej: juan" : "Ej: parrilla"} style={authInputStyle("admin")} autoComplete="username" autoFocus={!requiresComercio} />
     </AuthField>
-    <AuthPasswordField themeName="admin" value={p} onChange={e => setP(e.target.value)} onKeyDown={e => e.key === "Enter" && go()} show={show} onToggle={() => setShow(s => !s)} />
+    <AuthPasswordField themeName="admin" value={p} onChange={e => { setP(e.target.value); setErr(""); }} onKeyDown={e => e.key === "Enter" && go()} show={show} onToggle={() => setShow(s => !s)} />
     {err && <AuthError themeName="admin">{err}</AuthError>}
     {unverifiedEmail && <button type="button" className="merchant-auth-secondary-action" disabled={resendingVerification} onClick={async () => {
       setResendingVerification(true);

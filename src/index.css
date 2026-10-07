@@ -569,6 +569,10 @@ body {
     border-radius: 0 0 26px 26px;
   }
 
+  .merchant-login-page--login .merchant-login-intro {
+    display: none;
+  }
+
   .merchant-login-intro > .merchant-login-brand,
   .merchant-login-benefits,
   .merchant-login-signup {
@@ -597,13 +601,13 @@ body {
   }
 
   .merchant-login-form {
-    padding: 25px 22px calc(26px + env(safe-area-inset-bottom));
+    padding: 32px 22px calc(26px + env(safe-area-inset-bottom));
     justify-content: flex-start;
   }
 
   .merchant-login-mobile-brand {
     display: inline-flex;
-    margin-bottom: 26px;
+    margin-bottom: 30px;
     color: #17233d;
   }
 
