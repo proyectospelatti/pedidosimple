@@ -326,7 +326,7 @@ export default function MerchantSetupWizard({ open, comercio, mandatory = false,
           {current.id === "local" && <CommerceLocationFields value={draft} onChange={location => setDraft(d => ({ ...d, ...location }))} />}
           {current.id === "pedidos" && <div className="merchant-setup-choice-grid">
             <ChoiceCard active={draft.orderMode === "app"} onClick={() => update("orderMode", "app")} icon="app" title="Desde PedidoSimple" detail="Recibís pedidos en el panel, con estados, historial, reportes y seguimiento." />
-            <ChoiceCard active={draft.orderMode === "whatsapp"} onClick={() => update("orderMode", "whatsapp")} icon="whatsapp" title="Por WhatsApp" detail="El cliente envía el pedido por mensaje y también llega a tu panel en un flujo simple." />
+            <ChoiceCard active={draft.orderMode === "whatsapp"} onClick={() => update("orderMode", "whatsapp")} icon="whatsapp" title="Por WhatsApp" detail="El pedido también queda registrado en tu panel y el cliente lo envía por WhatsApp." />
             {draft.orderMode === "app" && <div className="merchant-setup-benefits">
               <div><span aria-hidden="true">✓</span><p><strong>Todo ordenado en un solo lugar</strong><small>Los pedidos nuevos aparecen automáticamente en el panel.</small></p></div>
               <div><span aria-hidden="true">✓</span><p><strong>Menos errores al tomar pedidos</strong><small>Ves productos, cantidades, datos del cliente y forma de pago.</small></p></div>
@@ -335,8 +335,8 @@ export default function MerchantSetupWizard({ open, comercio, mandatory = false,
             {draft.orderMode === "whatsapp" && <label className="merchant-setup-inline-field"><span>WhatsApp que recibe pedidos</span><input value={draft.orderWhatsapp} onChange={(event) => update("orderWhatsapp", event.target.value)} inputMode="tel" placeholder="Ej: +54 9 11 2345-6789" /><small>Usá código de país. El cliente deberá tocar “Enviar” en WhatsApp.</small></label>}
             {draft.orderMode === "whatsapp" && <div className="merchant-setup-benefits">
               <div><span aria-hidden="true">✓</span><p><strong>Mensaje directo a tu WhatsApp</strong><small>El cliente te envía el pedido con el detalle completo.</small></p></div>
-              <div><span aria-hidden="true">✓</span><p><strong>Gestión rápida en tu panel</strong><small>Flujo simplificado: “Tomar Pedido” y marcar “Entregado” o “Borrar”.</small></p></div>
-              <div><span aria-hidden="true">✓</span><p><strong>Historial automático</strong><small>Tus ventas quedan registradas para el informe del día.</small></p></div>
+              <div><span aria-hidden="true">✓</span><p><strong>También queda en tu aplicación</strong><small>El pedido se registra en el panel para que lo gestiones desde PedidoSimple.</small></p></div>
+              <div><span aria-hidden="true">✓</span><p><strong>Un paso importante</strong><small>El cliente debe tocar “Enviar” en WhatsApp para que recibas el mensaje; revisá el panel antes de tomarlo.</small></p></div>
             </div>}
           </div>}
 

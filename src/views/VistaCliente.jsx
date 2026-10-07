@@ -780,6 +780,7 @@ export default function VistaCliente({
   const [qtyTemp, setQtyTemp] = useState(1);
   const [customizationStep, setCustomizationStep] = useState(1);
   const [step, setStep] = useState(() => pedidoConfirmadoFromUrl ? "confirmado" : "menu");
+  const [isBrowserOnline, setIsBrowserOnline] = useState(() => typeof navigator === "undefined" ? true : navigator.onLine);
   const [sendingPedido, setSendingPedido] = useState(false);
   const [whatsappOrderUrl, setWhatsappOrderUrl] = useState("");
   const [envioSel, setEnvioSel] = useState(null);
@@ -910,11 +911,10 @@ export default function VistaCliente({
     });
   };
   const historialPedidos = useMemo(() => {
-    if (pedidosPorWhatsapp) return [];
     return historialIds
       .map(id => pedidos.find(p => getPedidoTrackingKey(p) === String(id) || String(p.id) === String(id)))
       .filter(p => p && !p.esWhatsapp && p.origen !== "whatsapp");
-  }, [pedidosPorWhatsapp, historialIds, pedidos]);
+  }, [historialIds, pedidos]);
   const catsScrollRef = useRef(null);
   const [showCatsFade, setShowCatsFade] = useState(true);
 
@@ -1012,13 +1012,12 @@ export default function VistaCliente({
   const onCheckMercadoPagoConfigRef = useRef(onCheckMercadoPagoConfig);
   const trackingFromUrl = typeof window !== "undefined" ? (new URLSearchParams(window.location.search).get("seguimiento") || "").trim() : "";
   const trackingDisponible = useMemo(() => {
-    if (pedidosPorWhatsapp) return "";
     const raw = String(lastTrackingPedidoId || trackingFromUrl || "").trim();
     if (!raw) return "";
     const pedidoMatch = pedidos.find((p) => getPedidoTrackingKey(p) === raw || String(p?.id) === raw);
     if (!pedidoMatch || pedidoMatch?.esWhatsapp || pedidoMatch?.origen === "whatsapp") return "";
     return String(getPedidoTrackingKey(pedidoMatch) || "").trim();
-  }, [pedidosPorWhatsapp, lastTrackingPedidoId, trackingFromUrl, pedidos]);
+  }, [lastTrackingPedidoId, trackingFromUrl, pedidos]);
   const pedidoConfirmadoEstadoKey = normalizeText(pedidoConfirmado?.rechazado ? "rechazado" : pedidoConfirmado?.estado || "pendiente").replace(/\s+/g, "_");
   const pedidoConfirmadoRechazado = pedidoConfirmadoEstadoKey === "rechazado";
   const seguimientoSteps = [
@@ -1038,6 +1037,18 @@ export default function VistaCliente({
   );
   const [calificacionSeleccionada, setCalificacionSeleccionada] = useState(() => pedidoConfirmadoCalificacion || 0);
   const [enviandoCalificacion, setEnviandoCalificacion] = useState(false);
+
+  useEffect(() => {
+    const updateConnection = () => setIsBrowserOnline(navigator.onLine);
+    window.addEventListener("online", updateConnection);
+    window.addEventListener("offline", updateConnection);
+    return () => {
+      window.removeEventListener("online", updateConnection);
+      window.removeEventListener("offline", updateConnection);
+    };
+  }, []);
+
+  const canPersistOrders = orderBackendReady && isBrowserOnline;
   const mostrarCalificacionConfirmado = pedidoConfirmadoEstadoKey === "entregado" && !pedidoConfirmadoRechazado && Boolean(pedidoConfirmado?.id);
   const calificacionEtiquetas = {
     1: "Muy mala",
@@ -2376,7 +2387,7 @@ export default function VistaCliente({
       if (typeof notify === "function") notify("Ingresa un cupon.", "warning");
       return;
     }
-    if (orderBackendReady && comercio?.slug) {
+    if (canPersistOrders && comercio?.slug) {
       setValidatingCupon(true);
       try {
         const { data, error } = await validatePublicCuponBySlug(comercio.slug, { codigo, subtotal });
@@ -3523,7 +3534,7 @@ export default function VistaCliente({
       <span className="public-menu-tracking-entry__copy"><strong>Seguí tu pedido en vivo</strong><small style={{ color: checkoutTextSec }}>Consultá su estado y los cambios en tiempo real</small></span>
       <span className="public-menu-tracking-entry__action" style={{ color: checkoutControlColor }}>Ver seguimiento <b aria-hidden="true">→</b></span>
     </button>}
-    {!pedidosPorWhatsapp && historialPedidos.length > 0 && <div style={{ marginBottom: 12 }}>
+    {historialPedidos.length > 0 && <div style={{ marginBottom: 12 }}>
       <button onClick={() => setShowHistorial(!showHistorial)} style={{ width: "100%", background: T.bgCard, border: checkoutPanelBorder, borderRadius: T.cardRadius, padding: "12px 14px", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", color: checkoutText, fontSize: 14, fontWeight: 700 }}>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
           <span style={{ width: 26, height: 26, borderRadius: 8, background: "rgba(59, 130, 246, 0.12)", display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
@@ -4309,7 +4320,7 @@ export default function VistaCliente({
       })}
     </div>
     {!envioSeleccionado && <div style={{ ...checkoutCardBase, padding: "14px 16px", marginBottom: 16, fontSize: 14, color: checkoutTextSec }}>Selecciona un tipo de envio disponible para continuar.</div>}
-    {!orderBackendReady && !pedidosPorWhatsapp && <div style={{ ...S.card, padding: "14px 16px", marginBottom: 16, fontSize: 14, color: "var(--color-text-danger)", background: "var(--color-background-danger)", border: "1px solid var(--color-border-danger)" }}>Conexion con base de datos no disponible. No se pueden enviar pedidos ahora.</div>}
+    {!canPersistOrders && <div style={{ ...S.card, padding: "14px 16px", marginBottom: 16, fontSize: 14, color: "var(--color-text-danger)", background: "var(--color-background-danger)", border: "1px solid var(--color-border-danger)" }}>{pedidosPorWhatsapp ? "Conectate a internet para registrar el pedido en la aplicación y abrir WhatsApp." : "Conexión con el sistema no disponible. No se pueden enviar pedidos ahora."}</div>}
     {pedidosPorWhatsapp && <div style={{ ...checkoutCardBase, padding: "12px 14px", marginBottom: 14, color: checkoutText, background: checkoutSelectedBg, borderColor: menuAccentBorder }}><strong style={{ display: "block", fontSize: 13 }}>El pedido se enviará por WhatsApp</strong><span style={{ display: "block", marginTop: 3, color: checkoutTextSec, fontSize: 12.5 }}>Abriremos un mensaje listo para revisar. El pedido se considera enviado recién cuando toques “Enviar” en WhatsApp.</span></div>}
     {pagoSel && envioSeleccionado && <>{renderCheckoutSummary({ includeEnvio: true })}
       {pagoEsEfectivo && <div style={{ ...checkoutCardBase, padding: "16px", marginBottom: 16, background: T.bgCard }}>
@@ -4378,7 +4389,7 @@ export default function VistaCliente({
       </div>}
       {pagoEsTransferencia && renderTransferDetailsCard()}
       {mitadSinCompletar && <div style={{ ...S.card, padding: "12px 16px", marginBottom: 12, fontSize: 13, color: "#7A4F00", background: "#FFF8E1", borderColor: "#F5C842", display: "flex", alignItems: "center", gap: 8 }}>⚠ Te falta 1 mitad para completar el pedido. Volvé al carrito y agregá la otra mitad.</div>}
-      <CheckoutPrimaryButton disabled={sendingPedido || (!orderBackendReady && !pedidosPorWhatsapp) || !montoEfectivoValido || transferenciaBloqueada || mercadoPagoBloqueado || mitadSinCompletar} onClick={async () => {
+      <CheckoutPrimaryButton disabled={sendingPedido || !canPersistOrders || !montoEfectivoValido || transferenciaBloqueada || mercadoPagoBloqueado || mitadSinCompletar} onClick={async () => {
         if (sendingPedido) return;
         if (transferenciaBloqueada) {
           if (typeof notify === "function") {
@@ -4466,13 +4477,26 @@ export default function VistaCliente({
                 },
                 ...(cuponPedido ? { cupon: cuponPedido } : {}),
                 total,
-              }, { requireMercadoPagoCheckout: false });
-              if (res?.ok) {
-                createdOrder = res.pedido;
+              }, { requireMercadoPagoCheckout: false, requireRemotePersist: true });
+              if (!res?.ok || !res?.pedido?.id) {
+                const message = String(res?.error?.message || "No se pudo registrar el pedido en la aplicación. Revisá tu conexión e intentá de nuevo.");
+                if (typeof notify === "function") notify(message, "error");
+                setSendingPedido(false);
+                return;
               }
+              createdOrder = res.pedido;
             }
           } catch (err) {
             console.warn("No se pudo registrar pedido en el sistema antes de WhatsApp:", err);
+            if (typeof notify === "function") notify(String(err?.message || "No se pudo registrar el pedido en la aplicación. Revisá tu conexión e intentá de nuevo."), "error");
+            setSendingPedido(false);
+            return;
+          }
+
+          if (!createdOrder?.id) {
+            if (typeof notify === "function") notify("No se pudo registrar el pedido en la aplicación. Intentá de nuevo.", "error");
+            setSendingPedido(false);
+            return;
           }
 
           const pedidoId = createdOrder?.id ?? null;

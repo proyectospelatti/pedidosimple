@@ -215,20 +215,20 @@ function loadPersistedComercios() {
       }
       if (c?.slug === "pizzeria-napolitana" || Number(c?.id) === 2) {
         return {
-          ...INIT[1],
+          ...c,
           forzarCierre: false,
           contacto: {
-            ...INIT[1].contacto,
+            ...c.contacto,
             horarios: [{ dia: "Lunes a domingo", hora: "24 Horas" }],
           },
         };
       }
       if (c?.slug === "parrilla-del-sur" || Number(c?.id) === 1) {
         return {
-          ...INIT[0],
+          ...c,
           forzarCierre: false,
           contacto: {
-            ...INIT[0].contacto,
+            ...c.contacto,
             horarios: [{ dia: "Lunes a domingo", hora: "24 Horas" }],
           },
         };
@@ -7066,16 +7066,19 @@ export default function App() {
     return 'Guardado automáticamente';
   }
 
-  async function persistPedido(pedido) {
+  async function persistPedido(pedido, { queueOffline = true } = {}) {
     if (!dbEnabled || !dbReady) {
-      return { ok: true, localOnly: true, data: null };
+      return { ok: queueOffline, localOnly: true, data: null, ...(queueOffline ? {} : { error: new Error("No hay conexión con el servidor para registrar el pedido.") }) };
     }
     const { error, data: insertedData } = await createPedido(pedido);
     if (error) {
       console.error("Error guardando pedido:", error.message);
       if (isOfflineConnectionError(error)) {
-        queueOfflineMutation({ type: "pedido:create", comercioId: pedido?.comercioId, entityId: pedido?.id, payload: pedido, lastError: error.message });
-        return { ok: true, localOnly: true, syncError: error, data: null };
+        if (queueOffline) {
+          queueOfflineMutation({ type: "pedido:create", comercioId: pedido?.comercioId, entityId: pedido?.id, payload: pedido, lastError: error.message });
+          return { ok: true, localOnly: true, syncError: error, data: null };
+        }
+        return { ok: false, localOnly: true, syncError: error, error, data: null };
       }
       return { ok: false, error, data: null };
     }
@@ -8079,6 +8082,9 @@ export default function App() {
         return { ok: false, error: new Error(reason) };
       }
     }
+    if (options?.requireRemotePersist === true && !(dbEnabled && dbReady)) {
+      return { ok: false, error: new Error("No hay conexión con el servidor para registrar el pedido. Revisá tu conexión e intentá de nuevo.") };
+    }
     if (!skipTransferenciaValidation && isTransferenciaMetodo(pedido?.pago?.metodo)) {
       const comercioPedido = data.find(c => Number(c.id) === Number(pedido?.comercioId));
       const comercioConTransferencia = hasTransferenciaDatosValidos(comercioPedido?.contacto?.transferencia);
@@ -8110,8 +8116,8 @@ export default function App() {
         estado: normalizePedidoEstado(pedido?.estado),
         pago: normalizePagoModel(pedido?.pago),
       });
-      const persisted = await persistPedido(nuevoPedido);
-      if (persisted.localOnly === true && options?.requireRemotePersist === true && dbEnabled && dbReady) {
+      const persisted = await persistPedido(nuevoPedido, { queueOffline: options?.requireRemotePersist !== true });
+      if (persisted.localOnly === true && options?.requireRemotePersist === true) {
         return {
           ok: false,
           error: persisted.syncError || persisted.error || new Error("No se pudo guardar el pedido en la base de datos."),
