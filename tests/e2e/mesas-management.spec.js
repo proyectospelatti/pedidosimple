@@ -234,7 +234,7 @@ test('mesas y ayuda son accesibles desde celular', async ({ page }) => {
   await page.getByRole('button', { name: 'Gestionar' }).first().click()
   await page.getByRole('button', { name: 'Acciones' }).click()
   const popupPromise = page.waitForEvent('popup')
-  await page.getByRole('button', { name: 'Mesas', exact: true }).click()
+  await page.getByRole('button', { name: 'Mesas', exact: true }).first().click()
   const mesasPage = await popupPromise
   await expect(mesasPage).toHaveURL(/\/mesas$/)
   await mesasPage.close()

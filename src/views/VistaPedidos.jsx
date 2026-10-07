@@ -12,8 +12,8 @@ import { formatCommercePrice, commerceCurrency } from '../lib/commerceCurrency';
 import { getDetalleCustomizaciones, formatTicketCustomizaciones, getItemGruposOpciones } from '../lib/pedidoCustomizations';
 
 /** Escala compartida: controles compactos y todas las cajas principales a 14 px. */
-const R = "8px";
-const BOX_R = "14px";
+const R = "var(--border-radius-sm, 8px)";
+const BOX_R = "var(--border-radius-lg, 14px)";
 const PEDIDO_RECHAZO_MOTIVOS = [
   { code: "sin_stock", label: "Sin stock del producto solicitado" },
   { code: "fuera_zona", label: "Fuera de zona de entrega" },
@@ -40,12 +40,12 @@ const pedidoActionSecondarySx = {
   boxSizing: "border-box",
 };
 const PEDIDO_CARD_SECTION = {
-  background: "rgba(255,242,226,0.72)",
+  background: "var(--color-background-secondary)",
   border: "1px solid var(--color-border-tertiary)",
   borderRadius: R,
 };
 const PEDIDO_DETAIL_SECTION = {
-  background: "rgba(255,242,226,0.72)",
+  background: "var(--color-background-secondary)",
   border: "1px solid var(--color-border-tertiary)",
   borderRadius: R,
   padding: "12px 14px",
@@ -464,7 +464,16 @@ export default function VistaPedidos({
   };
 
   const misPedidos = useMemo(() => pedidos.filter((p) => p.comercioId === comercioId), [pedidos, comercioId]);
-  const activos = useMemo(() => misPedidos.filter((p) => !isClosed(p) || recentlyClosed[String(p.id)]), [misPedidos, recentlyClosed]);
+  const activos = useMemo(() => misPedidos
+    .filter((p) => !isClosed(p) || recentlyClosed[String(p.id)])
+    .sort((a, b) => {
+      const prioridadA = String(a?.estado || "").toLowerCase() === "pendiente" ? 0 : 1;
+      const prioridadB = String(b?.estado || "").toLowerCase() === "pendiente" ? 0 : 1;
+      if (prioridadA !== prioridadB) return prioridadA - prioridadB;
+      const fechaA = new Date(a?.createdAt || a?.created_at || a?.hora || 0).getTime();
+      const fechaB = new Date(b?.createdAt || b?.created_at || b?.hora || 0).getTime();
+      return (Number.isFinite(fechaA) ? fechaA : 0) - (Number.isFinite(fechaB) ? fechaB : 0);
+    }), [misPedidos, recentlyClosed]);
   const historial = useMemo(() => misPedidos.filter((p) => isClosed(p)), [misPedidos]);
   const historialFiltrado = useMemo(
     () => historial.filter(pedidoMatchesHistorialRange),
@@ -3376,10 +3385,15 @@ export default function VistaPedidos({
 
   // ─── Sorted visibles ─────────────────────────────────────────────────────
   const visiblesSorted = useMemo(() => [...visibles].sort((a, b) => {
+    const prioridadA = String(a?.estado || "").toLowerCase() === "pendiente" ? 0 : 1;
+    const prioridadB = String(b?.estado || "").toLowerCase() === "pendiente" ? 0 : 1;
+    if (prioridadA !== prioridadB) return prioridadA - prioridadB;
     const au = isPedidoUrgente(a);
     const bu = isPedidoUrgente(b);
     if (au !== bu) return au ? -1 : 1;
-    return new Date(b.hora) - new Date(a.hora);
+    const fechaA = new Date(a?.createdAt || a?.created_at || a?.hora || 0).getTime();
+    const fechaB = new Date(b?.createdAt || b?.created_at || b?.hora || 0).getTime();
+    return (Number.isFinite(fechaA) ? fechaA : 0) - (Number.isFinite(fechaB) ? fechaB : 0);
   }), [visibles, urgenteOptimistic]);
 
   // ─── Card renderer (shared between list and kanban) ───────────────────────
@@ -4024,12 +4038,16 @@ export default function VistaPedidos({
         { id: "en_camino",label: "En camino", value: enCaminoHoy,    tone: "teal",  hint: "despachados",       accent: "#0D9488", emoji: "🛵" },
       ];
       return (
-        <div aria-label="Filtrar pedidos por estado" style={{ display: "flex", gap: 7, marginBottom: 9, overflowX: "auto", paddingBottom: 2, scrollbarWidth: "thin" }}>
+        <div className="merchant-order-filter-strip" role="group" aria-label="Filtrar pedidos por estado">
           {FILTRO_CARDS.map((card) => {
             const isActive = filtroEstado === card.id;
             return (
               <AppCard
                 key={card.id}
+                component="button"
+                type="button"
+                aria-pressed={isActive}
+                aria-label={`${card.label}: ${card.value} pedido${card.value === 1 ? "" : "s"}`}
                 onClick={() => setFiltroEstado(isActive && card.id !== "todos" ? "todos" : card.id)}
                 sx={{
                   borderRadius: BOX_R,
@@ -4039,6 +4057,8 @@ export default function VistaPedidos({
                   gap: 0.8,
                   flex: "0 0 auto",
                   minHeight: 38,
+                  fontFamily: "inherit",
+                  textAlign: "left",
                   cursor: "pointer",
                   borderColor: isActive ? card.accent : "divider",
                   borderWidth: 1,
@@ -4057,6 +4077,7 @@ export default function VistaPedidos({
               </AppCard>
             );
           })}
+          {isMobile && <span className="merchant-order-filter-hint" aria-hidden="true">Deslizá para ver los demás estados →</span>}
         </div>
       );
     })()}
@@ -4069,7 +4090,7 @@ export default function VistaPedidos({
           { label: "En camino",  value: enCaminoHoy,   tone: "teal",  accent: "#0D9488" },
           { label: "Entregados", value: entregadosHoy, tone: "green", accent: STATUS.success.main },
         ].map((card) => (
-          <AppCard key={card.label} sx={{ borderRadius: BOX_R, p: "7px 10px", minHeight: 38, display: "flex", alignItems: "center", gap: 0.8, flex: "0 0 auto" }}>
+              <AppCard key={card.label} sx={{ borderRadius: BOX_R, p: "7px 10px", minHeight: 38, display: "flex", alignItems: "center", gap: 0.8, flex: "0 0 auto" }}>
             <span style={{ width: 7, height: 7, borderRadius: 99, background: card.accent }} />
             <span style={{ fontSize: 12, fontWeight: 650, color: "var(--color-text-secondary)", whiteSpace: "nowrap" }}>{card.label}</span>
             <strong style={{ minWidth: 18, fontSize: 13, color: card.accent, fontVariantNumeric: "tabular-nums" }}>{card.value}</strong>
@@ -4086,7 +4107,7 @@ export default function VistaPedidos({
           top: filtro === "activos" ? 8 : undefined,
           zIndex: filtro === "activos" ? 6 : undefined,
           marginBottom: 10,
-          background: filtro === "activos" ? "linear-gradient(180deg, var(--color-background-primary), rgba(255,250,244,0.78))" : "transparent",
+          background: filtro === "activos" ? "linear-gradient(180deg, var(--color-background-primary), rgba(243,246,251,0.78))" : "transparent",
           padding: filtro === "activos" ? "4px 0" : 0,
         }}
       >
@@ -4109,12 +4130,12 @@ export default function VistaPedidos({
               paddingRight: busqueda ? 44 : 12,
               fontSize: 13.5,
               borderRadius: 8,
-              border: busqueda || busquedaFocus ? "1.5px solid #d8954f" : "1px solid rgba(89,62,36,0.16)",
+              border: busqueda || busquedaFocus ? "1.5px solid var(--color-border-primary)" : "1px solid var(--color-border-secondary)",
               background: "rgba(255,255,255,0.86)",
               color: "var(--color-text-primary)",
               fontFamily: "inherit",
               outline: "none",
-              boxShadow: busquedaFocus ? "0 0 0 3px rgba(216,149,79,0.14)" : "0 4px 12px rgba(75,49,22,0.04)",
+              boxShadow: busquedaFocus ? "0 0 0 3px rgba(49,93,153,0.12)" : "0 2px 8px rgba(27,53,87,0.04)",
               transition: "border-color 0.15s, box-shadow 0.15s",
             }}
           />
@@ -4160,11 +4181,11 @@ export default function VistaPedidos({
 
     {/* ── Empty state ── */}
     {!modoKanban && visibles.length === 0 && (
-      <AppCard sx={{ borderRadius: BOX_R, p: "48px 24px", textAlign: "center", background: "var(--color-background-secondary)", border: "1px dashed var(--color-border-secondary)" }}>
+      <AppCard sx={{ borderRadius: BOX_R, p: isMobile ? "24px 16px" : "40px 24px", textAlign: "center", background: "var(--color-background-secondary)", border: "1px dashed var(--color-border-secondary)" }}>
         <div style={{
-          width: 80,
-          height: 80,
-          margin: "0 auto 20px",
+          width: isMobile ? 60 : 72,
+          height: isMobile ? 60 : 72,
+          margin: isMobile ? "0 auto 12px" : "0 auto 16px",
           borderRadius: R,
           display: "flex",
           alignItems: "center",
@@ -4174,7 +4195,7 @@ export default function VistaPedidos({
           animation: "emptyFloat 3s ease-in-out infinite",
         }}
         >
-          <IconPackage size={40} color="var(--color-text-tertiary)" />
+          <IconPackage size={isMobile ? 30 : 36} color="var(--color-text-tertiary)" />
         </div>
         <div style={{ fontSize: 17, fontWeight: 700, color: "var(--color-text-primary)", marginBottom: 8, letterSpacing: -0.2 }}>
           {busqueda.trim() ? "No hay coincidencias" : filtro === "historial" ? "Sin pedidos en este rango" : filtroEstado !== "todos" ? "Nada con este filtro" : "Sin pedidos activos"}
@@ -4188,6 +4209,17 @@ export default function VistaPedidos({
                 ? <span><button type="button" onClick={() => setFiltroEstado("todos")} style={{ background: "none", border: "none", color: "var(--color-text-primary)", textDecoration: "underline", cursor: "pointer", fontSize: 13.5, fontFamily: "inherit", padding: 0, fontWeight: 600 }}>Ver todos los activos</button></span>
                 : "Los nuevos pedidos aparecerán acá cuando los clientes envíen su pedido desde el menú."
           }
+        </div>
+        <div className="merchant-order-empty-actions">
+          {busqueda.trim()
+            ? <SecondaryButton small onClick={() => setBusqueda("")}>Limpiar búsqueda</SecondaryButton>
+            : filtro === "historial"
+              ? <SecondaryButton small onClick={() => setFiltro("activos")}>Volver a pedidos activos</SecondaryButton>
+              : filtroEstado !== "todos"
+                ? <SecondaryButton small onClick={() => setFiltroEstado("todos")}>Mostrar todos los pedidos</SecondaryButton>
+                : typeof onCreateManualPedido === "function"
+                  ? <SecondaryButton small onClick={openManualPedidoModal}>Registrar pedido manual</SecondaryButton>
+                  : null}
         </div>
       </AppCard>
     )}

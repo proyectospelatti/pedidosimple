@@ -6082,7 +6082,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     })()}
   </div></>;
 
-  return <>{overlays}<div style={{ maxWidth: 640, margin: "0 auto", padding: "12px 12px 20px" }}>
+  return <>{overlays}<div className={`merchant-table-app${!isDesktop ? " merchant-table-app--mobile" : ""}`} style={{ maxWidth: 640, margin: "0 auto", padding: "12px 12px 20px" }}>
     {connectionBanner && <div style={{ marginBottom: 12 }}>{connectionBanner}</div>}
     {serviceAlerts && <div style={{ marginBottom: 12 }}>{serviceAlerts}</div>}
     {/* Header */}
@@ -6133,8 +6133,8 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
 
     {/* Grilla de mesas */}
     {mesas.length === 0
-      ? <div style={{ ...S.card, padding: "40px 20px", textAlign: "center", color: "var(--color-text-secondary)" }}>
-          <div style={{ fontSize: 32, marginBottom: 8 }}>Mesa</div>
+      ? <div style={{ ...S.card, padding: !isDesktop ? "28px 18px" : "40px 20px", textAlign: "center", color: "var(--color-text-secondary)" }}>
+          <div aria-hidden="true" style={{ width: 52, height: 52, display: "grid", placeItems: "center", margin: "0 auto 12px", border: "1px solid var(--color-border-info)", borderRadius: 16, background: "var(--color-background-info)", color: "var(--color-text-info)" }}><svg width="27" height="27" viewBox="0 0 24 24" fill="none"><path d="M4 8h16v2H4zM6 10v8m12-8v8M3 18h18" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/><circle cx="4" cy="6" r="1.2" fill="currentColor"/><circle cx="20" cy="6" r="1.2" fill="currentColor"/></svg></div>
           <div style={{ fontSize: 14, fontWeight: 500 }}>No hay mesas configuradas</div>
           <div style={{ fontSize: 12, marginTop: 4, marginBottom: 12 }}>{canEditLayout ? "Configura el layout de tu local para empezar." : "El administrador debe configurar las mesas antes de que el mozo pueda usarlas."}</div>
           {canEditLayout && <Btn small primary onClick={() => setVista("editar")}>Configurar mesas</Btn>}

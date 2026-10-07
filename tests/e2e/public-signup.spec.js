@@ -8,6 +8,22 @@ test('el registro exige WhatsApp y permite elegir uno de los dos planes', async 
   const phone = page.getByRole('textbox', { name: 'WhatsApp de contacto' })
   await expect(phone).toBeVisible()
   await expect(phone).toHaveAttribute('required', '')
+  for (const fieldName of ['WhatsApp de contacto', 'Usuario administrador']) {
+    const field = page.locator('label').filter({ hasText: fieldName }).first()
+    const geometry = await field.evaluate(label => {
+      const input = label.querySelector('input')
+      const icon = label.querySelector('.auth-field-icon')
+      const help = label.querySelector('.merchant-signup-field-help')
+      const inputRect = input.getBoundingClientRect()
+      const iconRect = icon.getBoundingClientRect()
+      return {
+        centerDelta: Math.abs((inputRect.top + inputRect.bottom) / 2 - (iconRect.top + iconRect.bottom) / 2),
+        helpInsideInputWrap: Boolean(help && input.parentElement.contains(help)),
+      }
+    })
+    expect(geometry.centerDelta).toBeLessThan(2)
+    expect(geometry.helpInsideInputWrap).toBe(false)
+  }
   await expect(page.getByRole('heading', { name: 'Datos del comercio' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Acceso al panel' })).toBeVisible()
   await expect(page.getByText(/Se mostrará como contacto en tu menú público/)).toBeVisible()
