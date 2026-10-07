@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { trackAcquisition } from './lib/acquisition';
 import ColorfulIcon from './components/ColorfulIcon';
 import './landing-conversion.css';
@@ -812,29 +812,88 @@ function ComparisonTable() {
 }
 
 function TablesShowcase() {
+  const [activeScreen, setActiveScreen] = useState(null);
+  const lastFocusRef = useRef(null);
+  const dialogRef = useRef(null);
+
   const screens = [
     {
-      src: "/screenshots/05_mapa_mesas_desktop.png",
-      title: "Plano visual interactivo del salón",
-      text: "Diseñá y ubicá mesas, barras, entradas y sectores (Salón principal, Terraza, Patio) con visualización instantánea.",
+      src: "/landing-mesas-plano.png",
+      title: "Plano visual del salón",
+      text: "Ubicá mesas, barras y sectores para que el equipo vea el salón de un vistazo.",
       alt: "Plano interactivo del salón en PedidoSimple",
     },
     {
-      src: "/screenshots/06_mesas_tarjetas_y_estados.png",
-      title: "Operación ágil con tarjetas y tiempos",
-      text: "Detectá de un vistazo mesas libres, ocupadas, cuenta pedida o reservadas, con mozo asignado y total acumulado.",
-      alt: "Tarjetas operativas de mesas con tiempos y mozos en PedidoSimple",
+      src: "/landing-mesas-compacta.png",
+      title: "Vista compacta para el servicio",
+      text: "Encontrá rápido mesas libres, ocupadas o reservadas y abrí su cuenta.",
+      alt: "Vista compacta de mesas y estados de ocupación en PedidoSimple",
     },
     {
-      src: "/screenshots/06a_mesa_detalle_comanda.png",
-      title: "Detalle de comanda, notas y cobro rápido",
-      text: "Consultá platos y notas de la comanda, y dividí la cuenta por comensal.",
-      alt: "Detalle de ticket y comanda de mesa en PedidoSimple",
+      src: "/landing-mesas-reservas.png",
+      title: "Reservas organizadas",
+      text: "Registrá quién reservó, para cuándo y para cuántas personas.",
+      alt: "Formulario de reserva de mesa con datos de cliente y horario",
+    },
+    {
+      src: "/screenshots/08b_comanda_mozo_mobile_detalle.png",
+      title: "Comandas desde el celular del mozo",
+      text: "El equipo puede consultar la cuenta y cargar pedidos desde el salón.",
+      alt: "Vista móvil de una mesa y su comanda desde el usuario mozo",
+      device: "phone",
+    },
+    {
+      src: "/screenshots/06b_cobro_mesa_checkout.png",
+      title: "Cobro y cierre de cuenta",
+      text: "Registrá pagos, descuentos o propina antes de cerrar la mesa.",
+      alt: "Panel de cobro y cierre de una mesa",
+    },
+    {
+      src: "/screenshots/12_carteleria_qr_mesa.png",
+      title: "Un QR para cada mesa",
+      text: "Dejá que tus clientes abran el menú desde su mesa con un código QR.",
+      alt: "Cartel de mesa con un código QR para consultar el menú digital",
     },
   ];
 
+  const openScreen = (screen) => {
+    lastFocusRef.current = document.activeElement;
+    setActiveScreen(screen);
+  };
+
+  const closeScreen = useCallback(() => {
+    setActiveScreen(null);
+    requestAnimationFrame(() => lastFocusRef.current?.focus?.());
+  }, []);
+
+  useEffect(() => {
+    if (!activeScreen) return undefined;
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") {
+        closeScreen();
+        return;
+      }
+
+      if (event.key !== "Tab") return;
+      const focusable = dialogRef.current?.querySelector("button:not([disabled])");
+      if (!focusable) return;
+      event.preventDefault();
+      focusable.focus();
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [activeScreen, closeScreen]);
+
   return (
-    <section className="tables-showcase-section">
+    <section id="salon-mesas" className="tables-showcase-section">
       <div className="ps-shell">
         <div className="section-title-wrap">
           <div className="eyebrow-pill center">
@@ -842,14 +901,25 @@ function TablesShowcase() {
             <span>MÓDULO DE SALÓN & MESAS</span>
           </div>
           <h2>Control absoluto de tus mesas, mozos y comandas</h2>
-          <p>Pasá del plano visual a una vista compacta, tomá reservas y abrí cuentas desde cualquier computadora, tablet o smartphone.</p>
+          <p>Organizá el salón, tomá comandas y seguí las cuentas desde un solo lugar. Tocá una captura para verla en detalle.</p>
         </div>
 
         <div className="tables-showcase-grid">
           {screens.map((screen, index) => (
-            <article key={screen.src} className={`showcase-card${index === 0 ? " showcase-card-featured" : ""}`}>
+            <article key={screen.src} className={`showcase-card${screen.device === "phone" ? " showcase-card-phone" : ""}`}>
               <div className="showcase-img-wrap">
-                <img src={screen.src} alt={screen.alt} loading="lazy" decoding="async" />
+                <button
+                  className={`showcase-image-trigger${screen.device === "phone" ? " showcase-image-trigger-phone" : ""}`}
+                  type="button"
+                  onClick={() => openScreen(screen)}
+                  aria-label={`Ampliar captura: ${screen.title}`}
+                >
+                  <img src={screen.src} alt={screen.alt} loading="lazy" decoding="async" />
+                  <span className="showcase-image-hint" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none"><path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 1-2 2h-3M9 9l-5 5m11-5 5 5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                    Ver más grande
+                  </span>
+                </button>
               </div>
               <div className="showcase-caption">
                 <span className="showcase-index">0{index + 1}</span>
@@ -861,6 +931,33 @@ function TablesShowcase() {
             </article>
           ))}
         </div>
+
+        {activeScreen && (
+          <div className="showcase-lightbox" onClick={(event) => event.target === event.currentTarget && closeScreen()}>
+            <div
+              className="showcase-lightbox-dialog"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="showcase-lightbox-title"
+              ref={dialogRef}
+              tabIndex={-1}
+            >
+              <div className="showcase-lightbox-header">
+                <div>
+                  <span className="showcase-lightbox-eyebrow">Vista ampliada</span>
+                  <h3 id="showcase-lightbox-title">{activeScreen.title}</h3>
+                </div>
+                <button className="showcase-lightbox-close" type="button" onClick={closeScreen} autoFocus aria-label="Cerrar imagen ampliada">
+                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
+                </button>
+              </div>
+              <div className={`showcase-lightbox-image${activeScreen.device === "phone" ? " showcase-lightbox-image-phone" : ""}`}>
+                <img src={activeScreen.src} alt={activeScreen.alt} decoding="async" />
+              </div>
+              <p className="showcase-lightbox-caption">{activeScreen.text}</p>
+            </div>
+          </div>
+        )}
       </div>
     </section>
   );

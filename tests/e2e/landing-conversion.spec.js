@@ -22,3 +22,30 @@ for (const width of [390, 1440]) {
     }
   });
 }
+
+for (const width of [390, 1440]) {
+  test(`las capturas de mesas se amplían y se adaptan a ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.route('**/api/public/subscription-plans', route => route.fulfill({ json: { ok: true, data: [] } }));
+    await page.goto('/');
+
+    const section = page.locator('#salon-mesas');
+    const grid = section.locator('.tables-showcase-grid');
+    await grid.scrollIntoViewIfNeeded();
+    await expect(section.getByRole('button', { name: /^Ampliar captura:/ })).toHaveCount(6);
+    await expect.poll(() => section.locator('img').evaluateAll(images => images.every(image => image.complete && image.naturalWidth > 0))).toBe(true);
+
+    const columns = await grid.evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length);
+    expect(columns).toBe(width <= 640 ? 1 : width <= 860 ? 2 : 3);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
+
+    const trigger = section.getByRole('button', { name: 'Ampliar captura: Plano visual del salón' });
+    await trigger.click();
+    const dialog = page.getByRole('dialog', { name: 'Plano visual del salón' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('img', { name: 'Plano interactivo del salón en PedidoSimple' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+  });
+}
