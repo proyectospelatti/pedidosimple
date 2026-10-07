@@ -77,7 +77,7 @@ import {
   SectionHeader,
   StatusChip,
 } from "./ui/designSystem";
-import { BRAND_PALETTE, STATUS, SOCIAL, ALERTS, NEUTRAL, GRADIENTS, MENU_THEMES, MENU_FONTS, BANNER_STYLES, LOGO_SHAPES } from "./ui/colors";
+import { BRAND_PALETTE, STATUS, SOCIAL, ALERTS, NEUTRAL, GRADIENTS, MENU_THEMES, BANNER_STYLES, LOGO_SHAPES } from "./ui/colors";
 import { isMenuItemAvailableNow, getScheduleToday } from "./lib/itemAvailability";
 import { commerceLocation, commerceZone, zonedClock, commerceDateKey } from './lib/commerceTime';
 import { formatCommercePrice, commerceCurrency } from './lib/commerceCurrency';
@@ -7426,10 +7426,13 @@ export default function App() {
   <head>
     <meta charset="utf-8" />
     <title>${title}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
     <style>
       @page { margin: 12mm; }
       * { box-sizing: border-box; }
-      body { margin: 0; font-family: Arial, sans-serif; color: #0f172a; }
+      body { margin: 0; font-family: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #0f172a; }
       .wrap { min-height: 100vh; display: grid; place-items: center; padding: 18px; }
       .card { border: 1px solid #cbd5e1; border-radius: 14px; padding: 22px 24px; text-align: center; width: min(520px, 100%); }
       h1 { margin: 0 0 6px; font-size: 26px; }
@@ -9712,22 +9715,6 @@ export default function App() {
                   }}>
                   <div style={{ fontSize: 13, fontWeight: 600 }}>{t.name}</div>
                   <div style={{ fontSize: 11, opacity: .7, marginTop: 2 }}>{t.description}</div>
-                </div>
-              ))}
-            </div>
-          </Field>
-
-          <Field label="Tipografía del título">
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              {MENU_FONTS.map(f => (
-                <div key={f.id} onClick={() => setForm(prev => ({ ...prev, menuFuente: f.id }))}
-                  style={{
-                    padding: "8px 14px", borderRadius: 8, cursor: "pointer",
-                    fontFamily: f.family, fontSize: 14, fontWeight: 600,
-                    border: (form.menuFuente || "default") === f.id ? "2px solid var(--color-text-primary)" : "1.5px solid var(--color-border-tertiary)",
-                    background: "var(--color-background-secondary)", color: "var(--color-text-primary)",
-                  }}>
-                  {f.name}
                 </div>
               ))}
             </div>

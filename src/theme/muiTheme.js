@@ -84,7 +84,7 @@ export function createAppTheme(mode = "light") {
       borderRadius: 12,
     },
     typography: {
-      fontFamily: '"Manrope", "Segoe UI", sans-serif',
+      fontFamily: '"Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
       h4: {
         fontWeight: 800,
         lineHeight: 1.15,

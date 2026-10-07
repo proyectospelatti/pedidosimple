@@ -95,10 +95,7 @@ export const MENU_THEMES = {
 };
 
 export const MENU_FONTS = [
-  { id: "default", name: "Por defecto", family: "inherit" },
-  { id: "serif", name: "Elegante", family: "Georgia, 'Times New Roman', serif" },
-  { id: "rounded", name: "Redondeada", family: "'Nunito', 'Varela Round', system-ui, sans-serif" },
-  { id: "modern", name: "Moderna", family: "'Inter', 'Segoe UI', system-ui, sans-serif" },
+  { id: "default", name: "Inter", family: '"Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif' },
 ];
 
 export const BANNER_STYLES = [

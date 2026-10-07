@@ -3012,10 +3012,13 @@ export default function VistaPedidos({
 <head>
   <meta charset="utf-8"/>
   <title>Informe ${fecha} — ${esc(comercioNombre || "Comercio")}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
   <style>
     @page { margin: 15mm; }
     * { box-sizing: border-box; }
-    body { font-family: Arial, sans-serif; font-size: 12px; color: #111; margin: 0; }
+    body { font-family: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 12px; color: #111; margin: 0; }
     h1 { font-size: 20px; margin: 0 0 2px; }
     .sub { font-size: 12px; color: #555; margin-bottom: 16px; }
     .section { margin-bottom: 20px; }
