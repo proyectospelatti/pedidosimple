@@ -3908,10 +3908,10 @@ textarea {
   }
 }
 
-.public-menu-hero__social-link {
-  width: 40px;
-  min-width: 40px;
-  height: 40px;
+.public-menu-hero__button.public-menu-hero__social-link {
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
   box-sizing: border-box;
   padding: 0;
   text-decoration: none;
@@ -3921,14 +3921,6 @@ textarea {
 .public-menu-hero__share-button:focus-visible {
   outline: 3px solid #ffffff;
   outline-offset: 3px;
-}
-
-@media (max-width: 480px) {
-  .public-menu-hero__social-link {
-    width: 38px;
-    min-width: 38px;
-    height: 38px;
-  }
 }
 
 /* Public menu */
@@ -4048,8 +4040,10 @@ body:has(.public-menu-shell, .public-checkout-shell) #root {
 }
 
 .public-menu-hero__share-button {
-  gap: 7px;
-  padding: 0 14px;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0;
 }
 
 .public-menu-hero__profile {
@@ -4237,13 +4231,6 @@ body:has(.public-menu-shell, .public-checkout-shell) #root {
   }
   .public-menu-hero__name {
     font-size: 21px;
-  }
-  .public-menu-hero__share-text {
-    display: none;
-  }
-  .public-menu-hero__share-button {
-    padding: 0 10px;
-    width: 38px;
   }
 }
 

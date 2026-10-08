@@ -79,7 +79,19 @@ test('el encabezado del menú muestra accesos sociales solo cuando hay datos vá
   const whatsapp = page.getByRole('link', { name: /Contactar a .* por WhatsApp/ })
   await expect(instagram).toHaveAttribute('href', 'https://www.instagram.com/parrilla_sur/')
   await expect(whatsapp).toHaveAttribute('href', /https:\/\/wa\.me\/5491123456789/)
-  await expect(page.getByRole('button', { name: 'Compartir menú' })).toBeVisible()
+  await expect(instagram.locator('svg')).toHaveAttribute('width', '22')
+  await expect(whatsapp.locator('svg')).toHaveAttribute('width', '22')
+  const shareButton = page.getByRole('button', { name: 'Compartir menú' })
+  await expect(shareButton).toBeVisible()
+  await expect(shareButton.locator('svg')).toHaveAttribute('width', '21')
+  await expect(shareButton.getByText('Compartir', { exact: true })).toHaveCount(0)
+  await expect(instagram).toHaveCSS('width', '44px')
+  await expect(whatsapp).toHaveCSS('height', '44px')
+
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(instagram).toHaveCSS('width', '44px')
+  await expect(whatsapp).toHaveCSS('height', '44px')
+  await expect(shareButton.locator('svg')).toBeVisible()
 })
 
 test('menu, personalizacion y checkout conservan contraste con una paleta personalizada', async ({ page }) => {
