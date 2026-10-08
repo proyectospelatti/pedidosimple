@@ -311,44 +311,6 @@ function HowItWorks() {
   );
 }
 
-function MenuVisualShowcase() {
-  return (
-    <section className="menu-visual-showcase" aria-labelledby="menu-visual-title">
-      <div className="ps-shell">
-        <div className="menu-visual-heading">
-          <span className="menu-visual-kicker">UNA EXPERIENCIA HECHA PARA EL CELULAR</span>
-          <h2 id="menu-visual-title">Del antojo al pedido, en unos pocos toques</h2>
-          <p>Un menú visual y fácil de recorrer para que tus clientes encuentren lo que quieren y armen su pedido sin vueltas.</p>
-        </div>
-        <div className="menu-visual-grid">
-          <figure className="menu-visual-card menu-visual-card-phone">
-            <img
-              src="/landing-visuals/pedidosimple-phone.webp"
-              alt="Teléfono inclinado con un menú de hamburguesas, pizza y otros platos."
-              width="1000"
-              height="1200"
-              loading="lazy"
-              decoding="async"
-            />
-            <figcaption><strong>Tu carta, siempre a mano.</strong><span>Se abre desde un link o con el QR de tu local.</span></figcaption>
-          </figure>
-          <figure className="menu-visual-card menu-visual-card-collection">
-            <img
-              src="/landing-visuals/pedido-mobile-collection.webp"
-              alt="Distintas pantallas móviles para explorar platos, elegir productos y confirmar un pedido."
-              width="1280"
-              height="853"
-              loading="lazy"
-              decoding="async"
-            />
-            <figcaption><strong>Una compra clara en cada paso.</strong><span>Productos, opciones y confirmación en una sola experiencia.</span></figcaption>
-          </figure>
-        </div>
-      </div>
-    </section>
-  );
-}
-
 function MenuInteractiveShowcase() {
   const [activeTab, setActiveTab] = useState(0);
   const [activeSubView, setActiveSubView] = useState(0);
@@ -1377,7 +1339,6 @@ export default function Landing({ subscriptionPlans, catalog = false }) {
           <>
             <Hero />
             <HowItWorks />
-            <MenuVisualShowcase />
             <MenuInteractiveShowcase />
             <FeatureGrid />
             <ComparisonTable />

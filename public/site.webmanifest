@@ -6,7 +6,7 @@
   "start_url": "/",
   "display": "standalone",
   "background_color": "#f7f6f1",
-  "theme_color": "#10274a",
+  "theme_color": "#f97316",
   "icons": [
     {
       "src": "/pedidosimple-icon.svg",
