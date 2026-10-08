@@ -3644,7 +3644,7 @@ export default function VistaCliente({
             return <button className={`public-menu-category${active ? " is-active" : ""}`} key={cat} data-cat={cat} onClick={() => handleCategoryClick(cat)} style={{ background: active ? T.pillActiveBg : checkoutPageSoftBg, color: active ? menuActiveControlText : checkoutPageText, borderColor: menuAccentBorder }}>{cat}</button>;
           })}
         </div>
-        {showCatsFade && <div className="public-menu-categories-fade" style={{ background: `linear-gradient(to right, transparent, ${T.bg})` }} />}
+        {showCatsFade && <div className="public-menu-categories-fade" style={{ background: `linear-gradient(to right, transparent 0%, ${T.stickyBg || T.bg} 100%)` }} />}
       </div>
     </div>
     {menuActivos.length === 0 && !busqueda && <div style={{ ...checkoutCardBase, padding: "16px 18px", marginBottom: 16, fontSize: 14, color: checkoutTextSec }}>

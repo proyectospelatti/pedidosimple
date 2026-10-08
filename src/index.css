@@ -4373,10 +4373,10 @@ body:has(.public-menu-shell, .public-checkout-shell) #root {
 
 .public-menu-categories-fade {
   position: absolute;
-  top: 2px;
-  right: 0;
-  bottom: 4px;
-  width: 44px;
+  top: 0;
+  right: -4px;
+  bottom: 0;
+  width: 48px;
   pointer-events: none;
 }
 

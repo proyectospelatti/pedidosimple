@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 760" fill="none">
   <g stroke="#0f172a" stroke-linecap="round" stroke-linejoin="round">
-    <g opacity=".2" transform="translate(-26 345) rotate(-10 100 100)">
+    <g opacity=".2" transform="translate(18 345) rotate(-10 100 100)">
       <circle cx="92" cy="112" r="82" fill="#fff7ed" stroke-width="4"/>
       <circle cx="92" cy="112" r="63" stroke-width="2.5"/>
       <path d="M50 126c14 18 70 24 91-4" stroke="#f97316" stroke-width="5"/>
@@ -20,7 +20,7 @@
       <path d="M59 23c-8-9 8-11 0-21m33 22c-8-9 8-11 0-21m33 22c-8-9 8-11 0-21" stroke="#f97316" stroke-width="3"/>
     </g>
 
-    <g opacity=".2" transform="translate(1282 508) rotate(-6 80 82)">
+    <g opacity=".2" transform="translate(1222 508) rotate(-6 80 82)">
       <path d="M40 45V25c0-21 43-21 43 0v20m34 0V25c0-21 43-21 43 0v20" stroke-width="4"/>
       <path d="m22 48 156-1-17 145H40z" fill="#fff7ed" stroke-width="4"/>
       <path d="m22 48 29 21h94l33-22" fill="#fed7aa" stroke-width="3"/>
