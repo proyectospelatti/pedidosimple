@@ -6436,7 +6436,10 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!isMobile) setMobileAdminMenuOpen(false);
+    if (!isMobile) {
+      setPanelMoreOpen(false);
+      setMobileSettingsNavOpen(false);
+    }
   }, [isMobile]);
 
   useEffect(() => {
@@ -8879,8 +8882,8 @@ export default function App() {
       if (session?.role === "comercio") openMerchantAccount();
       return;
     }
-    setMobileAdminMenuOpen(false);
     setPanelMoreOpen(false);
+    setMobileSettingsNavOpen(false);
     if (typeof window !== "undefined") {
       // El navegador copia sessionStorage al crear la pestaña. Luego cortamos
       // la referencia con el panel para que ambas ventanas queden aisladas.
