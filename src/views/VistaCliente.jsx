@@ -1427,17 +1427,12 @@ export default function VistaCliente({
   const transferenciaInfo = {
     titular: String(transferencia?.titular || "").trim(),
     alias: String(transferencia?.alias || "").trim(),
-    cbu: String(transferencia?.cbu || "").trim(),
-    cuit: String(transferencia?.cuit || "").trim(),
     whatsappComprobante: String(transferencia?.whatsappComprobante || "").trim(),
     tipoAjuste: tipoAjusteTransferencia,
     recargoPorcentaje: recargoTransferenciaPorcentaje,
     descuentoPorcentaje: descuentoTransferenciaPorcentaje,
   };
-  const transferenciaConfigurada = Boolean(
-    transferenciaInfo.alias ||
-    transferenciaInfo.cbu,
-  );
+  const transferenciaConfigurada = Boolean(transferenciaInfo.alias);
   const transferenciaWhatsapp = typeof getWhatsAppComprobanteUrl === "function"
     ? getWhatsAppComprobanteUrl(
       transferenciaInfo.whatsappComprobante,
@@ -1583,6 +1578,14 @@ export default function VistaCliente({
   const whatsappContactoUrl = whatsappContactoNumero
     ? `https://wa.me/${whatsappContactoNumero}?text=${encodeURIComponent(`Hola ${comercio?.nombre || ""}, quería consultar sobre su atención y pedidos.`)}`
     : "";
+  const instagramContactoRaw = String(comercio?.contacto?.instagram || "").trim();
+  const instagramHandle = instagramContactoRaw
+    .replace(/^https?:\/\/(?:www\.)?instagram\.com\//i, "")
+    .replace(/^@/, "")
+    .split(/[/?#]/)[0];
+  const instagramContactoUrl = /^[a-zA-Z0-9._]{1,30}$/.test(instagramHandle)
+    ? `https://www.instagram.com/${encodeURIComponent(instagramHandle)}/`
+    : "";
   const hasBannerPhoto = Boolean(bannerUrl && showBanner && bannerEstilo !== "sin_banner");
   const heroBackground = hasBannerPhoto
     ? `linear-gradient(180deg, rgba(0,0,0,0.06) 0%, rgba(0,0,0,0.36) 100%), url(${bannerUrl})`
@@ -1713,6 +1716,9 @@ export default function VistaCliente({
     "--checkout-page-soft": checkoutPageSoftBg,
     "--checkout-focus": checkoutControlColor,
   };
+  const checkoutFooterBg = T.stickyBg || T.bg;
+  const checkoutFooterText = chooseReadableColor([checkoutFooterBg], checkoutPreferredText);
+  const checkoutFooterMuted = chooseReadableColor([checkoutFooterBg], checkoutUsesDarkSurface ? "#CBD5E1" : (isPeso ? "#3D4F83" : "#526078"));
   const checkoutCardBase = {
     ...S.card,
     background: T.bgCard,
@@ -2412,7 +2418,6 @@ export default function VistaCliente({
         }
         setCuponAplicado(validatedCupon);
         setCuponInput(validatedCupon.codigo);
-        if (typeof notify === "function") notify("Cupón aplicado.", "success");
         return;
       } finally {
         setValidatingCupon(false);
@@ -2426,7 +2431,6 @@ export default function VistaCliente({
     }
     setCuponAplicado(cupon);
     setCuponInput(cupon.codigo);
-    if (typeof notify === "function") notify("Cupon aplicado.", "success");
   }
 
   function renderCouponControl() {
@@ -2471,12 +2475,12 @@ export default function VistaCliente({
           {validatingCupon ? "Validando" : "Aplicar"}
         </button>
       </div>
-      {cuponResumen && <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "9px 12px", borderRadius: 12, background: "rgba(16, 185, 129, 0.12)", border: "1px solid rgba(16, 185, 129, 0.25)", fontSize: 13, color: "#065F46" }}>
+      {cuponResumen && <div className="public-checkout-coupon__success" role="status" aria-live="polite" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "9px 12px", borderRadius: 12, background: checkoutCardUsesDarkSurface ? "rgba(16,185,129,0.16)" : "#EAF6EE", border: `1px solid ${checkoutCardUsesDarkSurface ? "rgba(52,211,153,0.38)" : "#9CCFB1"}`, fontSize: 13, color: checkoutSuccessText }}>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 7, fontWeight: 600 }}>
-          <span style={{ width: 18, height: 18, borderRadius: 99, background: "#10B981", color: "#fff", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 11 }}>✓</span>
+          <span style={{ width: 18, height: 18, borderRadius: 99, background: "#10B981", color: "#fff", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 11, flex: "0 0 auto" }}>✓</span>
           <span>Cupón <strong>{cuponResumen.codigo}</strong> aplicado: -{formatPrice(cuponResumen.descuento)}</span>
         </span>
-        <button type="button" onClick={() => { setCuponAplicado(null); setCuponInput(""); }} style={{ border: "none", background: "transparent", color: "#DC2626", fontSize: 12, fontWeight: 800, cursor: "pointer", padding: 0 }}>Quitar</button>
+        <button type="button" onClick={() => { setCuponAplicado(null); setCuponInput(""); }} style={{ border: "none", background: "transparent", color: checkoutCardUsesDarkSurface ? "#FCA5A5" : "#B42318", fontSize: 12, fontWeight: 800, cursor: "pointer", padding: 4, borderRadius: 6, flex: "0 0 auto" }}>Quitar</button>
       </div>}
       {cuponInvalidoPorMinimo && <div style={{ fontSize: 12, color: "var(--color-text-danger)", padding: "2px 4px" }}>El cupón aplicado requiere una compra mínima de $ {Number(cuponVigente.minimo).toLocaleString("es-AR")}.</div>}
     </section>;
@@ -2568,8 +2572,6 @@ export default function VistaCliente({
   function renderTransferDetailsCard({ confirmed = false, whatsappUrl = "" } = {}) {
     const fields = [
       { label: "Alias", value: transferenciaInfo.alias, copy: true },
-      { label: "CBU / CVU", value: transferenciaInfo.cbu, copy: true },
-      { label: "CUIT", value: transferenciaInfo.cuit, copy: true },
       { label: "Titular", value: transferenciaInfo.titular, copy: false },
     ].filter((field) => String(field.value || "").trim());
     return <section className="public-transfer-card" style={{ background: checkoutSelectedBg, borderColor: menuAccentBorder, color: checkoutText }}>
@@ -2578,7 +2580,7 @@ export default function VistaCliente({
         <div><strong>{confirmed ? "Completá la transferencia" : "Datos para transferir"}</strong><small style={{ color: checkoutTextSec }}>{confirmed ? "Copiá los datos y enviá el comprobante." : "Podés copiar cada dato con un toque."}</small></div>
         {confirmed && <em style={{ color: checkoutText }}>{formatPrice(Number(pedidoConfirmado?.total || total))}</em>}
       </div>
-      {fields.length === 0 && <div className="public-transfer-card__empty">Este comercio todavía no configuró alias o CBU/CVU.</div>}
+      {fields.length === 0 && <div className="public-transfer-card__empty">Este comercio todavía no configuró los datos para transferir.</div>}
       {fields.length > 0 && <div className="public-transfer-card__fields">
         {fields.map((field) => <div className="public-transfer-card__row" key={field.label} style={{ borderColor: menuAccentBorder }}>
           <div><span style={{ color: checkoutTextSec }}>{field.label}</span><strong>{field.value}</strong></div>
@@ -3446,6 +3448,32 @@ export default function VistaCliente({
             </button>
           ) : <div />}
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            {instagramContactoUrl && <a
+              href={instagramContactoUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="public-menu-hero__button public-menu-hero__social-link"
+              aria-label={`Ver Instagram de ${comercio.nombre}`}
+              title="Instagram"
+            >
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect x="3" y="3" width="18" height="18" rx="5" />
+                <circle cx="12" cy="12" r="4" />
+                <circle cx="17.5" cy="6.5" r=".8" fill="currentColor" stroke="none" />
+              </svg>
+            </a>}
+            {whatsappContactoUrl && <a
+              href={whatsappContactoUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="public-menu-hero__button public-menu-hero__social-link"
+              aria-label={`Contactar a ${comercio.nombre} por WhatsApp`}
+              title="WhatsApp"
+            >
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M12.04 2a9.9 9.9 0 0 0-8.48 15.02L2 22l5.12-1.34A9.9 9.9 0 1 0 12.04 2Zm0 17.98a8.04 8.04 0 0 1-4.1-1.12l-.3-.18-3.04.8.81-2.96-.2-.3a8.04 8.04 0 1 1 6.83 3.76Zm4.42-6.03c-.24-.12-1.42-.7-1.64-.78-.22-.08-.38-.12-.54.12-.16.23-.62.78-.76.94-.14.15-.28.17-.52.06-.24-.12-1.02-.38-1.94-1.2-.72-.64-1.2-1.43-1.34-1.67-.14-.24-.02-.36.1-.48.1-.1.24-.28.36-.42.12-.14.16-.24.24-.4.08-.16.04-.3-.02-.42-.06-.12-.54-1.3-.74-1.78-.2-.46-.4-.4-.54-.41h-.46c-.16 0-.42.06-.64.3-.22.24-.84.82-.84 2s.86 2.32.98 2.48c.12.16 1.7 2.6 4.12 3.64.58.25 1.04.4 1.4.51.58.18 1.1.15 1.52.09.46-.07 1.42-.58 1.62-1.14.2-.56.2-1.04.14-1.14-.06-.1-.22-.16-.46-.28Z" />
+              </svg>
+            </a>}
             <button
               type="button"
               className="public-menu-hero__button public-menu-hero__share-button"
@@ -3973,7 +4001,7 @@ export default function VistaCliente({
       </div>}
   </div>;
 
-  if (step === "carrito") return <div className="public-checkout-shell" style={{ ...checkoutShellStyle, padding: `12px ${checkoutPagePaddingX} 136px` }}>
+  if (step === "carrito") return <div className="public-checkout-shell public-checkout-shell--cart" style={{ ...checkoutShellStyle, maxWidth: 780, padding: `12px ${checkoutPagePaddingX} 176px` }}>
     {renderPersonalizandoModal()}
     {renderStepBar(true)}
     {renderCheckoutHeader({
@@ -4058,7 +4086,7 @@ export default function VistaCliente({
                   );
                 })()}
               </div>
-              <strong style={{ color: checkoutText }}>{formatPrice(c.precio * c.qty)}</strong>
+              <strong className="public-checkout-cart-item__price" style={{ color: checkoutText }}>{formatPrice(c.precio * c.qty)}</strong>
             </div>
             <div className="public-checkout-cart-item__actions">
               <div className="public-checkout-quantity" style={{ borderColor: T.searchBorder, background: checkoutSoftBg }}>
@@ -4113,7 +4141,7 @@ export default function VistaCliente({
     {carrito.length === 0 && <div className="public-checkout-empty" style={{ ...checkoutCardBase, color: checkoutTextSec }}><span style={{ background: checkoutSoftBg, color: checkoutControlColor }}><ColorfulIcon name="cart" size={32} /></span><strong style={{ color: checkoutText }}>Tu pedido está vacío</strong><p>Agregá productos del menú para continuar.</p></div>}
     {mitadSinCompletar && <div style={{ ...S.card, padding: "12px 16px", marginBottom: 12, fontSize: 13, color: "#7A4F00", background: "#FFF8E1", borderColor: "#F5C842", display: "flex", alignItems: "center", gap: 8 }}>⚠ Te falta 1 mitad para completar la pizza. Agregá otra mitad antes de continuar.</div>}
     {carrito.length > 0 && renderCheckoutSummary({ compact: true })}
-    <div className="public-checkout-footer" style={{ borderColor: T.border, background: T.stickyBg || T.bg }}>
+    <div className="public-checkout-footer" style={{ borderColor: T.border, background: checkoutFooterBg, "--checkout-footer-text": checkoutFooterText, "--checkout-footer-muted": checkoutFooterMuted }}>
       <div className="public-checkout-footer__inner">
         <div className="public-checkout-footer__total">
           <span className="public-checkout-footer__total-label">Subtotal</span>
@@ -4274,7 +4302,7 @@ export default function VistaCliente({
             if (disabled) {
               if (typeof notify === "function") {
                 if (transferenciaDisabled) {
-                  notify("Este comercio no tiene alias o CBU/CVU para transferencia.", "error");
+                  notify("Este comercio todavía no configuró un alias para transferencia.", "error");
                 } else if (mercadoPagoDisabled) {
                   notify(mercadoPagoMensajeBloqueo, "error");
                 }
@@ -4405,7 +4433,7 @@ export default function VistaCliente({
         if (sendingPedido) return;
         if (transferenciaBloqueada) {
           if (typeof notify === "function") {
-            notify("No se puede pagar por transferencia: faltan alias/CBU/CVU del comercio.", "error");
+            notify("No se puede pagar por transferencia: el comercio todavía no configuró un alias.", "error");
           }
           return;
         }

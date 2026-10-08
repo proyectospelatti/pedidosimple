@@ -43,6 +43,45 @@ async function configureHighRiskCustomTheme(page, themeOverrides = {}) {
   return itemName
 }
 
+test('el carrito conserva el pie legible y el precio visible en escritorio y celular', async ({ page }) => {
+  const itemName = await configureHighRiskCustomTheme(page)
+  await page.getByRole('button', { name: `Agregar ${itemName}` }).click()
+  const productDialog = page.getByRole('dialog', { name: `Personalizar ${itemName}` })
+  await productDialog.getByRole('button', { name: /^Agregar / }).click()
+  await page.getByRole('button', { name: /Ver pedido/ }).click()
+
+  const shell = page.locator('.public-checkout-shell--cart')
+  const footer = page.locator('.public-checkout-footer')
+  await expect(shell).toBeVisible()
+  await expect(page.locator('.public-checkout-cart-item__price')).toBeVisible()
+  await expect(footer.getByRole('button', { name: /Continuar con mis datos/ })).toBeVisible()
+  await expect(footer.getByRole('button', { name: /Seguir eligiendo/ })).toBeVisible()
+  await expect(shell).toHaveJSProperty('scrollWidth', 780)
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(shell).toHaveJSProperty('scrollWidth', 390)
+  await expect(footer.locator('.public-checkout-footer__total-amount')).toHaveCSS('color', 'rgb(248, 250, 252)')
+})
+
+test('el encabezado del menú muestra accesos sociales solo cuando hay datos válidos', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await configureHighRiskCustomTheme(page)
+  await page.evaluate((storageKey) => {
+    const comercios = JSON.parse(window.localStorage.getItem(storageKey) || '[]')
+    const comercio = comercios.find((item) => item.slug === 'parrilla-del-sur')
+    comercio.contacto.instagram = '@parrilla_sur'
+    comercio.contacto.telefono = '5491123456789'
+    window.localStorage.setItem(storageKey, JSON.stringify(comercios))
+  }, COMERCIOS_KEY)
+  await page.reload()
+
+  const instagram = page.getByRole('link', { name: /Ver Instagram de/ })
+  const whatsapp = page.getByRole('link', { name: /Contactar a .* por WhatsApp/ })
+  await expect(instagram).toHaveAttribute('href', 'https://www.instagram.com/parrilla_sur/')
+  await expect(whatsapp).toHaveAttribute('href', /https:\/\/wa\.me\/5491123456789/)
+  await expect(page.getByRole('button', { name: 'Compartir menú' })).toBeVisible()
+})
+
 test('menu, personalizacion y checkout conservan contraste con una paleta personalizada', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const itemName = await configureHighRiskCustomTheme(page)
@@ -64,6 +103,10 @@ test('menu, personalizacion y checkout conservan contraste con una paleta person
   await couponInput.fill('PROMO10')
   await page.getByRole('button', { name: 'Aplicar' }).click()
   await expect(page.getByText(/PROMO10.*aplicado/i)).toBeVisible()
+  await expect(page.locator('.public-checkout-coupon__success')).toHaveAttribute('role', 'status')
+  await expect(page.getByText('Cupón aplicado.', { exact: true })).toHaveCount(0)
+  await expect(page.locator('.public-checkout-footer')).toHaveCSS('background-color', 'rgb(16, 20, 24)')
+  await expect(page.locator('.public-checkout-footer__total-amount')).toHaveCSS('color', 'rgb(248, 250, 252)')
   await page.getByRole('button', { name: 'Continuar con mis datos' }).click()
   await expect(page.getByText('Tus datos')).toHaveCSS('color', 'rgb(248, 250, 252)')
 

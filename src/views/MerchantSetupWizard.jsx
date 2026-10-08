@@ -362,7 +362,7 @@ export default function MerchantSetupWizard({ open, comercio, mandatory = false,
           {current.id === "pagos" && <div className="merchant-setup-choice-grid">
             <ChoiceCard active={draft.cash} onClick={() => update("cash", !draft.cash)} icon="cash" title="Efectivo" detail="El cliente paga al retirar o recibir." />
             <ChoiceCard active={draft.transfer} onClick={() => update("transfer", !draft.transfer)} icon="transfer" title="Transferencia" detail="Mostrás el alias al confirmar el pedido." />
-            {draft.transfer && <label className="merchant-setup-inline-field"><span>Alias para transferencias</span><input value={draft.transferAlias} onChange={(event) => update("transferAlias", event.target.value)} placeholder="Ej: mi.comercio.mp" /><small>El CBU, CUIT y titular se pueden agregar después.</small></label>}
+            {draft.transfer && <label className="merchant-setup-inline-field"><span>Alias para transferencias</span><input value={draft.transferAlias} onChange={(event) => update("transferAlias", event.target.value)} placeholder="Ej: mi.comercio.mp" /><small>El titular se puede completar después desde Configuración → Pagos.</small></label>}
           </div>}
 
           {current.id === "menu" && <div className="merchant-setup-form">

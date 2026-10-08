@@ -482,8 +482,6 @@ function showBrowserNotification({ title, body, tag }) {
 const EMPTY_TRANSFERENCIA_INFO = {
   titular: "",
   alias: "",
-  cbu: "",
-  cuit: "",
   whatsappComprobante: "",
   tipoAjuste: "ninguno",
   recargoPorcentaje: 0,
@@ -541,8 +539,6 @@ function sanitizeTransferenciaInfo(raw) {
   return {
     titular: String(base.titular || "").trim(),
     alias: String(base.alias || "").trim(),
-    cbu: String(base.cbu || "").trim(),
-    cuit: String(base.cuit || "").trim(),
     whatsappComprobante: String(base.whatsappComprobante || "").trim(),
     tipoAjuste,
     recargoPorcentaje,
@@ -1271,7 +1267,6 @@ const INIT = [
       transferencia: {
         ...EMPTY_TRANSFERENCIA_INFO,
         alias: "fuego.hamburguesas.mp",
-        cbu: "0000003100012345678901",
         titular: "Fuego Brasas SRL",
         tipoAjuste: "descuento",
         descuentoPorcentaje: 10,
@@ -2352,7 +2347,7 @@ function isTransferenciaMetodo(metodo) {
 }
 function hasTransferenciaDatosValidos(raw) {
   const t = sanitizeTransferenciaInfo(raw);
-  return Boolean(t.alias || t.cbu);
+  return Boolean(t.alias);
 }
 function normalizePagoEstado(estado, metodo) {
   const key = normalizeText(estado).replace(/\s+/g, "_");
@@ -3533,7 +3528,7 @@ function TransferenciaPagosPanel({ comercio, onSave, editEnabled = true }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(() => sanitizeTransferenciaInfo(comercio?.contacto?.transferencia));
   const transferencia = sanitizeTransferenciaInfo(comercio?.contacto?.transferencia);
-  const hasTransferInfo = Boolean(transferencia.titular || transferencia.alias || transferencia.cbu || transferencia.cuit || transferencia.whatsappComprobante || transferencia.recargoPorcentaje > 0 || transferencia.descuentoPorcentaje > 0);
+  const hasTransferInfo = Boolean(transferencia.alias);
   const whatsappComprobanteUrl = getWhatsAppComprobanteUrl(
     transferencia.whatsappComprobante,
     `Hola! Te envio el comprobante de transferencia para ${comercio?.nombre || "el pedido"}.`,
@@ -3562,8 +3557,6 @@ function TransferenciaPagosPanel({ comercio, onSave, editEnabled = true }) {
       {hasTransferInfo && <div style={{ display: "grid", gap: 7 }}>
         {transferencia.titular && <div style={{ fontSize: 13 }}><span style={{ color: "var(--color-text-secondary)" }}>Titular: </span><span>{transferencia.titular}</span></div>}
         {transferencia.alias && <div style={{ fontSize: 13 }}><span style={{ color: "var(--color-text-secondary)" }}>Alias: </span><span>{transferencia.alias}</span></div>}
-        {transferencia.cbu && <div style={{ fontSize: 13 }}><span style={{ color: "var(--color-text-secondary)" }}>CBU/CVU: </span><span>{transferencia.cbu}</span></div>}
-        {transferencia.cuit && <div style={{ fontSize: 13 }}><span style={{ color: "var(--color-text-secondary)" }}>CUIT: </span><span>{transferencia.cuit}</span></div>}
         {transferencia.recargoPorcentaje > 0 && <div style={{ fontSize: 13 }}><span style={{ color: "var(--color-text-secondary)" }}>Recargo transferencia: </span><span>+{transferencia.recargoPorcentaje}%</span></div>}
         {transferencia.descuentoPorcentaje > 0 && <div style={{ fontSize: 13 }}><span style={{ color: "var(--color-text-secondary)" }}>Descuento transferencia: </span><span style={{ color: "#16A34A", fontWeight: 700 }}>-{transferencia.descuentoPorcentaje}%</span></div>}
         {whatsappComprobanteUrl && <div>
@@ -3587,18 +3580,6 @@ function TransferenciaPagosPanel({ comercio, onSave, editEnabled = true }) {
         value={draft.alias || ""}
         onChange={e => setDraft(d => ({ ...d, alias: e.target.value }))}
         placeholder="Alias"
-        style={{ width: "100%", boxSizing: "border-box" }}
-      />
-      <input
-        value={draft.cbu || ""}
-        onChange={e => setDraft(d => ({ ...d, cbu: e.target.value }))}
-        placeholder="CBU / CVU"
-        style={{ width: "100%", boxSizing: "border-box" }}
-      />
-      <input
-        value={draft.cuit || ""}
-        onChange={e => setDraft(d => ({ ...d, cuit: e.target.value }))}
-        placeholder="CUIT"
         style={{ width: "100%", boxSizing: "border-box" }}
       />
       <input
@@ -5741,7 +5722,7 @@ export default function App() {
   const [menuItemFilter, setMenuItemFilter] = useState("all");
   const [menuCompactMode, setMenuCompactMode] = useState(false);
   const [reportFilters, setReportFilters] = useState({ period: "30", from: "", to: "", status: "valid", shipping: "all", payment: "all" });
-  const [mobileAdminMenuOpen, setMobileAdminMenuOpen] = useState(false);
+  const [mobileSettingsNavOpen, setMobileSettingsNavOpen] = useState(false);
   const [panelMoreOpen, setPanelMoreOpen] = useState(false);
   const [selectedMenuItems, setSelectedMenuItems] = useState(() => new Set());
   const [bulkMenuAction, setBulkMenuAction] = useState({ cat: "", sector: "cocina" });
@@ -5837,6 +5818,9 @@ export default function App() {
   const pushSyncingRef = useRef(false);
   const webPushKeyWarnedRef = useRef(false);
   const panelMoreRef = useRef(null);
+  const mobileMoreRef = useRef(null);
+  const mobileMoreTriggerRef = useRef(null);
+  const mobileSettingsNavTriggerRef = useRef(null);
   const isHttpBackendConfigured = Boolean(String(import.meta.env.VITE_API_BASE_URL || "").trim());
   function notify(message, tone = "info") {
     const text = String(message || "").trim();
@@ -6101,12 +6085,12 @@ export default function App() {
   useEffect(() => {
     if (!panelMoreOpen) return undefined;
     const closeOnOutsideClick = (event) => {
-      if (!panelMoreRef.current?.contains(event.target)) setPanelMoreOpen(false);
+      if (!panelMoreRef.current?.contains(event.target) && !mobileMoreRef.current?.contains(event.target)) setPanelMoreOpen(false);
     };
     const closeOnEscape = (event) => {
       if (event.key !== "Escape") return;
       setPanelMoreOpen(false);
-      panelMoreRef.current?.querySelector('[aria-haspopup="menu"]')?.focus();
+      (mobileMoreTriggerRef.current || panelMoreRef.current?.querySelector('[aria-haspopup="menu"]'))?.focus();
     };
     document.addEventListener("pointerdown", closeOnOutsideClick);
     document.addEventListener("keydown", closeOnEscape);
@@ -6115,6 +6099,17 @@ export default function App() {
       document.removeEventListener("keydown", closeOnEscape);
     };
   }, [panelMoreOpen]);
+
+  useEffect(() => {
+    if (!mobileSettingsNavOpen) return undefined;
+    const closeOnEscape = (event) => {
+      if (event.key !== "Escape") return;
+      setMobileSettingsNavOpen(false);
+      mobileSettingsNavTriggerRef.current?.focus();
+    };
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, [mobileSettingsNavOpen]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setGlobalAnnouncementClock(Date.now()), 30 * 1000);
@@ -8152,7 +8147,7 @@ export default function App() {
       const comercioConTransferencia = hasTransferenciaDatosValidos(comercioPedido?.contacto?.transferencia);
       const payloadConTransferencia = hasTransferenciaDatosValidos(pedido?.pago?.transferencia);
       if (!(comercioConTransferencia && payloadConTransferencia)) {
-        return { ok: false, error: new Error("No se puede crear pedido por transferencia: faltan alias/CBU/CVU del comercio.") };
+        return { ok: false, error: new Error("No se puede crear pedido por transferencia: el comercio todavía no configuró un alias.") };
       }
     }
     const maxAttempts = (dbEnabled && dbReady) ? 4 : 1;
@@ -12537,7 +12532,7 @@ export default function App() {
     if (target.editTab) setEditTab(target.editTab);
     if (target.appView) setAppView(target.appView);
     setMenuEditMode(true);
-    setMobileAdminMenuOpen(false);
+    setMobileSettingsNavOpen(false);
     setPanelMoreOpen(false);
     if (target.editTab === "cuenta") loadMerchantSubscription(Number(cid));
   }
@@ -12549,6 +12544,7 @@ export default function App() {
     performPanelNavigation(target);
   }
   function openConfigSection(sectionId) {
+    setMobileSettingsNavOpen(false);
     requestPanelNavigation({ tab: "edicion", editTab: sectionId });
   }
   function openConfigurationHome() {
@@ -12640,28 +12636,8 @@ export default function App() {
             </div>
             <div style={{ marginTop: 4, fontSize: 12, color: "var(--color-text-secondary)" }}>{comercioStats.pedidosActivos > 0 ? `${comercioStats.pedidosActivos} pedido${comercioStats.pedidosActivos === 1 ? "" : "s"} activo${comercioStats.pedidosActivos === 1 ? "" : "s"}` : "Sin pedidos activos"}</div>
           </div>
-          {isMobile && <button
-            type="button"
-            aria-expanded={mobileAdminMenuOpen}
-            onClick={() => setMobileAdminMenuOpen(v => !v)}
-            style={{
-              marginLeft: "auto",
-              flexShrink: 0,
-              minHeight: 44,
-              border: "1px solid rgba(63,111,181,0.28)",
-              background: mobileAdminMenuOpen ? "rgba(63,111,181,0.12)" : "var(--color-background-primary)",
-              color: "#315D99",
-              borderRadius: 10,
-              padding: "0 11px",
-              fontSize: 12,
-              fontWeight: 850,
-              cursor: "pointer",
-            }}
-          >
-            Acciones
-          </button>}
         </div>
-        <div style={{ display: isMobile && !mobileAdminMenuOpen ? "none" : "flex", alignItems: "center", gap: 8, flexWrap: "wrap", justifyContent: isMobile ? "stretch" : "flex-end" }}>
+        <div style={{ display: isMobile ? "none" : "flex", alignItems: "center", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
           {session.role === "comercio" && <a href={getComercioSupportUrl(comercio, "consulta desde el panel")} target="_blank" rel="noreferrer" aria-label="Abrir soporte directo por WhatsApp" style={{ minHeight: 42, padding: "0 15px 0 12px", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, borderRadius: 12, border: "1px solid rgba(20, 151, 88, 0.32)", background: "linear-gradient(135deg, #25D366, #128C4C)", color: "#fff", textDecoration: "none", fontSize: 13, fontWeight: 850, letterSpacing: "-0.01em", boxShadow: "0 6px 14px rgba(18, 140, 76, 0.2)", flex: isMobile ? "1 1 100%" : "0 0 auto" }}>
             <svg width="19" height="19" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 11.5a8.5 8.5 0 10-15.5 4.8L4 21l4.9-1.3A8.5 8.5 0 1020 11.5z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /><path d="M9.6 8.9c.2-.4.4-.4.6-.4h.5c.2 0 .4 0 .6.4.2.5.8 1.9.9 2 .1.2.1.4 0 .6l-.4.5c-.1.1-.2.3-.1.5.2.3.7 1.2 1.8 1.9 1.4.9 2.5 1.2 2.8 1.3.3.1.5.1.7-.1l.8-.9c.2-.2.4-.3.7-.2.2.1 1.6.8 1.9.9.3.1.4.2.5.3.1.1.1.7-.2 1.3-.3.6-1.6 1.2-2.2 1.3-.6.1-1.4.1-2.3-.2-.5-.2-1.1-.5-1.9-.9-3.4-1.9-5.6-5.1-5.8-5.3-.2-.2-1.4-1.8-1.4-3.4 0-1.6.8-2.4 1.1-2.7z" fill="currentColor" /></svg>
             <span>Soporte directo</span>
@@ -12718,23 +12694,6 @@ export default function App() {
                 </div>
               </div>}
             </div>
-          </>}
-          {isMobile && mobileAdminMenuOpen && <>
-          <Btn small full={isMobile} onClick={() => {
-            if (!comercio?.slug) {
-              notify("Este comercio no tiene slug para generar el QR.", "error");
-              return;
-            }
-            setMobileAdminMenuOpen(false);
-            setPanelMoreOpen(false);
-            setShowMenuQrModal(true);
-          }}>QR</Btn>
-          {isMobile && <Btn small full onClick={() => { if (comercioMenuPublicUrl && typeof window !== "undefined") window.open(comercioMenuPublicUrl, "_blank", "noopener,noreferrer"); }} disabled={!comercioMenuPublicUrl}>Ver menú público</Btn>}
-          {isMobile && canAccessMesas(comercio, session.role) && <Btn small full onClick={openMesasFromPanel}>Mesas</Btn>}
-          <Btn small full={isMobile} onClick={() => { setMobileAdminMenuOpen(false); openAuditLog(cid, false); }}>Actividad y papelera</Btn>
-          <Btn small full={isMobile} primary={tab === "edicion" && editTab !== "menu"} onClick={openConfigurationHome}>Configuración</Btn>
-          {session.role === "comercio" && <Btn small full={isMobile} primary={tab === "edicion" && editTab === "cuenta"} onClick={openMerchantAccount}>Mi plan</Btn>}
-          <Btn ghost small full={isMobile} onClick={logout}>Salir</Btn>
           </>}
         </div>
       </div>
@@ -12811,13 +12770,20 @@ export default function App() {
           <span className="merchant-settings-home__icon" aria-hidden="true">PS</span>
           <span><strong>Configuración</strong><small>Resumen del comercio</small></span>
         </button>
-        {isMobile ? <label className="merchant-settings-mobile-select">
-          <span>Sección</span>
-          <select aria-label="Sección de configuración" value={editTab === "configuracion" ? "configuracion" : editTab} onChange={event => event.target.value === "configuracion" ? openConfigurationHome() : openConfigSection(event.target.value)}>
-            <option value="configuracion">Resumen</option>
-            {editTabs.map(section => <option key={section.id} value={section.id}>{section.label}</option>)}
-          </select>
-        </label> : <nav className="merchant-settings-groups" aria-label="Secciones de configuración">
+        {isMobile ? <div className="merchant-settings-mobile-switch">
+          <span>Estás en</span>
+          <button
+            ref={mobileSettingsNavTriggerRef}
+            type="button"
+            aria-haspopup="dialog"
+            aria-expanded={mobileSettingsNavOpen}
+            aria-controls={mobileSettingsNavOpen ? "merchant-mobile-settings-sheet" : undefined}
+            onClick={() => setMobileSettingsNavOpen(true)}
+          >
+            <strong>{editTab === "configuracion" ? "Resumen" : activeEditSection?.label || "Configuración"}</strong>
+            <span>Cambiar sección <span aria-hidden="true">⌄</span></span>
+          </button>
+        </div> : <nav className="merchant-settings-groups" aria-label="Secciones de configuración">
           {configurationGroups.map(group => <div key={group.group} className="merchant-settings-group">
             <div className="merchant-settings-group__label">{group.group}</div>
             {group.sections.map(section => {
@@ -14299,34 +14265,110 @@ export default function App() {
     {isMobile && <nav className="merchant-mobile-nav" aria-label="Navegación principal del comercio">
       {[
         { id: "pedidos", label: "Pedidos", onClick: () => requestPanelNavigation({ tab: "pedidos" }), active: tab === "pedidos" },
-        { id: "reportes", label: "Reportes", onClick: () => requestPanelNavigation({ tab: "reportes" }), active: tab === "reportes" },
         { id: "menu", label: "Menú", onClick: () => openConfigSection("menu"), active: tab === "edicion" && editTab === "menu" },
         canAccessMesas(comercio, session?.role)
           ? { id: "mesas", label: "Mesas", onClick: openMesasFromPanel, active: false }
-          : { id: "preview", label: "Ver menú", onClick: () => { if (comercioMenuPublicUrl) window.open(comercioMenuPublicUrl, "_blank", "noopener,noreferrer"); }, active: false },
-        { id: "ajustes", label: "Config.", onClick: openConfigurationHome, active: tab === "edicion" && editTab !== "menu" },
+          : { id: "reportes", label: "Reportes", onClick: () => requestPanelNavigation({ tab: "reportes" }), active: tab === "reportes" },
+        { id: "more", label: "Más", onClick: () => setPanelMoreOpen(value => !value), active: panelMoreOpen || (canAccessMesas(comercio, session?.role) && tab === "reportes") || (tab === "edicion" && editTab !== "menu") },
       ].map(item => (
         <button
           key={item.id}
+          ref={item.id === "more" ? mobileMoreTriggerRef : undefined}
           type="button"
           onClick={item.onClick}
           className={`merchant-mobile-nav__item${item.active ? " is-active" : ""}`}
-          aria-current={item.active ? "page" : undefined}
+          aria-current={item.active && item.id !== "more" ? "page" : undefined}
           aria-label={item.label}
+          aria-haspopup={item.id === "more" ? "dialog" : undefined}
+          aria-expanded={item.id === "more" ? panelMoreOpen : undefined}
+          aria-controls={item.id === "more" && panelMoreOpen ? "merchant-mobile-more-sheet" : undefined}
           title={item.label}
         >
           <svg className="merchant-mobile-nav__icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
             {item.id === "pedidos" && <><path d="M6 3.5h8A1.5 1.5 0 0 1 15.5 5v11a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 16V5A1.5 1.5 0 0 1 6 3.5Z"/><path d="M7.5 7h5m-5 3h5m-5 3h3"/></>}
             {item.id === "menu" && <><path d="M6 5h10M6 10h10M6 15h7"/><circle cx="3.5" cy="5" r=".6" fill="currentColor" stroke="none"/><circle cx="3.5" cy="10" r=".6" fill="currentColor" stroke="none"/><circle cx="3.5" cy="15" r=".6" fill="currentColor" stroke="none"/></>}
             {item.id === "mesas" && <><rect x="3" y="3" width="5" height="5" rx="1"/><rect x="12" y="3" width="5" height="5" rx="1"/><rect x="3" y="12" width="5" height="5" rx="1"/><rect x="12" y="12" width="5" height="5" rx="1"/></>}
-            {item.id === "preview" && <><path d="M2.5 10s2.7-5 7.5-5 7.5 5 7.5 5-2.7 5-7.5 5-7.5-5-7.5-5Z"/><circle cx="10" cy="10" r="2"/></>}
             {item.id === "reportes" && <><path d="M3 16.5h14M5 14V9m5 5V4m5 10V7"/></>}
-            {item.id === "ajustes" && <><circle cx="10" cy="10" r="3"/><path d="M10 2.5v2m0 11v2M2.5 10h2m11 0h2M4.7 4.7l1.4 1.4m7.8 7.8 1.4 1.4m0-10.6-1.4 1.4m-7.8 7.8-1.4 1.4"/></>}
+            {item.id === "more" && <><circle cx="4" cy="10" r="1.2" fill="currentColor" stroke="none"/><circle cx="10" cy="10" r="1.2" fill="currentColor" stroke="none"/><circle cx="16" cy="10" r="1.2" fill="currentColor" stroke="none"/></>}
           </svg>
           <span>{item.label}</span>
         </button>
       ))}
     </nav>}
+    {isMobile && panelMoreOpen && <div className="merchant-mobile-sheet-backdrop" onClick={() => setPanelMoreOpen(false)}>
+      <section
+        ref={mobileMoreRef}
+        id="merchant-mobile-more-sheet"
+        className="merchant-mobile-sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="merchant-mobile-more-title"
+        onPointerDown={event => event.stopPropagation()}
+        onClick={event => event.stopPropagation()}
+      >
+        <div className="merchant-mobile-sheet__heading">
+          <div><span>ATAJOS DEL COMERCIO</span><h2 id="merchant-mobile-more-title">Más opciones</h2></div>
+          <button type="button" aria-label="Cerrar más opciones" onClick={() => setPanelMoreOpen(false)}>×</button>
+        </div>
+        <div className="merchant-mobile-sheet__group">
+          <h3>Herramientas</h3>
+          {canAccessMesas(comercio, session?.role) && <button type="button" className="merchant-mobile-sheet__action" onClick={() => { setPanelMoreOpen(false); requestPanelNavigation({ tab: "reportes" }); }}>
+            <span className="merchant-mobile-sheet__action-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5m0 14h17M8 15v-4m5 4V7m5 8V9" /></svg></span><span><strong>Reportes</strong><small>Ventas y productos</small></span><b aria-hidden="true">›</b>
+          </button>}
+          <button type="button" className="merchant-mobile-sheet__action" disabled={!comercioMenuPublicUrl} onClick={() => { if (comercioMenuPublicUrl) window.open(comercioMenuPublicUrl, "_blank", "noopener,noreferrer"); setPanelMoreOpen(false); }}>
+            <span className="merchant-mobile-sheet__action-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.4-6 9.5-6 9.5 6 9.5 6-3.4 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5" /></svg></span><span><strong>Ver menú online</strong><small>Abrir la vista de tus clientes</small></span><b aria-hidden="true">↗</b>
+          </button>
+          <button type="button" className="merchant-mobile-sheet__action" onClick={() => {
+            if (!comercio?.slug) { notify("Este comercio no tiene slug para generar el QR.", "error"); return; }
+            setPanelMoreOpen(false);
+            setShowMenuQrModal(true);
+          }}>
+            <span className="merchant-mobile-sheet__action-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM19 14h2m-7 4v3m5-3v3h2" /></svg></span><span><strong>QR del menú</strong><small>Compartir o imprimir el código</small></span><b aria-hidden="true">›</b>
+          </button>
+          <button type="button" className="merchant-mobile-sheet__action" onClick={() => { setPanelMoreOpen(false); openAuditLog(cid, false); }}>
+            <span className="merchant-mobile-sheet__action-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6L4 8.5M4 4v4.5h4.5M12 7v5l3 2" /></svg></span><span><strong>Actividad y papelera</strong><small>Consultar cambios y recuperar pedidos</small></span><b aria-hidden="true">›</b>
+          </button>
+        </div>
+        <div className="merchant-mobile-sheet__group">
+          <h3>Tu cuenta</h3>
+          <button type="button" className="merchant-mobile-sheet__action" onClick={() => { setPanelMoreOpen(false); openConfigurationHome(); }}>
+            <span className="merchant-mobile-sheet__action-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.1.8-1.1 1.9-1.3-.6a7 7 0 0 1-1.5.9l-.2 1.4h-2.2l-.2-1.4a7 7 0 0 1-1.5-.9l-1.3.6-1.1-1.9 1.1-.8a7 7 0 0 1 0-1.8l-1.1-.8 1.1-1.9 1.3.6a7 7 0 0 1 1.5-.9l.2-1.4h2.2l.2 1.4a7 7 0 0 1 1.5.9l1.3-.6 1.1 1.9-1.1.8a7 7 0 0 1 0 1.7Z" transform="translate(-2 -2)" /></svg></span><span><strong>Configuración</strong><small>Datos, entregas, pagos y equipo</small></span><b aria-hidden="true">›</b>
+          </button>
+          {session.role === "comercio" && <button type="button" className="merchant-mobile-sheet__action" onClick={() => { setPanelMoreOpen(false); openMerchantAccount(); }}>
+            <span className="merchant-mobile-sheet__action-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18m-13 5h4" /></svg></span><span><strong>Mi plan</strong><small>Suscripción y pagos</small></span><b aria-hidden="true">›</b>
+          </button>}
+          {session.role === "comercio" && <a className="merchant-mobile-sheet__action" href={getComercioSupportUrl(comercio, "consulta desde el panel")} target="_blank" rel="noreferrer" onClick={() => setPanelMoreOpen(false)}>
+            <span className="merchant-mobile-sheet__action-icon is-whatsapp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5a8.5 8.5 0 1 0-15.5 4.8L4 21l4.9-1.3A8.5 8.5 0 0 0 20 11.5Z"/><path d="M9 8.5c.3-.4.8-.4 1 0l.7 1.6c.1.3.1.5-.1.7l-.5.5c.4.8 1 1.4 1.9 1.8l.5-.5c.2-.2.5-.2.7-.1l1.6.7c.4.2.4.7 0 1-.5.6-1.2.8-2 .6-2.8-.7-4.8-2.7-5.5-5.5-.2-.7 0-1.4.7-1.8Z" /></svg></span><span><strong>Soporte por WhatsApp</strong><small>Contactar al equipo de PedidoSimple</small></span><b aria-hidden="true">↗</b>
+          </a>}
+        </div>
+        <button type="button" className="merchant-mobile-sheet__logout" onClick={() => { setPanelMoreOpen(false); logout(); }}>Cerrar sesión</button>
+      </section>
+    </div>}
+    {isMobile && mobileSettingsNavOpen && <div className="merchant-mobile-sheet-backdrop merchant-mobile-sheet-backdrop--settings" onClick={() => setMobileSettingsNavOpen(false)}>
+      <section
+        id="merchant-mobile-settings-sheet"
+        className="merchant-mobile-sheet merchant-mobile-settings-sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="merchant-mobile-settings-title"
+        onPointerDown={event => event.stopPropagation()}
+        onClick={event => event.stopPropagation()}
+      >
+        <div className="merchant-mobile-sheet__heading">
+          <div><span>CONFIGURACIÓN</span><h2 id="merchant-mobile-settings-title">Cambiar sección</h2></div>
+          <button type="button" aria-label="Cerrar secciones" onClick={() => { setMobileSettingsNavOpen(false); mobileSettingsNavTriggerRef.current?.focus(); }}>×</button>
+        </div>
+        <button type="button" className={`merchant-mobile-settings-home${editTab === "configuracion" ? " is-active" : ""}`} onClick={() => { setMobileSettingsNavOpen(false); openConfigurationHome(); }}>
+          <strong>Resumen del comercio</strong><small>Ver el estado general de la configuración</small>
+        </button>
+        {configurationGroups.map(group => <div key={group.group} className="merchant-mobile-settings-group">
+          <h3>{group.group}</h3>
+          {group.sections.map(section => <button key={section.id} type="button" className={`merchant-mobile-settings-link${editTab === section.id ? " is-active" : ""}`} onClick={() => openConfigSection(section.id)}>
+            <span><strong>{section.label}</strong><small>{section.detail}</small></span><b aria-hidden="true">›</b>
+          </button>)}
+        </div>)}
+      </section>
+    </div>}
   </div>);
 }
 
