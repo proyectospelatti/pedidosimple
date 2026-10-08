@@ -359,9 +359,10 @@ body.landing-route-active {
 .hero-section {
   position: relative;
   padding: 72px 0 84px;
-  background: radial-gradient(1100px 550px at 50% -5%, rgba(249, 115, 22, 0.06) 0%, transparent 60%),
-              radial-gradient(900px 450px at 85% 20%, rgba(37, 99, 235, 0.05) 0%, transparent 50%),
-              #ffffff;
+  background:
+    radial-gradient(1100px 590px at 8% 0%, rgba(249, 115, 22, 0.105) 0%, transparent 66%),
+    radial-gradient(1000px 580px at 96% 8%, rgba(37, 99, 235, 0.085) 0%, transparent 64%),
+    linear-gradient(180deg, #ffffff 0%, #fbfcff 100%);
   overflow: hidden;
 }
 
@@ -890,7 +891,10 @@ body.landing-route-active {
    -------------------------------------------------------------------------- */
 .how-it-works-section {
   padding: 84px 0;
-  background: var(--ps-slate-50);
+  background:
+    radial-gradient(560px 300px at 0% 0%, rgba(249, 115, 22, 0.055), transparent 72%),
+    radial-gradient(680px 340px at 100% 100%, rgba(37, 99, 235, 0.055), transparent 72%),
+    linear-gradient(180deg, #f8fafc 0%, #f3f6fb 100%);
   border-top: 1px solid var(--ps-slate-200);
   border-bottom: 1px solid var(--ps-slate-200);
 }
