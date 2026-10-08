@@ -360,7 +360,7 @@ body.landing-route-active {
   position: relative;
   padding: 72px 0 84px;
   background:
-    url('/landing-visuals/menu-online-pattern.svg') center center / min(100%, 1440px) 100% no-repeat,
+    url('/landing-visuals/menu-online-pattern.svg') center top / min(100%, 1440px) auto no-repeat,
     radial-gradient(1100px 590px at 8% 0%, rgba(249, 115, 22, 0.105) 0%, transparent 66%),
     radial-gradient(1000px 580px at 96% 8%, rgba(37, 99, 235, 0.085) 0%, transparent 64%),
     linear-gradient(180deg, #ffffff 0%, #fbfcff 100%);
