@@ -58,7 +58,7 @@ async function setupComercioConProductos(page) {
 }
 
 test.describe('Flujo de personalizacion en 2 pasos en moviles', () => {
-  test('producto con tamanos e ingredientes se separa en Paso 1 y Paso 2', async ({ page }) => {
+  test('producto con tamanos e ingredientes usa pasos visibles y conserva la seleccion al volver', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await setupComercioConProductos(page);
 
@@ -66,36 +66,39 @@ test.describe('Flujo de personalizacion en 2 pasos en moviles', () => {
     const dialog = page.getByRole('dialog', { name: 'Personalizar Pizza Especial 2 Pasos' });
     await expect(dialog).toBeVisible();
 
-    await expect(dialog.getByText('Paso 1 de 2')).toBeVisible();
-    await expect(dialog.getByText('Elegí el tamaño')).toBeVisible();
+    const wizardSteps = dialog.locator('.pm-wizard-step');
+    await expect(wizardSteps).toHaveCount(2);
+    await expect(wizardSteps.nth(0)).toHaveAttribute('title', /Ir a Tama/);
+    await expect(wizardSteps.nth(0)).toHaveClass(/is-active/);
+    await expect(wizardSteps.nth(1)).toHaveAttribute('title', /Ir a Ingredientes/);
+    await expect(dialog.getByText('Elegí una opción')).toBeVisible();
     await expect(dialog.getByText('Mediana 6 porciones')).toBeVisible();
     await expect(dialog.getByText('Grande 8 porciones')).toBeVisible();
 
     await expect(dialog.getByText('Extra Queso')).not.toBeVisible();
     await expect(dialog.getByText('Aceitunas Verdes')).not.toBeVisible();
 
-    const nextBtn = dialog.getByRole('button', { name: /Siguiente: Personalizar/i });
+    const nextBtn = dialog.getByRole('button', { name: /Siguiente etapa/i });
     await expect(nextBtn).toBeVisible();
 
     await dialog.getByRole('button', { name: /Grande 8 porciones/i }).click();
     await nextBtn.click();
 
-    await expect(dialog.getByText('Paso 2 de 2')).toBeVisible();
-    await expect(dialog.getByText('Personalizá tu pedido')).toBeVisible();
+    await expect(wizardSteps.nth(1)).toHaveClass(/is-active/);
+    await expect(wizardSteps.nth(0)).toHaveClass(/is-completed/);
     await expect(dialog.getByText('Extra Queso')).toBeVisible();
     await expect(dialog.getByText('Aceitunas Verdes')).toBeVisible();
     await expect(dialog.getByText('Masa Madre')).toBeVisible();
 
-    const backBtn = dialog.getByRole('button', { name: /Cambiar tamaño/i });
+    const backBtn = dialog.locator('.pm-wizard-nav-btn--prev');
     await expect(backBtn).toBeVisible();
-    await expect(backBtn).toContainText('Grande 8 porciones');
 
     await backBtn.click();
-    await expect(dialog.getByText('Paso 1 de 2')).toBeVisible();
+    await expect(wizardSteps.nth(0)).toHaveClass(/is-active/);
     await expect(dialog.getByText('Grande 8 porciones')).toBeVisible();
 
-    await dialog.getByRole('button', { name: /Siguiente: Personalizar/i }).click();
-    await expect(dialog.getByText('Paso 2 de 2')).toBeVisible();
+    await dialog.getByRole('button', { name: /Siguiente etapa/i }).click();
+    await expect(wizardSteps.nth(1)).toHaveClass(/is-active/);
 
     const addFinalBtn = dialog.getByRole('button', { name: /^Agregar /i });
     await expect(addFinalBtn).toBeVisible();
@@ -114,8 +117,7 @@ test.describe('Flujo de personalizacion en 2 pasos en moviles', () => {
     const dialog = page.getByRole('dialog', { name: 'Personalizar Cerveza Artesanal' });
     await expect(dialog).toBeVisible();
 
-    await expect(dialog.getByText('Paso 1 de 2')).not.toBeVisible();
-    await expect(dialog.getByText('Elegí el tamaño')).toBeVisible();
+    await expect(dialog.locator('.pm-wizard-step')).toHaveCount(0);
     await expect(dialog.getByText('Pinta 500ml')).toBeVisible();
 
     const addFinalBtn = dialog.getByRole('button', { name: /^Agregar /i });
