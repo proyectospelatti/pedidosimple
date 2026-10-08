@@ -18,8 +18,8 @@
 
   const options = {
     body,
-    icon: "/favicon.ico",
-    badge: "/favicon.ico",
+    icon: "/pedidosimple-icon.png",
+    badge: "/pedidosimple-icon.png",
     tag: String(payload?.tag || `pedido_push_${data?.pedidoId || Date.now()}`),
     renotify: true,
     data,
@@ -33,8 +33,8 @@
   })());
 });
 
-const APP_SHELL_CACHE = "pedidosimple-shell-v2";
-const APP_ASSETS_CACHE = "pedidosimple-assets-v2";
+const APP_SHELL_CACHE = "pedidosimple-shell-v3";
+const APP_ASSETS_CACHE = "pedidosimple-assets-v3";
 
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {

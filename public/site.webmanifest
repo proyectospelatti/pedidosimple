@@ -9,10 +9,22 @@
   "theme_color": "#10274a",
   "icons": [
     {
-      "src": "/pedidosimple-icon.png",
+      "src": "/pedidosimple-icon.svg",
       "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/pedidosimple-icon.png",
+      "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "/pedidosimple-apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
     }
   ]
 }

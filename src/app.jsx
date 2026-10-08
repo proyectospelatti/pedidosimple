@@ -457,8 +457,8 @@ function showBrowserNotification({ title, body, tag }) {
     const n = new Notification(String(title || "Nuevo pedido"), {
       body: String(body || ""),
       tag: String(tag || "pedido_alert"),
-      icon: "/favicon.ico",
-      badge: "/favicon.ico",
+      icon: "/pedidosimple-icon.png",
+      badge: "/pedidosimple-icon.png",
       renotify: true,
       silent: false,
     });

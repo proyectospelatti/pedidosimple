@@ -134,8 +134,8 @@ export default function VistaSeguimiento({ pedido, comercio, estados, ui, utils,
       const n = new Notification(String(title || "Seguimiento del pedido"), {
         body: String(body || ""),
         tag: `tracking_${String(pedido?.id || "")}`,
-        icon: "/favicon.ico",
-        badge: "/favicon.ico",
+        icon: "/pedidosimple-icon.png",
+        badge: "/pedidosimple-icon.png",
         renotify: true,
         silent: false,
       });
