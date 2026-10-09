@@ -12299,7 +12299,6 @@ export default function App() {
         <Btn small onClick={() => { setCid(c.id); setTab("pedidos"); setEditTab("menu"); setMenuEditMode(false); setAppView("admin-c"); }}>Gestionar </Btn>
       </div>
     </AppCard>)}</div>
-    <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(3,1fr)", gap: 10 }}>{[["Activos", comerciosVisibles.filter(c => c.activo).length], ["Pedidos hoy", pedidosVisibles.length], ["Preparados", pedidosVisibles.filter(p => p.estado === "preparado").length]].map(([l, v]) => <div key={l} style={{ background: "var(--color-background-secondary)", borderRadius: R.lg, padding: "16px" }}><div style={{ fontSize: 26, fontWeight: 500, marginBottom: 4 }}>{v}</div><div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>{l}</div></div>)}</div>
   </div>);
   }
 
