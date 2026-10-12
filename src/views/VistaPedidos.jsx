@@ -253,6 +253,7 @@ export default function VistaPedidos({
   const [manualUnidadTemp, setManualUnidadTemp] = useState(null);
   const [manualQtyTemp, setManualQtyTemp] = useState(1);
   const [creatingManualPedido, setCreatingManualPedido] = useState(false);
+  const [manualSaveError, setManualSaveError] = useState("");
   const [manualShowTempForm, setManualShowTempForm] = useState(false);
   const [busquedaFocus, setBusquedaFocus] = useState(false);
   const [editNotaInterna, setEditNotaInterna] = useState(null); // { pedidoId, notaId?, texto }
@@ -875,6 +876,7 @@ export default function VistaPedidos({
     setManualTempNombre("");
     setManualTempPrecio("");
     resetManualPersonalizacion();
+    setManualSaveError("");
     setShowManualPedido(true);
   }
 
@@ -1916,6 +1918,7 @@ export default function VistaPedidos({
       fechaDia: getTodayDateKey(),
     };
 
+    setManualSaveError("");
     setCreatingManualPedido(true);
     try {
       const result = await onCreateManualPedido(pedidoPayload, {
@@ -1923,7 +1926,9 @@ export default function VistaPedidos({
         requireRemotePersist: true,
       });
       if (!result?.ok || !result?.pedido) {
-        if (typeof notify === "function") notify(result?.error?.message || "No se pudo crear el pedido manual.", "error");
+        const message = result?.error?.message || "No se pudo crear el pedido manual.";
+        setManualSaveError(message);
+        if (typeof notify === "function") notify(message, "error");
         return;
       }
       const today = getTodayDateKey();
@@ -1953,6 +1958,10 @@ export default function VistaPedidos({
       }
       resetManualPersonalizacion();
       setShowManualPedido(false);
+    } catch (error) {
+      const message = error?.message || "No se pudo guardar el pedido. Tus datos siguen en el formulario; volvé a intentarlo.";
+      setManualSaveError(message);
+      if (typeof notify === "function") notify(message, "error");
     } finally {
       setCreatingManualPedido(false);
     }
@@ -2627,6 +2636,7 @@ export default function VistaPedidos({
           </div>
             <div className="manual-order-actions" style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 8, position: isMobile ? "sticky" : "static", bottom: 0, zIndex: 2, paddingTop: 10, paddingBottom: isMobile ? "calc(4px + env(safe-area-inset-bottom))" : 0, background: "var(--color-background-primary)", borderTop: "1px solid var(--color-border-tertiary)", boxShadow: isMobile ? "0 -8px 18px rgba(15, 23, 42, 0.08)" : "0 -10px 20px rgba(15, 23, 42, 0.06)" }}>
               <Btn full onClick={closeManualModal}>Cancelar</Btn>
+              {manualSaveError && <div role="alert" style={{ color: "var(--color-text-danger)", padding: "8px", gridColumn: "1 / -1" }}>{manualSaveError}</div>}
               <Btn full primary disabled={!canAddToActive} onClick={() => createManualPedido({ printAfterCreate: false, addToActive: true })}>Agregar a pedidos</Btn>
               <Btn full primary disabled={!canSave} onClick={() => createManualPedido({ printAfterCreate: false })}>Guardar en historial</Btn>
               <Btn full primary disabled={!canSave} onClick={() => createManualPedido({ printAfterCreate: true })}>Cobrar e imprimir</Btn>

@@ -46,7 +46,7 @@ async function selectOrCreateCategoria(page, cat) {
     return
   }
   await select.selectOption({ value: '__nueva__' })
-  await page.locator('input[placeholder="Ej: Hamburguesas"]').fill(cat)
+  await page.getByPlaceholder('Ej: Hamburguesas, Pizzas...', { exact: true }).fill(cat)
 }
 
 async function ensureProducto(page, { nombre, categoria, descripcion, precio }) {
@@ -54,7 +54,7 @@ async function ensureProducto(page, { nombre, categoria, descripcion, precio }) 
   await page.getByRole('button', { name: /Añadir producto/i }).first().click()
   await page.getByPlaceholder('Milanesa napolitana').fill(nombre)
   await selectOrCreateCategoria(page, categoria)
-  await page.getByPlaceholder('Descripcion breve').fill(descripcion)
+  await page.getByPlaceholder(/Ej: Con salsa de tomate/).fill(descripcion)
   await page.locator('input[type="number"]').first().fill(precio)
   await page.getByRole('button', { name: /agregar producto/i }).click()
   await expect(page.getByText(nombre).first()).toBeVisible({ timeout: 6000 })
@@ -78,7 +78,7 @@ test('edicion de menu permite buscar productos creados', async ({ page }) => {
   await page.getByPlaceholder('Buscar productos...').fill('fugazzeta')
   await expect(page.getByText('Pizza Fugazzeta QA').first()).toBeVisible()
   await expect(page.getByText('Hamburguesa Doble QA').first()).toBeHidden()
-  await expect(page.getByText(/1 encontrados/i)).toBeVisible()
+  await expect(page.locator('[draggable="true"]').filter({ has: page.getByText('Pizza Fugazzeta QA', { exact: true }) })).toHaveCount(1)
 
   await page.getByLabel('Limpiar busqueda de productos').click()
   await expect(page.getByText('Hamburguesa Doble QA').first()).toBeVisible()

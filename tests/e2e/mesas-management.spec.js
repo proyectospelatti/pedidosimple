@@ -232,7 +232,6 @@ test('mesas y ayuda son accesibles desde celular', async ({ page }) => {
   await seedMesas(page)
   await loginAsSuperAdmin(page)
   await page.getByRole('button', { name: 'Gestionar' }).first().click()
-  await page.getByRole('button', { name: 'Acciones' }).click()
   const popupPromise = page.waitForEvent('popup')
   await page.getByRole('button', { name: 'Mesas', exact: true }).first().click()
   const mesasPage = await popupPromise

@@ -60,9 +60,9 @@ test('el onboarding conserva accesos tactiles en celular', async ({ page }) => {
   await expect(mobileNav).toBeVisible()
   await expect(mobileNav.getByRole('button', { name: 'Mesas', exact: true })).toHaveCount(0)
 
-  await page.getByRole('button', { name: 'Acciones' }).click()
+  await mobileNav.getByRole('button', { name: 'Más', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Mesas', exact: true })).toHaveCount(0)
-  await expect(page.getByText('Soporte directo')).toBeVisible()
+  await expect(page.getByText('Soporte por WhatsApp', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Configuración' }).click()
-  await expect(page.getByLabel('Sección de configuración')).toBeVisible()
+  await expect(page.getByRole('button', { name: /Cambiar sección/ })).toBeVisible()
 })

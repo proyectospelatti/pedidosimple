@@ -8,7 +8,7 @@ async function abrirPedidoManualComoAdmin(page) {
   await loginAsSuperAdmin(page)
   const comercioCard = page.getByText(COMERCIO_NOMBRE).locator('xpath=../..')
   await comercioCard.getByRole('button', { name: 'Gestionar' }).click()
-  await page.getByRole('button', { name: /Pedido manual/i }).click()
+  await page.getByRole('button', { name: 'Pedido manual', exact: true }).click()
   return page.getByRole('dialog', { name: 'Pedido manual' })
 }
 
@@ -44,6 +44,18 @@ test('pedido manual separa menú, items y formulario en escritorio y celular', a
   expect(await actionsPanel.evaluate((element) => getComputedStyle(element).gridRowStart)).toBe('4')
 })
 
+test('sin servidor el pedido manual muestra el error y conserva el borrador', async ({ page }) => {
+  const dialog = await abrirPedidoManualComoAdmin(page)
+  await dialog.getByRole('button', { name: 'Agregar', exact: true }).first().click()
+  await page.getByRole('button', { name: 'Agregar al pedido', exact: true }).click()
+  await dialog.getByPlaceholder('Cliente (ej: Mostrador)').fill('Pedido sin conexión QA')
+  await dialog.getByRole('button', { name: 'Guardar en historial', exact: true }).click()
+  await expect(dialog.getByRole('alert')).toContainText('No hay conexión con el servidor')
+  await expect(dialog.getByPlaceholder('Cliente (ej: Mostrador)')).toHaveValue('Pedido sin conexión QA')
+  await expect(dialog.locator('.manual-order-items')).toContainText('1 items')
+  await expect(dialog.getByRole('button', { name: 'Guardar en historial', exact: true })).toBeEnabled()
+})
+
 test('comercio puede crear pedido manual y verlo en historial', async ({ page }) => {
   await setupPizzeriaTestQA(page)
   await loginAsSuperAdmin(page)
@@ -59,7 +71,7 @@ test('comercio puede crear pedido manual y verlo en historial', async ({ page })
 
   const clienteManual = `QA Manual ${Date.now()}`
 
-  await page.getByRole('button', { name: /Pedido manual/i }).click()
+  await page.getByRole('button', { name: 'Pedido manual', exact: true }).click()
   await expect(page.getByPlaceholder('Cliente (ej: Mostrador)')).toBeVisible({ timeout: 10000 })
 
   await page.getByRole('button', { name: 'Agregar', exact: true }).first().click()
@@ -95,7 +107,7 @@ test('pedido manual con delivery conserva el repartidor al despachar', async ({ 
   await expect(page.getByText(deliveryName, { exact: true })).toBeVisible()
 
   await page.getByRole('button', { name: 'Pedidos', exact: true }).click()
-  await page.getByRole('button', { name: /Pedido manual/i }).click()
+  await page.getByRole('button', { name: 'Pedido manual', exact: true }).click()
   const pedidoDialog = page.getByRole('dialog', { name: 'Pedido manual' })
   const envioSelect = pedidoDialog.locator('select').filter({ has: page.locator('option', { hasText: /^Delivery$/ }) })
   await envioSelect.selectOption({ label: 'Delivery' })
