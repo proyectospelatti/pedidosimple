@@ -140,6 +140,28 @@ test('gestión de mesas cubre ayuda, reservas y productos de punta a punta', asy
   await expect(page.getByRole('button', { name: /Sin enviar/ })).toHaveCount(0)
 })
 
+test('un conflicto de sincronización conserva el respaldo al recargar y permite descargarlo', async ({ page }) => {
+  await seedMesas(page)
+  await page.addInitScript(() => {
+    if (localStorage.getItem('audit_conflict_seeded')) return
+    localStorage.setItem('audit_conflict_seeded', '1')
+    localStorage.setItem('mesas_conflict_unresolved_1', JSON.stringify({
+      state: { mesas: JSON.parse(localStorage.getItem('mesas_layout_1')), cuentas: { 2: { cliente: 'Borrador protegido', items: [{ nombre: 'Producto pendiente', qty: 2, precio: 100 }] } }, historial: [], objetos: [], sectores: [{ id: 'salon', label: 'Salón' }, { id: 'patio', label: 'Patio' }] },
+      baseState: { mesas: [], cuentas: {}, historial: [] },
+    }))
+  })
+  await openMesasFromFirstCommerce(page)
+  const warning = page.getByRole('alert').filter({ hasText: 'No se sobrescribieron' })
+  await expect(warning).toBeVisible()
+  await page.reload()
+  await expect(warning).toBeVisible()
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('mesas_conflict_unresolved_1')).state.cuentas[2].items[0].qty)).toBe(2)
+  const download = page.waitForEvent('download')
+  await warning.getByRole('button', { name: 'Respaldar mis cambios y cargar la versión del servidor' }).click()
+  expect((await download).suggestedFilename()).toBe('mesas-cambios-pendientes-1.json')
+  await expect.poll(() => page.evaluate(() => Object.keys(localStorage).some(key => key.startsWith('mesas_conflict_backup_1_')))).toBe(true)
+})
+
 test('cada sector conserva un layout independiente y los números son únicos', async ({ page }) => {
   await seedMesas(page)
   await openMesasFromFirstCommerce(page)

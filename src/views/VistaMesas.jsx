@@ -9,6 +9,7 @@ import {
   upsertMesasState,
 } from "../lib/db";
 import { isMenuItemAvailableNow } from "../lib/itemAvailability";
+import { mergeMesasChanges } from "../lib/mesasConcurrency";
 import { commerceDateKey, commerceDateTime, commerceTime } from "../lib/commerceTime";
 import { formatCommercePrice, commerceCurrency } from "../lib/commerceCurrency";
 
@@ -778,6 +779,20 @@ function writeMesasLocalState(comercioId, state) {
   }
 }
 
+function readMesasRemoteBase(comercioId) {
+  try { return JSON.parse(window.localStorage.getItem(`mesas_remote_base_${comercioId}`) || "null"); }
+  catch { return null; }
+}
+function readMesasConflictBackup(comercioId) {
+  try { return JSON.parse(window.localStorage.getItem(`mesas_conflict_unresolved_${comercioId}`) || "null"); }
+  catch { return null; }
+}
+function rememberMesasRemoteBase(comercioId, state) {
+  try { window.localStorage.setItem(`mesas_remote_base_${comercioId}`, JSON.stringify(state)); }
+  catch { /* Pending state also carries its base when storage is available. */ }
+  return state;
+}
+
 function readMesasPendingState(comercioId) {
   if (typeof window === "undefined" || !comercioId) return null;
   const { pendingKey } = getMesasLocalKeys(comercioId);
@@ -788,6 +803,7 @@ function readMesasPendingState(comercioId) {
     if (!parsed?.state) return null;
     return {
       state: normalizeMesasStatePayload(parsed.state),
+      baseState: parsed.baseState || null,
       savedAt: String(parsed.savedAt || ""),
     };
   } catch {
@@ -795,12 +811,13 @@ function readMesasPendingState(comercioId) {
   }
 }
 
-function writeMesasPendingState(comercioId, state) {
+function writeMesasPendingState(comercioId, state, baseState = null) {
   if (typeof window === "undefined" || !comercioId) return;
   const { pendingKey } = getMesasLocalKeys(comercioId);
   try {
     window.localStorage.setItem(pendingKey, JSON.stringify({
       state: normalizeMesasStatePayload(state),
+      baseState,
       savedAt: new Date().toISOString(),
     }));
   } catch {
@@ -897,6 +914,18 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   const [mesasPresence, setMesasPresence] = useState([]);
   const [isOnline, setIsOnline] = useState(isOnlineRef.current);
   const [hasPendingOfflineSync, setHasPendingOfflineSync] = useState(() => Boolean(readMesasPendingState(cId)));
+  const [syncConflict, setSyncConflict] = useState("");
+  const syncConflictRef = useRef(false);
+  const conflictBackupRef = useRef(null);
+  const remoteBaseRef = useRef(readMesasPendingState(cId)?.baseState || readMesasRemoteBase(cId));
+  const flagSyncConflict = (message) => {
+    syncConflictRef.current = true;
+    setSyncConflict(message);
+    const backup = conflictBackupRef.current || readMesasPendingState(cId) || { state: mesasStateRef.current, baseState: remoteBaseRef.current };
+    conflictBackupRef.current = backup;
+    try { window.localStorage.setItem(`mesas_conflict_unresolved_${cId}`, JSON.stringify(backup)); }
+    catch { /* Keep the in-memory backup available for download. */ }
+  };
   const loadWarnedRef = useRef(false);
   const saveWarnedRef = useRef(false);
   const saveTimerRef = useRef(null);
@@ -978,7 +1007,12 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     mesasAuthErrorHandledRef.current = false;
     suppressNextSaveRef.current = false;
     mesasPresenceEnabledRef.current = true;
-    const pendingLocal = readMesasPendingState(cId);
+    const unresolvedConflict = readMesasConflictBackup(cId);
+    const pendingLocal = unresolvedConflict || readMesasPendingState(cId);
+    conflictBackupRef.current = unresolvedConflict;
+    remoteBaseRef.current = pendingLocal?.baseState || readMesasRemoteBase(cId);
+    syncConflictRef.current = false;
+    setSyncConflict("");
     const localState = pendingLocal?.state || readMesasLocalState(cId);
     setHasPendingOfflineSync(Boolean(pendingLocal));
     setMesas(localState.mesas);
@@ -996,15 +1030,21 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
 
     let cancelled = false;
     (async () => {
+      if (unresolvedConflict) {
+        flagSyncConflict("Hay cambios locales pendientes de revisar. Respaldalos antes de cargar la versión del servidor.");
+        setMesasHydrated(true);
+        return;
+      }
       if (!isOnlineRef.current) {
         setMesasHydrated(true);
         return;
       }
       if (pendingLocal?.state) {
-        const { data: savedData, error: saveError } = await upsertMesasState(cId, pendingLocal.state);
+        const { data: savedData, error: saveError } = await upsertMesasState(cId, { ...pendingLocal.state, _baseState: pendingLocal.baseState });
         if (cancelled) return;
         if (!saveError) {
           const syncedState = normalizeMesasStatePayload(savedData || pendingLocal.state);
+          remoteBaseRef.current = rememberMesasRemoteBase(cId, syncedState);
           clearMesasPendingState(cId);
           setHasPendingOfflineSync(false);
           localDirtyRef.current = false;
@@ -1019,6 +1059,11 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
           setPlanoHeight(getSectorPlanoConfig(syncedState.sectores, syncedState.sectores?.[0]?.id, syncedState.plano).height);
           writeMesasLocalState(cId, syncedState);
           mesasStateRef.current = syncedState;
+          setMesasHydrated(true);
+          return;
+        }
+        if (Number(saveError?.status) === 409) {
+          flagSyncConflict(saveError.message);
           setMesasHydrated(true);
           return;
         }
@@ -1052,6 +1097,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       }
 
       const nextState = preserveStateItemAuthors(normalizeMesasStatePayload(data || {}), localState);
+      remoteBaseRef.current = rememberMesasRemoteBase(cId, normalizeMesasStatePayload(data || {}));
       remoteUpdatedAtRef.current = String(data?.updatedAt || "").trim();
       suppressNextSaveRef.current = true;
       setMesas(nextState.mesas);
@@ -1112,7 +1158,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       return;
     }
     localDirtyRef.current = true;
-    writeMesasPendingState(cId, nextState);
+    writeMesasPendingState(cId, nextState, remoteBaseRef.current);
     setHasPendingOfflineSync(true);
 
     if (saveTimerRef.current) {
@@ -1437,7 +1483,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       return;
     }
     localDirtyRef.current = true;
-    writeMesasPendingState(cId, nextState);
+    writeMesasPendingState(cId, nextState, remoteBaseRef.current);
     setHasPendingOfflineSync(true);
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current);
@@ -1841,9 +1887,10 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
     }
     const normalized = normalizeMesasStatePayload(nextState || {});
     writeMesasLocalState(cId, normalized);
-    writeMesasPendingState(cId, normalized);
+    writeMesasPendingState(cId, normalized, remoteBaseRef.current);
     setHasPendingOfflineSync(true);
     localDirtyRef.current = true;
+    if (syncConflictRef.current) return false;
     if (typeof navigator !== "undefined" && navigator.onLine === false) {
       isOnlineRef.current = false;
       setIsOnline(false);
@@ -1876,7 +1923,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         let networkUnavailable = false;
         let savedData = null;
         for (let attempt = 0; attempt < MESAS_PERSIST_RETRIES; attempt += 1) {
-          const { data, error } = await upsertMesasState(cId, stateToSave);
+          const { data, error } = await upsertMesasState(cId, { ...stateToSave, _baseState: remoteBaseRef.current });
           if (!error) {
             saved = true;
             savedData = data;
@@ -1885,6 +1932,11 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
             break;
           }
           const status = Number(error?.status || 0);
+          if (status === 409) {
+            flagSyncConflict(error.message);
+            persistQueuedStateRef.current = null;
+            return false;
+          }
           if (isMesasConnectionError(error)) {
             networkUnavailable = true;
             setIsOnline(false);
@@ -1918,6 +1970,22 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
           success = networkUnavailable || (typeof navigator !== "undefined" && navigator.onLine === false);
           break;
         }
+        if (savedData) {
+          const acknowledged = normalizeMesasStatePayload(savedData);
+          try {
+            const draft = persistQueuedStateRef.current || mesasStateRef.current;
+            const rebased = normalizeMesasStatePayload(mergeMesasChanges(stateToSave, draft, acknowledged));
+            remoteBaseRef.current = rememberMesasRemoteBase(cId, acknowledged);
+            if (persistQueuedStateRef.current || JSON.stringify(draft) !== JSON.stringify(stateToSave)) persistQueuedStateRef.current = rebased;
+            applyRemoteMesasState(rebased, { allowWhenDirty: true, allowDuringEdit, suppressSave: true });
+            if (persistQueuedStateRef.current) localDirtyRef.current = true;
+            writeMesasPendingState(cId, rebased, acknowledged);
+          } catch (error) {
+            flagSyncConflict(error.message);
+            persistQueuedStateRef.current = null;
+            return false;
+          }
+        }
         if (!persistQueuedStateRef.current) {
           remoteUpdatedAtRef.current = String(savedData?.updatedAt || remoteUpdatedAtRef.current || "").trim();
           localDirtyRef.current = false;
@@ -1927,10 +1995,11 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
           setHasPendingOfflineSync(false);
         }
       }
+      return success;
+    })().finally(() => {
       persistLoopRunningRef.current = false;
       persistLoopPromiseRef.current = null;
-      return success;
-    })();
+    });
     return persistLoopPromiseRef.current;
   }
 
@@ -1997,12 +2066,10 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         setIsOnline(true);
 
         const nextUpdatedAt = String(data?.updatedAt || "").trim();
-        if (!force && nextUpdatedAt && remoteUpdatedAtRef.current && nextUpdatedAt === remoteUpdatedAtRef.current) {
-          return;
-        }
         if (hasPendingLocalMesasMutations() || layoutInteractionRef.current || layoutEditModeRef.current) return;
 
         const nextState = normalizeMesasStatePayload(data || {});
+        remoteBaseRef.current = rememberMesasRemoteBase(cId, nextState);
         const currentStateJson = JSON.stringify(mesasStateRef.current || {});
         const nextStateJson = JSON.stringify(nextState);
         if (!force && currentStateJson === nextStateJson) return;
@@ -4181,6 +4248,26 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   </div> : null;
 
   const overlays = <>
+    {syncConflict && <div role="alert" style={{ position: "fixed", bottom: 16, left: 16, right: 16, zIndex: 240, background: "#FFF8E7", border: "1px solid #D9A441", color: "#663C00", borderRadius: 12, padding: 16, boxShadow: "0 8px 30px #0003" }}>
+      <strong>No se sobrescribieron los cambios del otro equipo.</strong>
+      <p>{syncConflict}</p>
+      <button type="button" onClick={() => {
+        const pending = readMesasPendingState(cId);
+        const backup = conflictBackupRef.current || pending || { state: mesasStateRef.current, baseState: remoteBaseRef.current };
+        try { window.localStorage.setItem(`mesas_conflict_backup_${cId}_${Date.now()}`, JSON.stringify(backup)); }
+        catch { return; }
+        const url = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" }));
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `mesas-cambios-pendientes-${cId}.json`;
+        link.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        clearMesasPendingState(cId);
+        window.localStorage.removeItem(`mesas_conflict_unresolved_${cId}`);
+        window.location.reload();
+      }}>Respaldar mis cambios y cargar la versión del servidor</button>
+      <small style={{ display: "block", marginTop: 8 }}>Se descarga una copia de tus cambios pendientes y se conserva otro respaldo en este dispositivo para revisarlos antes de volver a cargarlos.</small>
+    </div>}
     {ayudaOpen && <div role="dialog" aria-modal="true" aria-labelledby="mesas-ayuda-title" style={{ position: "fixed", inset: 0, zIndex: 220, background: "rgba(15,23,42,.56)", display: "flex", alignItems: isDesktop ? "center" : "flex-end", justifyContent: "center", padding: isDesktop ? 20 : 0 }}>
       <div style={{ ...S.card, width: isDesktop ? "min(820px, 100%)" : "100%", maxHeight: isDesktop ? "88vh" : "91vh", padding: 0, borderRadius: isDesktop ? 22 : "22px 22px 0 0", overflow: "hidden", display: "flex", flexDirection: "column" }}>
         <div style={{ padding: "18px 20px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, borderBottom: "1px solid var(--color-border-tertiary)" }}>
@@ -4423,11 +4510,12 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       },
     });
     const guardarCambiosLayout = async () => {
+      if (syncConflictRef.current) return;
       setLayoutSaveState("saving");
       const nextState = buildLayoutDraftState();
       const normalized = normalizeMesasStatePayload(nextState);
       writeMesasLocalState(cId, normalized);
-      writeMesasPendingState(cId, normalized);
+      writeMesasPendingState(cId, normalized, remoteBaseRef.current);
       setHasPendingOfflineSync(true);
       if (typeof navigator !== "undefined" && navigator.onLine === false) {
         mesasStateRef.current = normalized;
@@ -4443,9 +4531,14 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       // Guardar en DB
       let savedData = null;
       for (let attempt = 0; attempt < 2; attempt++) {
-        const { data, error } = await upsertMesasState(cId, normalized);
+        const { data, error } = await upsertMesasState(cId, { ...normalized, _baseState: remoteBaseRef.current });
         if (!error) { savedData = data; break; }
         const status = Number(error?.status || 0);
+        if (status === 409) {
+          flagSyncConflict(error.message);
+          setLayoutSaveState("error");
+          return;
+        }
         if (status === 401 || status === 403) { handleMesasAuthError(); return; }
         if (attempt < 1) await new Promise(r => setTimeout(r, 400));
       }
@@ -4458,6 +4551,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       }
       // Usar el estado devuelto por el servidor como fuente de verdad
       const serverState = normalizeMesasStatePayload(savedData);
+      remoteBaseRef.current = rememberMesasRemoteBase(cId, serverState);
       remoteUpdatedAtRef.current = String(savedData?.updatedAt || "").trim();
       mesasStateRef.current = serverState;
       writeMesasLocalState(cId, serverState);
@@ -4467,6 +4561,8 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       layoutEditBaseRef.current = serverState;
       // Aplicar posiciones ajustadas por el servidor (clamping al plano)
       setMesas(serverState.mesas);
+      setCuentas(serverState.cuentas);
+      setHistorial(serverState.historial);
       setSectoresSalon(serverState.sectores);
       setObjetosPlano(serverState.objetos);
       const savedSectorPlano = getSectorPlanoConfig(serverState.sectores, sectorEditorId, serverState.plano);
