@@ -1011,7 +1011,8 @@ function PlansSection({ subscriptionPlans }) {
             <p className="pricing-summary">Ideal para rotiserías, pizzerías, hamburgueserías y locales con reparto propio.</p>
 
             <ul className="pricing-perks">
-              <li><span>✓</span> Menú digital QR ilimitado con tu marca y logo</li>
+              <li><span>✓</span> Productos ilimitados</li>
+              <li><span>✓</span> Un QR para acceder a tu menú personalizado con tu logo</li>
               <li><span>✓</span> Recepción de pedidos por WhatsApp o en el panel</li>
               <li><span>✓</span> Delivery propio con zonas, costos y cadetes</li>
               <li><span>✓</span> Estados de pedido y seguimiento para el cliente</li>

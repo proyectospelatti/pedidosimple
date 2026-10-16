@@ -8,6 +8,9 @@ test('la landing y el registro muestran los precios vigentes por defecto', async
   await expect(landingPlans).toHaveCount(2)
   await expect(landingPlans.nth(0)).toContainText('25.000')
   await expect(landingPlans.nth(1)).toContainText('50.000')
+  await expect(landingPlans.nth(0)).toContainText('Productos ilimitados')
+  await expect(landingPlans.nth(0)).toContainText('Un QR para acceder a tu menú personalizado con tu logo')
+  await expect(page.getByText('Menú digital QR ilimitado con tu marca y logo', { exact: true })).toHaveCount(0)
   await expect(page.getByText('1 mes de prueba gratis', { exact: true })).toBeVisible()
 
   await page.goto('/crear-comercio')
