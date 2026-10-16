@@ -116,11 +116,11 @@ function Header() {
   );
 }
 
-function Hero() {
+function Hero({ subscriptionPlans }) {
   const [heroPreviewMode, setHeroPreviewMode] = useState('menu');
 
   return (
-    <section className="hero-section">
+    <section id="inicio" className="hero-section">
       <div className="hero-bg-glow glow-1" aria-hidden="true" />
       <div className="hero-bg-glow glow-2" aria-hidden="true" />
 
@@ -132,12 +132,12 @@ function Hero() {
           </div>
 
           <h1>
-            El <em>Menú Online</em> con QR y pedidos organizados para tu comercio.
+            Tu <em>Menú Online con QR.</em> Pedidos claros, menos ida y vuelta.
           </h1>
 
           <p className="hero-subheading">
-            Publicá tu menú digital con QR, recibí pedidos por WhatsApp o desde PedidoSimple y organizá
-            delivery, retiro y mesas desde el celular. En modo WhatsApp, cada pedido también queda en tu panel.
+            Tus clientes eligen los productos, arman su pedido y vos lo recibís ordenado por WhatsApp o en la aplicación.
+            Con tu logo, tus precios y sin comisión de PedidoSimple por venta.
           </p>
 
           <div className="hero-buttons">
@@ -151,6 +151,7 @@ function Hero() {
             </a>
           </div>
 
+          <p className="conversion-price-note">Probalo un mes sin tarjeta. Después, Menú Online desde <strong>{formatPlanPrice(subscriptionPlans?.pedidos?.amount ?? DEFAULT_PLAN_PRICES.pedidos)} ARS/mes</strong>. <a href="#plan">Ver qué incluye</a></p>
           <div className="hero-perks-row">
             <span className="hero-perk-item">✓ 1 mes de prueba gratis</span>
             <span className="hero-perk-item">✓ 0% comisión por venta</span>
@@ -162,8 +163,8 @@ function Hero() {
             <div className="trust-item">
               <ColorfulIcon name="star" size={26} />
               <div>
-                <strong>Tu menú</strong>
-                <small>Link y QR propios</small>
+                <strong>Tu marca</strong>
+                <small>Tu logo, tu link y tu QR</small>
               </div>
             </div>
             <div className="trust-item">
@@ -176,15 +177,15 @@ function Hero() {
             <div className="trust-item">
               <ColorfulIcon name="money" size={26} />
               <div>
-                <strong>0% comisión</strong>
-                <small>Sin comisión de PedidoSimple</small>
+                <strong>Productos ilimitados</strong>
+                <small>Actualizá tu carta cuando quieras</small>
               </div>
             </div>
             <div className="trust-item">
               <ColorfulIcon name="rocket" size={26} />
               <div>
-                <strong>Dos opciones</strong>
-                <small>WhatsApp o panel</small>
+                <strong>Te guiamos</strong>
+                <small>Configuración paso a paso</small>
               </div>
             </div>
           </div>
@@ -983,7 +984,7 @@ function PlansSection({ subscriptionPlans }) {
             <span>PRECIOS TRANSPARENTES · SIN SORPRESAS</span>
           </div>
           <h2>Elegí el plan perfecto para tu local</h2>
-          <p>Ambos planes incluyen <strong>1 mes de prueba gratis</strong> para comenzar sin cargar una tarjeta. PedidoSimple no cobra comisión por pedido; los medios de pago externos pueden tener cargos propios.</p>
+          <p>Ambos planes incluyen <strong>1 mes de prueba gratis</strong> sin cargar una tarjeta. Los importes se muestran en pesos argentinos (ARS), por mes después de la prueba.</p>
         </div>
 
         <div className="pricing-cards-container">
@@ -1054,7 +1055,7 @@ function PlansSection({ subscriptionPlans }) {
               <span className="pricing-period">/ mes</span>
             </div>
 
-            <p className="pricing-summary">La solución integral definitiva para locales con atención en salón y mozos.</p>
+            <p className="pricing-summary">Para atender el salón, tomar reservas y compartir las cuentas entre el comercio y sus mozos.</p>
 
             <ul className="pricing-perks">
               <li><span>✓</span> <strong>Todo lo incluido en Menú Online</strong></li>
@@ -1090,77 +1091,46 @@ function PlansSection({ subscriptionPlans }) {
             <span>Soporte humano directo por WhatsApp</span>
           </div>
         </div>
+        <p className="conversion-plan-help">¿No sabés qué plan elegir? <a href={SUPPORT_URL} target="_blank" rel="noreferrer">Consultanos por WhatsApp</a>. PedidoSimple no cobra comisión por pedido; los medios de pago externos pueden tener cargos propios.</p>
       </div>
     </section>
   );
 }
 
-function TestimonialsSection() {
-  const useCases = [
-    {
-      name: "Delivery y retiro",
-      role: "Pizzerías · rotiserías · hamburgueserías",
-      city: "Menú y pedidos",
-      icon: "delivery",
-      text: "Publicá el menú con un QR, recibí pedidos por WhatsApp o en el panel y asigná entregas a tu equipo.",
-      tag: "VENTA ONLINE",
-    },
-    {
-      name: "Atención en el salón",
-      role: "Restaurantes · bares · cafeterías",
-      city: "Plan Menú online + mesas",
-      icon: "tables",
-      text: "Organizá sectores y mesas, tomá reservas y permití que cada mozo cargue comandas desde su celular.",
-      tag: "SALÓN Y MOZOS",
-    },
-    {
-      name: "Venta desde el mostrador",
-      role: "Locales · casas de comida · food trucks",
-      city: "Panel de gestión",
-      icon: "orders",
-      text: "Cargá pedidos manuales, actualizá su estado, imprimí tickets y consultá reportes de ventas y productos.",
-      tag: "OPERACIÓN DIARIA",
-    },
+function UseCaseChooser({ subscriptionPlans }) {
+  const [selected, setSelected] = useState('whatsapp');
+  const options = [
+    { id: 'whatsapp', icon: 'whatsapp', label: 'Quiero pedidos por WhatsApp', detail: 'Seguí atendiendo donde ya hablás con tus clientes.', title: 'Tu WhatsApp, con pedidos mejor armados.', text: 'El cliente elige productos y opciones en tu menú. Se abre el mensaje con el detalle y el total para que lo envíe a tu número.', note: 'El pedido también queda registrado en la aplicación. El cliente debe tocar «Enviar» en WhatsApp.', points: ['Menú con fotos, precios y opciones', 'Tu enlace para Instagram y tu QR para el local', 'Productos ilimitados y sin comisión por pedido'], plan: 'pedidos' },
+    { id: 'panel', icon: 'orders', label: 'Quiero organizar los pedidos', detail: 'Controlá lo que entra, se prepara y se despacha.', title: 'De recibir el pedido a tenerlo bajo control.', text: 'Recibí los pedidos en el panel, seguí sus estados y organizá el retiro o el delivery desde tu celular o computadora.', note: 'También podés cargar pedidos manuales. La guía inicial te permite elegir cómo querés recibirlos.', points: ['Estados y seguimiento del pedido', 'Asignación a tus repartidores', 'Tickets, promociones y reportes'], plan: 'pedidos' },
+    { id: 'salon', icon: 'tables', label: 'Tengo mesas y mozos', detail: 'Conectá la atención del salón con tu menú online.', title: 'El salón y los pedidos, en el mismo lugar.', text: 'Organizá tus sectores, abrí cuentas por mesa y dejá que cada mozo cargue productos desde su celular.', note: 'Incluido en Menú Online + Mesas, junto con todas las funciones del menú y los pedidos.', points: ['Plano del salón y vista compacta', 'Reservas y accesos para mozos', 'Comandas, cuentas y división de pagos'], plan: 'pedidos_mesas' },
   ];
-
-  return (
-    <section className="testimonials-section">
-      <div className="ps-shell">
-        <div className="section-title-wrap">
-          <div className="eyebrow-pill center">
-            <ColorfulIcon name="star" size={18} />
-            <span>UNA PLATAFORMA PARA DISTINTAS FORMAS DE ATENDER</span>
-          </div>
-          <h2>Elegí las herramientas que necesita tu comercio</h2>
-          <p>Empezá con el menú online y sumá la gestión de pedidos o mesas según cómo trabajás.</p>
-        </div>
-
-        <div className="testimonials-grid">
-          {useCases.map((t, idx) => (
-            <article key={idx} className="testimonial-card">
-              <div className="testimonial-card-top">
-                <div className="testimonial-tag-row">
-                  <ColorfulIcon name={t.icon} size={22} />
-                  <span className="testimonial-tag">{t.tag}</span>
-                </div>
-                <span className="testimonial-stars">PedidoSimple</span>
-              </div>
-              <p className="testimonial-quote">“{t.text}”</p>
-              <div className="testimonial-author">
-                <div className="testimonial-avatar" aria-hidden="true">
-                  <ColorfulIcon name={t.icon} size={25} />
-                </div>
-                <div>
-                  <strong>{t.name}</strong>
-                  <small>{t.role} · {t.city}</small>
-                </div>
-              </div>
-            </article>
-          ))}
-        </div>
+  const current = options.find(option => option.id === selected);
+  const amount = subscriptionPlans?.[current.plan]?.amount ?? DEFAULT_PLAN_PRICES[current.plan];
+  return <section id="para-tu-local" className="conversion-fit-section" aria-labelledby="conversion-fit-title">
+    <div className="ps-shell">
+      <div className="section-title-wrap">
+        <div className="eyebrow-pill center"><ColorfulIcon name="store" size={18} /><span>EMPEZÁ POR LO QUE NECESITA TU LOCAL</span></div>
+        <h2 id="conversion-fit-title">¿Cómo querés trabajar?</h2>
+        <p>No necesitás aprender todo de golpe. Elegí tu forma de atender y mirá por dónde empezar.</p>
       </div>
-    </section>
-  );
+      <div className="conversion-fit-layout">
+        <div className="conversion-fit-options" role="group" aria-label="Cómo trabaja tu local">
+          {options.map(option => <button key={option.id} type="button" aria-pressed={selected === option.id} aria-controls="conversion-fit-result" onClick={() => { setSelected(option.id); trackAcquisition('landing_use_case', { mode: option.id }); }}>
+            <span className="conversion-fit-icon"><ColorfulIcon name={option.icon} size={28} /></span>
+            <span><strong>{option.label}</strong><small>{option.detail}</small></span>
+            <span className="conversion-fit-check" aria-hidden="true">{selected === option.id ? '✓' : '→'}</span>
+          </button>)}
+        </div>
+        <article id="conversion-fit-result" className="conversion-fit-result" aria-live="polite" aria-atomic="true">
+          <span className="conversion-fit-label">{current.plan === 'pedidos' ? 'MENÚ ONLINE' : 'MENÚ ONLINE + MESAS'}</span>
+          <h3>{current.title}</h3><p>{current.text}</p>
+          <ul>{current.points.map(point => <li key={point}><span aria-hidden="true">✓</span>{point}</li>)}</ul>
+          <div className="conversion-fit-next"><a className="button-primary-hero" href={`/crear-comercio?plan=${current.plan}`} data-cta-placement={`selector-${current.id}`}>Probar esta opción gratis <Arrow /></a><span>1 mes sin tarjeta<br />Después {formatPlanPrice(amount)} ARS/mes</span></div>
+          <small className="conversion-fit-note">{current.note}</small>
+        </article>
+      </div>
+    </div>
+  </section>;
 }
 
 function FaqSection() {
@@ -1214,7 +1184,7 @@ function FinalCtaSection() {
               <span>EMPEZÁ HOY MISMO</span>
             </div>
             <h2>Hacé que pedir sea tan fácil como elegir.</h2>
-            <p>Creá tu comercio y probá el sistema durante un mes, sin tarjeta. PedidoSimple no cobra comisión por pedido.</p>
+            <p>Creá tu cuenta, seguí la guía inicial y cargá tu primer producto. Después compartí tu enlace o colocá el QR en tu local. Tenés un mes para probarlo sin tarjeta.</p>
           </div>
           <div className="final-cta-action">
             <a className="button-primary-final" href="/crear-comercio">
@@ -1320,18 +1290,19 @@ export default function Landing({ subscriptionPlans, catalog = false }) {
   }, [subscriptionPlans, catalog]);
 
   return (
-    <div className="landing-root">
+    <div className="landing-root" onClick={(event) => {
+      const link = event.target.closest("a");
+      if (!link) return;
+      const href = link.getAttribute("href") || "";
+      const placement = link.dataset.ctaPlacement || link.closest("section")?.id || (link.closest("header") ? "header" : link.closest("footer") ? "footer" : "sticky-mobile");
+      if (href.startsWith("/crear-comercio")) {
+        const plan = new URL(href, window.location.origin).searchParams.get("plan");
+        trackAcquisition("registration_cta", { placement, ...(plan ? { plan } : {}) });
+      } else if (href.startsWith("/menu/demo-pedidosimple")) trackAcquisition("demo_open", { placement });
+      else if (href.startsWith("https://wa.me/")) trackAcquisition("support_cta", { placement });
+    }}>
       <Header />
-      <main
-        onClick={(event) => {
-          const link = event.target.closest("a");
-          if (link?.getAttribute("href")?.startsWith("/crear-comercio")) {
-            trackAcquisition("registration_cta", {
-              placement: link.closest("section")?.id || "landing",
-            });
-          }
-        }}
-      >
+      <main>
         {catalog ? (
           <>
             <div className="ps-shell catalog-header">
@@ -1345,14 +1316,14 @@ export default function Landing({ subscriptionPlans, catalog = false }) {
           </>
         ) : (
           <>
-            <Hero />
+            <Hero subscriptionPlans={subscriptionPlans} />
             <HowItWorks />
+            <UseCaseChooser subscriptionPlans={subscriptionPlans} />
             <MenuInteractiveShowcase />
+            <PlansSection subscriptionPlans={subscriptionPlans} />
             <FeatureGrid />
             <ComparisonTable />
             <TablesShowcase />
-            <PlansSection subscriptionPlans={subscriptionPlans} />
-            <TestimonialsSection />
             <FaqSection />
             <FinalCtaSection />
           </>
