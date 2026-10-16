@@ -13,6 +13,8 @@ export const FAQS = [
   ["¿El menú online cobra comisiones por las ventas o pedidos?", "PedidoSimple no cobra comisión por pedido: pagás un plan mensual. Los proveedores de pago externos pueden aplicar sus propios cargos si los usás."],
   ["¿Puedo administrar mesas, salón y mozos móviles con el menú virtual?", "Sí. Con el plan 'Menú online + mesas' podés dibujar el plano del salón, crear sectores (interior, terraza, barra), abrir cuentas por mesa, enviar comandas instantáneas a la cocina y permitir que cada mozo cargue pedidos desde su propio celular."],
   ["¿Cómo funciona el mes de prueba gratis del menú online?", "Tenés un mes de prueba gratis y no necesitás cargar una tarjeta para comenzar. Si decidís continuar, podés consultar las opciones de pago disponibles."],
+  ["¿Tengo que cargar el menú por mi cuenta?", "No. Nosotros nos encargamos de cargar tu menú y te damos soporte por WhatsApp para ayudarte a empezar. Después también podés actualizar productos, fotos y precios desde tu panel."],
+  ["¿Puedo cancelar cuando quiera?", "Sí, podés cancelar cuando quieras. Si necesitás ayuda para gestionar la cancelación, contactanos por WhatsApp."],
   ["¿Sirve para restaurantes, pizzerías, hamburgueserías y cafeterías?", "Sí. Se adapta a restaurantes, pizzerías, hamburgueserías, cervecerías, cafeterías, rotiserías, casas de empanadas, bares, heladerías, food trucks y dark kitchens."],
   ["¿Se necesita equipamiento o impresoras especiales para usarlo?", "No. El panel funciona desde celular, tablet o computadora con internet. También podés imprimir comandas en una impresora compatible y configurar el ancho de papel de 58 u 80 mm desde el navegador."],
 ];
@@ -152,6 +154,7 @@ function Hero({ subscriptionPlans }) {
           </div>
 
           <p className="conversion-price-note">Probalo un mes sin tarjeta. Después, Menú Online desde <strong>{formatPlanPrice(subscriptionPlans?.pedidos?.amount ?? DEFAULT_PLAN_PRICES.pedidos)} ARS/mes</strong>. <a href="#plan">Ver qué incluye</a></p>
+          <div className="conversion-service-note"><strong>Nosotros cargamos tu menú.</strong><span> Te damos soporte por WhatsApp y podés cancelar cuando quieras.</span></div>
           <div className="hero-perks-row">
             <span className="hero-perk-item">✓ 1 mes de prueba gratis</span>
             <span className="hero-perk-item">✓ 0% comisión por venta</span>
@@ -184,8 +187,8 @@ function Hero({ subscriptionPlans }) {
             <div className="trust-item">
               <ColorfulIcon name="rocket" size={26} />
               <div>
-                <strong>Te guiamos</strong>
-                <small>Configuración paso a paso</small>
+                <strong>Te acompañamos</strong>
+                <small>Carga de menú y soporte</small>
               </div>
             </div>
           </div>
@@ -1084,7 +1087,7 @@ function PlansSection({ subscriptionPlans }) {
           </div>
           <div className="guarantee-item">
             <ColorfulIcon name="money" size={20} />
-            <span>Sin costo de instalación ni letra chica</span>
+            <span>Nosotros cargamos tu menú</span>
           </div>
           <div className="guarantee-item">
             <ColorfulIcon name="whatsapp" size={20} />
@@ -1184,7 +1187,7 @@ function FinalCtaSection() {
               <span>EMPEZÁ HOY MISMO</span>
             </div>
             <h2>Hacé que pedir sea tan fácil como elegir.</h2>
-            <p>Creá tu cuenta, seguí la guía inicial y cargá tu primer producto. Después compartí tu enlace o colocá el QR en tu local. Tenés un mes para probarlo sin tarjeta.</p>
+            <p>Creá tu cuenta y nosotros cargamos tu menú. Te acompañamos con soporte por WhatsApp para que puedas compartir tu enlace y tu QR. Probalo un mes sin tarjeta y cancelá cuando quieras.</p>
           </div>
           <div className="final-cta-action">
             <a className="button-primary-final" href="/crear-comercio">

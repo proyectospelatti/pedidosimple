@@ -51,6 +51,7 @@ body.landing-route-active {
 }
 
 .conversion-price-note { max-width: 550px; margin: 16px 0 0; color: var(--ps-slate-600); font-size: .87rem; line-height: 1.6; }
+.conversion-service-note { max-width: 550px; margin-top: 16px; padding: 12px 16px; border-left: 3px solid #ea580c; border-radius: 0 10px 10px 0; background: #fff7ed; color: #7c2d12; font-size: .9rem; line-height: 1.6; }
 .conversion-price-note a, .conversion-plan-help a { color: #9a3412; text-underline-offset: 3px; font-weight: 800; }
 .conversion-fit-section { padding: 68px 0 76px; background: linear-gradient(160deg, #fff7ed, #fff 55%, #f8fafc); border-block: 1px solid #ffedd5; }
 .conversion-fit-layout { display: grid; grid-template-columns: .85fr 1.15fr; gap: 24px; align-items: stretch; }
