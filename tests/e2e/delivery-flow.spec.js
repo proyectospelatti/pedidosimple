@@ -69,7 +69,7 @@ test('flujo delivery: crear, editar y eliminar delivery en cualquier comercio', 
   await page.getByRole('button', { name: 'Menú', exact: true }).click()
   await page.getByRole('button', { name: 'Más', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Configuración' }).click()
-  await page.getByRole('button', { name: /Usuarios y accesos/ }).first().click()
+  await page.getByRole('button', { name: /Mi equipo/ }).first().click()
   await expect(page.getByText(/Usuarios repartidores/)).toBeVisible({ timeout: 5000 })
 
   const deliverySectionHeader = page.getByText(/^Usuarios repartidores/)
@@ -114,7 +114,7 @@ test('flujo equipo: eliminar un mozo existente', async ({ page }) => {
   await page.getByRole('button', { name: 'Menú', exact: true }).click()
   await page.getByRole('button', { name: 'Más', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Configuración' }).click()
-  await page.getByRole('button', { name: /Usuarios y accesos/ }).first().click()
+  await page.getByRole('button', { name: /Mi equipo/ }).first().click()
 
   const mozoCard = page.getByText(mozoName, { exact: true }).locator('..').locator('..')
   await expect(mozoCard).toBeVisible()

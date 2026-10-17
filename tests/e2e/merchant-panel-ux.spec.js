@@ -33,9 +33,9 @@ test('panel del comerciante prioriza operación y agrupa su configuración', asy
   await page.getByRole('menuitem', { name: 'Configuración' }).click()
   await expect(page.getByRole('heading', { name: /lo esencial para recibir pedidos|configuración esencial está completa/i })).toBeVisible()
   await expect(page.getByRole('navigation', { name: 'Secciones de configuración' })).toBeVisible()
-  await expect(page.getByRole('button', { name: /Perfil del comercio/ }).first()).toBeVisible()
-  await expect(page.getByRole('button', { name: /Delivery y retiro/ }).first()).toBeVisible()
-  await expect(page.getByRole('button', { name: /Medios de pago/ }).first()).toBeVisible()
+  await expect(page.getByRole('button', { name: /Datos de mi local/ }).first()).toBeVisible()
+  await expect(page.getByRole('button', { name: /Entregas/ }).first()).toBeVisible()
+  await expect(page.getByRole('button', { name: /Cobros/ }).first()).toBeVisible()
 })
 
 test('panel del comerciante conserva acciones esenciales en celular', async ({ page }) => {
@@ -59,8 +59,8 @@ test('panel del comerciante conserva acciones esenciales en celular', async ({ p
   await page.getByRole('button', { name: /Cambiar sección/ }).click()
   const settingsSheet = page.getByRole('dialog', { name: 'Cambiar sección' })
   await expect(settingsSheet).toBeVisible()
-  await expect(settingsSheet.getByRole('button', { name: /Perfil del comercio/ })).toBeVisible()
-  await expect(settingsSheet.getByRole('button', { name: /Medios de pago/ })).toBeVisible()
+  await expect(settingsSheet.getByRole('button', { name: /Datos de mi local/ })).toBeVisible()
+  await expect(settingsSheet.getByRole('button', { name: /Cobros/ })).toBeVisible()
   await expect(page.getByRole('heading', { name: /lo esencial para recibir pedidos|configuración esencial está completa/i })).toBeVisible()
 })
 

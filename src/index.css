@@ -2126,6 +2126,22 @@ textarea {
 .merchant-menu-filter.is-active { border-color: #1d9e75; background: rgba(29,158,117,.12); color: #14795b; box-shadow: 0 0 0 2px rgba(29,158,117,.07); }
 .merchant-menu-filter__count { min-width: 20px; height: 20px; display: inline-grid; place-items: center; padding: 0 5px; border-radius: 999px; background: var(--color-background-secondary); color: inherit; font-size: 9.5px; }
 .merchant-menu-filter.is-active .merchant-menu-filter__count { background: rgba(255,255,255,.76); }
+.merchant-context-help { min-width: 0; border: 1px solid var(--color-border-secondary); border-radius: 12px; background: var(--color-background-primary); margin-top: 10px; }
+.merchant-context-help > summary { padding: 11px 13px; cursor: pointer; color: var(--color-text-primary); font-size: 13px; font-weight: 750; line-height: 1.5; }
+.merchant-context-help > div { padding: 0 13px 13px; font-size: 12.5px; line-height: 1.7; color: var(--color-text-secondary); }
+.merchant-context-help > summary:focus-visible, .merchant-product-questions > button:focus-visible { outline: 3px solid #315d99; outline-offset: 2px; }
+.merchant-product-questions { min-width: 0; padding: 14px; border: 1px solid var(--color-border-secondary); border-radius: 12px; display: grid; gap: 9px; }
+.merchant-product-questions > strong { font-size: 14px; }
+.merchant-product-questions > p { margin: 0; font-size: 12.5px; line-height: 1.6; color: var(--color-text-secondary); }
+.merchant-product-questions > button { padding: 11px 12px; border: 1px solid var(--color-border-secondary); border-radius: 10px; background: var(--color-background-secondary); color: var(--color-text-primary); text-align: left; font: inherit; font-weight: 750; font-size: 13px; cursor: pointer; min-height: 48px; }
+.merchant-product-questions small { display: block; font-size: 12px; line-height: 1.5; color: var(--color-text-secondary); font-weight: 500; margin-top: 3px; }
+.merchant-product-questions .merchant-context-help { margin-top: 0; }
+.merchant-product-draft-note { font-size: 12px; line-height: 1.5; padding: 0 0 12px; color: var(--color-text-secondary); }
+.merchant-product-message { padding: 12px; margin-bottom: 12px; border-radius: 10px; border: 1px solid #e5b369; background: #fff8e7; color: #663c00; font-size: 13px; line-height: 1.5; }
+.merchant-save-feedback { display: grid; gap: 5px; max-width: 310px; }
+.merchant-save-feedback small { font-size: 11.5px; color: var(--color-text-secondary); line-height: 1.5; }
+.merchant-save-feedback button:disabled { color: var(--color-text-primary) !important; background: var(--color-background-secondary) !important; border-color: var(--color-border-secondary) !important; opacity: 1 !important; }
+.merchant-save-feedback[data-state="error"] small { color: var(--color-text-danger); }
 .merchant-product-availability { min-width: 0; border: 1px solid var(--color-border-secondary); border-radius: 12px; background: var(--color-background-primary); overflow: hidden; }
 .merchant-product-availability > summary { min-height: 50px; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 14px; padding: 8px 12px; color: var(--color-text-primary); cursor: pointer; list-style-position: inside; }
 .merchant-product-availability > summary::marker { color: #315d99; }

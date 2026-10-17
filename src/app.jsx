@@ -2,6 +2,8 @@ import { Children, Suspense, lazy, useState, useEffect, useRef, useMemo } from "
 import { useLayoutEffect } from "react";
 import { trackAcquisition } from './lib/acquisition';
 import ColorfulIcon from './components/ColorfulIcon';
+import ContextHelp from './ui/ContextHelp';
+import { merchantSaveFeedback } from './lib/merchantSaveFeedback';
 import VistaSeguimiento from "./views/VistaSeguimiento";
 import { DEMO_COMMERCE, DEMO_MENU_SLUG } from "./demoMenu";
 import {
@@ -3729,10 +3731,11 @@ function EfectivoPagosPanel({ comercio, onSave, editEnabled = true }) {
 }
 
 //  CONTACTO PANEL (admin) 
-function ContactoPanel({ comercio, onSave, isMobile, editEnabled = false }) {
+function ContactoPanel({ comercio, onSave, isMobile, editEnabled = false, focusSection = null }) {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(null);
+  const draftBaseRef = useRef(null);
   const [bannerMsg, setBannerMsg] = useState("");
   const [bannerBusy, setBannerBusy] = useState(false);
   const [logoMsg, setLogoMsg] = useState("");
@@ -3751,6 +3754,7 @@ function ContactoPanel({ comercio, onSave, isMobile, editEnabled = false }) {
     base.horarios = normalizeHorarioRowsForEditor(base.horarios);
     base.logoUrl = getEffectiveLogo();
     base.logoForma = comercio?.logoForma || comercio?.contacto?.logoForma || "circular";
+    draftBaseRef.current = base;
     setDraft(base);
     setLogoMsg("");
     setLogoBusy(false);
@@ -3769,6 +3773,7 @@ function ContactoPanel({ comercio, onSave, isMobile, editEnabled = false }) {
     base.horarios = normalizeHorarioRowsForEditor(base.horarios);
     base.logoUrl = getEffectiveLogo();
     base.logoForma = comercio?.logoForma || comercio?.contacto?.logoForma || "circular";
+    draftBaseRef.current = base;
     setDraft(base);
     setLogoMsg("");
     setLogoBusy(false);
@@ -3778,6 +3783,11 @@ function ContactoPanel({ comercio, onSave, isMobile, editEnabled = false }) {
     setOpen(true);
     setEditing(true);
   }, [editEnabled, comercio?.id, comercio?.logoUrl]);
+  useEffect(() => {
+    if (focusSection !== 'horarios' || !editing || !open) return;
+    const frame = window.requestAnimationFrame(() => document.getElementById('merchant-opening-hours')?.scrollIntoView({ block: 'start' }));
+    return () => window.cancelAnimationFrame(frame);
+  }, [focusSection, editing, open]);
   function addH() { setDraft(d => ({ ...d, horarios: [...(d.horarios || []), { dia: "", closed: false, allDay: false, openTime: "08:00", closeTime: "21:00" }] })); setHorarioErr(""); }
   function removeH(i) { setDraft(d => ({ ...d, horarios: d.horarios.filter((_, j) => j !== i) })); setHorarioErr(""); }
   function updH(i, f, v) { setDraft(d => ({ ...d, horarios: d.horarios.map((h, j) => j === i ? { ...h, [f]: v } : h) })); setHorarioErr(""); }
@@ -4022,6 +4032,7 @@ function ContactoPanel({ comercio, onSave, isMobile, editEnabled = false }) {
           </div>}
         </div>
       </Field>
+      <div id="merchant-opening-hours" style={{ scrollMarginTop: 110 }}>
       <Field label="Horario de pedidos" hint={<button onClick={addH} style={{ fontSize: 12, padding: "2px 9px", borderRadius: R.sm, border: "0.5px solid var(--color-border-secondary)", background: "transparent", cursor: "pointer", color: "var(--color-text-secondary)" }}>+ Agregar</button>}>
         <div style={{ display: "grid", gap: 7 }}>
           {draft.horarios.map((h, i) => <div key={i} style={{ display: "flex", gap: 7, alignItems: "center", flexWrap: "wrap" }}>
@@ -4045,7 +4056,9 @@ function ContactoPanel({ comercio, onSave, isMobile, editEnabled = false }) {
         </div>
       </Field>
       {horarioErr && <div style={{ fontSize: 12, color: "var(--color-text-danger)" }}>{horarioErr}</div>}
-      <div style={{ display: "flex", gap: 8 }}><Btn primary full onClick={() => {
+      </div>
+      <div role="status" className="merchant-product-draft-note">{draft && draftBaseRef.current && (draft.logoUrl !== draftBaseRef.current.logoUrl || draft.banner !== draftBaseRef.current.banner || JSON.stringify({ ...draft, logoUrl: undefined, banner: undefined }) !== JSON.stringify({ ...draftBaseRef.current, logoUrl: undefined, banner: undefined })) ? 'Tenés cambios del formulario sin guardar. Tocá Guardar para aplicarlos.' : 'Podés revisar estos datos sin cambiarlos. Las modificaciones se aplican al tocar Guardar.'}</div>
+      <div style={{ display: "flex", gap: 8 }}><Btn primary full disabled={logoBusy || bannerBusy} onClick={() => {
         const checked = validateHorarioRows(draft.horarios);
         if (checked.errors.length > 0) {
           setHorarioErr(checked.errors[0]);
@@ -7195,10 +7208,10 @@ export default function App() {
   }
 
   function commerceSaveLabel() {
-    if (configurationDirty || commerceSaveStates[cid] === 'saving') return 'Guardando…';
-    if (commerceSaveStates[cid] === 'error') return 'No se pudo guardar · Reintentar';
-    if (commerceSaveStates[cid] === 'local') return 'Guardado en este dispositivo';
-    return 'Guardado automáticamente';
+    return commerceSaveFeedback().label;
+  }
+  function commerceSaveFeedback() {
+    return merchantSaveFeedback({ state: commerceSaveStates[cid], dirty: configurationDirty, remoteAvailable: dbEnabled && dbReady });
   }
 
   async function persistPedido(pedido, { queueOffline = true } = {}) {
@@ -10826,12 +10839,13 @@ export default function App() {
   });
   const minutosPedidoMasAntiguo = pedidoMasAntiguo ? Math.max(0, Math.floor((Date.now() - pedidoMasAntiguo.time) / 60000)) : 0;
   const editTabs = [
-    { id: "comercio", group: "Información básica", label: "Perfil del comercio", detail: "Datos, horarios y contacto", description: "Presentación pública, banner, dirección y horarios.", tone: "blue" },
-    { id: "delivery", group: "Ventas", label: "Delivery y retiro", detail: `${comercioStats.enviosActivos} activos`, description: "Modalidades, costos y horarios de entrega.", tone: comercioStats.enviosActivos > 0 ? "green" : "amber" },
-    { id: "pagos", group: "Ventas", label: "Medios de pago", detail: `${comercioStats.pagosActivos} activos`, description: "Efectivo, transferencia y medios disponibles.", tone: comercioStats.pagosActivos > 0 ? "green" : "amber" },
+    { id: "comercio", group: "Mi local", label: "Datos de mi local", detail: "Contacto, logo y horarios", description: "Tu nombre, WhatsApp, dirección, logo y horarios de atención.", tone: "blue" },
+    { id: "horarios", group: "Mi local", label: "Horarios", detail: `${onboardingContacto.horarios.length} franjas`, description: "Cuándo recibís pedidos, según la zona horaria de tu local.", tone: "blue" },
+    { id: "delivery", group: "Ventas", label: "Entregas", detail: `${comercioStats.enviosActivos} activos`, description: "Cómo entregás: delivery, retiro, costos y horarios.", tone: comercioStats.enviosActivos > 0 ? "green" : "amber" },
+    { id: "pagos", group: "Ventas", label: "Cobros", detail: `${comercioStats.pagosActivos} activos`, description: "Cómo te pagan: efectivo, transferencia y ajustes de precio.", tone: comercioStats.pagosActivos > 0 ? "green" : "amber" },
     { id: "cupones", group: "Ventas", label: "Cupones", detail: `${comercioStats.cupones} creados`, description: "Descuentos y promociones por código.", tone: "purple" },
-    { id: "equipo", group: "Equipo", label: "Usuarios y accesos", detail: `${comercioStats.usuariosEquipo} usuarios`, description: "Mozos y repartidores del comercio.", tone: "teal" },
-    { id: "ajustes", group: "Operación", label: "Operación y apariencia", detail: comercioStatusLabel, description: "Estado, mesas, tema, ticket y acciones avanzadas.", tone: comercioStatusTone },
+    { id: "equipo", group: "Equipo", label: "Mi equipo", detail: `${comercioStats.usuariosEquipo} usuarios`, description: "Usuarios y permisos de tus mozos y repartidores.", tone: "teal" },
+    { id: "ajustes", group: "Operación", label: "Ajustes del local", detail: comercioStatusLabel, description: "Estado del local, mesas, apariencia y tickets.", tone: comercioStatusTone },
     ...(session?.role === "comercio" ? [{ id: "cuenta", group: "Cuenta", label: "Plan y cuenta", detail: subscriptionNotice?.title || "Estado y pagos", description: "Suscripción, pagos y seguridad de la cuenta.", tone: subscriptionNotice?.tone === "red" ? "red" : "blue", readOnly: true }] : []),
   ];
   const configurationGroups = [...new Set(editTabs.map(section => section.group))].map(group => ({
@@ -10839,6 +10853,16 @@ export default function App() {
     sections: editTabs.filter(section => section.group === group),
   }));
   const activeEditSection = editTabs.find(section => section.id === editTab) || null;
+  const sectionGuidance = {
+    comercio: 'Estos datos se muestran a tus clientes. Los horarios de atención y la elección entre WhatsApp o la aplicación se encuentran dentro de esta sección. Abrirla no modifica los horarios ni el modo de pedidos.',
+    horarios: 'Este acceso te lleva al mismo editor de horarios que ya usás en los datos de tu local. No crea una segunda configuración. Se conserva el país, la zona horaria y las franjas existentes, incluidas las que cruzan medianoche.',
+    delivery: 'Activá las formas en que entregás los pedidos: delivery o retiro en tu local. Cada una conserva sus propios costos y horarios. Revisá los importes antes de cambiarlos.',
+    pagos: 'Elegí los medios que aceptás. En transferencia se muestran titular y alias. Un descuento baja el total y un recargo lo aumenta; cambiar de sección no modifica ningún porcentaje.',
+    cupones: 'Un cupón es un código que el cliente escribe al pedir. Por ejemplo, BIENVENIDA. No es lo mismo que una oferta visible en la foto de un producto.',
+    equipo: 'Creá un usuario por persona para identificar quién trabaja. Cada mozo o repartidor usa el enlace de tu comercio y los permisos que le asignaste.',
+    ajustes: 'Son ajustes generales de funcionamiento y presentación. Cambiar el tema no cambia tus productos. Las acciones de cierre o eliminación se mantienen en sus controles específicos.',
+    menu: 'Para un producto simple, completá nombre, categoría y precio. La foto es opcional. Los tamaños, ingredientes y combos se configuran por separado; abrir sus opciones no los activa.',
+  };
   const contextualEditSection = editTab === "menu"
     ? { id: "menu", label: "Menú y productos", detail: `${comercioStats.productosVisibles}/${comercioStats.productos} visibles`, description: "Productos, categorías, variantes, imágenes y precios." }
     : activeEditSection;
@@ -11173,19 +11197,23 @@ export default function App() {
           <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : editTab === "menu" ? "minmax(0, 1fr) auto" : "auto minmax(0, 1fr) auto", gap: 12, alignItems: "center" }}>
             {editTab !== "menu" && <Btn ghost small full={isMobile} onClick={openConfigurationHome}>← Resumen</Btn>}
             <div style={{ minWidth: 0 }}>
-              <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}><span style={{ fontSize: 16, fontWeight: 900, color: "var(--color-text-primary)" }}>{contextualEditSection.label}</span>{configurationDirty && <Chip c="amber" small>Guardando automáticamente…</Chip>}</div>
-              <div style={{ marginTop: 3, fontSize: 12.5, lineHeight: 1.45, color: "var(--color-text-secondary)" }}>{contextualEditSection.readOnly ? contextualEditSection.description : "Los cambios se guardan automáticamente mientras editás."}</div>
+              <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}><span style={{ fontSize: 16, fontWeight: 900, color: "var(--color-text-primary)" }}>{contextualEditSection.label}</span></div>
+              <div style={{ marginTop: 3, fontSize: 12.5, lineHeight: 1.45, color: "var(--color-text-secondary)" }}>{contextualEditSection.readOnly ? contextualEditSection.description : ['comercio', 'horarios'].includes(editTab) ? 'Los datos y horarios del formulario se aplican al tocar Guardar.' : "Los cambios se guardan automáticamente mientras editás."}</div>
             </div>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               {editTab === "menu" && comercio?.contacto?.onboardingDismissed !== true && <Btn small full={isMobile} onClick={() => setSetupWizardOpen(true)}>Guía paso a paso</Btn>}
-              {!contextualEditSection.readOnly && <Btn small full={isMobile} primary={commerceSaveStates[cid] !== "error"} disabled={configurationDirty || commerceSaveStates[cid] !== "error"} onClick={retryCommerceSave}>{commerceSaveLabel()}</Btn>}
+              {!contextualEditSection.readOnly && <div className="merchant-save-feedback" role="status" aria-live="polite" data-state={commerceSaveFeedback().tone}>
+                <Btn small full={isMobile} primary={commerceSaveFeedback().tone === 'saved'} disabled={!commerceSaveFeedback().retry} onClick={retryCommerceSave}>{commerceSaveLabel()}</Btn>
+                <small>{commerceSaveFeedback().detail}</small>
+              </div>}
             </div>
           </div>
+          {sectionGuidance[editTab] && <ContextHelp key={editTab} title="Ayuda de esta sección">{sectionGuidance[editTab]}</ContextHelp>}
         </div>}
 
     {/* MENU */}
-    {tab === "edicion" && editTab === "comercio" && <div style={{ display: "grid", gap: 12 }}>
-      <ContactoPanel comercio={comercio} isMobile={isMobile} editEnabled={menuEditMode} onSave={(contacto, extra) => upd(cid, c => ({ ...c, contacto, ...(extra?.logoUrl !== undefined ? { logoUrl: extra.logoUrl } : {}), ...(extra?.logoForma !== undefined ? { logoForma: extra.logoForma } : {}) }))} />
+    {tab === "edicion" && ["comercio", "horarios"].includes(editTab) && <div style={{ display: "grid", gap: 12 }}>
+      <ContactoPanel comercio={comercio} isMobile={isMobile} editEnabled={menuEditMode} focusSection={editTab} onSave={(contacto, extra) => upd(cid, c => ({ ...c, contacto, ...(extra?.logoUrl !== undefined ? { logoUrl: extra.logoUrl } : {}), ...(extra?.logoForma !== undefined ? { logoForma: extra.logoForma } : {}) }))} />
       <AppCard sx={{ p: "16px 18px" }}>
         <div style={{ display: "grid", gap: 12 }}>
           <div>

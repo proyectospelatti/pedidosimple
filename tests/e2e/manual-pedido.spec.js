@@ -94,7 +94,7 @@ test('pedido manual con delivery conserva el repartidor al despachar', async ({ 
   await page.getByRole('button', { name: /^Men/ }).click()
   await page.getByRole('button', { name: 'Más', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Configuración' }).click()
-  await page.getByRole('button', { name: /Usuarios y accesos/ }).first().click()
+  await page.getByRole('button', { name: /Mi equipo/ }).first().click()
 
   const deliveryName = `Delivery manual QA ${Date.now()}`
   const deliverySectionHeader = page.getByText(/^Usuarios repartidores/)

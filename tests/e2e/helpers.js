@@ -187,12 +187,12 @@ export async function setupPizzeriaTestQA(page) {
 
   await page.getByRole('button', { name: 'Más', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Configuración' }).click()
-  await page.getByRole('button', { name: /^Delivery y retiro \d+ activos$/i }).click()
+  await page.getByRole('button', { name: /^Entregas \d+ activos$/i }).click()
   await activarModoEdicion(page)
   await asegurarEnvio(page, 'Delivery', '500')
   await asegurarEnvio(page, 'Retiro en local')
 
-  await page.getByRole('button', { name: /^Medios de pago \d+ activos$/i }).click()
+  await page.getByRole('button', { name: /^Cobros \d+ activos$/i }).click()
   await activarModoEdicion(page)
   const hayEfectivo = await page.getByText('Efectivo', { exact: true }).isVisible().catch(() => false)
   if (!hayEfectivo) {

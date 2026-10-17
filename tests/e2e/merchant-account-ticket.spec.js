@@ -40,7 +40,7 @@ test('el comercio puede consultar su cuenta y personalizar el ticket', async ({ 
   await expect(page.getByText('Historial de pagos')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Abrir soporte directo' })).toBeVisible()
 
-  await page.getByRole('button', { name: /Operación y apariencia/ }).click()
+  await page.getByRole('button', { name: /Ajustes del local/ }).click()
   await expect(page.getByRole('button', { name: /Guardado automáticamente|Guardado en este dispositivo/ })).toBeVisible()
   const mesasToggle = page.getByRole('button', { name: 'Activar o desactivar sistema de mesas' })
   await expect(page.getByText('Sistema de mesas', { exact: true })).toBeVisible()

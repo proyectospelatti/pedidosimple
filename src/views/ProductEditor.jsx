@@ -1,4 +1,5 @@
 import { useState, useMemo } from "react";
+import ContextHelp from '../ui/ContextHelp';
 
 export default function ProductEditor({ helpers, initialForm, isEdit, comercio, cid, editId, isMobile, lastEditedMenuCategory, setLastEditedMenuCategory, setModal, upd, notify, askConfirm }) {
   const { Btn, Field, HORARIO_DIA_OPTIONS, IconBtn, MENU_SECTORES, Modal, R, buildUnidadesFromForm, completarGrupoCantidadVariantes, getMenuCategorias, inferEsMitadDesdeNombre, inferGrupoCantidadDesdeNombre, normalizeCategoriaNombre, normalizeEscalaVolumenList, normalizeIngredientLimits, normalizeMenuSector, normalizeMoney, normalizeText, optimizeMenuItemImage, validateHorarioRows, withMenuCategoria } = helpers;
@@ -11,6 +12,12 @@ export default function ProductEditor({ helpers, initialForm, isEdit, comercio, 
   const [itemImageMsgTone, setItemImageMsgTone] = useState("info");
   const [itemImageBusy, setItemImageBusy] = useState(false);
   const [itemImageProgress, setItemImageProgress] = useState(0);
+  const [productMessage, setProductMessage] = useState("");
+  const warnProduct = (message, tone = 'warning') => {
+    setProductMessage(message);
+    notify(message, tone);
+    window.requestAnimationFrame(() => document.querySelector('.merchant-product-message')?.scrollIntoView({ block: 'center' }));
+  };
   async function processMenuItemImageFile(file) {
     if (!file) return;
     if (!String(file.type || "").startsWith("image/")) {
@@ -87,15 +94,17 @@ export default function ProductEditor({ helpers, initialForm, isEdit, comercio, 
       danger: true,
     });
   };
-  const goToProductEditorStep = (step) => {
+  const goToProductEditorStep = (step, sectionId = null) => {
     setProductEditorStep(step);
     window.requestAnimationFrame(() => {
       const dialog = document.querySelector('[role="dialog"]');
       const scrollable = dialog?.querySelector('.overflow-y-auto') || dialog?.querySelector('div');
       if (scrollable) scrollable.scrollTop = 0;
+      if (sectionId) document.getElementById(sectionId)?.scrollIntoView({ block: 'start' });
     });
   };
   const resetProductForm = () => {
+    setProductMessage("");
     setItemImageMsg("");
     setItemImageMsgTone("info");
     setItemImageBusy(false);
@@ -254,6 +263,8 @@ export default function ProductEditor({ helpers, initialForm, isEdit, comercio, 
     };
   };
   const saveProduct = ({ keepOpen = false } = {}) => {
+    setProductMessage("");
+    if (itemImageBusy) return;
     const unidades = buildUnidadesFromForm(form);
     const precioBase = normalizeMoney(form.precio);
     const precioFinal = precioBase > 0 ? precioBase : (unidades[0]?.precio || 0);
@@ -262,17 +273,17 @@ export default function ProductEditor({ helpers, initialForm, isEdit, comercio, 
     const nombreFinal = String(form.nombre || "").trim();
     if (!nombreFinal) {
       setProductEditorStep("basico");
-      notify("Escribí un nombre para el producto.", "warning");
+      warnProduct("Escribí un nombre para el producto.", "warning");
       return;
     }
     if (variantesSinPrecio.length > 0 || variantesSinNombre.length > 0) {
       setProductEditorStep("venta");
-      notify("Revisá las variantes: todas necesitan nombre y precio.", "warning");
+      warnProduct("Revisá los tamaños o presentaciones: cada opción necesita nombre y precio.", "warning");
       return;
     }
     if (precioFinal <= 0) {
       setProductEditorStep("basico");
-      notify("Indicá un precio o una variante con precio.", "warning");
+      warnProduct("Indicá un precio o un tamaño con precio.", "warning");
       return;
     }
     const isOferta = form.enOferta === true || (form.enOferta === undefined && Boolean((form.descuentoPorcentaje && Number(form.descuentoPorcentaje) > 0) || (form.precioOriginal && Number(form.precioOriginal) > 0)));
@@ -300,13 +311,13 @@ export default function ProductEditor({ helpers, initialForm, isEdit, comercio, 
     const categoriaSeleccionada = normalizeCategoriaNombre(form.cat);
     if (!categoriaSeleccionada) {
       setProductEditorStep("basico");
-      notify("Debés indicar una categoría para el producto.", "error");
+      warnProduct("Elegí una categoría o escribí una nueva para organizar el producto en tu menú.", "error");
       return;
     }
     setLastEditedMenuCategory(categoriaSeleccionada);
     if (horariosCheck.errors.length > 0) {
       setProductEditorStep("avanzado");
-      notify(horariosCheck.errors[0], "error");
+      warnProduct(horariosCheck.errors[0], "error");
       return;
     }
     const horarios = horariosCheck.horarios;
@@ -433,6 +444,8 @@ export default function ProductEditor({ helpers, initialForm, isEdit, comercio, 
       </div>
     </div>
 
+    <div role="status" className="merchant-product-draft-note">{productHasUnsavedChanges ? 'Cambios del producto sin guardar.' : 'Los cambios del producto se aplican solo al guardar.'} Podés cambiar de paso sin perder lo escrito.</div>
+    {productMessage && <div role="alert" className="merchant-product-message">{productMessage}</div>}
     {/* PASO 1: BÁSICO & FOTO */}
     {productEditorStep === "basico" && (
       <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "minmax(0, 1fr) 320px", gap: 18, alignItems: "start" }}>
@@ -445,7 +458,7 @@ export default function ProductEditor({ helpers, initialForm, isEdit, comercio, 
             </div>
           </div>
 
-          <Field label="Nombre del producto">
+          <Field label="Nombre del producto" hint="Como querés que aparezca en tu menú.">
             <input
               value={form.nombre || ""}
               onChange={e => setForm(f => ({ ...f, nombre: e.target.value }))}
@@ -536,6 +549,15 @@ export default function ProductEditor({ helpers, initialForm, isEdit, comercio, 
           </Field>
 
           {/* Disponibilidad y Visibilidad */}
+          <section className="merchant-product-questions" aria-label="Opciones opcionales del producto">
+            <strong>¿Tu producto necesita algo más?</strong>
+            <p>Si tiene un solo precio, ya podés agregarlo. Estas opciones son opcionales y no cambian nada hasta que guardes.</p>
+            <button type="button" onClick={() => goToProductEditorStep('venta')}>¿Tiene tamaños o presentaciones? <small>Ej.: chica y grande, unidad y docena.</small></button>
+            <button type="button" onClick={() => goToProductEditorStep('avanzado', 'product-quantity-combos')}>¿Querés ofrecer un combo por cantidad? <small>Ej.: 6 o 12 empanadas a un precio especial.</small></button>
+            <ContextHelp title="¿Querés que el cliente elija ingredientes o agregados?">
+              Guardá el producto y, en la lista del Menú, abrí el botón <strong>Ver ingredientes y opciones</strong>. Ahí podés separar sabores, salsas o extras en apartados. No se mezclan con los tamaños ni con los combos.
+            </ContextHelp>
+          </section>
           <details className="merchant-product-availability">
             <summary><strong>Disponibilidad y opciones</strong><span>El producto se publica online y para delivery por defecto.</span></summary>
             <div style={{ padding: "12px 14px", borderRadius: 10, background: "var(--color-background-secondary)", border: "0.5px solid var(--color-border-secondary)", display: "grid", gap: 10 }}>
@@ -634,7 +656,7 @@ export default function ProductEditor({ helpers, initialForm, isEdit, comercio, 
         <div style={{ padding: "12px 14px", borderRadius: 10, background: "var(--color-background-secondary)", border: "0.5px solid var(--color-border-secondary)", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
           <div>
             <div style={{ fontSize: 13, fontWeight: 700, color: "var(--color-text-primary)" }}>
-              Tamaños, Variantes o Presentaciones
+              ¿Tiene tamaños o presentaciones?
             </div>
             <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 2 }}>
               {(form.variantes || []).length > 0
@@ -995,7 +1017,7 @@ export default function ProductEditor({ helpers, initialForm, isEdit, comercio, 
                   onClick={() => goToProductEditorStep("avanzado")}
                   style={{ border: "none", background: "transparent", color: "var(--color-primary, #2563EB)", fontWeight: 600, fontSize: 12, cursor: "pointer", textDecoration: "underline", padding: 0 }}
                 >
-                  Configurar venta por volumen ➔
+                  Ver combos por cantidad ➔
                 </button>
               </div>
             )}
@@ -1015,6 +1037,7 @@ export default function ProductEditor({ helpers, initialForm, isEdit, comercio, 
     {/* PASO 3: PROMOS & OPERATIVA */}
     {productEditorStep === "avanzado" && (
       <div style={{ display: "grid", gap: 16 }}>
+        <ContextHelp title="¿Qué diferencia hay entre una oferta y un combo?">Una oferta cambia el precio de este producto. Un combo por cantidad aplica un precio especial cuando el cliente junta cierta cantidad de productos del mismo grupo. Abrir esta pantalla no activa ninguno.</ContextHelp>
         {/* Tarjeta 1: Promoción y Descuento Total */}
         <div style={{ border: "1px solid var(--color-border-secondary)", borderRadius: 12, background: "var(--color-background-primary, #fff)", padding: "14px 16px", display: "grid", gap: 12 }}>
           <div style={{ fontSize: 12, fontWeight: 750, textTransform: "uppercase", letterSpacing: 0.4, color: "var(--color-text-tertiary)" }}>
@@ -1305,11 +1328,11 @@ export default function ProductEditor({ helpers, initialForm, isEdit, comercio, 
         </div>
 
         {/* Tarjeta 4: Grupo por Volumen y Escalas (Combos y Docenas) */}
-        <div style={{ border: "1px solid var(--color-border-secondary)", borderRadius: 12, background: "var(--color-background-primary, #fff)", padding: "16px", display: "grid", gap: 14 }}>
+        <div id="product-quantity-combos" style={{ scrollMarginTop: 100, border: "1px solid var(--color-border-secondary)", borderRadius: 12, background: "var(--color-background-primary, #fff)", padding: "16px", display: "grid", gap: 14 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
             <div>
               <div style={{ fontSize: 12, fontWeight: 750, textTransform: "uppercase", letterSpacing: 0.4, color: "var(--color-text-tertiary)" }}>
-                📦 Combos y Venta por Volumen (Docenas, Packs, etc.)
+                📦 Combos por cantidad (docenas y packs)
               </div>
               <div style={{ fontSize: 12.5, color: "var(--color-text-tertiary)", marginTop: 2, lineHeight: 1.4 }}>
                 Permite que tus clientes combinen distintos sabores o productos de este grupo y obtengan precio especial automáticamente en el carrito.
@@ -1556,7 +1579,7 @@ export default function ProductEditor({ helpers, initialForm, isEdit, comercio, 
                 </div>
                 {(form.escalaVolumen || []).length === 0 ? (
                   <div style={{ padding: "12px", borderRadius: 8, background: "var(--color-background-secondary)", border: "1px dashed var(--color-border-secondary)", textAlign: "center", fontSize: 12, color: "var(--color-text-tertiary)" }}>
-                    No hay escalas configuradas aún. Elegí una plantilla rápida arriba o hacé clic en "+ Agregar escala".
+                    Todavía no configuraste combos. Elegí un ejemplo de arriba o agregá una cantidad y su precio total.
                   </div>
                 ) : (
                   <div style={{ display: "grid", gap: 8 }}>
@@ -1644,7 +1667,7 @@ export default function ProductEditor({ helpers, initialForm, isEdit, comercio, 
                     borderRadius: 8,
                   }}
                 >
-                  + Agregar otra escala
+                  + Agregar otro combo
                 </button>
               </div>
 
@@ -1694,7 +1717,7 @@ export default function ProductEditor({ helpers, initialForm, isEdit, comercio, 
       {/* Lado derecho: Siguiente, Guardar y Guardar otro */}
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end" }}>
         {!isEdit && !isMobile && (
-          <Btn onClick={() => saveProduct({ keepOpen: true })}>
+          <Btn disabled={itemImageBusy} onClick={() => saveProduct({ keepOpen: true })}>
             Guardar y crear otro
           </Btn>
         )}
@@ -1705,7 +1728,7 @@ export default function ProductEditor({ helpers, initialForm, isEdit, comercio, 
           </Btn>
         )}
 
-        <Btn primary onClick={() => saveProduct()}>
+        <Btn primary disabled={itemImageBusy} onClick={() => saveProduct()}>
           {isEdit ? "Guardar cambios" : "Agregar producto"}
         </Btn>
       </div>
