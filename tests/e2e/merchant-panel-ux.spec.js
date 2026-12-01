@@ -6,6 +6,7 @@ test('panel del comerciante prioriza operación y agrupa su configuración', asy
   await page.getByRole('button', { name: 'Gestionar' }).first().click()
 
   await expect(page.getByRole('region', { name: 'Resumen operativo' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Todos: \d+ pedidos$/ })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByText('Pendientes', { exact: true })).toBeVisible()
   await expect(page.getByText('Ventas hoy')).toBeVisible()
   await expect(page.getByText('Pedidos + mesas')).toHaveCount(0)
@@ -30,11 +31,11 @@ test('panel del comerciante prioriza operación y agrupa su configuración', asy
 
   await page.getByRole('button', { name: 'Más', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Configuración' }).click()
-  await expect(page.getByText('Todo listo para trabajar, en un solo lugar.')).toBeVisible()
+  await expect(page.getByRole('heading', { name: /lo esencial para recibir pedidos|configuración esencial está completa/i })).toBeVisible()
   await expect(page.getByRole('navigation', { name: 'Secciones de configuración' })).toBeVisible()
-  await expect(page.getByRole('button', { name: /Perfil del comercio/ }).first()).toBeVisible()
-  await expect(page.getByRole('button', { name: /Delivery y retiro/ }).first()).toBeVisible()
-  await expect(page.getByRole('button', { name: /Medios de pago/ }).first()).toBeVisible()
+  await expect(page.getByRole('button', { name: /Datos de mi local/ }).first()).toBeVisible()
+  await expect(page.getByRole('button', { name: /Entregas/ }).first()).toBeVisible()
+  await expect(page.getByRole('button', { name: /Cobros/ }).first()).toBeVisible()
 })
 
 test('panel del comerciante conserva acciones esenciales en celular', async ({ page }) => {
@@ -43,14 +44,24 @@ test('panel del comerciante conserva acciones esenciales en celular', async ({ p
   await page.getByRole('button', { name: 'Gestionar' }).first().click()
 
   await expect(page.getByRole('button', { name: 'Pedidos' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Menú' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Config.' })).toBeVisible()
-  await page.getByRole('button', { name: 'Acciones' }).click()
-  await expect(page.getByRole('button', { name: 'QR' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Configuración' })).toBeVisible()
-  await page.getByRole('button', { name: 'Configuración' }).click()
-  await expect(page.getByLabel('Sección de configuración')).toBeVisible()
-  await expect(page.getByText('Todo listo para trabajar, en un solo lugar.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Menú', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Más', exact: true })).toBeVisible()
+  const mobileNav = page.getByRole('navigation', { name: 'Navegación principal del comercio' })
+  await expect(mobileNav).toBeVisible()
+  await expect(mobileNav.getByRole('button', { name: /Mesas|Reportes/ })).toBeVisible()
+  await expect(mobileNav.getByRole('button', { name: 'Cliente' })).toHaveCount(0)
+  await mobileNav.getByRole('button', { name: 'Más' }).click()
+  const moreSheet = page.getByRole('dialog', { name: 'Más opciones' })
+  await expect(moreSheet).toBeVisible()
+  await expect(moreSheet.getByRole('button', { name: /QR del menú/ })).toBeVisible()
+  await moreSheet.getByRole('button', { name: /Configuración/ }).click()
+  await expect(page.locator('.merchant-settings-mobile-switch')).toBeVisible()
+  await page.getByRole('button', { name: /Cambiar sección/ }).click()
+  const settingsSheet = page.getByRole('dialog', { name: 'Cambiar sección' })
+  await expect(settingsSheet).toBeVisible()
+  await expect(settingsSheet.getByRole('button', { name: /Datos de mi local/ })).toBeVisible()
+  await expect(settingsSheet.getByRole('button', { name: /Cobros/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /lo esencial para recibir pedidos|configuración esencial está completa/i })).toBeVisible()
 })
 
 test('reportes permite combinar filtros y recalcula el período', async ({ page }) => {
@@ -82,4 +93,39 @@ test('Mesas abre en otra pestaña sin sacar al comercio de Pedidos', async ({ pa
   await expect(mesasPage).toHaveURL(/\/mesas$/)
   await expect(page.getByRole('heading', { name: 'Pedidos' })).toBeVisible()
   await mesasPage.close()
+})
+
+test('menu del comerciante no desborda el ancho en celular', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await loginAsSuperAdmin(page)
+  await page.getByRole('button', { name: 'Gestionar' }).first().click()
+  await page.getByRole('button', { name: 'Menú', exact: true }).click()
+  await expect(page.getByText('Menú y productos')).toBeVisible()
+
+  const pageWidths = await page.evaluate(() => ({
+    viewport: document.documentElement.clientWidth,
+    content: document.documentElement.scrollWidth,
+  }))
+  expect(pageWidths.content).toBeLessThanOrEqual(pageWidths.viewport)
+  await expect(page.locator('.merchant-menu-filters__row').first()).toBeVisible()
+  await expect(page.getByRole('button', { name: /Añadir producto/ }).first()).toBeVisible()
+})
+
+test('el editor de producto deja las opciones avanzadas plegadas al comenzar', async ({ page }) => {
+  await loginAsSuperAdmin(page)
+  await page.getByRole('button', { name: 'Gestionar' }).first().click()
+  await page.getByRole('button', { name: 'Menú', exact: true }).click()
+  await page.getByRole('button', { name: /Añadir producto/ }).first().click()
+
+  await expect(page.getByRole('heading', { name: 'Nuevo producto' })).toBeVisible()
+  await expect(page.getByText(/Empezá por lo esencial/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Agregar producto', exact: true })).toBeInViewport()
+  await expect(page.getByRole('button', { name: 'Cancelar', exact: true })).toBeInViewport()
+  const availability = page.locator('.merchant-product-availability')
+  await expect(availability).toBeVisible()
+  await expect(availability).not.toHaveAttribute('open', '')
+  await availability.locator('summary').click()
+  await expect(page.getByText('Disponible para pedidos online de clientes')).toBeVisible()
+  await expect(page.getByText('Disponible para delivery')).toBeVisible()
+  await page.getByRole('button', { name: 'Cancelar' }).click()
 })

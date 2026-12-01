@@ -134,8 +134,8 @@ export default function VistaSeguimiento({ pedido, comercio, estados, ui, utils,
       const n = new Notification(String(title || "Seguimiento del pedido"), {
         body: String(body || ""),
         tag: `tracking_${String(pedido?.id || "")}`,
-        icon: "/favicon.ico",
-        badge: "/favicon.ico",
+        icon: "/pedidosimple-icon.png",
+        badge: "/pedidosimple-icon.png",
         renotify: true,
         silent: false,
       });
@@ -445,8 +445,7 @@ export default function VistaSeguimiento({ pedido, comercio, estados, ui, utils,
             </div>
             <button onClick={() => copiarDatoTransferencia(pedido.pago.transferencia.alias, "Alias")}>Copiar</button>
           </div>}
-          {pedido.pago.transferencia.cbu && <div className="public-live-transfer__row"><div><span>CBU / CVU</span><strong>{pedido.pago.transferencia.cbu}</strong></div><button onClick={() => copiarDatoTransferencia(pedido.pago.transferencia.cbu, "CBU")}>Copiar</button></div>}
-          {pedido.pago.transferencia.cuit && <div className="public-live-transfer__row"><div><span>CUIT</span><strong>{pedido.pago.transferencia.cuit}</strong></div><button onClick={() => copiarDatoTransferencia(pedido.pago.transferencia.cuit, "CUIT")}>Copiar</button></div>}
+          {pedido.pago.transferencia.titular && <div className="public-live-transfer__row"><div><span>Titular</span><strong>{pedido.pago.transferencia.titular}</strong></div></div>}
           {pedido.pago.transferencia.titular && <div className="public-live-transfer__row"><div><span>Titular</span><strong>{pedido.pago.transferencia.titular}</strong></div></div>}
         </div>
         {pedido.pago.comprobanteWhatsapp && (pedido.pago?.comprobanteTransferenciaRecibido ?

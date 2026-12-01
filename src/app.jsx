@@ -1,8 +1,11 @@
-import { Suspense, lazy, useState, useEffect, useRef } from "react";
+import { Children, Suspense, lazy, useState, useEffect, useRef, useMemo } from "react";
 import { useLayoutEffect } from "react";
 import { trackAcquisition } from './lib/acquisition';
 import ColorfulIcon from './components/ColorfulIcon';
+import ContextHelp from './ui/ContextHelp';
+import { merchantSaveFeedback } from './lib/merchantSaveFeedback';
 import VistaSeguimiento from "./views/VistaSeguimiento";
+import { DEMO_COMMERCE, DEMO_MENU_SLUG } from "./demoMenu";
 import {
   canUseDb,
   authenticatePanelUser,
@@ -76,7 +79,7 @@ import {
   SectionHeader,
   StatusChip,
 } from "./ui/designSystem";
-import { BRAND_PALETTE, STATUS, SOCIAL, ALERTS, NEUTRAL, GRADIENTS, MENU_THEMES, MENU_FONTS, BANNER_STYLES, LOGO_SHAPES } from "./ui/colors";
+import { BRAND_PALETTE, STATUS, SOCIAL, ALERTS, NEUTRAL, GRADIENTS, MENU_THEMES, BANNER_STYLES, LOGO_SHAPES } from "./ui/colors";
 import { isMenuItemAvailableNow, getScheduleToday } from "./lib/itemAvailability";
 import { commerceLocation, commerceZone, zonedClock, commerceDateKey } from './lib/commerceTime';
 import { formatCommercePrice, commerceCurrency } from './lib/commerceCurrency';
@@ -124,6 +127,7 @@ function formatGlobalAnnouncementExpiry(value) {
   }).format(date);
 }
 
+const ProductEditor = lazy(() => import("./views/ProductEditor"));
 const LazyVistaPedidos = lazy(() => import("./views/VistaPedidos"));
 const LazyVistaCliente = lazy(() => import("./views/VistaCliente"));
 const LazyVistaMesas = lazy(() => import("./views/VistaMesas"));
@@ -215,20 +219,20 @@ function loadPersistedComercios() {
       }
       if (c?.slug === "pizzeria-napolitana" || Number(c?.id) === 2) {
         return {
-          ...INIT[1],
+          ...c,
           forzarCierre: false,
           contacto: {
-            ...INIT[1].contacto,
+            ...c.contacto,
             horarios: [{ dia: "Lunes a domingo", hora: "24 Horas" }],
           },
         };
       }
       if (c?.slug === "parrilla-del-sur" || Number(c?.id) === 1) {
         return {
-          ...INIT[0],
+          ...c,
           forzarCierre: false,
           contacto: {
-            ...INIT[0].contacto,
+            ...c.contacto,
             horarios: [{ dia: "Lunes a domingo", hora: "24 Horas" }],
           },
         };
@@ -456,8 +460,8 @@ function showBrowserNotification({ title, body, tag }) {
     const n = new Notification(String(title || "Nuevo pedido"), {
       body: String(body || ""),
       tag: String(tag || "pedido_alert"),
-      icon: "/favicon.ico",
-      badge: "/favicon.ico",
+      icon: "/pedidosimple-icon.png",
+      badge: "/pedidosimple-icon.png",
       renotify: true,
       silent: false,
     });
@@ -481,8 +485,6 @@ function showBrowserNotification({ title, body, tag }) {
 const EMPTY_TRANSFERENCIA_INFO = {
   titular: "",
   alias: "",
-  cbu: "",
-  cuit: "",
   whatsappComprobante: "",
   tipoAjuste: "ninguno",
   recargoPorcentaje: 0,
@@ -540,8 +542,6 @@ function sanitizeTransferenciaInfo(raw) {
   return {
     titular: String(base.titular || "").trim(),
     alias: String(base.alias || "").trim(),
-    cbu: String(base.cbu || "").trim(),
-    cuit: String(base.cuit || "").trim(),
     whatsappComprobante: String(base.whatsappComprobante || "").trim(),
     tipoAjuste,
     recargoPorcentaje,
@@ -1058,9 +1058,21 @@ function getDateInputAfterMonths(months) {
   return `${target.getFullYear()}-${pad(target.getMonth() + 1)}-${pad(target.getDate())}`;
 }
 
+function hasMesasSubscriptionPlan(comercio) {
+  if (!comercio) return false;
+  const planId = normalizeSubscriptionPlanId(comercio?.planId || comercio?.subscription?.planId);
+  return planId === "pedidos_mesas";
+}
+
 function isMesasFeatureEnabled(comercio) {
   if (!MESAS_FEATURE_ENABLED || !comercio) return false;
-  return comercio?.mesasHabilitadas !== false && comercio?.contacto?.mesasHabilitadas !== false;
+  return comercio?.mesasHabilitadas !== false
+    && comercio?.contacto?.mesasHabilitadas !== false;
+}
+
+function canAccessMesas(comercio, role) {
+  if (role === "superadmin") return Boolean(MESAS_FEATURE_ENABLED && comercio);
+  return hasMesasSubscriptionPlan(comercio) && isMesasFeatureEnabled(comercio);
 }
 
 const SUBSCRIPTION_PLAN_DETAILS = Object.freeze({
@@ -1258,7 +1270,6 @@ const INIT = [
       transferencia: {
         ...EMPTY_TRANSFERENCIA_INFO,
         alias: "fuego.hamburguesas.mp",
-        cbu: "0000003100012345678901",
         titular: "Fuego Brasas SRL",
         tipoAjuste: "descuento",
         descuentoPorcentaje: 10,
@@ -2339,7 +2350,7 @@ function isTransferenciaMetodo(metodo) {
 }
 function hasTransferenciaDatosValidos(raw) {
   const t = sanitizeTransferenciaInfo(raw);
-  return Boolean(t.alias || t.cbu);
+  return Boolean(t.alias);
 }
 function normalizePagoEstado(estado, metodo) {
   const key = normalizeText(estado).replace(/\s+/g, "_");
@@ -3328,14 +3339,14 @@ const UNIFIED_AUTH_COPY = {
   login: {
     kicker: "Acceso a PedidoSimple",
     headline: "Todo tu local, en un solo lugar.",
-    description: "Pedidos, menú, delivery y salón organizados para que puedas enfocarte en vender.",
-    benefits: ["Pedidos en tiempo real", "Menú siempre actualizado", "Operación desde cualquier dispositivo"],
+    description: "Pedidos, menú y delivery en un solo panel.",
+    benefits: [],
   },
   signup: {
     kicker: "Empezá hoy",
     headline: "Tu comercio online en minutos.",
     description: "Configurá el menú, recibí pedidos y organizá tu operación desde un panel simple.",
-    benefits: ["1 mes de prueba gratuita", "Sin tarjeta para comenzar", "Soporte directo por WhatsApp"],
+    benefits: ["Menú guiado desde el inicio", "Pedidos por WhatsApp o desde el panel", "Soporte directo por WhatsApp"],
   },
   delivery: {
     kicker: "Acceso delivery",
@@ -3364,18 +3375,18 @@ function UnifiedAuthShell({ kind = "login", title, subtitle, commerceName, child
           <h1>{copy.headline}</h1>
           <p>{copy.description}</p>
         </div>
-        <div className="merchant-login-benefits" aria-label="Funciones principales">
+        {copy.benefits.length > 0 && <div className="merchant-login-benefits" aria-label="Funciones principales">
           {copy.benefits.map((benefit) => (
             <span key={benefit}>
               <ColorfulIcon name="check" size={18} />
               <span>{benefit}</span>
             </span>
           ))}
-        </div>
+        </div>}
       </section>
 
       <section className="merchant-login-form" aria-labelledby={`${kind}-access-title`}>
-        <div className="merchant-login-mobile-brand" style={{ marginBottom: 12 }}>
+        <div className="merchant-login-mobile-brand">
           <img src="/pedidosimple-logo.svg" alt="PedidoSimple.online" style={{ height: 36, width: "auto", display: "block" }} />
         </div>
         <div className="merchant-login-heading">
@@ -3393,13 +3404,17 @@ function UnifiedAuthShell({ kind = "login", title, subtitle, commerceName, child
 
 function AuthField({ themeName = "admin", label, icon, prefix, children }) {
   const theme = AUTH_THEMES[themeName] || AUTH_THEMES.admin;
+  const childNodes = Children.toArray(children);
+  const fieldControls = childNodes.filter(child => child.type !== "small");
+  const fieldHelpers = childNodes.filter(child => child.type === "small");
   return <label style={{ display: "grid", gap: 8 }}>
     <span style={{ fontSize: 13, fontWeight: 800, color: theme.muted }}>{label}</span>
     <div style={{ position: "relative" }}>
-      <span style={{ position: "absolute", left: 13, top: "50%", transform: "translateY(-50%)", color: theme.accent, display: "inline-flex", alignItems: "center", justifyContent: "center", pointerEvents: "none" }}>{icon}</span>
+      <span className="auth-field-icon" style={{ position: "absolute", left: 13, top: "50%", transform: "translateY(-50%)", color: theme.accent, display: "inline-flex", alignItems: "center", justifyContent: "center", pointerEvents: "none" }}>{icon}</span>
       {prefix && <span style={{ position: "absolute", left: 42, top: "50%", transform: "translateY(-50%)", fontSize: 14, fontWeight: 800, color: theme.muted, pointerEvents: "none" }}>{prefix}</span>}
-      {children}
+      {fieldControls}
     </div>
+    {fieldHelpers}
   </label>;
 }
 
@@ -3420,10 +3435,10 @@ function authInputStyle(themeName, extra = {}) {
   };
 }
 
-function AuthPasswordField({ themeName, value, onChange, onKeyDown, show, onToggle }) {
+function AuthPasswordField({ themeName, value, onChange, onKeyDown, show, onToggle, required = false, autoComplete, inputId, describedBy }) {
   const theme = AUTH_THEMES[themeName] || AUTH_THEMES.admin;
   return <AuthField themeName={themeName} label="Contraseña" icon={<ColorfulIcon name="lock" size={20} />}>
-    <input type={show ? "text" : "password"} value={value} onChange={onChange} onKeyDown={onKeyDown} placeholder="Tu contraseña" style={authInputStyle(themeName, { password: true })} />
+    <input id={inputId} aria-describedby={describedBy} type={show ? "text" : "password"} value={value} onChange={onChange} onKeyDown={onKeyDown} placeholder="Tu contraseña" style={authInputStyle(themeName, { password: true })} required={required} aria-required={required || undefined} minLength={required ? 6 : undefined} autoComplete={autoComplete} />
     <button type="button" title={show ? "Ocultar contraseña" : "Ver contraseña"} aria-label={show ? "Ocultar contraseña" : "Ver contraseña"} onClick={onToggle} style={{ position: "absolute", right: 8, top: "50%", transform: "translateY(-50%)", width: 36, height: 36, minHeight: 36, border: "none", borderRadius: 10, background: "transparent", color: theme.muted, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>{show ? <VisibilityOffRoundedIcon sx={{ fontSize: 20 }} /> : <VisibilityRoundedIcon sx={{ fontSize: 20 }} />}</button>
   </AuthField>;
 }
@@ -3439,6 +3454,15 @@ function AuthButton({ themeName = "admin", loading, children, onClick }) {
 function AuthError({ themeName = "admin", children }) {
   const theme = AUTH_THEMES[themeName] || AUTH_THEMES.admin;
   return <div role="alert" style={{ fontSize: 13, color: themeName === "admin" ? "var(--color-text-danger)" : "#fecaca", background: themeName === "admin" ? "var(--color-background-danger)" : "rgba(239,68,68,0.16)", border: "1px solid rgba(239,68,68,0.24)", borderRadius: 12, padding: "10px 12px", lineHeight: 1.4 }}>{children}</div>;
+}
+
+function AuthRoleIcon({ name, size = 20 }) {
+  const paths = {
+    store: <><path d="M4 10.5 6 4h12l2 6.5" /><path d="M5 10v9h14v-9M9 19v-6h6v6M4 10a2 2 0 0 0 4 0 2 2 0 0 0 4 0 2 2 0 0 0 4 0 2 2 0 0 0 4 0" /></>,
+    waiter: <><circle cx="12" cy="6" r="2.5" /><path d="M7 20v-2.5a5 5 0 0 1 10 0V20M5 10h14M12 10v3" /></>,
+    delivery: <><circle cx="6.5" cy="17.5" r="2.5" /><circle cx="17.5" cy="17.5" r="2.5" /><path d="M9 17.5h5l2-5h-5l-2-3H5v5h2M16 12.5h2.5l2 3v2h-1" /></>,
+  };
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">{paths[name] || null}</svg>;
 }
 
 function AuthLinkButton({ themeName = "admin", children, onClick }) {
@@ -3507,7 +3531,7 @@ function TransferenciaPagosPanel({ comercio, onSave, editEnabled = true }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(() => sanitizeTransferenciaInfo(comercio?.contacto?.transferencia));
   const transferencia = sanitizeTransferenciaInfo(comercio?.contacto?.transferencia);
-  const hasTransferInfo = Boolean(transferencia.titular || transferencia.alias || transferencia.cbu || transferencia.cuit || transferencia.whatsappComprobante || transferencia.recargoPorcentaje > 0 || transferencia.descuentoPorcentaje > 0);
+  const hasTransferInfo = Boolean(transferencia.alias);
   const whatsappComprobanteUrl = getWhatsAppComprobanteUrl(
     transferencia.whatsappComprobante,
     `Hola! Te envio el comprobante de transferencia para ${comercio?.nombre || "el pedido"}.`,
@@ -3536,8 +3560,6 @@ function TransferenciaPagosPanel({ comercio, onSave, editEnabled = true }) {
       {hasTransferInfo && <div style={{ display: "grid", gap: 7 }}>
         {transferencia.titular && <div style={{ fontSize: 13 }}><span style={{ color: "var(--color-text-secondary)" }}>Titular: </span><span>{transferencia.titular}</span></div>}
         {transferencia.alias && <div style={{ fontSize: 13 }}><span style={{ color: "var(--color-text-secondary)" }}>Alias: </span><span>{transferencia.alias}</span></div>}
-        {transferencia.cbu && <div style={{ fontSize: 13 }}><span style={{ color: "var(--color-text-secondary)" }}>CBU/CVU: </span><span>{transferencia.cbu}</span></div>}
-        {transferencia.cuit && <div style={{ fontSize: 13 }}><span style={{ color: "var(--color-text-secondary)" }}>CUIT: </span><span>{transferencia.cuit}</span></div>}
         {transferencia.recargoPorcentaje > 0 && <div style={{ fontSize: 13 }}><span style={{ color: "var(--color-text-secondary)" }}>Recargo transferencia: </span><span>+{transferencia.recargoPorcentaje}%</span></div>}
         {transferencia.descuentoPorcentaje > 0 && <div style={{ fontSize: 13 }}><span style={{ color: "var(--color-text-secondary)" }}>Descuento transferencia: </span><span style={{ color: "#16A34A", fontWeight: 700 }}>-{transferencia.descuentoPorcentaje}%</span></div>}
         {whatsappComprobanteUrl && <div>
@@ -3561,18 +3583,6 @@ function TransferenciaPagosPanel({ comercio, onSave, editEnabled = true }) {
         value={draft.alias || ""}
         onChange={e => setDraft(d => ({ ...d, alias: e.target.value }))}
         placeholder="Alias"
-        style={{ width: "100%", boxSizing: "border-box" }}
-      />
-      <input
-        value={draft.cbu || ""}
-        onChange={e => setDraft(d => ({ ...d, cbu: e.target.value }))}
-        placeholder="CBU / CVU"
-        style={{ width: "100%", boxSizing: "border-box" }}
-      />
-      <input
-        value={draft.cuit || ""}
-        onChange={e => setDraft(d => ({ ...d, cuit: e.target.value }))}
-        placeholder="CUIT"
         style={{ width: "100%", boxSizing: "border-box" }}
       />
       <input
@@ -3721,10 +3731,11 @@ function EfectivoPagosPanel({ comercio, onSave, editEnabled = true }) {
 }
 
 //  CONTACTO PANEL (admin) 
-function ContactoPanel({ comercio, onSave, isMobile, editEnabled = false }) {
+function ContactoPanel({ comercio, onSave, isMobile, editEnabled = false, focusSection = null }) {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(null);
+  const draftBaseRef = useRef(null);
   const [bannerMsg, setBannerMsg] = useState("");
   const [bannerBusy, setBannerBusy] = useState(false);
   const [logoMsg, setLogoMsg] = useState("");
@@ -3743,6 +3754,7 @@ function ContactoPanel({ comercio, onSave, isMobile, editEnabled = false }) {
     base.horarios = normalizeHorarioRowsForEditor(base.horarios);
     base.logoUrl = getEffectiveLogo();
     base.logoForma = comercio?.logoForma || comercio?.contacto?.logoForma || "circular";
+    draftBaseRef.current = base;
     setDraft(base);
     setLogoMsg("");
     setLogoBusy(false);
@@ -3761,6 +3773,7 @@ function ContactoPanel({ comercio, onSave, isMobile, editEnabled = false }) {
     base.horarios = normalizeHorarioRowsForEditor(base.horarios);
     base.logoUrl = getEffectiveLogo();
     base.logoForma = comercio?.logoForma || comercio?.contacto?.logoForma || "circular";
+    draftBaseRef.current = base;
     setDraft(base);
     setLogoMsg("");
     setLogoBusy(false);
@@ -3770,6 +3783,11 @@ function ContactoPanel({ comercio, onSave, isMobile, editEnabled = false }) {
     setOpen(true);
     setEditing(true);
   }, [editEnabled, comercio?.id, comercio?.logoUrl]);
+  useEffect(() => {
+    if (focusSection !== 'horarios' || !editing || !open) return;
+    const frame = window.requestAnimationFrame(() => document.getElementById('merchant-opening-hours')?.scrollIntoView({ block: 'start' }));
+    return () => window.cancelAnimationFrame(frame);
+  }, [focusSection, editing, open]);
   function addH() { setDraft(d => ({ ...d, horarios: [...(d.horarios || []), { dia: "", closed: false, allDay: false, openTime: "08:00", closeTime: "21:00" }] })); setHorarioErr(""); }
   function removeH(i) { setDraft(d => ({ ...d, horarios: d.horarios.filter((_, j) => j !== i) })); setHorarioErr(""); }
   function updH(i, f, v) { setDraft(d => ({ ...d, horarios: d.horarios.map((h, j) => j === i ? { ...h, [f]: v } : h) })); setHorarioErr(""); }
@@ -4014,6 +4032,7 @@ function ContactoPanel({ comercio, onSave, isMobile, editEnabled = false }) {
           </div>}
         </div>
       </Field>
+      <div id="merchant-opening-hours" style={{ scrollMarginTop: 110 }}>
       <Field label="Horario de pedidos" hint={<button onClick={addH} style={{ fontSize: 12, padding: "2px 9px", borderRadius: R.sm, border: "0.5px solid var(--color-border-secondary)", background: "transparent", cursor: "pointer", color: "var(--color-text-secondary)" }}>+ Agregar</button>}>
         <div style={{ display: "grid", gap: 7 }}>
           {draft.horarios.map((h, i) => <div key={i} style={{ display: "flex", gap: 7, alignItems: "center", flexWrap: "wrap" }}>
@@ -4037,7 +4056,9 @@ function ContactoPanel({ comercio, onSave, isMobile, editEnabled = false }) {
         </div>
       </Field>
       {horarioErr && <div style={{ fontSize: 12, color: "var(--color-text-danger)" }}>{horarioErr}</div>}
-      <div style={{ display: "flex", gap: 8 }}><Btn primary full onClick={() => {
+      </div>
+      <div role="status" className="merchant-product-draft-note">{draft && draftBaseRef.current && (draft.logoUrl !== draftBaseRef.current.logoUrl || draft.banner !== draftBaseRef.current.banner || JSON.stringify({ ...draft, logoUrl: undefined, banner: undefined }) !== JSON.stringify({ ...draftBaseRef.current, logoUrl: undefined, banner: undefined })) ? 'Tenés cambios del formulario sin guardar. Tocá Guardar para aplicarlos.' : 'Podés revisar estos datos sin cambiarlos. Las modificaciones se aplican al tocar Guardar.'}</div>
+      <div style={{ display: "flex", gap: 8 }}><Btn primary full disabled={logoBusy || bannerBusy} onClick={() => {
         const checked = validateHorarioRows(draft.horarios);
         if (checked.errors.length > 0) {
           setHorarioErr(checked.errors[0]);
@@ -4592,7 +4613,7 @@ function VistaDelivery({ comercio, pedidos, repartidorNombre, onMarcarEntregado,
           const cardBorderColor = isUrgente ? "#E8390E" : p.estado === "en_camino" ? "#0ea5e9" : "#22c55e";
           return <div key={p.id} style={{ background: "var(--color-background-primary)", borderRadius: 16, padding: "18px", border: isUrgente ? "2px solid rgba(232,57,14,0.15)" : "1px solid var(--color-border-secondary)", borderLeft: `5px solid ${cardBorderColor}`, boxShadow: isUrgente ? "0 8px 24px rgba(232,57,14,0.12)" : "0 8px 24px rgba(0,0,0,0.06)", position: "relative", overflow: "hidden", marginBottom: "16px" }}>
             {isUrgente && <div style={{ background: "linear-gradient(90deg, #E8390E, #FF5B37)", color: "#fff", fontSize: 11, fontWeight: 800, padding: "5px 14px", margin: "-18px -18px 14px", letterSpacing: 1, textAlign: "center", textTransform: "uppercase", boxShadow: "0 2px 8px rgba(232,57,14,0.3)" }}>⚡ Pedido Urgente</div>}
-            
+
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 12 }}>
               <div>
                 <div style={{ fontSize: 17, fontWeight: 700, color: "var(--color-text-primary)", marginBottom: 4 }}>{p.cliente?.nombre || "Cliente"}</div>
@@ -4710,15 +4731,23 @@ function LoginScreen({ onLogin, users, comercios = [], comercio = null }) {
     const inputUser = selectedRole === "delivery"
       ? `d.${rawInputUser.replace(/^d\./, "")}`
       : rawInputUser;
-    if (!rawInputUser || !p) {
-      setErr("Usuario o contrasena incorrectos.");
-      return;
-    }
-    const requestedComercioSlug = comercioSlug || (requiresComercio ? normalizeComercioAccessInput(accessComercio) : "");
-    if (requiresComercio && !requestedComercioSlug) {
+    if (requiresComercio && !normalizeComercioAccessInput(accessComercio)) {
       setErr("Ingresá el nombre que aparece en el enlace de tu comercio.");
       return;
     }
+    if (!rawInputUser && !p) {
+      setErr("Completá tu usuario y contraseña.");
+      return;
+    }
+    if (!rawInputUser) {
+      setErr("Ingresá tu usuario.");
+      return;
+    }
+    if (!p) {
+      setErr("Ingresá tu contraseña.");
+      return;
+    }
+    const requestedComercioSlug = comercioSlug || (requiresComercio ? normalizeComercioAccessInput(accessComercio) : "");
     setLoading(true);
     setUnverifiedEmail("");
     try {
@@ -4743,7 +4772,7 @@ function LoginScreen({ onLogin, users, comercios = [], comercio = null }) {
         }
       }
       if (canUseDb() && !adminUsers.some(x => x.usuario === inputUser)) {
-        setErr(error?.message || "Usuario o contrasena incorrectos.");
+        setErr(error?.message || "Usuario o contraseña incorrectos.");
         return;
       }
       const requestedComercioId = requiresComercio
@@ -4756,7 +4785,7 @@ function LoginScreen({ onLogin, users, comercios = [], comercio = null }) {
           && Number(x.comercioId) === requestedComercioId
           && x.activo !== false);
       if (!user) {
-        setErr("Usuario o contrasena incorrectos.");
+        setErr("Usuario o contraseña incorrectos.");
         return;
       }
       const ok = await verifyUserPassword(user, p);
@@ -4764,7 +4793,7 @@ function LoginScreen({ onLogin, users, comercios = [], comercio = null }) {
         setErr("");
         onLogin(toSessionUser(user, p));
       } else {
-        setErr("Usuario o contrasena incorrectos.");
+        setErr("Usuario o contraseña incorrectos.");
       }
     } finally {
       setLoading(false);
@@ -4778,9 +4807,9 @@ function LoginScreen({ onLogin, users, comercios = [], comercio = null }) {
     footer={<div className="merchant-auth-footer-copy merchant-auth-footer-links"><a href="/recuperar-cuenta">¿Olvidaste tu contraseña?</a><span>¿No tenés cuenta? <a href="/crear-comercio">Creá tu comercio</a></span></div>}
   >
     {!comercioSlug && <div className="merchant-login-role-selector" role="group" aria-label="Tipo de acceso">
-      <button type="button" className={selectedRole === "comercio" ? "is-active" : ""} aria-pressed={selectedRole === "comercio"} onClick={() => selectRole("comercio")}><ColorfulIcon name="store" size={20} /> Comercio</button>
-      <button type="button" className={selectedRole === "mozo" ? "is-active" : ""} aria-pressed={selectedRole === "mozo"} onClick={() => selectRole("mozo")}><ColorfulIcon name="waiter" size={20} /> Mozo</button>
-      <button type="button" className={selectedRole === "delivery" ? "is-active" : ""} aria-pressed={selectedRole === "delivery"} onClick={() => selectRole("delivery")}><ColorfulIcon name="delivery" size={20} /> Delivery</button>
+      <button type="button" className={selectedRole === "comercio" ? "is-active" : ""} aria-pressed={selectedRole === "comercio"} onClick={() => selectRole("comercio")}><AuthRoleIcon name="store" /> Comercio</button>
+      <button type="button" className={selectedRole === "mozo" ? "is-active" : ""} aria-pressed={selectedRole === "mozo"} onClick={() => selectRole("mozo")}><AuthRoleIcon name="waiter" /> Mozo</button>
+      <button type="button" className={selectedRole === "delivery" ? "is-active" : ""} aria-pressed={selectedRole === "delivery"} onClick={() => selectRole("delivery")}><AuthRoleIcon name="delivery" /> Delivery</button>
     </div>}
     {requiresComercio && <div className="merchant-login-commerce-field">
       <AuthField themeName="admin" label="Comercio" icon={<ColorfulIcon name="store" size={20} />}>
@@ -4789,9 +4818,9 @@ function LoginScreen({ onLogin, users, comercios = [], comercio = null }) {
       <small className="merchant-login-commerce-help">Es el nombre que aparece en tu enlace: pedidosimple.online/<strong>roma-empanadas</strong></small>
     </div>}
     <AuthField themeName="admin" label="Usuario" icon={<ColorfulIcon name="user" size={20} />}>
-      <input value={u} onChange={e => setU(e.target.value)} onKeyDown={e => e.key === "Enter" && go()} placeholder={selectedRole === "delivery" ? "Ej: repartidor" : selectedRole === "mozo" ? "Ej: juan" : "Ej: parrilla"} style={authInputStyle("admin")} autoComplete="username" autoFocus={!requiresComercio} />
+      <input value={u} onChange={e => { setU(e.target.value); setErr(""); }} onKeyDown={e => e.key === "Enter" && go()} placeholder={selectedRole === "delivery" ? "Ej: repartidor" : selectedRole === "mozo" ? "Ej: juan" : "Ej: parrilla"} style={authInputStyle("admin")} autoComplete="username" autoFocus={!requiresComercio} />
     </AuthField>
-    <AuthPasswordField themeName="admin" value={p} onChange={e => setP(e.target.value)} onKeyDown={e => e.key === "Enter" && go()} show={show} onToggle={() => setShow(s => !s)} />
+    <AuthPasswordField themeName="admin" value={p} onChange={e => { setP(e.target.value); setErr(""); }} onKeyDown={e => e.key === "Enter" && go()} show={show} onToggle={() => setShow(s => !s)} />
     {err && <AuthError themeName="admin">{err}</AuthError>}
     {unverifiedEmail && <button type="button" className="merchant-auth-secondary-action" disabled={resendingVerification} onClick={async () => {
       setResendingVerification(true);
@@ -4881,7 +4910,7 @@ function PublicSignupScreen({ subscriptionPlans = SUBSCRIPTION_PLAN_DETAILS }) {
   return <UnifiedAuthShell
     kind="signup"
     title="Empezá a vender hoy"
-    subtitle="Creá tu comercio en minutos. Tenés 1 mes gratis y no pedimos tarjeta."
+    subtitle="Elegí el plan y completá tus datos. No necesitás tarjeta para empezar."
     footer={<a className="merchant-auth-inline-link" href="/login">Ya tengo cuenta</a>}
   >
     <div className="merchant-signup-plan-field">
@@ -4889,35 +4918,54 @@ function PublicSignupScreen({ subscriptionPlans = SUBSCRIPTION_PLAN_DETAILS }) {
       <div className="merchant-signup-plan-options" role="radiogroup" aria-label="Plan elegido">
         {Object.values(subscriptionPlans).map(plan => {
           const selected = planId === plan.id;
-          return <button key={plan.id} type="button" role="radio" aria-checked={selected} className={`merchant-signup-plan-option${selected ? " is-active" : ""}`} onClick={() => setPlanId(plan.id)}>
+          return <button key={plan.id} type="button" role="radio" aria-checked={selected} className={`merchant-signup-plan-option${selected ? " is-active" : ""}`} onClick={() => { setPlanId(plan.id); setError(""); }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, width: "100%" }}>
               <ColorfulIcon name={plan.id === "pedidos_mesas" ? "tables" : "qr"} size={22} />
               <strong>{plan.name}</strong>
             </div>
-            <span>$ {plan.amount.toLocaleString("es-AR")} por mes · 1 mes gratis</span>
+            <span className="merchant-signup-plan-price">1 mes gratis · luego ${plan.amount.toLocaleString("es-AR")}/mes</span>
+            <small className="merchant-signup-plan-description">{plan.description}</small>
           </button>;
         })}
       </div>
     </div>
-    <AuthField themeName="admin" label="Nombre del comercio" icon={<ColorfulIcon name="store" size={20} />}>
-      <input value={nombre} onChange={e => setNombre(e.target.value)} placeholder="Ej: La Parrilla del Sur" style={authInputStyle("admin")} autoFocus />
-    </AuthField>
-    <AuthField themeName="admin" label="Correo electrónico" icon={<ColorfulIcon name="mail" size={20} />}>
-      <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="nombre@comercio.com" style={authInputStyle("admin")} autoComplete="email" />
-    </AuthField>
-    <AuthField themeName="admin" label="WhatsApp de contacto" icon={<ColorfulIcon name="phone" size={20} />}>
-      <input type="tel" value={telefono} onChange={e => setTelefono(e.target.value)} placeholder="Ej: +54 9 11 1234-5678" style={authInputStyle("admin")} autoComplete="tel" inputMode="tel" required aria-required="true" />
-    </AuthField>
-    <AuthField themeName="admin" label="Usuario administrador" icon={<ColorfulIcon name="user" size={20} />}>
-      <input value={usuario} onChange={e => setUsuario(e.target.value.toLowerCase().replace(/\s+/g, ""))} placeholder="Ej: parrilla_sur" style={authInputStyle("admin")} />
-    </AuthField>
-    <AuthPasswordField themeName="admin" value={password} onChange={e => setPassword(e.target.value)} show={show} onToggle={() => setShow(v => !v)} />
-    <AuthField themeName="admin" label="Repetir contraseña" icon={<ColorfulIcon name="lock" size={20} />}>
-      <input type={show ? "text" : "password"} value={confirm} onChange={e => setConfirm(e.target.value)} onKeyDown={e => e.key === "Enter" && submit()} placeholder="Repetí tu contraseña" style={authInputStyle("admin", { password: true })} />
-    </AuthField>
+    <section className="merchant-signup-section" aria-labelledby="signup-business-title">
+      <div className="merchant-signup-section-heading">
+        <h3 id="signup-business-title">Datos del comercio</h3>
+        <p>Nombre y formas de contacto del local.</p>
+      </div>
+      <AuthField themeName="admin" label="Nombre del comercio" icon={<ColorfulIcon name="store" size={20} />}>
+        <input value={nombre} onChange={e => { setNombre(e.target.value); setError(""); }} placeholder="Ej: La Parrilla del Sur" style={authInputStyle("admin")} autoComplete="organization" autoFocus required aria-required="true" />
+      </AuthField>
+      <AuthField themeName="admin" label="Correo electrónico" icon={<ColorfulIcon name="mail" size={20} />}>
+        <input type="email" value={email} onChange={e => { setEmail(e.target.value); setError(""); }} placeholder="nombre@comercio.com" style={authInputStyle("admin")} autoComplete="email" required aria-required="true" />
+      </AuthField>
+      <AuthField themeName="admin" label="WhatsApp de contacto" icon={<ColorfulIcon name="phone" size={20} />}>
+        <input type="tel" value={telefono} onChange={e => { setTelefono(e.target.value); setError(""); }} placeholder="Ej: +54 9 11 1234-5678" style={authInputStyle("admin")} autoComplete="tel" inputMode="tel" required aria-required="true" />
+        <small className="merchant-signup-field-help">Se mostrará como contacto en tu menú público y podremos escribirte para ayudarte con tu comercio.</small>
+      </AuthField>
+    </section>
+    <section className="merchant-signup-section" aria-labelledby="signup-access-details-title">
+      <div className="merchant-signup-section-heading">
+        <h3 id="signup-access-details-title">Acceso al panel</h3>
+        <p>Estos datos te servirán para iniciar sesión.</p>
+      </div>
+      <AuthField themeName="admin" label="Usuario administrador" icon={<ColorfulIcon name="user" size={20} />}>
+        <input value={usuario} onChange={e => { setUsuario(e.target.value.toLowerCase().replace(/\s+/g, "")); setError(""); }} placeholder="Ej: parrilla_sur" style={authInputStyle("admin")} autoComplete="username" required aria-required="true" />
+        <small className="merchant-signup-field-help">De 3 a 40 caracteres, sin espacios: letras, números, punto, guion o guion bajo.</small>
+      </AuthField>
+      <div className="merchant-signup-password-field">
+        <AuthPasswordField themeName="admin" value={password} onChange={e => { setPassword(e.target.value); setError(""); }} show={show} onToggle={() => setShow(v => !v)} required autoComplete="new-password" inputId="signup-password" describedBy="signup-password-help" />
+        <small id="signup-password-help" className={`merchant-signup-field-help${password.length >= 6 ? " is-valid" : ""}`}>{password.length >= 6 ? "Contraseña lista: tiene al menos 6 caracteres." : "Usá al menos 6 caracteres."}</small>
+      </div>
+      <AuthField themeName="admin" label="Repetir contraseña" icon={<ColorfulIcon name="lock" size={20} />}>
+        <input id="signup-confirm-password" aria-describedby={confirm.length > 0 ? "signup-confirm-password-help" : undefined} aria-invalid={confirm.length > 0 && password !== confirm} minLength={6} type={show ? "text" : "password"} value={confirm} onChange={e => { setConfirm(e.target.value); setError(""); }} onKeyDown={e => e.key === "Enter" && submit()} placeholder="Repetí tu contraseña" style={authInputStyle("admin", { password: true })} autoComplete="new-password" required aria-required="true" />
+        {confirm.length > 0 && <small id="signup-confirm-password-help" className={`merchant-signup-field-help${password === confirm ? " is-valid" : " is-invalid"}`}>{password === confirm ? "Las contraseñas coinciden." : "Todavía no coinciden."}</small>}
+      </AuthField>
+    </section>
     {error && <AuthError themeName="admin">{error}</AuthError>}
     <AuthButton themeName="admin" onClick={submit} loading={loading}>{loading ? "Creando comercio..." : "Crear mi comercio"}</AuthButton>
-    <div style={{ textAlign: "center", color: AUTH_THEMES.admin.muted, fontSize: 12, lineHeight: 1.45 }}>Al continuar, tu comercio queda activo durante el primer mes de prueba con {getSubscriptionPlanDetails(planId, subscriptionPlans).name}. El correo se registra una sola vez por comercio.</div>
+    <div className="merchant-signup-next-step">Después del mes gratis, el servicio continúa al precio mensual indicado para el plan elegido. Para ingresar, verificá el correo que te enviaremos.</div>
   </UnifiedAuthShell>;
 }
 
@@ -5627,6 +5675,211 @@ function VistaCliente({ comercio, onBack, onNuevoPedido, hideBack = false, backL
 }
 
 //  APP 
+function fileToDataUrl(file, onProgress) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onprogress = (event) => {
+      if (!event?.lengthComputable || typeof onProgress !== "function") return;
+      const ratio = event.total > 0 ? event.loaded / event.total : 0;
+      const percent = Math.max(0, Math.min(100, Math.round(ratio * 100)));
+      onProgress(percent);
+    };
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(new Error("No se pudo leer el archivo"));
+    reader.readAsDataURL(file);
+  });
+}
+function getDataUrlApproxBytes(dataUrl) {
+  const raw = String(dataUrl || "");
+  const commaIdx = raw.indexOf(",");
+  if (commaIdx < 0) return raw.length;
+  const base64 = raw.slice(commaIdx + 1);
+  const padding = base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0;
+  return Math.max(0, Math.floor((base64.length * 3) / 4) - padding);
+}
+async function optimizeMenuItemImage(file, onProgress) {
+  if (typeof onProgress === "function") onProgress(8);
+  const base = await fileToDataUrl(file, (filePercent) => {
+    if (typeof onProgress !== "function") return;
+    const mapped = 8 + Math.round((Math.max(0, Math.min(100, filePercent)) * 54) / 100);
+    onProgress(mapped);
+  });
+  if (typeof window === "undefined") return base;
+  if (typeof onProgress === "function") onProgress(70);
+  const img = await new Promise((resolve, reject) => {
+    const i = new Image();
+    i.onload = () => resolve(i);
+    i.onerror = () => reject(new Error("No se pudo cargar la imagen"));
+    i.src = base;
+  });
+  if (typeof onProgress === "function") onProgress(84);
+  const maxWidth = 900;
+  const maxHeight = 900;
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return base;
+
+  const maxBytes = 420 * 1024;
+  let scale = Math.min(1, maxWidth / img.naturalWidth, maxHeight / img.naturalHeight);
+  let quality = 0.86;
+  let output = "";
+
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const width = Math.max(1, Math.round(img.naturalWidth * scale));
+    const height = Math.max(1, Math.round(img.naturalHeight * scale));
+    canvas.width = width;
+    canvas.height = height;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, width, height);
+    ctx.drawImage(img, 0, 0, width, height);
+    output = canvas.toDataURL("image/jpeg", quality);
+    const approxBytes = getDataUrlApproxBytes(output);
+    if (approxBytes <= maxBytes) break;
+    if (quality > 0.58) {
+      quality = Math.max(0.58, quality - 0.08);
+    } else {
+      scale *= 0.84;
+    }
+  }
+  if (typeof onProgress === "function") onProgress(95);
+  return output || base;
+}
+
+function buildMerchantCommerceStats(comercio, pedidos, users, cid) {
+  const comercioStats = comercio ? {
+    pedidosActivos: pedidos.filter(p => Number(p.comercioId) === Number(cid) && !isPedidoFinalizado(p)).length,
+    productos: (comercio.menu || []).length,
+    productosActivos: (comercio.menu || []).filter(i => i.on).length,
+    productosVisibles: (comercio.menu || []).filter(i => i.on && isMenuItemAvailableInApp(i, comercio)).length,
+    productosSinImagen: (comercio.menu || []).filter(i => !String(i.imagen || "").trim()).length,
+    enviosActivos: (comercio.envios || []).filter(i => i.on).length,
+    pagosActivos: (comercio.pagos || []).filter(i => i.on).length,
+    cupones: normalizeCupones(comercio?.contacto?.cupones || []).length,
+    usuariosEquipo: users.filter(u => Number(u.comercioId) === Number(cid) && ["delivery", "mozo"].includes(normalizePanelRole(u?.role))).length,
+  } : {
+    pedidosActivos: 0,
+    productos: 0,
+    productosActivos: 0,
+    productosVisibles: 0,
+    productosSinImagen: 0,
+    enviosActivos: 0,
+    pagosActivos: 0,
+    cupones: 0,
+    usuariosEquipo: 0,
+  };
+
+  return comercioStats;
+}
+function buildMerchantOrderSummary(pedidos, comercio, cid) {
+  const pedidosComercio = pedidos.filter(p => Number(p.comercioId) === Number(cid));
+  const pedidosActivos = pedidosComercio.filter(p => !isPedidoFinalizado(p));
+  const pedidosPendientes = pedidosActivos.filter(p => normalizePedidoEstado(p?.estado) === "pendiente");
+  const pedidosEnDelivery = pedidosActivos.filter(p => normalizePedidoEstado(p?.estado) === "en_camino");
+  const todayKey = commerceDateKey(new Date(), comercio);
+  const pedidosHoy = pedidosComercio.filter(p => commerceDateKey(p?.createdAt || p?.hora, comercio) === todayKey);
+  const totalHoy = pedidosHoy.filter(p => !isPedidoRechazado(p)).reduce((total, p) => total + (Number(p?.total) || 0), 0);
+  const pedidoMasAntiguo = pedidosActivos.reduce((oldest, p) => {
+    const time = new Date(p?.createdAt || p?.hora || 0).getTime();
+    if (!Number.isFinite(time)) return oldest;
+    if (!oldest || time < oldest.time) return { time };
+    return oldest;
+  }, null);
+
+  return { pedidosComercio, pedidosActivos, pedidosPendientes, pedidosEnDelivery, pedidosHoy, totalHoy, pedidoMasAntiguo };
+}
+function buildMerchantReports(pedidosComercio, comercio, reportFilters) {
+  const getReportShippingKey = (pedido) => {
+    const tipo = normalizeText(pedido?.envio?.tipo || pedido?.envio?.metodo || "");
+    if (tipo.includes("retiro") || tipo.includes("local")) return "pickup";
+    if (tipo.includes("mesa") || tipo.includes("salon")) return "tables";
+    if (tipo.includes("delivery") || tipo.includes("envio")) return "delivery";
+    return "other";
+  };
+  const getReportPaymentKey = (pedido) => normalizeText(pedido?.pago?.metodo || pedido?.pago?.tipo || "sin especificar") || "sin especificar";
+  const reportPaymentOptions = [...new Map(pedidosComercio.map((pedido) => {
+    const key = getReportPaymentKey(pedido);
+    const label = String(pedido?.pago?.metodo || pedido?.pago?.tipo || "Sin especificar").trim() || "Sin especificar";
+    return [key, label];
+  })).entries()].sort((a, b) => a[1].localeCompare(b[1], "es"));
+  const reportToday = new Date();
+  const reportPeriodDays = Number(reportFilters.period || 0);
+  let reportFromKey = "";
+  let reportToKey = "";
+  if (reportFilters.period === "custom") {
+    reportFromKey = String(reportFilters.from || "");
+    reportToKey = String(reportFilters.to || "");
+    if (reportFromKey && reportToKey && reportFromKey > reportToKey) {
+      [reportFromKey, reportToKey] = [reportToKey, reportFromKey];
+    }
+  } else if (reportPeriodDays > 0) {
+    const reportStart = new Date(reportToday.getFullYear(), reportToday.getMonth(), reportToday.getDate());
+    reportStart.setDate(reportStart.getDate() - (reportPeriodDays - 1));
+    reportFromKey = toLocalDateKey(reportStart);
+    reportToKey = toLocalDateKey(reportToday);
+  }
+  const pedidosReporte = pedidosComercio.filter((pedido) => {
+    const dateKey = toLocalDateKey(pedido?.createdAt || pedido?.hora);
+    if (reportFromKey && (!dateKey || dateKey < reportFromKey)) return false;
+    if (reportToKey && (!dateKey || dateKey > reportToKey)) return false;
+    if (reportFilters.status === "valid" && isPedidoRechazado(pedido)) return false;
+    if (reportFilters.status !== "all" && reportFilters.status !== "valid" && normalizePedidoEstado(pedido?.estado) !== reportFilters.status) return false;
+    if (reportFilters.shipping !== "all" && getReportShippingKey(pedido) !== reportFilters.shipping) return false;
+    if (reportFilters.payment !== "all" && getReportPaymentKey(pedido) !== reportFilters.payment) return false;
+    return true;
+  });
+  const pedidosVentaReporte = pedidosReporte.filter((pedido) => !isPedidoRechazado(pedido));
+  const reportPeriodLabel = reportFilters.period === "custom"
+    ? (reportFromKey || reportToKey ? `${reportFromKey || "inicio"} a ${reportToKey || "hoy"}` : "Período personalizado")
+    : reportFilters.period === "all"
+      ? "Todo el historial"
+      : reportPeriodDays === 1 ? "Hoy" : `Últimos ${reportPeriodDays} días`;
+  const reporteProductos = (() => {
+    const registros = new Map();
+    const getProductKey = (item) => {
+      const itemId = Number(item?.itemId || item?.id || 0);
+      return itemId > 0 ? `id:${itemId}` : `nombre:${normalizeText(item?.nombre || "")}`;
+    };
+    const menu = Array.isArray(comercio?.menu) ? comercio.menu : [];
+    menu.forEach((item) => {
+      const key = getProductKey(item);
+      if (!key || key === "nombre:") return;
+      registros.set(key, { key, nombre: String(item?.nombre || "Producto sin nombre"), unidades: 0, ventas: 0, pedidos: 0, enMenu: true });
+    });
+    pedidosVentaReporte.forEach((pedido) => {
+      const vistosEnPedido = new Set();
+      (Array.isArray(pedido?.items) ? pedido.items : []).forEach((item) => {
+        const key = getProductKey(item);
+        if (!key || key === "nombre:") return;
+        const actual = registros.get(key) || { key, nombre: String(item?.nombre || "Producto sin nombre"), unidades: 0, ventas: 0, pedidos: 0, enMenu: false };
+        const cantidad = Math.max(0, Number(item?.qty || item?.cantidad || 0));
+        actual.unidades += cantidad;
+        actual.ventas += Math.max(0, Number(item?.precio || 0)) * cantidad;
+        if (!vistosEnPedido.has(key)) actual.pedidos += 1;
+        vistosEnPedido.add(key);
+        registros.set(key, actual);
+      });
+    });
+    const todos = [...registros.values()];
+    const vendidos = todos.filter((producto) => producto.unidades > 0);
+    const ventasTotales = pedidosVentaReporte.reduce((total, pedido) => total + Math.max(0, Number(pedido?.total || 0)), 0);
+    const unidadesTotales = vendidos.reduce((total, producto) => total + producto.unidades, 0);
+    return {
+      totalPedidos: pedidosVentaReporte.length,
+      totalFiltrados: pedidosReporte.length,
+      ventasTotales,
+      ticketPromedio: pedidosVentaReporte.length > 0 ? ventasTotales / pedidosVentaReporte.length : 0,
+      unidadesTotales,
+      top: [...vendidos].sort((a, b) => b.unidades - a.unidades || b.ventas - a.ventas).slice(0, 5),
+      bajoMovimiento: [...vendidos].sort((a, b) => a.unidades - b.unidades || a.ventas - b.ventas).slice(0, 5),
+      sinMovimiento: todos.filter((producto) => producto.enMenu && producto.unidades === 0).slice(0, 8),
+    };
+  })();
+
+  return { reportPaymentOptions, reportPeriodLabel, reporteProductos };
+}
+
+
+
 export default function App() {
   const [data, setData] = useState(() => loadPersistedComercios().map(normalizeComercioModel));
   const [pedidos, setPedidos] = useState(() => loadPersistedPedidos().map(normalizePedidoModel));
@@ -5666,10 +5919,10 @@ export default function App() {
   const [globalAnnouncementsBusy, setGlobalAnnouncementsBusy] = useState(false);
   const [globalAnnouncementClock, setGlobalAnnouncementClock] = useState(() => Date.now());
   const [dismissedPanelNotices, setDismissedPanelNotices] = useState(() => new Set());
-  const [itemImageMsg, setItemImageMsg] = useState("");
-  const [itemImageMsgTone, setItemImageMsgTone] = useState("info");
-  const [itemImageBusy, setItemImageBusy] = useState(false);
-  const [itemImageProgress, setItemImageProgress] = useState(0);
+
+
+
+
   const [ticketLogoBusy, setTicketLogoBusy] = useState(false);
   const [editId, setEditId] = useState(null);
   const [expandedItem, setExpandedItem] = useState(null);
@@ -5678,9 +5931,9 @@ export default function App() {
   const [editingCategory, setEditingCategory] = useState(null);
   const [menuSearch, setMenuSearch] = useState("");
   const [bulkPriceForm, setBulkPriceForm] = useState({ percent: "10", scope: "all", round: "100" });
-  const [productAdvancedOpen, setProductAdvancedOpen] = useState(false);
-  const [productEditorStep, setProductEditorStep] = useState("basico");
-  const [productFormInitialSignature, setProductFormInitialSignature] = useState("");
+
+
+
   const [lastMenuSavedAt, setLastMenuSavedAt] = useState(null);
   const [menuSaveClock, setMenuSaveClock] = useState(Date.now());
   const [lastDeletedMenuItem, setLastDeletedMenuItem] = useState(null);
@@ -5688,7 +5941,7 @@ export default function App() {
   const [menuItemFilter, setMenuItemFilter] = useState("all");
   const [menuCompactMode, setMenuCompactMode] = useState(false);
   const [reportFilters, setReportFilters] = useState({ period: "30", from: "", to: "", status: "valid", shipping: "all", payment: "all" });
-  const [mobileAdminMenuOpen, setMobileAdminMenuOpen] = useState(false);
+  const [mobileSettingsNavOpen, setMobileSettingsNavOpen] = useState(false);
   const [panelMoreOpen, setPanelMoreOpen] = useState(false);
   const [selectedMenuItems, setSelectedMenuItems] = useState(() => new Set());
   const [bulkMenuAction, setBulkMenuAction] = useState({ cat: "", sector: "cocina" });
@@ -5754,6 +6007,7 @@ export default function App() {
   const isAccountEmailRoute = isPasswordRecoveryRoute || isPasswordResetRoute || isEmailVerificationRoute;
   const isAuthOnlyRoute = !session && (isLoginRoute || isSignupRoute || isAccountEmailRoute || ((isDeliveryRoute || isMozoRoute) && !staffSlug));
   const isPublicLandingRoute = !session && isLandingRoute;
+  const isDemoMenuRoute = publicMenuSlug === DEMO_MENU_SLUG;
   const isPublicSignupRoute = !session && isSignupRoute;
   const publicComercioSlug = publicMenuSlug;
   const isPublicComercioRoute = !session && Boolean(publicMenuSlug);
@@ -5783,6 +6037,9 @@ export default function App() {
   const pushSyncingRef = useRef(false);
   const webPushKeyWarnedRef = useRef(false);
   const panelMoreRef = useRef(null);
+  const mobileMoreRef = useRef(null);
+  const mobileMoreTriggerRef = useRef(null);
+  const mobileSettingsNavTriggerRef = useRef(null);
   const isHttpBackendConfigured = Boolean(String(import.meta.env.VITE_API_BASE_URL || "").trim());
   function notify(message, tone = "info") {
     const text = String(message || "").trim();
@@ -5869,118 +6126,6 @@ export default function App() {
       setConfirmAction(null);
     }
   }
-  function fileToDataUrl(file, onProgress) {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onprogress = (event) => {
-        if (!event?.lengthComputable || typeof onProgress !== "function") return;
-        const ratio = event.total > 0 ? event.loaded / event.total : 0;
-        const percent = Math.max(0, Math.min(100, Math.round(ratio * 100)));
-        onProgress(percent);
-      };
-      reader.onload = () => resolve(String(reader.result || ""));
-      reader.onerror = () => reject(new Error("No se pudo leer el archivo"));
-      reader.readAsDataURL(file);
-    });
-  }
-  function getDataUrlApproxBytes(dataUrl) {
-    const raw = String(dataUrl || "");
-    const commaIdx = raw.indexOf(",");
-    if (commaIdx < 0) return raw.length;
-    const base64 = raw.slice(commaIdx + 1);
-    const padding = base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0;
-    return Math.max(0, Math.floor((base64.length * 3) / 4) - padding);
-  }
-  async function optimizeMenuItemImage(file, onProgress) {
-    if (typeof onProgress === "function") onProgress(8);
-    const base = await fileToDataUrl(file, (filePercent) => {
-      if (typeof onProgress !== "function") return;
-      const mapped = 8 + Math.round((Math.max(0, Math.min(100, filePercent)) * 54) / 100);
-      onProgress(mapped);
-    });
-    if (typeof window === "undefined") return base;
-    if (typeof onProgress === "function") onProgress(70);
-    const img = await new Promise((resolve, reject) => {
-      const i = new Image();
-      i.onload = () => resolve(i);
-      i.onerror = () => reject(new Error("No se pudo cargar la imagen"));
-      i.src = base;
-    });
-    if (typeof onProgress === "function") onProgress(84);
-    const maxWidth = 900;
-    const maxHeight = 900;
-    const canvas = document.createElement("canvas");
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return base;
-
-    const maxBytes = 420 * 1024;
-    let scale = Math.min(1, maxWidth / img.naturalWidth, maxHeight / img.naturalHeight);
-    let quality = 0.86;
-    let output = "";
-
-    for (let attempt = 0; attempt < 8; attempt += 1) {
-      const width = Math.max(1, Math.round(img.naturalWidth * scale));
-      const height = Math.max(1, Math.round(img.naturalHeight * scale));
-      canvas.width = width;
-      canvas.height = height;
-      ctx.fillStyle = "#ffffff";
-      ctx.fillRect(0, 0, width, height);
-      ctx.drawImage(img, 0, 0, width, height);
-      output = canvas.toDataURL("image/jpeg", quality);
-      const approxBytes = getDataUrlApproxBytes(output);
-      if (approxBytes <= maxBytes) break;
-      if (quality > 0.58) {
-        quality = Math.max(0.58, quality - 0.08);
-      } else {
-        scale *= 0.84;
-      }
-    }
-    if (typeof onProgress === "function") onProgress(95);
-    return output || base;
-  }
-  async function processMenuItemImageFile(file) {
-    if (!file) return;
-    if (!String(file.type || "").startsWith("image/")) {
-      setItemImageMsg("El archivo debe ser una imagen.");
-      setItemImageMsgTone("error");
-      setItemImageProgress(0);
-      return;
-    }
-    if (file.size > 8 * 1024 * 1024) {
-      setItemImageMsg("La imagen es muy pesada (max. 8MB).");
-      setItemImageMsgTone("error");
-      setItemImageProgress(0);
-      return;
-    }
-    setItemImageBusy(true);
-    setItemImageProgress(4);
-    setItemImageMsg("Cargando imagen...");
-    setItemImageMsgTone("info");
-    try {
-      const data = await optimizeMenuItemImage(file, (progress) => setItemImageProgress(Math.max(4, Math.min(99, Number(progress) || 0))));
-      setForm((f) => ({ ...f, imagen: data }));
-      setItemImageProgress(100);
-      setItemImageMsg("Imagen cargada correctamente.");
-      setItemImageMsgTone("success");
-    } catch (error) {
-      setItemImageProgress(0);
-      setItemImageMsg(String(error?.message || "No se pudo cargar la imagen."));
-      setItemImageMsgTone("error");
-    } finally {
-      setItemImageBusy(false);
-    }
-  }
-  async function onMenuItemImageFileChange(e) {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    return processMenuItemImageFile(file);
-  }
-  function clearMenuItemImage() {
-    setForm((f) => ({ ...f, imagen: "" }));
-    setItemImageMsg("Imagen eliminada.");
-    setItemImageMsgTone("info");
-    setItemImageProgress(0);
-  }
   function withToasts(node) {
     return <>{node}<ConnectionSyncBanner online={isOnline} pendingCount={offlineQueue.length} state={offlineSyncState} onRetry={() => flushOfflineQueue(true)} /><ToastStack toasts={toasts} onClose={closeToast} /></>;
   }
@@ -6047,12 +6192,12 @@ export default function App() {
   useEffect(() => {
     if (!panelMoreOpen) return undefined;
     const closeOnOutsideClick = (event) => {
-      if (!panelMoreRef.current?.contains(event.target)) setPanelMoreOpen(false);
+      if (!panelMoreRef.current?.contains(event.target) && !mobileMoreRef.current?.contains(event.target)) setPanelMoreOpen(false);
     };
     const closeOnEscape = (event) => {
       if (event.key !== "Escape") return;
       setPanelMoreOpen(false);
-      panelMoreRef.current?.querySelector('[aria-haspopup="menu"]')?.focus();
+      (mobileMoreTriggerRef.current || panelMoreRef.current?.querySelector('[aria-haspopup="menu"]'))?.focus();
     };
     document.addEventListener("pointerdown", closeOnOutsideClick);
     document.addEventListener("keydown", closeOnEscape);
@@ -6061,6 +6206,17 @@ export default function App() {
       document.removeEventListener("keydown", closeOnEscape);
     };
   }, [panelMoreOpen]);
+
+  useEffect(() => {
+    if (!mobileSettingsNavOpen) return undefined;
+    const closeOnEscape = (event) => {
+      if (event.key !== "Escape") return;
+      setMobileSettingsNavOpen(false);
+      mobileSettingsNavTriggerRef.current?.focus();
+    };
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, [mobileSettingsNavOpen]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setGlobalAnnouncementClock(Date.now()), 30 * 1000);
@@ -6124,27 +6280,11 @@ export default function App() {
     window.localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
   }, [users, usersReady]);
 
-  useEffect(() => {
-    if (modal === "addItem" || modal === "editItem") return;
-    setItemImageBusy(false);
-    setItemImageMsg("");
-    setItemImageMsgTone("info");
-    setItemImageProgress(0);
-  }, [modal]);
 
-  useEffect(() => {
-    if (modal === "addItem") setProductAdvancedOpen(false);
-    if (modal === "editItem") setProductAdvancedOpen(true);
-  }, [modal]);
 
-  useEffect(() => {
-    if (modal !== "addItem" && modal !== "editItem") {
-      setProductFormInitialSignature("");
-      return;
-    }
-    setProductEditorStep("basico");
-    setProductFormInitialSignature(JSON.stringify(form));
-  }, [modal]);
+
+
+
 
   useEffect(() => {
     if (tab !== "edicion" || editTab !== "menu") return undefined;
@@ -6387,7 +6527,10 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!isMobile) setMobileAdminMenuOpen(false);
+    if (!isMobile) {
+      setPanelMoreOpen(false);
+      setMobileSettingsNavOpen(false);
+    }
   }, [isMobile]);
 
   useEffect(() => {
@@ -6396,6 +6539,11 @@ export default function App() {
 
     async function initDb() {
       try {
+        if (isDemoMenuRoute) {
+          setDbEnabled(false);
+          setPublicMenuUnavailable(null);
+          return;
+        }
         if (!canUseDb()) {
           setDbEnabled(false);
           return;
@@ -6464,7 +6612,7 @@ export default function App() {
 
     initDb();
     return () => { cancelled = true; };
-  }, [usersReady, sessionRestoreDone, canUsePedidosPanel, canUseUsersPanel, publicPedidoTrackingId, isAuthOnlyRoute, isPublicLandingRoute, isAnonymousNonPublicRoute, isScopedAccessRoute, scopedAccessSlug, isPublicComercioRoute, isPublicTrackingRoute, publicComercioSlug]);
+  }, [usersReady, sessionRestoreDone, canUsePedidosPanel, canUseUsersPanel, publicPedidoTrackingId, isAuthOnlyRoute, isPublicLandingRoute, isAnonymousNonPublicRoute, isScopedAccessRoute, scopedAccessSlug, isPublicComercioRoute, isPublicTrackingRoute, publicComercioSlug, isDemoMenuRoute]);
 
   useEffect(() => {
     if (!trackingPedidoId) return;
@@ -6649,7 +6797,7 @@ export default function App() {
   }, [dbEnabled, dbReady, session, trackingPedidoId, pedidos, data]);
 
   useEffect(() => {
-    if (!dbEnabled || !dbReady || isAuthOnlyRoute || isScopedAccessRoute || isPublicLandingRoute || isAnonymousNonPublicRoute) return;
+    if (!dbEnabled || !dbReady || isAuthOnlyRoute || isScopedAccessRoute || isPublicLandingRoute || isAnonymousNonPublicRoute || isDemoMenuRoute) return;
     let cancelled = false;
     let pedidosSyncTimer = null;
     let comerciosSyncTimer = null;
@@ -7060,22 +7208,25 @@ export default function App() {
   }
 
   function commerceSaveLabel() {
-    if (configurationDirty || commerceSaveStates[cid] === 'saving') return 'Guardando…';
-    if (commerceSaveStates[cid] === 'error') return 'No se pudo guardar · Reintentar';
-    if (commerceSaveStates[cid] === 'local') return 'Guardado en este dispositivo';
-    return 'Guardado automáticamente';
+    return commerceSaveFeedback().label;
+  }
+  function commerceSaveFeedback() {
+    return merchantSaveFeedback({ state: commerceSaveStates[cid], dirty: configurationDirty, remoteAvailable: dbEnabled && dbReady });
   }
 
-  async function persistPedido(pedido) {
+  async function persistPedido(pedido, { queueOffline = true } = {}) {
     if (!dbEnabled || !dbReady) {
-      return { ok: true, localOnly: true, data: null };
+      return { ok: queueOffline, localOnly: true, data: null, ...(queueOffline ? {} : { error: new Error("No hay conexión con el servidor para registrar el pedido.") }) };
     }
     const { error, data: insertedData } = await createPedido(pedido);
     if (error) {
       console.error("Error guardando pedido:", error.message);
       if (isOfflineConnectionError(error)) {
-        queueOfflineMutation({ type: "pedido:create", comercioId: pedido?.comercioId, entityId: pedido?.id, payload: pedido, lastError: error.message });
-        return { ok: true, localOnly: true, syncError: error, data: null };
+        if (queueOffline) {
+          queueOfflineMutation({ type: "pedido:create", comercioId: pedido?.comercioId, entityId: pedido?.id, payload: pedido, lastError: error.message });
+          return { ok: true, localOnly: true, syncError: error, data: null };
+        }
+        return { ok: false, localOnly: true, syncError: error, error, data: null };
       }
       return { ok: false, error, data: null };
     }
@@ -7297,6 +7448,21 @@ export default function App() {
     return () => window.clearTimeout(timeoutId);
   }, [configurationChangeVersion, configurationDirty, session?.role, cid]);
   const comercio = data.find(c => c.id === cid);
+  // These hooks stay above route-specific returns so navigation keeps hook order stable.
+  const panelDayKey = commerceDateKey(new Date(), comercio);
+  const panelZone = commerceZone(comercio);
+  const reportDayKey = toLocalDateKey(new Date());
+  const comercioStats = useMemo(() => buildMerchantCommerceStats(comercio, pedidos, users, cid), [comercio, pedidos, users, cid, panelDayKey]);
+  const { pedidosComercio, pedidosActivos, pedidosPendientes, pedidosEnDelivery, pedidosHoy, totalHoy, pedidoMasAntiguo } = useMemo(
+    () => buildMerchantOrderSummary(appView === "admin-c" ? pedidos : [], comercio, cid),
+    [pedidos, cid, appView, panelDayKey, panelZone],
+  );
+  const merchantReports = useMemo(
+    () => appView === "admin-c" && tab === "reportes" ? buildMerchantReports(pedidosComercio, comercio, reportFilters) : null,
+    [appView, tab, pedidosComercio, comercio?.menu, reportFilters, reportDayKey],
+  );
+  const { reportPaymentOptions, reportPeriodLabel, reporteProductos } = merchantReports || {};
+
   useEffect(() => {
     if (session?.role !== "comercio" || !comercio) return;
     if (comercio.contacto?.onboardingRequired === true && comercio.contacto?.onboardingDismissed !== true) {
@@ -7364,10 +7530,13 @@ export default function App() {
   <head>
     <meta charset="utf-8" />
     <title>${title}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
     <style>
       @page { margin: 12mm; }
       * { box-sizing: border-box; }
-      body { margin: 0; font-family: Arial, sans-serif; color: #0f172a; }
+      body { margin: 0; font-family: "Nunito", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #0f172a; }
       .wrap { min-height: 100vh; display: grid; place-items: center; padding: 18px; }
       .card { border: 1px solid #cbd5e1; border-radius: 14px; padding: 22px 24px; text-align: center; width: min(520px, 100%); }
       h1 { margin: 0 0 6px; font-size: 26px; }
@@ -8079,12 +8248,15 @@ export default function App() {
         return { ok: false, error: new Error(reason) };
       }
     }
+    if (options?.requireRemotePersist === true && !(dbEnabled && dbReady)) {
+      return { ok: false, error: new Error("No hay conexión con el servidor para registrar el pedido. Revisá tu conexión e intentá de nuevo.") };
+    }
     if (!skipTransferenciaValidation && isTransferenciaMetodo(pedido?.pago?.metodo)) {
       const comercioPedido = data.find(c => Number(c.id) === Number(pedido?.comercioId));
       const comercioConTransferencia = hasTransferenciaDatosValidos(comercioPedido?.contacto?.transferencia);
       const payloadConTransferencia = hasTransferenciaDatosValidos(pedido?.pago?.transferencia);
       if (!(comercioConTransferencia && payloadConTransferencia)) {
-        return { ok: false, error: new Error("No se puede crear pedido por transferencia: faltan alias/CBU/CVU del comercio.") };
+        return { ok: false, error: new Error("No se puede crear pedido por transferencia: el comercio todavía no configuró un alias.") };
       }
     }
     const maxAttempts = (dbEnabled && dbReady) ? 4 : 1;
@@ -8110,8 +8282,8 @@ export default function App() {
         estado: normalizePedidoEstado(pedido?.estado),
         pago: normalizePagoModel(pedido?.pago),
       });
-      const persisted = await persistPedido(nuevoPedido);
-      if (persisted.localOnly === true && options?.requireRemotePersist === true && dbEnabled && dbReady) {
+      const persisted = await persistPedido(nuevoPedido, { queueOffline: options?.requireRemotePersist !== true });
+      if (persisted.localOnly === true && options?.requireRemotePersist === true) {
         return {
           ok: false,
           error: persisted.syncError || persisted.error || new Error("No se pudo guardar el pedido en la base de datos."),
@@ -8811,13 +8983,13 @@ export default function App() {
   }
 
   function openMesasFromPanel() {
-    if (!isMesasFeatureEnabled(comercio)) {
-      notify("Tu plan actual no incluye Mesas. Podés solicitar el plan Menú online + mesas desde Mi plan.", "warning");
-      openMerchantAccount();
+    if (!canAccessMesas(comercio, session?.role)) {
+      notify("Para abrir Mesas, necesitás el plan Menú online + mesas.", "warning");
+      if (session?.role === "comercio") openMerchantAccount();
       return;
     }
-    setMobileAdminMenuOpen(false);
     setPanelMoreOpen(false);
+    setMobileSettingsNavOpen(false);
     if (typeof window !== "undefined") {
       // El navegador copia sessionStorage al crear la pestaña. Luego cortamos
       // la referencia con el panel para que ambas ventanas queden aisladas.
@@ -9135,7 +9307,9 @@ export default function App() {
     </div>);
   }
 
-  const comercioPublico = publicMenuSlug ? data.find(c => c.slug === publicMenuSlug && c.activo) : null;
+  const comercioPublico = isDemoMenuRoute
+    ? DEMO_COMMERCE
+    : publicMenuSlug ? data.find(c => c.slug === publicMenuSlug && c.activo) : null;
 
   if (publicMenuSlug) {
     if (!dbReady) {
@@ -9165,6 +9339,7 @@ export default function App() {
     return withToasts(<Suspense fallback={<div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "28px 16px", color: "var(--color-text-secondary)" }}>Cargando menu...</div>}>
       <LazyVistaCliente
         comercio={comercioPublico}
+        demoMode={isDemoMenuRoute}
         hideBack
         onBack={() => { }}
         onNuevoPedido={onNuevoPedido}
@@ -9174,7 +9349,7 @@ export default function App() {
         onOpenTracking={openTrackingPedido}
         lastTrackingPedidoId={resolveActiveTrackingId(menuTrackingPedidoId || lastTrackingByComercio[String(comercioPublico.id)] || null, pedidos)}
         pedidos={pedidos}
-        orderBackendReady={dbEnabled && dbReady}
+        orderBackendReady={!isDemoMenuRoute && dbEnabled && dbReady}
         ui={lazySharedUi}
         utils={lazySharedUtils}
       />
@@ -9649,22 +9824,6 @@ export default function App() {
             </div>
           </Field>
 
-          <Field label="Tipografía del título">
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              {MENU_FONTS.map(f => (
-                <div key={f.id} onClick={() => setForm(prev => ({ ...prev, menuFuente: f.id }))}
-                  style={{
-                    padding: "8px 14px", borderRadius: 8, cursor: "pointer",
-                    fontFamily: f.family, fontSize: 14, fontWeight: 600,
-                    border: (form.menuFuente || "default") === f.id ? "2px solid var(--color-text-primary)" : "1.5px solid var(--color-border-tertiary)",
-                    background: "var(--color-background-secondary)", color: "var(--color-text-primary)",
-                  }}>
-                  {f.name}
-                </div>
-              ))}
-            </div>
-          </Field>
-
           <Field label="Estilo del banner">
             <div style={{ display: "flex", gap: 8 }}>
               {BANNER_STYLES.map(b => (
@@ -10009,1656 +10168,7 @@ export default function App() {
     }
 
     if (modal === "addItem" || modal === "editItem") {
-      const isEdit = modal === "editItem";
-      const categoriasDisponibles = getMenuCategorias(comercio);
-      const categoriaActual = normalizeCategoriaNombre(form.cat);
-      const categoriaExistente = categoriasDisponibles.find(c => normalizeText(c) === normalizeText(categoriaActual));
-      const usarNuevaCategoria = form.catCustom === true || (!categoriaExistente && Boolean(normalizeCategoriaNombre(form.cat)));
-      const categoriaSelectValue = usarNuevaCategoria ? "__nueva__" : (categoriaExistente || categoriasDisponibles[0] || "__nueva__");
-      const horariosDraft = form.horarios || [];
-      const horariosCheck = validateHorarioRows(horariosDraft);
-      const unidadesPreview = buildUnidadesFromForm(form);
-      const variantesSinPrecio = (form.variantes || []).filter(variant => String(variant?.nombre || "").trim() && normalizeMoney(variant?.precio) <= 0);
-      const variantesSinNombre = (form.variantes || []).filter(variant => !String(variant?.nombre || "").trim() && String(variant?.precio || "").trim());
-      const hasPricedVariants = (form.variantes || []).some(variant => String(variant?.nombre || "").trim() && normalizeMoney(variant?.precio) > 0);
-      const precioPreview = normalizeMoney(form.precio) || (unidadesPreview[0]?.precio || 0);
-      const categoriaPreview = categoriaActual || (categoriaSelectValue !== "__nueva__" ? categoriaSelectValue : "Categoria");
-      const nombrePreview = String(form.nombre || "").trim() || "Nombre del producto";
-      const descripcionPreview = String(form.descripcion || "").trim();
-      const etiquetaPreview = String(form.etiqueta || "").trim();
-      const productHasUnsavedChanges = Boolean(productFormInitialSignature) && productFormInitialSignature !== JSON.stringify(form);
-      const closeProductEditor = () => {
-        if (!productHasUnsavedChanges) {
-          setModal(null);
-          return;
-        }
-        askConfirm({
-          title: "Descartar cambios del producto",
-          message: "Todavía no guardaste los cambios de este producto.",
-          confirmLabel: "Descartar cambios",
-          cancelLabel: "Seguir editando",
-          onConfirm: () => setModal(null),
-          danger: true,
-        });
-      };
-      const goToProductEditorStep = (step) => {
-        setProductEditorStep(step);
-        window.requestAnimationFrame(() => {
-          const dialog = document.querySelector('[role="dialog"]');
-          const scrollable = dialog?.querySelector('.overflow-y-auto') || dialog?.querySelector('div');
-          if (scrollable) scrollable.scrollTop = 0;
-        });
-      };
-      const resetProductForm = () => {
-        setItemImageMsg("");
-        setItemImageMsgTone("info");
-        setItemImageBusy(false);
-        setItemImageProgress(0);
-        setProductAdvancedOpen(false);
-        setForm({
-          nombre: "",
-          cat: categoriasDisponibles.includes(lastEditedMenuCategory) ? lastEditedMenuCategory : (categoriasDisponibles[0] || ""),
-          catCustom: categoriasDisponibles.length === 0,
-          descripcion: "",
-          imagen: "",
-          precio: "",
-          variantes: [],
-          minIngredientes: "",
-          maxIngredientes: "",
-          etiqueta: "",
-          descuentoPorcentaje: "",
-          precioOriginal: "",
-          enOferta: false,
-          menuDelDia: false,
-          menuDelDiaNota: "",
-          grupoVolumen: "",
-          escalaVolumen: [],
-          tituloUnidades: "",
-          disponibleEnApp: true,
-          disponibleParaDelivery: true,
-          sector: "cocina",
-          horarios: [],
-        });
-      };
-      const addVariantPreset = (nombre, grupoCantidad = "") => {
-        setForm(f => ({
-          ...f,
-          variantes: [
-            ...(f.variantes || []),
-            {
-              nombre,
-              precio: "",
-              grupoCantidad: f.grupoVolumen ? grupoCantidad : "",
-              ...(comercio?.mitadItemRequerido ? { esMitad: inferEsMitadDesdeNombre(nombre) } : {}),
-            },
-          ],
-        }));
-      };
-      const moveVariant = (index, direction) => {
-        setForm(f => {
-          const list = [...(f.variantes || [])];
-          const targetIndex = index + direction;
-          if (targetIndex < 0 || targetIndex >= list.length) return f;
-          const temp = list[index];
-          list[index] = list[targetIndex];
-          list[targetIndex] = temp;
-          return { ...f, variantes: list };
-        });
-      };
-      const loadVariantGroupPreset = (group) => {
-        setForm(f => {
-          const existingNames = new Set((f.variantes || []).map(v => v.nombre.toLowerCase().trim()));
-          const newVariants = group.presets
-            .filter(([nombre]) => !existingNames.has(nombre.toLowerCase().trim()))
-            .map(([nombre, cantidad]) => ({
-              nombre,
-              precio: "",
-              grupoCantidad: f.grupoVolumen ? cantidad : "",
-              ...(comercio?.mitadItemRequerido ? { esMitad: inferEsMitadDesdeNombre(nombre) } : {}),
-            }));
-          return {
-            ...f,
-            tituloUnidades: f.tituloUnidades || group.titleSuggestion,
-            variantes: [...(f.variantes || []), ...newVariants],
-          };
-        });
-      };
-      const existingGruposVolumen = (() => {
-        const map = new Map();
-        (comercio?.menu || []).forEach(item => {
-          const raw = String(item?.grupoVolumen || "").trim().toLowerCase();
-          if (!raw) return;
-          if (!map.has(raw)) {
-            map.set(raw, {
-              nombre: raw,
-              count: 0,
-              escalas: Array.isArray(item?.escalaVolumen) && item.escalaVolumen.length > 0 ? item.escalaVolumen : [],
-              sampleItem: item.nombre,
-            });
-          }
-          const grp = map.get(raw);
-          grp.count += 1;
-          if (grp.escalas.length === 0 && Array.isArray(item?.escalaVolumen) && item.escalaVolumen.length > 0) {
-            grp.escalas = item.escalaVolumen;
-          }
-        });
-        return Array.from(map.values()).sort((a, b) => b.count - a.count);
-      })();
-      const PRESETS_ESCALAS_VOLUMEN = [
-        {
-          id: "docena",
-          label: "🥟 Docena & Media",
-          hint: "6 y 12 u.",
-          escalas: [
-            { desde: "6", precioPorUnidad: "", precioTotal: "" },
-            { desde: "12", precioPorUnidad: "", precioTotal: "" },
-          ],
-        },
-        {
-          id: "pack3_4",
-          label: "🍻 Packs x3 y x4",
-          hint: "3 y 4 u.",
-          escalas: [
-            { desde: "3", precioPorUnidad: "", precioTotal: "" },
-            { desde: "4", precioPorUnidad: "", precioTotal: "" },
-          ],
-        },
-        {
-          id: "duo",
-          label: "✌️ Promo Dúo",
-          hint: "2 u.",
-          escalas: [
-            { desde: "2", precioPorUnidad: "", precioTotal: "" },
-          ],
-        },
-      ];
-      const applyEscalaPreset = (preset) => {
-        setForm(f => {
-          const current = f.escalaVolumen || [];
-          if (current.length === 0) {
-            return { ...f, escalaVolumen: preset.escalas.map(e => ({ desde: String(e.desde), precioPorUnidad: "", precioTotal: "" })) };
-          }
-          const existingDesde = new Set(current.map(e => String(e.desde)));
-          const toAdd = preset.escalas.filter(e => !existingDesde.has(String(e.desde)));
-          return {
-            ...f,
-            escalaVolumen: [...current, ...toAdd.map(e => ({ desde: String(e.desde), precioPorUnidad: "", precioTotal: "" }))],
-          };
-        });
-      };
-      const getEscalaStats = (escala) => {
-        const desde = Number(escala?.desde || 0);
-        const precioTotal = Number(escala?.precioTotal || 0);
-        const baseUnitario = normalizeMoney(form.precio) || (form.variantes?.[0]?.precio ? normalizeMoney(form.variantes[0].precio) : 0);
-        if (desde <= 0) return null;
-        const precioUnitario = precioTotal > 0 ? Math.round((precioTotal / desde) * 100) / 100 : 0;
-        const precioNormal = baseUnitario > 0 ? baseUnitario * desde : 0;
-        const ahorro = (precioNormal > 0 && precioTotal > 0 && precioNormal > precioTotal) ? precioNormal - precioTotal : 0;
-        const ahorroPct = precioNormal > 0 && ahorro > 0 ? Math.round((ahorro / precioNormal) * 100) : 0;
-        return {
-          desde,
-          precioTotal,
-          precioUnitario,
-          precioNormal,
-          ahorro,
-          ahorroPct,
-        };
-      };
-      const saveProduct = ({ keepOpen = false } = {}) => {
-        const unidades = buildUnidadesFromForm(form);
-        const precioBase = normalizeMoney(form.precio);
-        const precioFinal = precioBase > 0 ? precioBase : (unidades[0]?.precio || 0);
-        const imagenFinal = String(form.imagen || "").trim();
-        const imagenVersionNueva = Date.now();
-        const nombreFinal = String(form.nombre || "").trim();
-        if (!nombreFinal) {
-          setProductEditorStep("basico");
-          notify("Escribí un nombre para el producto.", "warning");
-          return;
-        }
-        if (variantesSinPrecio.length > 0 || variantesSinNombre.length > 0) {
-          setProductEditorStep("venta");
-          notify("Revisá las variantes: todas necesitan nombre y precio.", "warning");
-          return;
-        }
-        if (precioFinal <= 0) {
-          setProductEditorStep("basico");
-          notify("Indicá un precio o una variante con precio.", "warning");
-          return;
-        }
-        const isOferta = form.enOferta === true || (form.enOferta === undefined && Boolean((form.descuentoPorcentaje && Number(form.descuentoPorcentaje) > 0) || (form.precioOriginal && Number(form.precioOriginal) > 0)));
-        const pctRaw = Math.floor(Number(form.descuentoPorcentaje || 0));
-        const descuentoPorcentajeFinal = (isOferta && pctRaw > 0 && pctRaw < 100) ? pctRaw : null;
-
-        let precioOriginalFinal = 0;
-        let precioFinalGuardado = precioFinal;
-
-        if (isOferta && descuentoPorcentajeFinal > 0) {
-          if (unidades.length === 0) {
-            const pReg = normalizeMoney(form.precioOriginal) || normalizeMoney(form.precio);
-            precioOriginalFinal = pReg;
-            precioFinalGuardado = Math.round(pReg * (1 - (descuentoPorcentajeFinal / 100)));
-          } else {
-            precioOriginalFinal = precioFinal;
-          }
-        } else if (isOferta && normalizeMoney(form.precioOriginal) > precioFinal) {
-          precioOriginalFinal = normalizeMoney(form.precioOriginal);
-        } else if (!isOferta && unidades.length === 0 && normalizeMoney(form.precioOriginal) > 0) {
-          precioFinalGuardado = normalizeMoney(form.precioOriginal);
-        }
-        const { minIngredientes, maxIngredientes } = normalizeIngredientLimits(form.minIngredientes, form.maxIngredientes);
-        const escalasVolumen = normalizeEscalaVolumenList(form.escalaVolumen);
-        const categoriaSeleccionada = normalizeCategoriaNombre(form.cat);
-        if (!categoriaSeleccionada) {
-          setProductEditorStep("basico");
-          notify("Debés indicar una categoría para el producto.", "error");
-          return;
-        }
-        setLastEditedMenuCategory(categoriaSeleccionada);
-        if (horariosCheck.errors.length > 0) {
-          setProductEditorStep("avanzado");
-          notify(horariosCheck.errors[0], "error");
-          return;
-        }
-        const horarios = horariosCheck.horarios;
-        if (isEdit) {
-          upd(cid, c => {
-            const updated = withMenuCategoria(c, categoriaSeleccionada);
-            return {
-              ...updated,
-              menu: updated.menu.map(i => i.id === editId ? {
-                ...i,
-                nombre: nombreFinal,
-                cat: categoriaSeleccionada || i.cat,
-                descripcion: form.descripcion || "",
-                imagen: imagenFinal,
-                imagenVersion: imagenFinal
-                  ? (String(i.imagen || "").trim() === imagenFinal ? (i.imagenVersion || imagenVersionNueva) : imagenVersionNueva)
-                  : null,
-                precio: precioFinalGuardado,
-                descuentoPorcentaje: descuentoPorcentajeFinal,
-                unidades,
-                tituloUnidades: String(form.tituloUnidades || "").trim() || null,
-                minIngredientes,
-                maxIngredientes,
-                disponibleEnApp: form.disponibleEnApp !== false,
-                disponibleParaDelivery: form.disponibleParaDelivery !== false,
-                sector: normalizeMenuSector(form.sector),
-                etiqueta: String(form.etiqueta || "").trim(),
-                precioOriginal: precioOriginalFinal,
-                menuDelDia: form.menuDelDia === true,
-                menuDelDiaNota: String(form.menuDelDiaNota || "").trim(),
-                grupoVolumen: String(form.grupoVolumen || "").trim().toLowerCase() || null,
-                escalaVolumen: escalasVolumen,
-                horarios,
-              } : i),
-            };
-          });
-          setModal(null);
-          return;
-        }
-        const id = Math.max(0, ...(comercio.menu || []).map(i => i.id)) + 1;
-        upd(cid, c => {
-          const updated = withMenuCategoria(c, categoriaSeleccionada);
-          return {
-            ...updated,
-            menu: [...updated.menu, { id, cat: categoriaSeleccionada, nombre: nombreFinal, descripcion: form.descripcion || "", imagen: imagenFinal, imagenVersion: imagenFinal ? imagenVersionNueva : null, precio: precioFinalGuardado, descuentoPorcentaje: descuentoPorcentajeFinal, unidades, tituloUnidades: String(form.tituloUnidades || "").trim() || null, minIngredientes, maxIngredientes, on: true, ingredientes: [], disponibleEnApp: form.disponibleEnApp !== false, disponibleParaDelivery: form.disponibleParaDelivery !== false, sector: normalizeMenuSector(form.sector), etiqueta: String(form.etiqueta || "").trim(), precioOriginal: precioOriginalFinal, menuDelDia: form.menuDelDia === true, menuDelDiaNota: String(form.menuDelDiaNota || "").trim(), grupoVolumen: String(form.grupoVolumen || "").trim().toLowerCase() || null, escalaVolumen: escalasVolumen, horarios }],
-          };
-        });
-        notify("Producto agregado.", "success");
-        if (keepOpen) {
-          resetProductForm();
-        } else {
-          setModal(null);
-        }
-      };
-      return <Modal title={isEdit ? "Editar producto" : "Nuevo producto"} onClose={closeProductEditor} size={1120} maxHeight="94dvh" fullScreenMobile={isMobile}>
-        <div style={{
-          position: "sticky",
-          top: isMobile ? -16 : -20,
-          zIndex: 4,
-          background: "rgba(255,255,255,0.98)",
-          backdropFilter: "blur(8px)",
-          padding: isMobile ? "8px 0" : "10px 0 12px",
-          borderBottom: "1px solid var(--color-border-tertiary)",
-          marginBottom: 14,
-        }}>
-          <div aria-label="Pasos del editor" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6, padding: 5, borderRadius: 12, background: "var(--color-background-secondary)", border: "1px solid var(--color-border-tertiary)" }}>
-            {[
-              { id: 'basico', num: '1', label: 'Básico & Foto', badge: form.nombre ? (form.precio ? `$ ${Number(form.precio).toLocaleString('es-AR')}` : 'Listo') : 'Principal' },
-              { id: 'venta', num: '2', label: 'Tamaños / Variantes', badge: (form.variantes || []).length > 0 ? `${form.variantes.length} opciones` : 'Precio único' },
-              { id: 'avanzado', num: '3', label: 'Promos & Reglas', badge: (form.enOferta || Number(form.descuentoPorcentaje) > 0) ? `${form.descuentoPorcentaje || 0}% OFF` : 'Extras' },
-            ].map(({ id, num, label, badge }) => {
-              const isActive = productEditorStep === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => goToProductEditorStep(id)}
-                  style={{
-                    minHeight: 44,
-                    border: isActive ? "1.5px solid #2563EB" : "1px solid transparent",
-                    borderRadius: 9,
-                    background: isActive ? "#FFFFFF" : "transparent",
-                    color: isActive ? "#1D4ED8" : "var(--color-text-secondary)",
-                    padding: isMobile ? "6px 4px" : "6px 12px",
-                    display: "flex",
-                    flexDirection: isMobile ? "column" : "row",
-                    alignItems: "center",
-                    justifyContent: isMobile ? "center" : "flex-start",
-                    gap: isMobile ? 2 : 8,
-                    cursor: "pointer",
-                    boxShadow: isActive ? "0 2px 6px rgba(37,99,235,.12)" : "none",
-                    transition: "all .15s ease",
-                    textAlign: isMobile ? "center" : "left",
-                  }}
-                >
-                  <span style={{
-                    width: 22,
-                    height: 22,
-                    borderRadius: "50%",
-                    background: isActive ? "#2563EB" : "rgba(0,0,0,0.07)",
-                    color: isActive ? "#FFF" : "var(--color-text-secondary)",
-                    fontSize: 11,
-                    fontWeight: 800,
-                    display: "inline-flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    flexShrink: 0,
-                  }}>
-                    {num}
-                  </span>
-                  <div style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>
-                    <div style={{ fontSize: isMobile ? 11.5 : 12.5, fontWeight: isActive ? 800 : 650, lineHeight: 1.2, whiteSpace: "nowrap" }}>
-                      {label}
-                    </div>
-                    {!isMobile && (
-                      <div style={{ fontSize: 11, color: isActive ? "#2563EB" : "var(--color-text-tertiary)", fontWeight: 500, lineHeight: 1.1, marginTop: 1 }}>
-                        {badge}
-                      </div>
-                    )}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* PASO 1: BÁSICO & FOTO */}
-        {productEditorStep === "basico" && (
-          <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "minmax(0, 1fr) 320px", gap: 18, alignItems: "start" }}>
-            {/* Columna Izquierda: Formulario Principal */}
-            <div style={{ display: "grid", gap: 14 }}>
-              <div style={{ padding: "9px 12px", border: "1px solid #BFDBFE", borderRadius: 10, background: "#EFF6FF", color: "#1E40AF", fontSize: 12.5, lineHeight: 1.45, display: "flex", gap: 8, alignItems: "center" }}>
-                <span style={{ fontSize: 16, flexShrink: 0 }}>⚡</span>
-                <div>
-                  <strong>Carga rápida:</strong> Completá nombre, categoría y precio. Si es un producto simple (sin variantes), ¡podés hacer clic en <strong>"{isEdit ? "Guardar cambios" : "Agregar producto"}"</strong> directamente desde acá!
-                </div>
-              </div>
-
-              <Field label="Nombre del producto">
-                <input
-                  value={form.nombre || ""}
-                  onChange={e => setForm(f => ({ ...f, nombre: e.target.value }))}
-                  placeholder="Ej: Milanesa napolitana, Hamburguesa Doble, Coca-Cola..."
-                  style={{ width: "100%", boxSizing: "border-box", fontSize: 14 }}
-                />
-              </Field>
-
-              <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 12 }}>
-                <Field label="Categoría" hint="Selecciona una existente o crea una nueva">
-                  <select
-                    value={categoriaSelectValue}
-                    onChange={e => {
-                      const next = e.target.value;
-                      if (next === "__nueva__") {
-                        setForm(f => ({ ...f, catCustom: true, cat: !categoriaExistente ? (f.cat || "") : "" }));
-                      } else {
-                        setForm(f => ({ ...f, catCustom: false, cat: next }));
-                      }
-                    }}
-                    style={{ width: "100%", boxSizing: "border-box", fontSize: 13 }}
-                  >
-                    {categoriasDisponibles.map(c => <option key={c} value={c}>{c}</option>)}
-                    <option value="__nueva__">+ Nueva categoría...</option>
-                  </select>
-                  {usarNuevaCategoria && (
-                    <input
-                      value={form.cat || ""}
-                      onChange={e => setForm(f => ({ ...f, cat: e.target.value, catCustom: true }))}
-                      placeholder="Ej: Hamburguesas, Pizzas..."
-                      style={{ width: "100%", boxSizing: "border-box", marginTop: 8, fontSize: 13 }}
-                    />
-                  )}
-                </Field>
-
-                <Field
-                  label={hasPricedVariants ? "Precio base de venta ($)" : "Precio de venta ($)"}
-                  hint={hasPricedVariants ? "Respaldo: el cliente ve y paga el tamaño que elija en el Paso 2." : "Precio final que paga el cliente hoy."}
-                >
-                  <input
-                    type="number"
-                    value={form.precio || ""}
-                    onChange={e => setForm(f => ({ ...f, precio: e.target.value }))}
-                    placeholder="0"
-                    style={{ width: "100%", boxSizing: "border-box", fontSize: 15, fontWeight: 700 }}
-                  />
-                </Field>
-              </div>
-
-              <Field label="Descripción corta (opcional)">
-                <input
-                  value={form.descripcion || ""}
-                  onChange={e => setForm(f => ({ ...f, descripcion: e.target.value }))}
-                  placeholder="Ej: Con salsa de tomate casera, jamón cocido, muzzarella gratinada y orégano."
-                  style={{ width: "100%", boxSizing: "border-box", fontSize: 13 }}
-                />
-              </Field>
-
-              {/* Imagen del producto */}
-              <Field label="Imagen del producto (opcional)" hint="JPG / PNG / WebP">
-                <div style={{ display: "grid", gap: 8 }}>
-                  <label
-                    onDragOver={event => event.preventDefault()}
-                    onDrop={event => { event.preventDefault(); processMenuItemImageFile(event.dataTransfer?.files?.[0]); }}
-                    style={{ minHeight: 82, display: "grid", placeItems: "center", gap: 4, padding: "12px", boxSizing: "border-box", textAlign: "center", border: "1.5px dashed #9FB7D8", borderRadius: 12, background: "#F7FAFF", color: "#315D99", cursor: "pointer" }}
-                  >
-                    <span style={{ fontSize: 13, fontWeight: 800 }}>Arrastrá una foto o tocá para seleccionarla</span>
-                    <span style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>La optimizamos automáticamente para que cargue rápido.</span>
-                    <input type="file" accept="image/png,image/jpeg,image/webp" onChange={onMenuItemImageFileChange} style={{ position: "absolute", width: 1, height: 1, opacity: 0, pointerEvents: "none" }} />
-                  </label>
-                  {(itemImageBusy || itemImageProgress > 0) && (
-                    <div style={{ display: "grid", gap: 5 }}>
-                      <div style={{ height: 8, borderRadius: 999, overflow: "hidden", border: "0.5px solid var(--color-border-secondary)", background: "var(--color-background-secondary)" }}>
-                        <div style={{ width: `${Math.max(0, Math.min(100, Number(itemImageProgress) || 0))}%`, height: "100%", background: "#1D9E75", transition: "width .18s ease" }} />
-                      </div>
-                      <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>
-                        {itemImageBusy ? `Procesando imagen... ${Math.max(1, Math.min(99, Number(itemImageProgress) || 0))}%` : `${Math.max(0, Math.min(100, Number(itemImageProgress) || 0))}%`}
-                      </div>
-                    </div>
-                  )}
-                  {form.imagen && (
-                    <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-                      <Btn small onClick={clearMenuItemImage} disabled={itemImageBusy}>Quitar imagen</Btn>
-                      {itemImageMsg && <span style={{ fontSize: 12, color: itemImageMsgTone === "error" ? "var(--color-text-danger)" : itemImageMsgTone === "success" ? "#1D9E75" : "var(--color-text-secondary)" }}>{itemImageMsg}</span>}
-                    </div>
-                  )}
-                </div>
-              </Field>
-
-              {/* Disponibilidad y Visibilidad */}
-              <div style={{ padding: "12px 14px", borderRadius: 10, background: "var(--color-background-secondary)", border: "0.5px solid var(--color-border-secondary)", display: "grid", gap: 10 }}>
-                <span style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", color: "var(--color-text-tertiary)", letterSpacing: 0.4 }}>Disponibilidad en la carta</span>
-                <div style={{ display: "grid", gap: 8 }}>
-                  <label style={{ display: "flex", alignItems: "flex-start", gap: 10, cursor: "pointer", userSelect: "none" }}>
-                    <input type="checkbox" checked={form.disponibleEnApp !== false} onChange={e => setForm(f => ({ ...f, disponibleEnApp: e.target.checked }))} style={{ marginTop: 2, width: 18, height: 18, cursor: "pointer", flexShrink: 0 }} />
-                    <div style={{ display: "grid", gap: 1 }}>
-                      <span style={{ fontSize: 13, fontWeight: 600, color: "var(--color-text-primary)" }}>Disponible para pedidos online de clientes</span>
-                      <span style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Si lo desactivás, podés cargarlo manualmente en mesas pero no aparece en la web.</span>
-                    </div>
-                  </label>
-                  <label style={{ display: "flex", alignItems: "flex-start", gap: 10, cursor: "pointer", userSelect: "none" }}>
-                    <input type="checkbox" checked={form.disponibleParaDelivery !== false} onChange={e => setForm(f => ({ ...f, disponibleParaDelivery: e.target.checked }))} style={{ marginTop: 2, width: 18, height: 18, cursor: "pointer", flexShrink: 0 }} />
-                    <div style={{ display: "grid", gap: 1 }}>
-                      <span style={{ fontSize: 13, fontWeight: 600, color: "var(--color-text-primary)" }}>Disponible para delivery</span>
-                      <span style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Si lo desactivás, queda disponible únicamente para retiro en local / mesas.</span>
-                    </div>
-                  </label>
-                  <label style={{ display: "flex", alignItems: "flex-start", gap: 10, cursor: "pointer", userSelect: "none" }}>
-                    <input type="checkbox" checked={form.menuDelDia === true} onChange={e => setForm(f => ({ ...f, menuDelDia: e.target.checked }))} style={{ marginTop: 2, width: 18, height: 18, cursor: "pointer", flexShrink: 0 }} />
-                    <div style={{ display: "grid", gap: 1 }}>
-                      <span style={{ fontSize: 13, fontWeight: 600, color: "var(--color-text-primary)" }}>⭐ Destacar como menú del día / sugerencia</span>
-                      <span style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Aparece en la parte superior del menú del cliente y en el filtro rápido del panel.</span>
-                    </div>
-                  </label>
-                  {form.menuDelDia === true && (
-                    <input
-                      value={form.menuDelDiaNota || ""}
-                      onChange={e => setForm(f => ({ ...f, menuDelDiaNota: e.target.value }))}
-                      placeholder="Nota opcional: incluye bebida, hasta agotar stock..."
-                      style={{ width: "100%", boxSizing: "border-box", fontSize: 13, marginTop: 4 }}
-                    />
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* Columna Derecha: Tarjeta en Vivo (Live Preview) */}
-            <div style={{ position: isMobile ? "static" : "sticky", top: 10, display: "grid", gap: 8 }}>
-              <div style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", color: "var(--color-text-tertiary)", letterSpacing: 0.4 }}>
-                👀 Vista previa para tus clientes
-              </div>
-              <div id="product-live-preview" style={{ border: "1px solid var(--color-border-secondary)", borderRadius: 14, background: "var(--color-background-primary, #fff)", overflow: "hidden", boxShadow: "0 4px 14px rgba(0,0,0,0.06)", display: "grid" }}>
-                <div style={{ width: "100%", height: 160, background: "var(--color-background-secondary)", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden", position: "relative" }}>
-                  {form.imagen ? (
-                    <img src={form.imagen} alt={nombrePreview} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-                  ) : (
-                    <div style={{ textAlign: "center", color: "var(--color-text-tertiary)", fontSize: 12 }}>
-                      <span style={{ fontSize: 32, display: "block", marginBottom: 4 }}>📷</span>
-                      Sin imagen cargada
-                    </div>
-                  )}
-                  {etiquetaPreview && (
-                    <span style={{ position: "absolute", top: 8, left: 8, fontSize: 10.5, fontWeight: 800, color: "#FFF", background: "#DC2626", borderRadius: 999, padding: "2px 8px", boxShadow: "0 2px 4px rgba(0,0,0,0.2)" }}>
-                      {etiquetaPreview}
-                    </span>
-                  )}
-                </div>
-                <div style={{ padding: "12px 14px", display: "grid", gap: 5 }}>
-                  <span style={{ fontSize: 10.5, fontWeight: 750, color: "var(--color-text-tertiary)", textTransform: "uppercase", letterSpacing: 0.5 }}>
-                    {categoriaPreview}
-                  </span>
-                  <div style={{ fontSize: 15, fontWeight: 800, color: "var(--color-text-primary)", lineHeight: 1.25 }}>
-                    {nombrePreview}
-                  </div>
-                  {descripcionPreview && (
-                    <div style={{ fontSize: 12, color: "var(--color-text-secondary)", lineHeight: 1.35, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
-                      {descripcionPreview}
-                    </div>
-                  )}
-                  <div style={{ marginTop: 4, display: "flex", alignItems: "baseline", justifyContent: "space-between" }}>
-                    <div style={{ fontSize: 17, fontWeight: 900, color: "#1D9E75" }}>
-                      {precioPreview > 0 ? `$ ${Number(precioPreview).toLocaleString("es-AR")}` : "$ 0"}
-                    </div>
-                    {hasPricedVariants && (
-                      <span style={{ fontSize: 11, color: "var(--color-text-secondary)", fontStyle: "italic" }}>
-                        Desde (variantes)
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </div>
-              <div style={{ fontSize: 11.5, color: "var(--color-text-tertiary)", textAlign: "center", lineHeight: 1.3 }}>
-                Se actualiza en tiempo real según los datos ingresados.
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* PASO 2: TAMAÑOS / VARIANTES */}
-        {productEditorStep === "venta" && (
-          <div style={{ display: "grid", gap: 14 }}>
-            {/* Banner explicativo del paso */}
-            <div style={{ padding: "12px 14px", borderRadius: 10, background: "var(--color-background-secondary)", border: "0.5px solid var(--color-border-secondary)", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
-              <div>
-                <div style={{ fontSize: 13, fontWeight: 700, color: "var(--color-text-primary)" }}>
-                  Tamaños, Variantes o Presentaciones
-                </div>
-                <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 2 }}>
-                  {(form.variantes || []).length > 0
-                    ? `Tenés ${(form.variantes || []).length} opciones configuradas para este producto.`
-                    : "Ideal si ofrecés tamaños (Simple/Doble), porciones (Chica/Grande) o unidades (Lata/Botella)."}
-                </div>
-              </div>
-
-              {(form.variantes || []).length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    askConfirm({
-                      title: "Volver a producto sin variantes",
-                      message: "¿Deseas eliminar las variantes y vender este producto a precio único?",
-                      confirmLabel: "Sí, quitar variantes",
-                      cancelLabel: "Conservar variantes",
-                      onConfirm: () => setForm(f => ({ ...f, variantes: [], tituloUnidades: "" })),
-                      danger: true,
-                    });
-                  }}
-                  style={{
-                    background: "transparent",
-                    border: "1px solid var(--color-border-secondary)",
-                    borderRadius: 8,
-                    padding: "4px 10px",
-                    fontSize: 12,
-                    color: "var(--color-text-secondary)",
-                    cursor: "pointer",
-                  }}
-                >
-                  Quitar variantes (precio único)
-                </button>
-              )}
-            </div>
-
-            {/* Estado cuando NO tiene variantes cargadas */}
-            {(form.variantes || []).length === 0 ? (
-              <div style={{ padding: "26px 20px", borderRadius: 12, background: "var(--color-background-primary, #fff)", border: "1.5px dashed var(--color-border-secondary)", textAlign: "center", display: "grid", gap: 14, placeItems: "center" }}>
-                <div style={{ width: 50, height: 50, borderRadius: "50%", background: "#EFF6FF", color: "#2563EB", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 24 }}>
-                  🏷️
-                </div>
-                <div style={{ maxWidth: 460 }}>
-                  <div style={{ fontSize: 15, fontWeight: 800, color: "var(--color-text-primary)", marginBottom: 4 }}>
-                    Este producto se vende a precio único
-                  </div>
-                  <div style={{ fontSize: 13, color: "var(--color-text-secondary)", lineHeight: 1.45 }}>
-                    Actualmente cobrará el <strong>precio base de {precioPreview > 0 ? `$ ${Number(precioPreview).toLocaleString("es-AR")}` : "venta"}</strong> configurado en el Paso 1. Si tu producto tiene opciones o tamaños para que el cliente elija, activalas con un clic:
-                  </div>
-                </div>
-
-                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center", marginTop: 4 }}>
-                  {[
-                    { label: "🍔 Hamburguesas (Simple, Doble, Triple)", titleSuggestion: "Tipo de carne", presets: [["Simple", "1"], ["Doble", "2"], ["Triple", "3"]] },
-                    { label: "🍕 Pizzas (Chica, Grande, Gigante)", titleSuggestion: "Tamaño", presets: [["Chica (4 porc.)", "1"], ["Grande (8 porc.)", "2"], ["Gigante (12 porc.)", "3"]] },
-                    { label: "🥤 Bebidas (Lata, Botella, 1.5L)", titleSuggestion: "Presentación", presets: [["Lata 354ml", "1"], ["Botella 500ml", "1"], ["Botella 1.5L", "2"]] },
-                    { label: "🥟 Empanadas (Unidad, 1/2 Doc, Docena)", titleSuggestion: "Cantidad", presets: [["Unidad", "1"], ["Media docena", "6"], ["Docena", "12"]] },
-                    { label: "☕ Cafetería (Chico, Mediano, Grande)", titleSuggestion: "Tamaño", presets: [["Chico", "1"], ["Mediano", "2"], ["Grande", "3"]] },
-                  ].map(grp => (
-                    <button
-                      key={grp.label}
-                      type="button"
-                      onClick={() => loadVariantGroupPreset(grp)}
-                      style={{
-                        border: "1px solid #BFDBFE",
-                        background: "#EFF6FF",
-                        color: "#1E40AF",
-                        borderRadius: 999,
-                        padding: "6px 12px",
-                        fontSize: 12,
-                        fontWeight: 700,
-                        cursor: "pointer",
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: 5,
-                        boxShadow: "0 1px 2px rgba(0,0,0,0.04)",
-                      }}
-                      title={`Cargar ${grp.label}`}
-                    >
-                      <span>+</span>
-                      <span>{grp.label}</span>
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() => setForm(f => ({ ...f, variantes: [{ nombre: "Opción 1", precio: String(f.precio || ""), grupoCantidad: "" }] }))}
-                    style={{
-                      border: "1px solid var(--color-border-secondary)",
-                      background: "var(--color-background-primary, #fff)",
-                      color: "var(--color-text-primary)",
-                      borderRadius: 999,
-                      padding: "6px 12px",
-                      fontSize: 12,
-                      fontWeight: 700,
-                      cursor: "pointer",
-                    }}
-                  >
-                    + Crear opción personalizada
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div style={{ display: "grid", gap: 12 }}>
-                {/* Título personalizado del selector */}
-                <div style={{ display: "grid", gap: 6, padding: "9px 12px", borderRadius: 8, background: "var(--color-background-secondary)", border: "0.5px solid var(--color-border-secondary)" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
-                    <label style={{ fontSize: 12, fontWeight: 700, color: "var(--color-text-secondary)" }}>
-                      Título del paso en el menú (opcional)
-                    </label>
-                    <div style={{ display: "flex", gap: 4, flexWrap: "wrap", alignItems: "center" }}>
-                      <span style={{ fontSize: 11, color: "var(--color-text-tertiary)" }}>Sugerir:</span>
-                      {["Tipo de carne", "Tamaño", "Porción", "Presentación"].map((sug) => (
-                        <button
-                          key={sug}
-                          type="button"
-                          onClick={() => setForm(f => ({ ...f, tituloUnidades: sug }))}
-                          style={{
-                            border: form.tituloUnidades === sug ? "1px solid var(--color-primary, #2563EB)" : "0.5px solid var(--color-border-secondary)",
-                            background: form.tituloUnidades === sug ? "rgba(37, 99, 235, 0.1)" : "transparent",
-                            color: form.tituloUnidades === sug ? "var(--color-primary, #2563EB)" : "var(--color-text-secondary)",
-                            borderRadius: 6,
-                            padding: "2px 7px",
-                            fontSize: 11,
-                            fontWeight: 600,
-                            cursor: "pointer",
-                          }}
-                          title={`Usar "${sug}"`}
-                        >
-                          {sug}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <input
-                    value={form.tituloUnidades || ""}
-                    onChange={e => setForm(f => ({ ...f, tituloUnidades: e.target.value }))}
-                    placeholder="Ej: Tipo de carne, Tamaño, Cocción, Presentación..."
-                    style={{ width: "100%", boxSizing: "border-box", fontSize: 13 }}
-                  />
-                  <span style={{ fontSize: 11, color: "var(--color-text-tertiary)", lineHeight: 1.35 }}>
-                    Texto que verá el cliente en los pasos y títulos (ej: si ponés "Tipo de carne", dirá <em>"Elegí una opción de tipo de carne"</em>). Si queda vacío, se usará "Tamaño".
-                  </span>
-                </div>
-
-                {/* Presets organizados por rubro */}
-                <div style={{ display: "grid", gap: 6, padding: "8px 10px", borderRadius: 8, background: "rgba(0,0,0,0.02)", border: "0.5px dashed var(--color-border-secondary)" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
-                    <span style={{ fontSize: 11.5, fontWeight: 700, color: "var(--color-text-secondary)" }}>
-                      ⚡ Carga rápida por rubro:
-                    </span>
-                    <span style={{ fontSize: 11, color: "var(--color-text-tertiary)" }}>
-                      Tocá para agregar opciones típicas
-                    </span>
-                  </div>
-                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                    {[
-                      { label: "🍔 Hamburguesas (Simple, Doble, Triple)", titleSuggestion: "Tipo de carne", presets: [["Simple", "1"], ["Doble", "2"], ["Triple", "3"]] },
-                      { label: "🍕 Pizzas (Chica, Grande, Gigante)", titleSuggestion: "Tamaño", presets: [["Chica (4 porc.)", "1"], ["Grande (8 porc.)", "2"], ["Gigante (12 porc.)", "3"]] },
-                      { label: "🥤 Bebidas (Lata, Botella, 1.5L)", titleSuggestion: "Presentación", presets: [["Lata 354ml", "1"], ["Botella 500ml", "1"], ["Botella 1.5L", "2"]] },
-                      { label: "🥟 Empanadas (Unidad, 1/2 Doc, Docena)", titleSuggestion: "Cantidad", presets: [["Unidad", "1"], ["Media docena", "6"], ["Docena", "12"]] },
-                      { label: "☕ Cafetería (Chico, Mediano, Grande)", titleSuggestion: "Tamaño", presets: [["Chico", "1"], ["Mediano", "2"], ["Grande", "3"]] },
-                    ].map(grp => (
-                      <button
-                        key={grp.label}
-                        type="button"
-                        onClick={() => loadVariantGroupPreset(grp)}
-                        style={{
-                          border: "0.5px solid var(--color-border-secondary)",
-                          background: "var(--color-background-primary, #fff)",
-                          color: "var(--color-text-primary)",
-                          borderRadius: 999,
-                          padding: "5px 10px",
-                          fontSize: 11.5,
-                          fontWeight: 650,
-                          cursor: "pointer",
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: 4,
-                          boxShadow: "0 1px 2px rgba(0,0,0,0.04)",
-                        }}
-                        title={`Cargar ${grp.label}`}
-                      >
-                        <span>+</span>
-                        <span>{grp.label}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Aclaración destacada de precio final */}
-                <div style={{ padding: "8px 11px", borderRadius: 8, background: "#EEF6FF", border: "1px solid #BBD8FA", color: "#1E40AF", fontSize: 12, lineHeight: 1.45, display: "flex", gap: 7, alignItems: "flex-start" }}>
-                  <span style={{ fontSize: 14, flexShrink: 0 }}>💡</span>
-                  <div>
-                    <strong>Cada opción tiene su propio precio final:</strong> El cliente paga el valor exacto de la opción que elija. <em>Ejemplo: si la Simple sale $10.000 y la Doble $12.000, colocá $12.000 en la Doble (no pongas la diferencia).</em>
-                  </div>
-                </div>
-
-                {/* Tabla de opciones con encabezado y controles de orden */}
-                <div style={{ display: "grid", gap: 6, marginTop: 4 }}>
-                  <div style={{ display: "flex", gap: 6, alignItems: "center", padding: "0 4px", fontSize: 11, fontWeight: 700, color: "var(--color-text-tertiary)", textTransform: "uppercase", letterSpacing: "0.03em" }}>
-                    <span style={{ flex: 1 }}>Opción / Nombre</span>
-                    <span style={{ width: isMobile ? 95 : 120 }}>Precio final ($)</span>
-                    {form.grupoVolumen && <span style={{ width: isMobile ? 68 : 88 }}>Equivale a</span>}
-                    <span style={{ width: 68, textAlign: "center" }}>Acciones</span>
-                  </div>
-                  {(form.variantes || []).map((v, i) => {
-                    const isFirst = i === 0;
-                    const isLast = i === (form.variantes.length - 1);
-                    return (
-                      <div key={i} style={{ display: "grid", gap: 4, padding: "3px 0", borderBottom: "1px dashed rgba(0,0,0,0.06)" }}>
-                        <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                          <input
-                            value={v.nombre}
-                            onChange={e => setForm(f => ({ ...f, variantes: f.variantes.map((x, j) => {
-                              if (j !== i) return x;
-                              const nextNombre = e.target.value;
-                              const sugeridaMitadActual = inferEsMitadDesdeNombre(x.nombre);
-                              const sugeridaMitadNueva = inferEsMitadDesdeNombre(nextNombre);
-                              const puedeAutocompletarMitad = comercio?.mitadItemRequerido && (x.esMitad == null || x.esMitad === sugeridaMitadActual);
-                              if (!f.grupoVolumen) {
-                                return {
-                                  ...x,
-                                  nombre: nextNombre,
-                                  ...(puedeAutocompletarMitad ? { esMitad: sugeridaMitadNueva } : {}),
-                                };
-                              }
-                              const actual = Math.floor(Number(x.grupoCantidad || 0));
-                              const sugeridaActual = inferGrupoCantidadDesdeNombre(x.nombre);
-                              const sugeridaNueva = inferGrupoCantidadDesdeNombre(nextNombre);
-                              const puedeAutocompletar = !actual || (sugeridaActual > 0 && actual === sugeridaActual);
-                              return {
-                                ...x,
-                                nombre: nextNombre,
-                                ...(puedeAutocompletar ? { grupoCantidad: sugeridaNueva > 0 ? String(sugeridaNueva) : "" } : {}),
-                                ...(puedeAutocompletarMitad ? { esMitad: sugeridaMitadNueva } : {}),
-                              };
-                            }) }))}
-                            placeholder="Nombre (ej: Doble, Grande, 1/4 kg)"
-                            style={{ flex: 1, minWidth: 0, boxSizing: "border-box", fontSize: 13 }}
-                          />
-                          <input
-                            type="number"
-                            value={v.precio}
-                            onChange={e => setForm(f => ({ ...f, variantes: f.variantes.map((x, j) => j === i ? { ...x, precio: e.target.value } : x) }))}
-                            placeholder="$ 0"
-                            title="Precio de venta de esta opción"
-                            style={{ width: isMobile ? 95 : 120, boxSizing: "border-box", fontSize: 13 }}
-                          />
-                          {form.grupoVolumen && (
-                            <input
-                              type="number"
-                              min="1"
-                              step="1"
-                              value={v.grupoCantidad || ""}
-                              onChange={e => setForm(f => ({ ...f, variantes: f.variantes.map((x, j) => j === i ? { ...x, grupoCantidad: e.target.value } : x) }))}
-                              placeholder="1 u."
-                              title="Cuántas unidades del combo suma esta opción (ej: 1, 6, 12)"
-                              style={{ width: isMobile ? 68 : 88, boxSizing: "border-box", fontSize: 13 }}
-                            />
-                          )}
-                          <div style={{ display: "flex", gap: 2, alignItems: "center", width: 68, justifyContent: "center", flexShrink: 0 }}>
-                            <button
-                              type="button"
-                              onClick={() => moveVariant(i, -1)}
-                              disabled={isFirst}
-                              style={{
-                                border: "0.5px solid var(--color-border-secondary)",
-                                background: "transparent",
-                                color: isFirst ? "var(--color-text-tertiary)" : "var(--color-text-secondary)",
-                                cursor: isFirst ? "default" : "pointer",
-                                borderRadius: 4,
-                                width: 22,
-                                height: 26,
-                                fontSize: 11,
-                                padding: 0,
-                                display: "inline-flex",
-                                alignItems: "center",
-                                justifyContent: "center",
-                                opacity: isFirst ? 0.3 : 1,
-                              }}
-                              title="Mover arriba"
-                            >
-                              ▲
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => moveVariant(i, 1)}
-                              disabled={isLast}
-                              style={{
-                                border: "0.5px solid var(--color-border-secondary)",
-                                background: "transparent",
-                                color: isLast ? "var(--color-text-tertiary)" : "var(--color-text-secondary)",
-                                cursor: isLast ? "default" : "pointer",
-                                borderRadius: 4,
-                                width: 22,
-                                height: 26,
-                                fontSize: 11,
-                                padding: 0,
-                                display: "inline-flex",
-                                alignItems: "center",
-                                justifyContent: "center",
-                                opacity: isLast ? 0.3 : 1,
-                              }}
-                              title="Mover abajo"
-                            >
-                              ▼
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setForm(f => ({ ...f, variantes: f.variantes.filter((_, j) => j !== i) }))}
-                              style={{
-                                background: "none",
-                                border: "none",
-                                cursor: "pointer",
-                                color: "var(--color-text-danger, #DC2626)",
-                                fontSize: 15,
-                                padding: "2px 4px",
-                                fontWeight: 750,
-                              }}
-                              title="Eliminar opción"
-                            >
-                              ✕
-                            </button>
-                          </div>
-                        </div>
-
-                        {comercio?.mitadItemRequerido && (
-                          <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "var(--color-text-tertiary)", cursor: "pointer", userSelect: "none", marginLeft: 4 }}>
-                            <input type="checkbox" checked={v.esMitad === true} onChange={e => setForm(f => ({ ...f, variantes: f.variantes.map((x, j) => j === i ? { ...x, esMitad: e.target.checked } : x) }))} />
-                            <span>Es mitad</span>
-                          </label>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {/* Alertas de validación */}
-                {(variantesSinPrecio.length > 0 || variantesSinNombre.length > 0) && (
-                  <div role="alert" style={{ padding: "8px 10px", borderRadius: 8, background: "#FFF8E7", border: "1px solid #F0D18A", color: "#815A08", fontSize: 12, lineHeight: 1.4 }}>
-                    {variantesSinPrecio.length > 0 && `${variantesSinPrecio.length} variante${variantesSinPrecio.length === 1 ? "" : "s"} sin precio. `}
-                    {variantesSinNombre.length > 0 && `${variantesSinNombre.length} variante${variantesSinNombre.length === 1 ? "" : "s"} sin nombre. `}
-                    Completalas o eliminá las filas vacías antes de guardar.
-                  </div>
-                )}
-                {form.grupoVolumen ? (
-                  <div style={{ padding: "8px 12px", borderRadius: 8, background: "#F8FAFC", border: "1px solid #E2E8F0", fontSize: 12, color: "var(--color-text-secondary)", lineHeight: 1.45, display: "flex", gap: 8, alignItems: "center" }}>
-                    <span style={{ fontSize: 15 }}>📦</span>
-                    <div>
-                      <strong>Combo activo ({form.grupoVolumen}):</strong> En <em>"Equivale a"</em> indicás cuántas unidades suma cada variante al combo. <em>Ej: Unidad = 1, Media docena = 6, Docena = 12.</em>
-                    </div>
-                  </div>
-                ) : (
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "8px 12px", borderRadius: 8, background: "var(--color-background-secondary)", border: "1px dashed var(--color-border-secondary)", fontSize: 12, color: "var(--color-text-tertiary)", flexWrap: "wrap" }}>
-                    <span>¿Vendés este producto en combos o docenas combinables?</span>
-                    <button
-                      type="button"
-                      onClick={() => goToProductEditorStep("avanzado")}
-                      style={{ border: "none", background: "transparent", color: "var(--color-primary, #2563EB)", fontWeight: 600, fontSize: 12, cursor: "pointer", textDecoration: "underline", padding: 0 }}
-                    >
-                      Configurar venta por volumen ➔
-                    </button>
-                  </div>
-                )}
-                {comercio?.mitadItemRequerido && <div style={{ fontSize: 12, color: "var(--color-text-tertiary)" }}>Marcá "Es mitad" en las variantes que deben completarse con otra mitad para cerrar la pizza.</div>}
-
-                {/* Botón para añadir opción manualmente */}
-                <div>
-                  <Btn small onClick={() => setForm(f => ({ ...f, variantes: [...(f.variantes || []), { nombre: "", precio: "", grupoCantidad: "" }] }))}>
-                    + Agregar otra opción
-                  </Btn>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* PASO 3: PROMOS & OPERATIVA */}
-        {productEditorStep === "avanzado" && (
-          <div style={{ display: "grid", gap: 16 }}>
-            {/* Tarjeta 1: Promoción y Descuento Total */}
-            <div style={{ border: "1px solid var(--color-border-secondary)", borderRadius: 12, background: "var(--color-background-primary, #fff)", padding: "14px 16px", display: "grid", gap: 12 }}>
-              <div style={{ fontSize: 12, fontWeight: 750, textTransform: "uppercase", letterSpacing: 0.4, color: "var(--color-text-tertiary)" }}>
-                🏷️ Promoción y Descuentos
-              </div>
-
-              <Field label="Etiqueta de promo (opcional)" hint="Ej: 2x1, 20% OFF, Promo. Se muestra como distintivo visual sobre la foto.">
-                <input
-                  value={form.etiqueta || ""}
-                  onChange={e => setForm(f => ({ ...f, etiqueta: e.target.value.slice(0, 20) }))}
-                  placeholder="Dejar vacío si no hay promo"
-                  style={{ width: "100%", boxSizing: "border-box", fontSize: 13 }}
-                />
-              </Field>
-
-              {(() => {
-                const isOferta = form.enOferta === true || (form.enOferta === undefined && Boolean((form.descuentoPorcentaje && Number(form.descuentoPorcentaje) > 0) || (form.precioOriginal && Number(form.precioOriginal) > 0)));
-                const variantesValidas = (form.variantes || []).filter(v => String(v.nombre || "").trim() && normalizeMoney(v.precio) > 0);
-                const tieneVariantes = variantesValidas.length > 0;
-                const pct = Math.floor(Number(form.descuentoPorcentaje || 0));
-                const pctValido = pct > 0 && pct < 100;
-
-                // Precios para producto simple (sin variantes)
-                const precioSimple = normalizeMoney(form.precio);
-                const precioOriginalSimple = normalizeMoney(form.precioOriginal);
-                const precioHabitualSimple = precioOriginalSimple > 0 ? precioOriginalSimple : precioSimple;
-                const precioConDescuentoSimple = pctValido && precioHabitualSimple > 0
-                  ? Math.round(precioHabitualSimple * (1 - pct / 100))
-                  : (precioSimple > 0 ? precioSimple : 0);
-
-                return (
-                  <div
-                    style={{
-                      border: isOferta ? "1.5px solid var(--color-primary, #2563EB)" : "0.5px solid var(--color-border-secondary)",
-                      borderRadius: 10,
-                      background: isOferta ? "rgba(37, 99, 235, 0.03)" : "var(--color-background-secondary)",
-                      padding: "12px 14px",
-                      display: "grid",
-                      gap: 12,
-                      transition: "border-color .2s, background .2s",
-                    }}
-                  >
-                    <label style={{ display: "flex", alignItems: "flex-start", gap: 10, cursor: "pointer", userSelect: "none" }}>
-                      <input
-                        type="checkbox"
-                        checked={isOferta}
-                        onChange={e => {
-                          const checked = e.target.checked;
-                          setForm(f => {
-                            if (!checked) {
-                              const pOrig = normalizeMoney(f.precioOriginal);
-                              return {
-                                ...f,
-                                enOferta: false,
-                                descuentoPorcentaje: "",
-                                precioOriginal: "",
-                                precio: (!tieneVariantes && pOrig > 0) ? String(pOrig) : f.precio,
-                              };
-                            }
-                            const currentPct = Math.floor(Number(f.descuentoPorcentaje || 0));
-                            const nextPct = currentPct > 0 ? currentPct : 20;
-                            const pActual = normalizeMoney(f.precio);
-                            return {
-                              ...f,
-                              enOferta: true,
-                              descuentoPorcentaje: String(nextPct),
-                              precioOriginal: (!tieneVariantes && pActual > 0) ? String(pActual) : (f.precioOriginal || ""),
-                              precio: (!tieneVariantes && pActual > 0) ? String(Math.round(pActual * (1 - nextPct / 100))) : f.precio,
-                            };
-                          });
-                        }}
-                        style={{ width: 18, height: 18, marginTop: 2, cursor: "pointer", flexShrink: 0 }}
-                      />
-                      <div style={{ display: "grid", gap: 2 }}>
-                        <span style={{ fontSize: 13, fontWeight: 700, color: "var(--color-text-primary)" }}>
-                          🏷️ Activar precio de oferta / descuento
-                        </span>
-                        <span style={{ fontSize: 12, color: "var(--color-text-secondary)", lineHeight: 1.35 }}>
-                          {tieneVariantes
-                            ? "Aplica un porcentaje de descuento total a todas las variantes y tamaños automáticamente."
-                            : "Calcula el precio rebajado y muestra el precio anterior tachado en el menú."}
-                        </span>
-                      </div>
-                    </label>
-
-                    {isOferta && (
-                      <div style={{ display: "grid", gap: 14, paddingTop: 10, borderTop: "1px dashed var(--color-border-secondary)" }}>
-                        {/* Selector de Porcentaje */}
-                        <div>
-                          <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: "var(--color-text-secondary)", marginBottom: 6 }}>
-                            Porcentaje de descuento (%):
-                          </label>
-                          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                            {[10, 15, 20, 25, 30, 40, 50].map((presetPct) => {
-                              const isSelected = pct === presetPct;
-                              return (
-                                <button
-                                  key={presetPct}
-                                  type="button"
-                                  onClick={() => {
-                                    setForm(f => {
-                                      const nextPct = presetPct;
-                                      const pOrig = normalizeMoney(f.precioOriginal) || normalizeMoney(f.precio);
-                                      return {
-                                        ...f,
-                                        descuentoPorcentaje: String(nextPct),
-                                        ...((!tieneVariantes && pOrig > 0) ? {
-                                          precioOriginal: String(pOrig),
-                                          precio: String(Math.round(pOrig * (1 - nextPct / 100))),
-                                        } : {}),
-                                      };
-                                    });
-                                  }}
-                                  style={{
-                                    padding: "4px 10px",
-                                    borderRadius: 8,
-                                    border: isSelected ? "1.5px solid #2563EB" : "1px solid var(--color-border-secondary)",
-                                    background: isSelected ? "#2563EB" : "var(--color-background-primary, #fff)",
-                                    color: isSelected ? "#fff" : "var(--color-text-primary)",
-                                    fontWeight: 700,
-                                    fontSize: 12,
-                                    cursor: "pointer",
-                                    transition: "all .15s ease",
-                                  }}
-                                >
-                                  {presetPct}% OFF
-                                </button>
-                              );
-                            })}
-                            <div style={{ display: "inline-flex", alignItems: "center", gap: 4, marginLeft: "auto" }}>
-                              <input
-                                type="number"
-                                min="1"
-                                max="99"
-                                value={form.descuentoPorcentaje || ""}
-                                onChange={e => {
-                                  const val = e.target.value;
-                                  const num = Math.floor(Number(val));
-                                  setForm(f => {
-                                    const pOrig = normalizeMoney(f.precioOriginal) || normalizeMoney(f.precio);
-                                    return {
-                                      ...f,
-                                      descuentoPorcentaje: val,
-                                      ...((!tieneVariantes && pOrig > 0 && num > 0 && num < 100) ? {
-                                        precioOriginal: String(pOrig),
-                                        precio: String(Math.round(pOrig * (1 - num / 100))),
-                                      } : {}),
-                                    };
-                                  });
-                                }}
-                                placeholder="Otro"
-                                style={{ width: 68, fontSize: 13, textAlign: "center", boxSizing: "border-box" }}
-                              />
-                              <span style={{ fontSize: 13, fontWeight: 700, color: "var(--color-text-secondary)" }}>%</span>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Vista previa en tiempo real */}
-                        {pctValido && (
-                          <div
-                            style={{
-                              padding: "12px 14px",
-                              borderRadius: 10,
-                              background: "var(--color-background-primary, #fff)",
-                              border: "1px solid #BFDBFE",
-                              display: "grid",
-                              gap: 8,
-                              boxShadow: "0 1px 3px rgba(37, 99, 235, 0.06)",
-                            }}
-                          >
-                            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 6 }}>
-                              <span style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", color: "#1D4ED8", letterSpacing: 0.4 }}>
-                                👀 Vista previa de precios para tus clientes:
-                              </span>
-                              <span style={{ fontSize: 11, fontWeight: 800, background: "#DC2626", color: "#FFF", padding: "2px 8px", borderRadius: 999 }}>
-                                {pct}% OFF
-                              </span>
-                            </div>
-
-                            {tieneVariantes ? (
-                              <div style={{ display: "grid", gap: 6 }}>
-                                <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginBottom: 2 }}>
-                                  El <strong>{pct}% de descuento</strong> se aplicará a todas las opciones del producto:
-                                </div>
-                                <div style={{ display: "grid", gap: 4, background: "var(--color-background-secondary)", padding: 8, borderRadius: 8 }}>
-                                  {variantesValidas.map((v, idx) => {
-                                    const pReg = normalizeMoney(v.precio);
-                                    const pDesc = Math.round(pReg * (1 - pct / 100));
-                                    return (
-                                      <div key={idx} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12.5 }}>
-                                        <span style={{ fontWeight: 600, color: "var(--color-text-primary)" }}>{v.nombre}</span>
-                                        <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                                          <del style={{ color: "var(--color-text-tertiary)" }}>$ {pReg.toLocaleString("es-AR")}</del>
-                                          <strong style={{ color: "#1D9E75", fontSize: 13 }}>$ {pDesc.toLocaleString("es-AR")}</strong>
-                                        </span>
-                                      </div>
-                                    );
-                                  })}
-                                </div>
-                              </div>
-                            ) : (
-                              precioHabitualSimple > 0 ? (
-                                <div style={{ display: "grid", gap: 4 }}>
-                                  <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-                                    <span style={{ fontSize: 14, textDecoration: "line-through", color: "var(--color-text-tertiary)" }}>
-                                      $ {precioHabitualSimple.toLocaleString("es-AR")}
-                                    </span>
-                                    <span style={{ fontSize: 18, fontWeight: 800, color: "#1D9E75" }}>
-                                      $ {precioConDescuentoSimple.toLocaleString("es-AR")}
-                                    </span>
-                                  </div>
-                                  <div style={{ fontSize: 12, color: "#166534", fontWeight: 500 }}>
-                                    🎉 Tu cliente ahorra <strong>$ {(precioHabitualSimple - precioConDescuentoSimple).toLocaleString("es-AR")}</strong> ({pct}% de descuento).
-                                  </div>
-                                </div>
-                              ) : (
-                                <div style={{ fontSize: 12, color: "var(--color-text-tertiary)" }}>
-                                  Cargá el precio del producto en el Paso 1 (Básico) para ver el cálculo.
-                                </div>
-                              )
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                );
-              })()}
-            </div>
-
-            {/* Tarjeta 2: Sector de Comanda */}
-            <div style={{ border: "1px solid var(--color-border-secondary)", borderRadius: 12, background: "var(--color-background-primary, #fff)", padding: "14px 16px", display: "grid", gap: 10 }}>
-              <div style={{ fontSize: 12, fontWeight: 750, textTransform: "uppercase", letterSpacing: 0.4, color: "var(--color-text-tertiary)" }}>
-                🍳 Sector de Comanda e Impresión
-              </div>
-              <Field label="Sector operativo" hint="Define a qué estación o impresora de comanda se envía este producto.">
-                <select value={normalizeMenuSector(form.sector)} onChange={e => setForm(f => ({ ...f, sector: e.target.value }))} style={{ width: "100%", boxSizing: "border-box", fontSize: 13 }}>
-                  {MENU_SECTORES.map((sector) => <option key={sector.id} value={sector.id}>{sector.label}</option>)}
-                </select>
-              </Field>
-            </div>
-
-            {/* Tarjeta 3: Horarios Específicos */}
-            <div style={{ border: "1px solid var(--color-border-secondary)", borderRadius: 12, background: "var(--color-background-primary, #fff)", padding: "14px 16px", display: "grid", gap: 10 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <div style={{ fontSize: 12, fontWeight: 750, textTransform: "uppercase", letterSpacing: 0.4, color: "var(--color-text-tertiary)" }}>
-                  🕒 Horario para este producto (opcional)
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setForm(f => ({ ...f, horarios: [...(f.horarios || []), { dia: "", closed: false, allDay: false, openTime: "08:00", closeTime: "21:00" }] }))}
-                  style={{ fontSize: 12, padding: "3px 10px", borderRadius: R.sm, border: "0.5px solid var(--color-border-secondary)", background: "var(--color-background-secondary)", cursor: "pointer", color: "var(--color-text-primary)", fontWeight: 600 }}
-                >
-                  + Agregar horario
-                </button>
-              </div>
-
-              <div style={{ display: "grid", gap: 8 }}>
-                {(form.horarios || []).map((h, i) => (
-                  <div key={i} style={{ display: "flex", gap: 7, alignItems: "center", flexWrap: "wrap", padding: "6px 0", borderBottom: "1px dashed rgba(0,0,0,0.05)" }}>
-                    <select value={h.dia || ""} onChange={e => setForm(f => ({ ...f, horarios: (f.horarios || []).map((x, j) => j === i ? { ...x, dia: e.target.value } : x) }))} style={{ flex: isMobile ? "1 1 100%" : "1 1 180px", minWidth: isMobile ? "100%" : "160px", fontSize: 13, boxSizing: "border-box" }}>
-                      <option value="">Seleccionar día</option>
-                      {HORARIO_DIA_OPTIONS.map(opt => <option key={opt} value={opt}>{opt}</option>)}
-                    </select>
-                    <label style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 12, color: "var(--color-text-secondary)", whiteSpace: "nowrap", flex: "0 0 auto" }}>
-                      <input type="checkbox" checked={h.closed === true} onChange={e => setForm(f => ({ ...f, horarios: (f.horarios || []).map((x, j) => j === i ? { ...x, closed: e.target.checked, allDay: e.target.checked ? false : (x.allDay === true) } : x) }))} />
-                      Cerrado
-                    </label>
-                    <label style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 12, color: "var(--color-text-secondary)", whiteSpace: "nowrap", flex: "0 0 auto" }}>
-                      <input type="checkbox" checked={h.allDay === true} onChange={e => setForm(f => ({ ...f, horarios: (f.horarios || []).map((x, j) => j === i ? { ...x, allDay: e.target.checked, closed: e.target.checked ? false : (x.closed === true) } : x) }))} />
-                      24 Horas
-                    </label>
-                    <input type="time" value={h.openTime || ""} onChange={e => setForm(f => ({ ...f, horarios: (f.horarios || []).map((x, j) => j === i ? { ...x, openTime: e.target.value } : x) }))} disabled={h.closed === true || h.allDay === true} style={{ flex: isMobile ? "1 1 calc(50% - 8px)" : "1 1 110px", minWidth: isMobile ? 0 : "104px", fontSize: 13, opacity: (h.closed === true || h.allDay === true) ? 0.6 : 1, boxSizing: "border-box" }} />
-                    <input type="time" value={h.closeTime || ""} onChange={e => setForm(f => ({ ...f, horarios: (f.horarios || []).map((x, j) => j === i ? { ...x, closeTime: e.target.value } : x) }))} disabled={h.closed === true || h.allDay === true} style={{ flex: isMobile ? "1 1 calc(50% - 8px)" : "1 1 110px", minWidth: isMobile ? 0 : "104px", fontSize: 13, opacity: (h.closed === true || h.allDay === true) ? 0.6 : 1, boxSizing: "border-box" }} />
-                    <div style={{ marginLeft: "auto", flex: "0 0 auto" }}>
-                      <IconBtn danger title="Eliminar horario" onClick={() => setForm(f => ({ ...f, horarios: (f.horarios || []).filter((_, j) => j !== i) }))}>x</IconBtn>
-                    </div>
-                  </div>
-                ))}
-                {(form.horarios || []).length === 0 && (
-                  <p style={{ fontSize: 13, color: "var(--color-text-tertiary)", margin: 0 }}>
-                    Sin horario propio. Se vende durante todo el horario de atención del local.
-                  </p>
-                )}
-              </div>
-              {horariosCheck.errors.length > 0 && <div style={{ fontSize: 12, color: "var(--color-text-danger)" }}>{horariosCheck.errors[0]}</div>}
-            </div>
-
-            {/* Tarjeta 4: Grupo por Volumen y Escalas (Combos y Docenas) */}
-            <div style={{ border: "1px solid var(--color-border-secondary)", borderRadius: 12, background: "var(--color-background-primary, #fff)", padding: "16px", display: "grid", gap: 14 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
-                <div>
-                  <div style={{ fontSize: 12, fontWeight: 750, textTransform: "uppercase", letterSpacing: 0.4, color: "var(--color-text-tertiary)" }}>
-                    📦 Combos y Venta por Volumen (Docenas, Packs, etc.)
-                  </div>
-                  <div style={{ fontSize: 12.5, color: "var(--color-text-tertiary)", marginTop: 2, lineHeight: 1.4 }}>
-                    Permite que tus clientes combinen distintos sabores o productos de este grupo y obtengan precio especial automáticamente en el carrito.
-                  </div>
-                </div>
-                {form.grupoVolumen && (
-                  <button
-                    type="button"
-                    onClick={() => setForm(f => ({ ...f, grupoVolumen: "", escalaVolumen: [] }))}
-                    style={{
-                      border: "none",
-                      background: "transparent",
-                      color: "#DC2626",
-                      fontSize: 12,
-                      fontWeight: 600,
-                      cursor: "pointer",
-                      textDecoration: "underline",
-                      padding: 0,
-                    }}
-                  >
-                    Desactivar combo
-                  </button>
-                )}
-              </div>
-
-              {!form.grupoVolumen ? (
-                /* Estado Inactivo: invitación y grupos existentes */
-                <div style={{ padding: "14px 16px", borderRadius: 10, background: "var(--color-background-secondary)", border: "1px dashed var(--color-border-secondary)", display: "grid", gap: 10 }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-                    <div>
-                      <div style={{ fontSize: 13, fontWeight: 600, color: "var(--color-text-primary)" }}>¿Este producto forma parte de un combo o promo por cantidad?</div>
-                      <div style={{ fontSize: 12, color: "var(--color-text-tertiary)", marginTop: 2 }}>Ej: empanadas de diferentes gustos que suman para precio de docena, cervezas en pack, etc.</div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const target = existingGruposVolumen[0]?.nombre || "empanadas";
-                        const targetEscalas = existingGruposVolumen[0]?.escalas || [];
-                        setForm(f => ({
-                          ...f,
-                          grupoVolumen: target,
-                          escalaVolumen: targetEscalas.length > 0 ? targetEscalas.map(e => ({ desde: String(e.desde), precioPorUnidad: String(e.precioPorUnidad || ""), precioTotal: String(e.precioTotal || "") })) : [],
-                          variantes: completarGrupoCantidadVariantes(f.variantes || []),
-                        }));
-                      }}
-                      style={{
-                        padding: "8px 14px",
-                        borderRadius: 8,
-                        border: "1px solid var(--color-border-primary)",
-                        background: "#fff",
-                        color: "var(--color-primary, #2563EB)",
-                        fontWeight: 700,
-                        fontSize: 12.5,
-                        cursor: "pointer",
-                        boxShadow: "0 1px 2px rgba(0,0,0,0.05)",
-                      }}
-                    >
-                      + Activar venta por volumen
-                    </button>
-                  </div>
-
-                  {existingGruposVolumen.length > 0 && (
-                    <div style={{ marginTop: 4, paddingTop: 10, borderTop: "1px dashed var(--color-border-secondary)" }}>
-                      <div style={{ fontSize: 11, fontWeight: 700, color: "var(--color-text-tertiary)", textTransform: "uppercase", marginBottom: 6 }}>
-                        O sumalo directo a un grupo existente de tu menú:
-                      </div>
-                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                        {existingGruposVolumen.map(grp => (
-                          <button
-                            key={grp.nombre}
-                            type="button"
-                            onClick={() => {
-                              setForm(f => ({
-                                ...f,
-                                grupoVolumen: grp.nombre,
-                                escalaVolumen: grp.escalas.length > 0 ? grp.escalas.map(e => ({ desde: String(e.desde), precioPorUnidad: String(e.precioPorUnidad || ""), precioTotal: String(e.precioTotal || "") })) : (f.escalaVolumen || []),
-                                variantes: completarGrupoCantidadVariantes(f.variantes || []),
-                              }));
-                            }}
-                            style={{
-                              padding: "5px 11px",
-                              borderRadius: 20,
-                              border: "1px solid var(--color-border-secondary)",
-                              background: "#fff",
-                              color: "var(--color-text-primary)",
-                              fontSize: 12,
-                              fontWeight: 600,
-                              cursor: "pointer",
-                              display: "inline-flex",
-                              alignItems: "center",
-                              gap: 5,
-                            }}
-                          >
-                            <span>📦</span>
-                            <strong>{grp.nombre}</strong>
-                            <span style={{ color: "var(--color-text-tertiary)", fontSize: 11 }}>({grp.count} {grp.count === 1 ? "producto" : "productos"})</span>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              ) : (
-                /* Estado Activo */
-                <div style={{ display: "grid", gap: 14 }}>
-                  {/* Selector y nombre del grupo */}
-                  <div style={{ display: "grid", gap: 8 }}>
-                    <div style={{ fontSize: 12, fontWeight: 700, color: "var(--color-text-secondary)" }}>
-                      1. Nombre del grupo de productos
-                    </div>
-                    {existingGruposVolumen.length > 0 && (
-                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-                        <span style={{ fontSize: 11, color: "var(--color-text-tertiary)", fontWeight: 600 }}>Grupos en tu menú:</span>
-                        {existingGruposVolumen.map(grp => {
-                          const isSel = String(form.grupoVolumen || "").trim().toLowerCase() === grp.nombre;
-                          return (
-                            <button
-                              key={grp.nombre}
-                              type="button"
-                              onClick={() => {
-                                setForm(f => ({
-                                  ...f,
-                                  grupoVolumen: grp.nombre,
-                                  escalaVolumen: (f.escalaVolumen || []).length === 0 && grp.escalas.length > 0
-                                    ? grp.escalas.map(e => ({ desde: String(e.desde), precioPorUnidad: String(e.precioPorUnidad || ""), precioTotal: String(e.precioTotal || "") }))
-                                    : (f.escalaVolumen || []),
-                                  variantes: completarGrupoCantidadVariantes(f.variantes || []),
-                                }));
-                              }}
-                              style={{
-                                padding: "4px 10px",
-                                borderRadius: 16,
-                                border: isSel ? "1.5px solid var(--color-primary, #2563EB)" : "1px solid var(--color-border-secondary)",
-                                background: isSel ? "#EFF6FF" : "var(--color-background-secondary)",
-                                color: isSel ? "#1D4ED8" : "var(--color-text-primary)",
-                                fontSize: 11.5,
-                                fontWeight: isSel ? 700 : 500,
-                                cursor: "pointer",
-                                display: "inline-flex",
-                                alignItems: "center",
-                                gap: 4,
-                              }}
-                            >
-                              <span>{isSel ? "✓" : "•"}</span>
-                              <span>{grp.nombre}</span>
-                              <span style={{ fontSize: 10.5, opacity: 0.75 }}>({grp.count})</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                    <input
-                      value={form.grupoVolumen || ""}
-                      onChange={e => {
-                        const next = e.target.value;
-                        setForm(f => ({
-                          ...f,
-                          grupoVolumen: next,
-                          variantes: String(next).trim() ? completarGrupoCantidadVariantes(f.variantes || []) : (f.variantes || []),
-                        }));
-                      }}
-                      placeholder="Ej: empanadas, cervezas, medialunas"
-                      style={{ width: "100%", boxSizing: "border-box", fontSize: 13 }}
-                    />
-                    <div style={{ fontSize: 11.5, color: "var(--color-text-tertiary)" }}>
-                      Todos los productos que compartan este mismo nombre sumarán unidades juntas en el carrito del cliente para aplicar el precio combo.
-                    </div>
-                  </div>
-
-                  {/* Banner si el grupo ya tiene escalas configuradas en otros productos */}
-                  {(() => {
-                    const grpMatch = existingGruposVolumen.find(g => g.nombre === String(form.grupoVolumen || "").trim().toLowerCase());
-                    if (!grpMatch || grpMatch.escalas.length === 0) return null;
-                    const tieneEscalasActuales = (form.escalaVolumen || []).length > 0;
-                    if (tieneEscalasActuales) return null;
-                    return (
-                      <div style={{ padding: "10px 12px", borderRadius: 8, background: "#F0FDF4", border: "1px solid #BBF7D0", color: "#166534", fontSize: 12, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-                        <div>
-                          <strong>✨ Este grupo ya tiene promos en otros productos:</strong>{" "}
-                          {grpMatch.escalas.map(e => `${e.desde} u. por $ ${Number(e.precioTotal).toLocaleString("es-AR")}`).join(" · ")}
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setForm(f => ({
-                              ...f,
-                              escalaVolumen: grpMatch.escalas.map(e => ({ desde: String(e.desde), precioPorUnidad: String(e.precioPorUnidad || ""), precioTotal: String(e.precioTotal || "") })),
-                            }));
-                          }}
-                          style={{
-                            padding: "4px 10px",
-                            borderRadius: 6,
-                            border: "1px solid #16A34A",
-                            background: "#fff",
-                            color: "#16A34A",
-                            fontWeight: 700,
-                            fontSize: 11,
-                            cursor: "pointer",
-                          }}
-                        >
-                          Copiar estas escalas
-                        </button>
-                      </div>
-                    );
-                  })()}
-
-                  {/* Presets Rápidos de Escalas */}
-                  <div style={{ display: "grid", gap: 6 }}>
-                    <div style={{ fontSize: 12, fontWeight: 700, color: "var(--color-text-secondary)" }}>
-                      2. Plantillas rápidas de combos
-                    </div>
-                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                      {PRESETS_ESCALAS_VOLUMEN.map(preset => (
-                        <button
-                          key={preset.id}
-                          type="button"
-                          onClick={() => applyEscalaPreset(preset)}
-                          style={{
-                            padding: "6px 11px",
-                            borderRadius: 8,
-                            border: "1px solid var(--color-border-secondary)",
-                            background: "var(--color-background-secondary)",
-                            color: "var(--color-text-primary)",
-                            fontSize: 12,
-                            fontWeight: 600,
-                            cursor: "pointer",
-                            display: "inline-flex",
-                            alignItems: "center",
-                            gap: 5,
-                          }}
-                        >
-                          <span>+</span>
-                          <span>{preset.label}</span>
-                          <span style={{ fontSize: 11, color: "var(--color-text-tertiary)" }}>({preset.hint})</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Lista de Escalas de Precio */}
-                  <div style={{ display: "grid", gap: 8 }}>
-                    <div style={{ fontSize: 12, fontWeight: 700, color: "var(--color-text-secondary)" }}>
-                      3. Reglas de precio por cantidad
-                    </div>
-                    {(form.escalaVolumen || []).length === 0 ? (
-                      <div style={{ padding: "12px", borderRadius: 8, background: "var(--color-background-secondary)", border: "1px dashed var(--color-border-secondary)", textAlign: "center", fontSize: 12, color: "var(--color-text-tertiary)" }}>
-                        No hay escalas configuradas aún. Elegí una plantilla rápida arriba o hacé clic en "+ Agregar escala".
-                      </div>
-                    ) : (
-                      <div style={{ display: "grid", gap: 8 }}>
-                        {(form.escalaVolumen || []).map((e, i) => {
-                          const stats = getEscalaStats(e);
-                          return (
-                            <div key={i} style={{ border: "1px solid var(--color-border-secondary)", background: "var(--color-background-secondary)", padding: isMobile ? "10px" : "12px 14px", borderRadius: 10, display: "grid", gap: 8 }}>
-                              <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "110px minmax(0, 1fr) auto", gap: 10, alignItems: "end" }}>
-                                <div>
-                                  <div style={{ fontSize: 11, fontWeight: 700, color: "var(--color-text-tertiary)", textTransform: "uppercase", marginBottom: 4 }}>
-                                    Llevando
-                                  </div>
-                                  <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                                    <input
-                                      type="number"
-                                      min="2"
-                                      step="1"
-                                      value={e.desde}
-                                      onChange={ev => setForm(f => ({ ...f, escalaVolumen: f.escalaVolumen.map((x, j) => j === i ? { ...x, desde: ev.target.value } : x) }))}
-                                      placeholder="12"
-                                      style={{ width: "100%", boxSizing: "border-box", fontSize: 13 }}
-                                    />
-                                    <span style={{ fontSize: 12, color: "var(--color-text-tertiary)" }}>u.</span>
-                                  </div>
-                                </div>
-                                <div>
-                                  <div style={{ fontSize: 11, fontWeight: 700, color: "var(--color-text-tertiary)", textTransform: "uppercase", marginBottom: 4 }}>
-                                    Precio total del combo ($)
-                                  </div>
-                                  <input
-                                    type="number"
-                                    min="0"
-                                    value={e.precioTotal}
-                                    onChange={ev => setForm(f => ({ ...f, escalaVolumen: f.escalaVolumen.map((x, j) => j === i ? { ...x, precioTotal: ev.target.value } : x) }))}
-                                    placeholder="Ej: 25000"
-                                    style={{ width: "100%", boxSizing: "border-box", fontSize: 13 }}
-                                  />
-                                </div>
-                                <button
-                                  type="button"
-                                  onClick={() => setForm(f => ({ ...f, escalaVolumen: f.escalaVolumen.filter((_, j) => j !== i) }))}
-                                  style={{ height: 36, minWidth: 36, padding: "0 8px", border: "0.5px solid #E5A4A4", background: "#FFF4F4", color: "#B63A3A", cursor: "pointer", fontSize: 16, lineHeight: 1, borderRadius: 8 }}
-                                  title="Eliminar escala"
-                                >
-                                  ✕
-                                </button>
-                              </div>
-
-                              {/* Barra de métricas calculadas en tiempo real */}
-                              {stats && stats.desde > 0 && stats.precioTotal > 0 && (
-                                <div style={{ fontSize: 12, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", padding: "6px 8px", borderRadius: 6, background: "rgba(255,255,255,.7)", border: "1px solid rgba(0,0,0,0.04)" }}>
-                                  <span style={{ fontWeight: 600, color: "var(--color-text-primary)" }}>
-                                    💡 Equivale a $ {stats.precioUnitario.toLocaleString("es-AR", { maximumFractionDigits: 2 })} c/u
-                                  </span>
-                                  {stats.precioNormal > 0 && (
-                                    <span style={{ color: "var(--color-text-tertiary)" }}>
-                                      (Sin combo: $ {stats.precioNormal.toLocaleString("es-AR")})
-                                    </span>
-                                  )}
-                                  {stats.ahorro > 0 && (
-                                    <span style={{ background: "#DCFCE7", color: "#15803D", padding: "1px 6px", borderRadius: 12, fontSize: 11, fontWeight: 700 }}>
-                                      Ahorra $ {stats.ahorro.toLocaleString("es-AR")} ({stats.ahorroPct}% OFF)
-                                    </span>
-                                  )}
-                                </div>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={() => setForm(f => ({ ...f, escalaVolumen: [...(f.escalaVolumen || []), { desde: "", precioPorUnidad: "", precioTotal: "" }] }))}
-                      style={{
-                        width: "100%",
-                        minHeight: 38,
-                        border: "0.5px dashed var(--color-border-secondary)",
-                        background: "var(--color-background-secondary)",
-                        color: "var(--color-text-primary)",
-                        fontSize: 13,
-                        fontWeight: 600,
-                        cursor: "pointer",
-                        borderRadius: 8,
-                      }}
-                    >
-                      + Agregar otra escala
-                    </button>
-                  </div>
-
-                  {/* Simulador Explicativo */}
-                  <div style={{ padding: "10px 14px", borderRadius: 10, background: "#EEF6FF", border: "1px solid #BFDBFE", color: "#1E40AF", fontSize: 12, lineHeight: 1.45, display: "flex", gap: 8, alignItems: "flex-start" }}>
-                    <span style={{ fontSize: 16, flexShrink: 0 }}>💡</span>
-                    <div>
-                      <strong>¿Cómo calcula el carrito de tus clientes?</strong>
-                      <div style={{ marginTop: 2, color: "#1E3A8A" }}>
-                        Tus clientes pueden sumar cualquier producto del grupo <strong>"{form.grupoVolumen}"</strong> (incluso de sabores distintos). Al llegar a la cantidad definida, el carrito aplica el precio especial de forma automática.
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* PIE DE NAVEGACIÓN Y GUARDADO EXPRESS */}
-        <div style={{
-          position: "sticky",
-          bottom: isMobile ? -16 : -20,
-          zIndex: 3,
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          gap: 10,
-          margin: isMobile ? "8px -16px -16px" : "8px -22px -20px",
-          padding: isMobile ? "12px 16px calc(12px + env(safe-area-inset-bottom))" : "14px 22px 20px",
-          borderTop: "1px solid var(--color-border-tertiary)",
-          background: "rgba(255,255,255,.98)",
-          boxShadow: "0 -8px 24px rgba(18,34,68,.08)",
-          backdropFilter: "blur(8px)",
-        }}>
-          {/* Lado izquierdo: Cancelar o Volver */}
-          <div>
-            {productEditorStep === "basico" ? (
-              <Btn ghost onClick={closeProductEditor}>Cancelar</Btn>
-            ) : (
-              <Btn ghost onClick={() => goToProductEditorStep(productEditorStep === "avanzado" ? "venta" : "basico")}>
-                ◀ Volver
-              </Btn>
-            )}
-          </div>
-
-          {/* Lado derecho: Siguiente, Guardar y Guardar otro */}
-          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end" }}>
-            {!isEdit && !isMobile && (
-              <Btn onClick={() => saveProduct({ keepOpen: true })}>
-                Guardar y crear otro
-              </Btn>
-            )}
-
-            {productEditorStep !== "avanzado" && (
-              <Btn onClick={() => goToProductEditorStep(productEditorStep === "basico" ? "venta" : "avanzado")}>
-                {productEditorStep === "basico" ? "Siguiente: Variantes ▶" : "Siguiente: Promos & Reglas ▶"}
-              </Btn>
-            )}
-
-            <Btn primary onClick={() => saveProduct()}>
-              {isEdit ? "Guardar cambios" : "Agregar producto"}
-            </Btn>
-          </div>
-        </div>
-      </Modal>;
+      return <Suspense fallback={<div role="status">Cargando editor de producto...</div>}><ProductEditor helpers={{ Btn, Field, HORARIO_DIA_OPTIONS, IconBtn, MENU_SECTORES, Modal, R, buildUnidadesFromForm, completarGrupoCantidadVariantes, getMenuCategorias, inferEsMitadDesdeNombre, inferGrupoCantidadDesdeNombre, normalizeCategoriaNombre, normalizeEscalaVolumenList, normalizeIngredientLimits, normalizeMenuSector, normalizeMoney, normalizeText, optimizeMenuItemImage, validateHorarioRows, withMenuCategoria }} key={`${modal}-${editId || "new"}`} initialForm={form} isEdit={modal === "editItem"} comercio={comercio} cid={cid} editId={editId} isMobile={isMobile} lastEditedMenuCategory={lastEditedMenuCategory} setLastEditedMenuCategory={setLastEditedMenuCategory} setModal={setModal} upd={upd} notify={notify} askConfirm={askConfirm} /></Suspense>;
     }
 
     if (modal === "addEnvio") {
@@ -12047,7 +10557,7 @@ export default function App() {
       </div>
     </div>);
   }
-  if (appView === "mesas" && comercio && !isMesasFeatureEnabled(comercio)) {
+  if (appView === "mesas" && comercio && !canAccessMesas(comercio, session?.role)) {
     return withToasts(<div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "28px 16px" }}>
       <div style={{ ...S.card, padding: "20px 22px", maxWidth: 460, width: "100%", display: "grid", gap: 12, textAlign: "center" }}>
         <div style={{ fontSize: 18, fontWeight: 600 }}>Mesas no habilitadas</div>
@@ -12294,27 +10804,6 @@ export default function App() {
     </div>);
   }
 
-  const comercioStats = comercio ? {
-    pedidosActivos: pedidos.filter(p => Number(p.comercioId) === Number(cid) && !isPedidoFinalizado(p)).length,
-    productos: (comercio.menu || []).length,
-    productosActivos: (comercio.menu || []).filter(i => i.on).length,
-    productosVisibles: (comercio.menu || []).filter(i => i.on && isMenuItemAvailableInApp(i, comercio)).length,
-    productosSinImagen: (comercio.menu || []).filter(i => !String(i.imagen || "").trim()).length,
-    enviosActivos: (comercio.envios || []).filter(i => i.on).length,
-    pagosActivos: (comercio.pagos || []).filter(i => i.on).length,
-    cupones: normalizeCupones(comercio?.contacto?.cupones || []).length,
-    usuariosEquipo: users.filter(u => Number(u.comercioId) === Number(cid) && ["delivery", "mozo"].includes(normalizePanelRole(u?.role))).length,
-  } : {
-    pedidosActivos: 0,
-    productos: 0,
-    productosActivos: 0,
-    productosVisibles: 0,
-    productosSinImagen: 0,
-    enviosActivos: 0,
-    pagosActivos: 0,
-    cupones: 0,
-    usuariosEquipo: 0,
-  };
   const comercioStatusLabel = comercio?.forzarCierre
     ? "Cerrado"
     : comercio?.deliverySuspendido
@@ -12348,112 +10837,15 @@ export default function App() {
     next.add(noticeKey);
     return next;
   });
-  const pedidosComercio = pedidos.filter(p => Number(p.comercioId) === Number(cid));
-  const pedidosActivos = pedidosComercio.filter(p => !isPedidoFinalizado(p));
-  const pedidosPendientes = pedidosActivos.filter(p => normalizePedidoEstado(p?.estado) === "pendiente");
-  const pedidosEnDelivery = pedidosActivos.filter(p => normalizePedidoEstado(p?.estado) === "en_camino");
-  const pedidosHoy = pedidosComercio.filter(p => commerceDateKey(p?.createdAt || p?.hora, comercio) === commerceDateKey(new Date(), comercio));
-  const totalHoy = pedidosHoy.filter(p => !isPedidoRechazado(p)).reduce((total, p) => total + (Number(p?.total) || 0), 0);
-  const getReportShippingKey = (pedido) => {
-    const tipo = normalizeText(pedido?.envio?.tipo || pedido?.envio?.metodo || "");
-    if (tipo.includes("retiro") || tipo.includes("local")) return "pickup";
-    if (tipo.includes("mesa") || tipo.includes("salon")) return "tables";
-    if (tipo.includes("delivery") || tipo.includes("envio")) return "delivery";
-    return "other";
-  };
-  const getReportPaymentKey = (pedido) => normalizeText(pedido?.pago?.metodo || pedido?.pago?.tipo || "sin especificar") || "sin especificar";
-  const reportPaymentOptions = [...new Map(pedidosComercio.map((pedido) => {
-    const key = getReportPaymentKey(pedido);
-    const label = String(pedido?.pago?.metodo || pedido?.pago?.tipo || "Sin especificar").trim() || "Sin especificar";
-    return [key, label];
-  })).entries()].sort((a, b) => a[1].localeCompare(b[1], "es"));
-  const reportToday = new Date();
-  const reportPeriodDays = Number(reportFilters.period || 0);
-  let reportFromKey = "";
-  let reportToKey = "";
-  if (reportFilters.period === "custom") {
-    reportFromKey = String(reportFilters.from || "");
-    reportToKey = String(reportFilters.to || "");
-    if (reportFromKey && reportToKey && reportFromKey > reportToKey) {
-      [reportFromKey, reportToKey] = [reportToKey, reportFromKey];
-    }
-  } else if (reportPeriodDays > 0) {
-    const reportStart = new Date(reportToday.getFullYear(), reportToday.getMonth(), reportToday.getDate());
-    reportStart.setDate(reportStart.getDate() - (reportPeriodDays - 1));
-    reportFromKey = toLocalDateKey(reportStart);
-    reportToKey = toLocalDateKey(reportToday);
-  }
-  const pedidosReporte = pedidosComercio.filter((pedido) => {
-    const dateKey = toLocalDateKey(pedido?.createdAt || pedido?.hora);
-    if (reportFromKey && (!dateKey || dateKey < reportFromKey)) return false;
-    if (reportToKey && (!dateKey || dateKey > reportToKey)) return false;
-    if (reportFilters.status === "valid" && isPedidoRechazado(pedido)) return false;
-    if (reportFilters.status !== "all" && reportFilters.status !== "valid" && normalizePedidoEstado(pedido?.estado) !== reportFilters.status) return false;
-    if (reportFilters.shipping !== "all" && getReportShippingKey(pedido) !== reportFilters.shipping) return false;
-    if (reportFilters.payment !== "all" && getReportPaymentKey(pedido) !== reportFilters.payment) return false;
-    return true;
-  });
-  const pedidosVentaReporte = pedidosReporte.filter((pedido) => !isPedidoRechazado(pedido));
-  const reportPeriodLabel = reportFilters.period === "custom"
-    ? (reportFromKey || reportToKey ? `${reportFromKey || "inicio"} a ${reportToKey || "hoy"}` : "Período personalizado")
-    : reportFilters.period === "all"
-      ? "Todo el historial"
-      : reportPeriodDays === 1 ? "Hoy" : `Últimos ${reportPeriodDays} días`;
-  const reporteProductos = (() => {
-    const registros = new Map();
-    const getProductKey = (item) => {
-      const itemId = Number(item?.itemId || item?.id || 0);
-      return itemId > 0 ? `id:${itemId}` : `nombre:${normalizeText(item?.nombre || "")}`;
-    };
-    const menu = Array.isArray(comercio?.menu) ? comercio.menu : [];
-    menu.forEach((item) => {
-      const key = getProductKey(item);
-      if (!key || key === "nombre:") return;
-      registros.set(key, { key, nombre: String(item?.nombre || "Producto sin nombre"), unidades: 0, ventas: 0, pedidos: 0, enMenu: true });
-    });
-    pedidosVentaReporte.forEach((pedido) => {
-      const vistosEnPedido = new Set();
-      (Array.isArray(pedido?.items) ? pedido.items : []).forEach((item) => {
-        const key = getProductKey(item);
-        if (!key || key === "nombre:") return;
-        const actual = registros.get(key) || { key, nombre: String(item?.nombre || "Producto sin nombre"), unidades: 0, ventas: 0, pedidos: 0, enMenu: false };
-        const cantidad = Math.max(0, Number(item?.qty || item?.cantidad || 0));
-        actual.unidades += cantidad;
-        actual.ventas += Math.max(0, Number(item?.precio || 0)) * cantidad;
-        if (!vistosEnPedido.has(key)) actual.pedidos += 1;
-        vistosEnPedido.add(key);
-        registros.set(key, actual);
-      });
-    });
-    const todos = [...registros.values()];
-    const vendidos = todos.filter((producto) => producto.unidades > 0);
-    const ventasTotales = pedidosVentaReporte.reduce((total, pedido) => total + Math.max(0, Number(pedido?.total || 0)), 0);
-    const unidadesTotales = vendidos.reduce((total, producto) => total + producto.unidades, 0);
-    return {
-      totalPedidos: pedidosVentaReporte.length,
-      totalFiltrados: pedidosReporte.length,
-      ventasTotales,
-      ticketPromedio: pedidosVentaReporte.length > 0 ? ventasTotales / pedidosVentaReporte.length : 0,
-      unidadesTotales,
-      top: [...vendidos].sort((a, b) => b.unidades - a.unidades || b.ventas - a.ventas).slice(0, 5),
-      bajoMovimiento: [...vendidos].sort((a, b) => a.unidades - b.unidades || a.ventas - b.ventas).slice(0, 5),
-      sinMovimiento: todos.filter((producto) => producto.enMenu && producto.unidades === 0).slice(0, 8),
-    };
-  })();
-  const pedidoMasAntiguo = pedidosActivos.reduce((oldest, p) => {
-    const time = new Date(p?.createdAt || p?.hora || 0).getTime();
-    if (!Number.isFinite(time)) return oldest;
-    if (!oldest || time < oldest.time) return { time };
-    return oldest;
-  }, null);
   const minutosPedidoMasAntiguo = pedidoMasAntiguo ? Math.max(0, Math.floor((Date.now() - pedidoMasAntiguo.time) / 60000)) : 0;
   const editTabs = [
-    { id: "comercio", group: "Información básica", label: "Perfil del comercio", detail: "Datos, horarios y contacto", description: "Presentación pública, banner, dirección y horarios.", tone: "blue" },
-    { id: "delivery", group: "Ventas", label: "Delivery y retiro", detail: `${comercioStats.enviosActivos} activos`, description: "Modalidades, costos y horarios de entrega.", tone: comercioStats.enviosActivos > 0 ? "green" : "amber" },
-    { id: "pagos", group: "Ventas", label: "Medios de pago", detail: `${comercioStats.pagosActivos} activos`, description: "Efectivo, transferencia y medios disponibles.", tone: comercioStats.pagosActivos > 0 ? "green" : "amber" },
+    { id: "comercio", group: "Mi local", label: "Datos de mi local", detail: "Contacto, logo y horarios", description: "Tu nombre, WhatsApp, dirección, logo y horarios de atención.", tone: "blue" },
+    { id: "horarios", group: "Mi local", label: "Horarios", detail: `${onboardingContacto.horarios.length} franjas`, description: "Cuándo recibís pedidos, según la zona horaria de tu local.", tone: "blue" },
+    { id: "delivery", group: "Ventas", label: "Entregas", detail: `${comercioStats.enviosActivos} activos`, description: "Cómo entregás: delivery, retiro, costos y horarios.", tone: comercioStats.enviosActivos > 0 ? "green" : "amber" },
+    { id: "pagos", group: "Ventas", label: "Cobros", detail: `${comercioStats.pagosActivos} activos`, description: "Cómo te pagan: efectivo, transferencia y ajustes de precio.", tone: comercioStats.pagosActivos > 0 ? "green" : "amber" },
     { id: "cupones", group: "Ventas", label: "Cupones", detail: `${comercioStats.cupones} creados`, description: "Descuentos y promociones por código.", tone: "purple" },
-    { id: "equipo", group: "Equipo", label: "Usuarios y accesos", detail: `${comercioStats.usuariosEquipo} usuarios`, description: "Mozos y repartidores del comercio.", tone: "teal" },
-    { id: "ajustes", group: "Operación", label: "Operación y apariencia", detail: comercioStatusLabel, description: "Estado, mesas, tema, ticket y acciones avanzadas.", tone: comercioStatusTone },
+    { id: "equipo", group: "Equipo", label: "Mi equipo", detail: `${comercioStats.usuariosEquipo} usuarios`, description: "Usuarios y permisos de tus mozos y repartidores.", tone: "teal" },
+    { id: "ajustes", group: "Operación", label: "Ajustes del local", detail: comercioStatusLabel, description: "Estado del local, mesas, apariencia y tickets.", tone: comercioStatusTone },
     ...(session?.role === "comercio" ? [{ id: "cuenta", group: "Cuenta", label: "Plan y cuenta", detail: subscriptionNotice?.title || "Estado y pagos", description: "Suscripción, pagos y seguridad de la cuenta.", tone: subscriptionNotice?.tone === "red" ? "red" : "blue", readOnly: true }] : []),
   ];
   const configurationGroups = [...new Set(editTabs.map(section => section.group))].map(group => ({
@@ -12461,23 +10853,34 @@ export default function App() {
     sections: editTabs.filter(section => section.group === group),
   }));
   const activeEditSection = editTabs.find(section => section.id === editTab) || null;
+  const sectionGuidance = {
+    comercio: 'Estos datos se muestran a tus clientes. Los horarios de atención y la elección entre WhatsApp o la aplicación se encuentran dentro de esta sección. Abrirla no modifica los horarios ni el modo de pedidos.',
+    horarios: 'Este acceso te lleva al mismo editor de horarios que ya usás en los datos de tu local. No crea una segunda configuración. Se conserva el país, la zona horaria y las franjas existentes, incluidas las que cruzan medianoche.',
+    delivery: 'Activá las formas en que entregás los pedidos: delivery o retiro en tu local. Cada una conserva sus propios costos y horarios. Revisá los importes antes de cambiarlos.',
+    pagos: 'Elegí los medios que aceptás. En transferencia se muestran titular y alias. Un descuento baja el total y un recargo lo aumenta; cambiar de sección no modifica ningún porcentaje.',
+    cupones: 'Un cupón es un código que el cliente escribe al pedir. Por ejemplo, BIENVENIDA. No es lo mismo que una oferta visible en la foto de un producto.',
+    equipo: 'Creá un usuario por persona para identificar quién trabaja. Cada mozo o repartidor usa el enlace de tu comercio y los permisos que le asignaste.',
+    ajustes: 'Son ajustes generales de funcionamiento y presentación. Cambiar el tema no cambia tus productos. Las acciones de cierre o eliminación se mantienen en sus controles específicos.',
+    menu: 'Para un producto simple, completá nombre, categoría y precio. La foto es opcional. Los tamaños, ingredientes y combos se configuran por separado; abrir sus opciones no los activa.',
+  };
   const contextualEditSection = editTab === "menu"
     ? { id: "menu", label: "Menú y productos", detail: `${comercioStats.productosVisibles}/${comercioStats.productos} visibles`, description: "Productos, categorías, variantes, imágenes y precios." }
     : activeEditSection;
   const profileChecks = [
-    Boolean(String(onboardingContacto.telefono || "").trim()),
-    onboardingContacto.horarios.length > 0,
-    comercioStats.productosVisibles > 0,
-    comercioStats.enviosActivos > 0,
-    comercioStats.pagosActivos > 0,
+    { section: "comercio", label: "Agregar teléfono o WhatsApp", detail: "Para que tus clientes puedan contactarte.", done: Boolean(String(onboardingContacto.telefono || "").trim()) },
+    { section: "comercio", label: "Definir los horarios", detail: "Así tus clientes saben cuándo pueden pedir.", done: onboardingContacto.horarios.length > 0 },
+    { section: "menu", label: "Publicar un producto con precio", detail: "Es lo primero que verán en tu menú online.", done: comercioStats.productosVisibles > 0 },
+    { section: "delivery", label: "Configurar cómo entregás", detail: "Activá delivery, retiro o ambos.", done: comercioStats.enviosActivos > 0 },
+    { section: "pagos", label: "Activar un medio de pago", detail: "Elegí cómo pueden pagarte tus clientes.", done: comercioStats.pagosActivos > 0 },
   ];
-  const profileCompletion = Math.round((profileChecks.filter(Boolean).length / profileChecks.length) * 100);
+  const profileCompletion = Math.round((profileChecks.filter(check => check.done).length / profileChecks.length) * 100);
+  const nextProfileAction = profileChecks.find(check => !check.done) || null;
   function performPanelNavigation(target = {}) {
     if (target.tab) setTab(target.tab);
     if (target.editTab) setEditTab(target.editTab);
     if (target.appView) setAppView(target.appView);
     setMenuEditMode(true);
-    setMobileAdminMenuOpen(false);
+    setMobileSettingsNavOpen(false);
     setPanelMoreOpen(false);
     if (target.editTab === "cuenta") loadMerchantSubscription(Number(cid));
   }
@@ -12489,6 +10892,7 @@ export default function App() {
     performPanelNavigation(target);
   }
   function openConfigSection(sectionId) {
+    setMobileSettingsNavOpen(false);
     requestPanelNavigation({ tab: "edicion", editTab: sectionId });
   }
   function openConfigurationHome() {
@@ -12519,7 +10923,7 @@ export default function App() {
     performPanelNavigation({ tab: "edicion", editTab: "menu" });
   }
 
-  return withToasts(<div style={{ padding: isMobile ? "14px 0 96px" : "22px 0 34px", width: "100%", maxWidth: 1500, margin: "0 auto", boxSizing: "border-box" }}>
+  return withToasts(<div className="merchant-panel-shell" style={{ padding: isMobile ? "14px 0 112px" : "22px 0 34px", width: "100%", maxWidth: 1500, margin: "0 auto", boxSizing: "border-box" }}>
     {renderModal()}
     {renderMenuQrModal()}
     {renderConfirmActionModal()}
@@ -12580,28 +10984,8 @@ export default function App() {
             </div>
             <div style={{ marginTop: 4, fontSize: 12, color: "var(--color-text-secondary)" }}>{comercioStats.pedidosActivos > 0 ? `${comercioStats.pedidosActivos} pedido${comercioStats.pedidosActivos === 1 ? "" : "s"} activo${comercioStats.pedidosActivos === 1 ? "" : "s"}` : "Sin pedidos activos"}</div>
           </div>
-          {isMobile && <button
-            type="button"
-            aria-expanded={mobileAdminMenuOpen}
-            onClick={() => setMobileAdminMenuOpen(v => !v)}
-            style={{
-              marginLeft: "auto",
-              flexShrink: 0,
-              minHeight: 44,
-              border: "1px solid rgba(63,111,181,0.28)",
-              background: mobileAdminMenuOpen ? "rgba(63,111,181,0.12)" : "var(--color-background-primary)",
-              color: "#315D99",
-              borderRadius: 10,
-              padding: "0 11px",
-              fontSize: 12,
-              fontWeight: 850,
-              cursor: "pointer",
-            }}
-          >
-            Acciones
-          </button>}
         </div>
-        <div style={{ display: isMobile && !mobileAdminMenuOpen ? "none" : "flex", alignItems: "center", gap: 8, flexWrap: "wrap", justifyContent: isMobile ? "stretch" : "flex-end" }}>
+        <div style={{ display: isMobile ? "none" : "flex", alignItems: "center", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
           {session.role === "comercio" && <a href={getComercioSupportUrl(comercio, "consulta desde el panel")} target="_blank" rel="noreferrer" aria-label="Abrir soporte directo por WhatsApp" style={{ minHeight: 42, padding: "0 15px 0 12px", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, borderRadius: 12, border: "1px solid rgba(20, 151, 88, 0.32)", background: "linear-gradient(135deg, #25D366, #128C4C)", color: "#fff", textDecoration: "none", fontSize: 13, fontWeight: 850, letterSpacing: "-0.01em", boxShadow: "0 6px 14px rgba(18, 140, 76, 0.2)", flex: isMobile ? "1 1 100%" : "0 0 auto" }}>
             <svg width="19" height="19" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 11.5a8.5 8.5 0 10-15.5 4.8L4 21l4.9-1.3A8.5 8.5 0 1020 11.5z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /><path d="M9.6 8.9c.2-.4.4-.4.6-.4h.5c.2 0 .4 0 .6.4.2.5.8 1.9.9 2 .1.2.1.4 0 .6l-.4.5c-.1.1-.2.3-.1.5.2.3.7 1.2 1.8 1.9 1.4.9 2.5 1.2 2.8 1.3.3.1.5.1.7-.1l.8-.9c.2-.2.4-.3.7-.2.2.1 1.6.8 1.9.9.3.1.4.2.5.3.1.1.1.7-.2 1.3-.3.6-1.6 1.2-2.2 1.3-.6.1-1.4.1-2.3-.2-.5-.2-1.1-.5-1.9-.9-3.4-1.9-5.6-5.1-5.8-5.3-.2-.2-1.4-1.8-1.4-3.4 0-1.6.8-2.4 1.1-2.7z" fill="currentColor" /></svg>
             <span>Soporte directo</span>
@@ -12609,7 +10993,7 @@ export default function App() {
           {!isMobile && <>
             <Btn small primary={tab === "pedidos"} onClick={() => requestPanelNavigation({ tab: "pedidos" })}>Pedidos</Btn>
             <Btn small primary={tab === "reportes"} onClick={() => requestPanelNavigation({ tab: "reportes" })}>Reportes</Btn>
-            <Btn small onClick={openMesasFromPanel} title={isMesasFeatureEnabled(comercio) ? "Abrir gestión de mesas" : "Disponible con el plan Menú online + mesas"}>Mesas</Btn>
+            {canAccessMesas(comercio, session.role) && <Btn small onClick={openMesasFromPanel} title="Abrir gestión de mesas">Mesas</Btn>}
             <Btn small primary={tab === "edicion" && editTab === "menu"} onClick={() => openConfigSection("menu")}>Menú</Btn>
             <Btn small onClick={() => { if (comercioMenuPublicUrl && typeof window !== "undefined") window.open(comercioMenuPublicUrl, "_blank", "noopener,noreferrer"); }} disabled={!comercioMenuPublicUrl}>Ver menú</Btn>
             <div ref={panelMoreRef} style={{ position: "relative", flexShrink: 0 }}>
@@ -12659,23 +11043,6 @@ export default function App() {
               </div>}
             </div>
           </>}
-          {isMobile && mobileAdminMenuOpen && <>
-          <Btn small full={isMobile} onClick={() => {
-            if (!comercio?.slug) {
-              notify("Este comercio no tiene slug para generar el QR.", "error");
-              return;
-            }
-            setMobileAdminMenuOpen(false);
-            setPanelMoreOpen(false);
-            setShowMenuQrModal(true);
-          }}>QR</Btn>
-          {isMobile && <Btn small full onClick={() => { if (comercioMenuPublicUrl && typeof window !== "undefined") window.open(comercioMenuPublicUrl, "_blank", "noopener,noreferrer"); }} disabled={!comercioMenuPublicUrl}>Ver menú público</Btn>}
-          {isMobile && <Btn small full onClick={openMesasFromPanel}>Mesas</Btn>}
-          <Btn small full={isMobile} onClick={() => { setMobileAdminMenuOpen(false); openAuditLog(cid, false); }}>Actividad y papelera</Btn>
-          <Btn small full={isMobile} primary={tab === "edicion" && editTab !== "menu"} onClick={openConfigurationHome}>Configuración</Btn>
-          {session.role === "comercio" && <Btn small full={isMobile} primary={tab === "edicion" && editTab === "cuenta"} onClick={openMerchantAccount}>Mi plan</Btn>}
-          <Btn ghost small full={isMobile} onClick={logout}>Salir</Btn>
-          </>}
         </div>
       </div>
     </AppCard>}
@@ -12687,7 +11054,7 @@ export default function App() {
         { label: "En delivery", value: pedidosEnDelivery.length, detail: pedidosEnDelivery.length === 1 ? "pedido en ruta" : "pedidos en ruta", tone: "#087E8B" },
         { label: "Más antiguo", value: pedidoMasAntiguo ? `${minutosPedidoMasAntiguo} min` : "—", detail: pedidoMasAntiguo ? "pedido activo" : "sin pedidos activos", tone: minutosPedidoMasAntiguo >= 45 ? "#B5453D" : "#315D99", primary: true },
         { label: "Ventas hoy", value: formatCommercePrice(totalHoy, comercio), detail: `${pedidosHoy.length} pedido${pedidosHoy.length === 1 ? "" : "s"}`, tone: "#17744C" },
-      ].map((metric, index) => <div key={metric.label} style={{ minWidth: 0, padding: isMobile ? "8px 9px" : "7px 12px", borderLeft: index % (isMobile ? 2 : 4) === 0 ? 0 : "1px solid var(--color-border-tertiary)", borderTop: isMobile && index >= 2 ? "1px solid var(--color-border-tertiary)" : 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "center", gap: 7 }}>
+      ].map((metric, index) => <div key={metric.label} style={{ minWidth: 0, padding: isMobile ? "8px 9px" : "7px 12px", borderLeft: index % (isMobile ? 2 : 4) === 0 ? 0 : "1px solid var(--color-border-tertiary)", borderTop: isMobile && index >= 2 ? "1px solid var(--color-border-tertiary)" : 0, borderRadius: metric.label === "Pendientes" && pedidosPendientes.length > 0 ? 8 : 0, background: metric.label === "Pendientes" && pedidosPendientes.length > 0 ? "var(--color-background-warning)" : "transparent", display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "center", gap: 7 }}>
         <div style={{ minWidth: 0 }}>
           <span style={{ display: "block", fontSize: 10.5, textTransform: "uppercase", letterSpacing: .5, fontWeight: 850, color: "var(--color-text-secondary)" }}>{metric.label}</span>
           <div style={{ marginTop: 3, fontSize: 10.5, color: "var(--color-text-secondary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{metric.detail}</div>
@@ -12751,13 +11118,20 @@ export default function App() {
           <span className="merchant-settings-home__icon" aria-hidden="true">PS</span>
           <span><strong>Configuración</strong><small>Resumen del comercio</small></span>
         </button>
-        {isMobile ? <label className="merchant-settings-mobile-select">
-          <span>Sección</span>
-          <select aria-label="Sección de configuración" value={editTab === "configuracion" ? "configuracion" : editTab} onChange={event => event.target.value === "configuracion" ? openConfigurationHome() : openConfigSection(event.target.value)}>
-            <option value="configuracion">Resumen</option>
-            {editTabs.map(section => <option key={section.id} value={section.id}>{section.label}</option>)}
-          </select>
-        </label> : <nav className="merchant-settings-groups" aria-label="Secciones de configuración">
+        {isMobile ? <div className="merchant-settings-mobile-switch">
+          <span>Estás en</span>
+          <button
+            ref={mobileSettingsNavTriggerRef}
+            type="button"
+            aria-haspopup="dialog"
+            aria-expanded={mobileSettingsNavOpen}
+            aria-controls={mobileSettingsNavOpen ? "merchant-mobile-settings-sheet" : undefined}
+            onClick={() => setMobileSettingsNavOpen(true)}
+          >
+            <strong>{editTab === "configuracion" ? "Resumen" : activeEditSection?.label || "Configuración"}</strong>
+            <span>Cambiar sección <span aria-hidden="true">⌄</span></span>
+          </button>
+        </div> : <nav className="merchant-settings-groups" aria-label="Secciones de configuración">
           {configurationGroups.map(group => <div key={group.group} className="merchant-settings-group">
             <div className="merchant-settings-group__label">{group.group}</div>
             {group.sections.map(section => {
@@ -12777,14 +11151,19 @@ export default function App() {
             <div className="merchant-settings-summary__intro">
               <div>
                 <div className="merchant-settings-eyebrow">Configuración del comercio</div>
-                <h2>Todo listo para trabajar, en un solo lugar.</h2>
-                <p>Revisá el estado general y entrá solamente a la sección que necesitás modificar.</p>
+                <h2>{nextProfileAction ? "Terminá lo esencial para recibir pedidos." : "Tu configuración esencial está completa."}</h2>
+                <p>{nextProfileAction ? "Te guiamos con el próximo paso; podés cambiar el resto cuando quieras." : "El comercio ya tiene lo necesario para mostrar el menú y recibir pedidos."}</p>
               </div>
               <div className="merchant-profile-progress">
-                <div><span>Perfil completo</span><strong style={{ color: profileCompletion === 100 ? "#17744C" : "#315D99" }}>{profileCompletion}%</strong></div>
+                <div><span>Listo para recibir pedidos</span><strong style={{ color: profileCompletion === 100 ? "#17744C" : "#315D99" }}>{profileCompletion}%</strong></div>
                 <span aria-hidden="true"><i style={{ width: `${profileCompletion}%`, background: profileCompletion === 100 ? "#1D9E75" : "#315D99" }} /></span>
               </div>
             </div>
+
+            {nextProfileAction && <button type="button" className="merchant-settings-next-step" onClick={() => openConfigSection(nextProfileAction.section)}>
+              <span><small>SIGUIENTE PASO</small><strong>{nextProfileAction.label}</strong><em>{nextProfileAction.detail}</em></span>
+              <b>Configurar <span aria-hidden="true">→</span></b>
+            </button>}
 
             <div aria-label="Estado de configuración" className="merchant-settings-status">
             {[
@@ -12818,19 +11197,23 @@ export default function App() {
           <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : editTab === "menu" ? "minmax(0, 1fr) auto" : "auto minmax(0, 1fr) auto", gap: 12, alignItems: "center" }}>
             {editTab !== "menu" && <Btn ghost small full={isMobile} onClick={openConfigurationHome}>← Resumen</Btn>}
             <div style={{ minWidth: 0 }}>
-              <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}><span style={{ fontSize: 16, fontWeight: 900, color: "var(--color-text-primary)" }}>{contextualEditSection.label}</span>{configurationDirty && <Chip c="amber" small>Guardando automáticamente…</Chip>}</div>
-              <div style={{ marginTop: 3, fontSize: 12.5, lineHeight: 1.45, color: "var(--color-text-secondary)" }}>{contextualEditSection.readOnly ? contextualEditSection.description : "Los cambios se guardan automáticamente mientras editás."}</div>
+              <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}><span style={{ fontSize: 16, fontWeight: 900, color: "var(--color-text-primary)" }}>{contextualEditSection.label}</span></div>
+              <div style={{ marginTop: 3, fontSize: 12.5, lineHeight: 1.45, color: "var(--color-text-secondary)" }}>{contextualEditSection.readOnly ? contextualEditSection.description : ['comercio', 'horarios'].includes(editTab) ? 'Los datos y horarios del formulario se aplican al tocar Guardar.' : "Los cambios se guardan automáticamente mientras editás."}</div>
             </div>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               {editTab === "menu" && comercio?.contacto?.onboardingDismissed !== true && <Btn small full={isMobile} onClick={() => setSetupWizardOpen(true)}>Guía paso a paso</Btn>}
-              {!contextualEditSection.readOnly && <Btn small full={isMobile} primary={commerceSaveStates[cid] !== "error"} disabled={configurationDirty || commerceSaveStates[cid] !== "error"} onClick={retryCommerceSave}>{commerceSaveLabel()}</Btn>}
+              {!contextualEditSection.readOnly && <div className="merchant-save-feedback" role="status" aria-live="polite" data-state={commerceSaveFeedback().tone}>
+                <Btn small full={isMobile} primary={commerceSaveFeedback().tone === 'saved'} disabled={!commerceSaveFeedback().retry} onClick={retryCommerceSave}>{commerceSaveLabel()}</Btn>
+                <small>{commerceSaveFeedback().detail}</small>
+              </div>}
             </div>
           </div>
+          {sectionGuidance[editTab] && <ContextHelp key={editTab} title="Ayuda de esta sección">{sectionGuidance[editTab]}</ContextHelp>}
         </div>}
 
     {/* MENU */}
-    {tab === "edicion" && editTab === "comercio" && <div style={{ display: "grid", gap: 12 }}>
-      <ContactoPanel comercio={comercio} isMobile={isMobile} editEnabled={menuEditMode} onSave={(contacto, extra) => upd(cid, c => ({ ...c, contacto, ...(extra?.logoUrl !== undefined ? { logoUrl: extra.logoUrl } : {}), ...(extra?.logoForma !== undefined ? { logoForma: extra.logoForma } : {}) }))} />
+    {tab === "edicion" && ["comercio", "horarios"].includes(editTab) && <div style={{ display: "grid", gap: 12 }}>
+      <ContactoPanel comercio={comercio} isMobile={isMobile} editEnabled={menuEditMode} focusSection={editTab} onSave={(contacto, extra) => upd(cid, c => ({ ...c, contacto, ...(extra?.logoUrl !== undefined ? { logoUrl: extra.logoUrl } : {}), ...(extra?.logoForma !== undefined ? { logoForma: extra.logoForma } : {}) }))} />
       <AppCard sx={{ p: "16px 18px" }}>
         <div style={{ display: "grid", gap: 12 }}>
           <div>
@@ -13088,7 +11471,7 @@ export default function App() {
         </div>}
 
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 16 }}>
-          <span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>{comercio.menu.length} productos  {comercio.menu.filter(i => i.on).length} activos  {comercio.menu.filter(i => i.on && isMenuItemAvailableInApp(i, comercio)).length} visibles en app{menuSearchNorm ? `  ${menuItemsFiltrados.length} encontrados` : ""}</span>
+          <span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>{menuSearchNorm || menuItemFilter !== "all" ? `${menuItemsFiltrados.length} de ${(comercio.menu || []).length} productos` : "Productos de la carta"}</span>
           <div style={{ display: "flex", alignItems: "center", gap: 8, width: isMobile ? "100%" : "auto", justifyContent: isMobile ? "flex-end" : "flex-start", flexWrap: "wrap" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, border: "0.5px solid var(--color-border-secondary)", borderRadius: 12, padding: "0 10px", background: "var(--color-background-primary)", height: 36, width: isMobile ? "100%" : 280, boxSizing: "border-box" }}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" style={{ color: "var(--color-text-secondary)", flexShrink: 0 }}><circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="1.8" /><path d="M20 20l-3.5-3.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
@@ -13096,11 +11479,11 @@ export default function App() {
               {menuSearch && <button aria-label="Limpiar busqueda de productos" onClick={() => setMenuSearch("")} style={{ border: "none", background: "none", color: "var(--color-text-secondary)", cursor: "pointer", fontSize: 16, lineHeight: 1, padding: 2 }}>x</button>}
             </div>
             <Btn small disabled={!menuEditMode} onClick={() => { if (!menuEditMode) { notify("Activa el modo edicion para realizar cambios", "warning"); return; } setModal("bulkPriceAdjust"); }}>Ajuste masivo</Btn>
-            <Btn small primary disabled={!menuEditMode} onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } setItemImageMsg(""); setItemImageMsgTone("info"); setItemImageBusy(false); setItemImageProgress(0); setForm({ nombre: "", cat: cats.includes(lastEditedMenuCategory) ? lastEditedMenuCategory : (cats[0] || ""), catCustom: cats.length === 0, descripcion: "", imagen: "", precio: "", variantes: [], tituloUnidades: "", minIngredientes: "", maxIngredientes: "", grupoVolumen: "", escalaVolumen: [], menuDelDia: false, menuDelDiaNota: "", disponibleEnApp: true, disponibleParaDelivery: true, sector: "cocina", horarios: [] }); setModal("addItem"); }}><span aria-hidden="true" style={{ fontSize: 17, lineHeight: 1 }}>+</span> Añadir producto</Btn>
+            <Btn small primary disabled={!menuEditMode} onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }     setForm({ nombre: "", cat: cats.includes(lastEditedMenuCategory) ? lastEditedMenuCategory : (cats[0] || ""), catCustom: cats.length === 0, descripcion: "", imagen: "", precio: "", variantes: [], tituloUnidades: "", minIngredientes: "", maxIngredientes: "", grupoVolumen: "", escalaVolumen: [], menuDelDia: false, menuDelDiaNota: "", disponibleEnApp: true, disponibleParaDelivery: true, sector: "cocina", horarios: [] }); setModal("addItem"); }}><span aria-hidden="true" style={{ fontSize: 17, lineHeight: 1 }}>+</span> Añadir producto</Btn>
           </div>
         </div>
         <div className="merchant-menu-filters" aria-label="Filtros de productos">
-          {menuFilterGroups.map(group => <div key={group.label} className="merchant-menu-filters__row">
+          {menuFilterGroups.map(group => <div key={group.label} className="merchant-menu-filters__row" role="group" aria-label={`Filtros de ${group.label.toLowerCase()}`}>
             <span className="merchant-menu-filters__label">{group.label}</span>
             {group.options.map(option => <button key={option.value} type="button" className={`merchant-menu-filter${menuItemFilter === option.value ? " is-active" : ""}`} aria-pressed={menuItemFilter === option.value} title={option.title} onClick={() => setMenuItemFilter(option.value)}>
               <span>{option.label}</span><span className="merchant-menu-filter__count">{option.count}</span>
@@ -13109,6 +11492,7 @@ export default function App() {
               {menuCompactMode ? "Vista compacta" : "Vista cómoda"}
             </button>}
           </div>)}
+          {isMobile && <div className="merchant-menu-filters__hint" aria-hidden="true">Deslizá para ver más filtros <span>→</span></div>}
         </div>
         {menuEditMode && selectedMenuItems.size > 0 && <AppCard sx={{ p: "10px 12px", mb: 2, border: "1px solid rgba(29,158,117,0.28)", background: "rgba(29,158,117,0.08)" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
@@ -13133,7 +11517,10 @@ export default function App() {
           </div>
         </AppCard>}
         {cats.length === 0 && <div style={{ textAlign: "center", padding: "40px 0", color: "var(--color-text-secondary)" }}><div style={{ fontSize: 28, marginBottom: 8, opacity: .3 }}></div><div style={{ fontSize: 13 }}>Sin productos.</div></div>}
-        {cats.length > 0 && menuItemsFiltrados.length === 0 && <AppCard sx={{ p: "14px 16px", mb: 2, color: "text.secondary", fontSize: 13 }}>No encontramos productos para esa busqueda.</AppCard>}
+        {cats.length > 0 && menuItemsFiltrados.length === 0 && <AppCard sx={{ p: "14px 16px", mb: 2, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", color: "text.secondary", fontSize: 13 }}>
+          <span>No encontramos productos con esos filtros.</span>
+          <Btn small onClick={() => { setMenuSearch(""); setMenuItemFilter("all"); }}>Mostrar todos los productos</Btn>
+        </AppCard>}
         {cats.length > 0 && menuItemsFiltrados.length > 0 && catsVisibles.length === 0 && <AppCard sx={{ p: "14px 16px", mb: 2, color: "text.secondary", fontSize: 13 }}>No hay productos para esa busqueda en las categorias cargadas.</AppCard>}
         {catsVisibles.map(cat => <div key={cat} style={{ marginBottom: 22 }}>
           {(() => {
@@ -13178,11 +11565,11 @@ export default function App() {
                   {menuEditMode && <button
                     type="button"
                     onClick={() => {
-                      setItemImageMsg("");
-                      setItemImageMsgTone("info");
-                      setItemImageBusy(false);
-                      setItemImageProgress(0);
-                      setProductAdvancedOpen(false);
+
+
+
+
+
                       setForm({ nombre: "", cat, catCustom: false, descripcion: "", imagen: "", precio: "", variantes: [], tituloUnidades: "", minIngredientes: "", maxIngredientes: "", grupoVolumen: "", escalaVolumen: [], menuDelDia: false, menuDelDiaNota: "", disponibleEnApp: true, disponibleParaDelivery: true, sector: "cocina", horarios: [] });
                       setModal("addItem");
                     }}
@@ -13271,8 +11658,8 @@ export default function App() {
                         {menuEditMode && <QuickStateButton active={item.disponibleEnApp !== false} activeLabel="Visible en menú" inactiveLabel="Oculto del menú" onClick={() => updItem(item.id, i => ({ ...i, disponibleEnApp: i.disponibleEnApp === false }))} />}
                         {menuEditMode && <QuickStateButton active={item.disponibleParaDelivery !== false} activeLabel="Con delivery" inactiveLabel="Sin delivery" inactiveTone="amber" onClick={() => updItem(item.id, i => ({ ...i, disponibleParaDelivery: i.disponibleParaDelivery === false }))} />}
                         <IconBtn title={expanded ? "Ocultar ingredientes y opciones" : "Ver ingredientes y opciones"} onClick={() => setExpandedItem(expanded ? null : item.id)}><svg width="14" height="14" viewBox="0 0 12 12" fill="none" style={{ transition: "transform .2s", transform: expanded ? "rotate(180deg)" : "rotate(0)" }}><path d="M2 4l4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg></IconBtn>
-                        <IconBtn title="Duplicar producto" onClick={() => duplicateMenuItem(item)}>Cop.</IconBtn>
-                        <IconBtn title="Editar producto" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } const variantesDraft = getItemUnidadesActivas(item).map(u => ({ nombre: u.nombre, precio: String(u.precio), grupoCantidad: u.grupoCantidad ? String(u.grupoCantidad) : "", ...(Object.prototype.hasOwnProperty.call(u, "esMitad") ? { esMitad: u.esMitad === true } : {}) })); const variantesConSugerencias = item.grupoVolumen ? completarGrupoCantidadVariantes(variantesDraft) : variantesDraft; const itemPct = item.descuentoPorcentaje != null && Number(item.descuentoPorcentaje) > 0 ? String(item.descuentoPorcentaje) : (item.precioOriginal > item.precio && item.precio > 0 ? String(Math.round((1 - (Number(item.precio) / Number(item.precioOriginal))) * 100)) : ""); const isItemOferta = Boolean(Number(itemPct) > 0 || (item.precioOriginal && Number(item.precioOriginal) > 0)); setItemImageMsg(""); setItemImageMsgTone("info"); setItemImageBusy(false); setItemImageProgress(0); setForm({ nombre: item.nombre, cat: item.cat, descripcion: item.descripcion || "", imagen: item.imagen || "", precio: item.precio, variantes: comercio?.mitadItemRequerido ? completarEsMitadVariantes(variantesConSugerencias) : variantesConSugerencias, tituloUnidades: item.tituloUnidades || "", minIngredientes: item.minIngredientes || "", maxIngredientes: item.maxIngredientes || "", etiqueta: item.etiqueta || "", descuentoPorcentaje: itemPct, precioOriginal: item.precioOriginal || "", enOferta: isItemOferta, menuDelDia: item.menuDelDia === true, menuDelDiaNota: item.menuDelDiaNota || "", grupoVolumen: item.grupoVolumen || "", escalaVolumen: (item.escalaVolumen || []).map(e => ({ desde: String(e.desde), precioPorUnidad: e.precioPorUnidad ? String(e.precioPorUnidad) : "", precioTotal: e.precioTotal ? String(e.precioTotal) : "" })), disponibleEnApp: item.disponibleEnApp !== false, disponibleParaDelivery: item.disponibleParaDelivery !== false, sector: normalizeMenuSector(item.sector), horarios: normalizeHorarioRowsForEditor(item.horarios || []) }); setEditId(item.id); setModal("editItem"); }}><svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></IconBtn>
+                        <IconBtn title="Duplicar producto" onClick={() => duplicateMenuItem(item)}><svg width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="7" y="3" width="10" height="12" rx="1.5" stroke="currentColor" strokeWidth="1.5"/><path d="M13 17H4a1.5 1.5 0 0 1-1.5-1.5V5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/></svg></IconBtn>
+                        <IconBtn title="Editar producto" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } const variantesDraft = getItemUnidadesActivas(item).map(u => ({ nombre: u.nombre, precio: String(u.precio), grupoCantidad: u.grupoCantidad ? String(u.grupoCantidad) : "", ...(Object.prototype.hasOwnProperty.call(u, "esMitad") ? { esMitad: u.esMitad === true } : {}) })); const variantesConSugerencias = item.grupoVolumen ? completarGrupoCantidadVariantes(variantesDraft) : variantesDraft; const itemPct = item.descuentoPorcentaje != null && Number(item.descuentoPorcentaje) > 0 ? String(item.descuentoPorcentaje) : (item.precioOriginal > item.precio && item.precio > 0 ? String(Math.round((1 - (Number(item.precio) / Number(item.precioOriginal))) * 100)) : ""); const isItemOferta = Boolean(Number(itemPct) > 0 || (item.precioOriginal && Number(item.precioOriginal) > 0));     setForm({ nombre: item.nombre, cat: item.cat, descripcion: item.descripcion || "", imagen: item.imagen || "", precio: item.precio, variantes: comercio?.mitadItemRequerido ? completarEsMitadVariantes(variantesConSugerencias) : variantesConSugerencias, tituloUnidades: item.tituloUnidades || "", minIngredientes: item.minIngredientes || "", maxIngredientes: item.maxIngredientes || "", etiqueta: item.etiqueta || "", descuentoPorcentaje: itemPct, precioOriginal: item.precioOriginal || "", enOferta: isItemOferta, menuDelDia: item.menuDelDia === true, menuDelDiaNota: item.menuDelDiaNota || "", grupoVolumen: item.grupoVolumen || "", escalaVolumen: (item.escalaVolumen || []).map(e => ({ desde: String(e.desde), precioPorUnidad: e.precioPorUnidad ? String(e.precioPorUnidad) : "", precioTotal: e.precioTotal ? String(e.precioTotal) : "" })), disponibleEnApp: item.disponibleEnApp !== false, disponibleParaDelivery: item.disponibleParaDelivery !== false, sector: normalizeMenuSector(item.sector), horarios: normalizeHorarioRowsForEditor(item.horarios || []) }); setEditId(item.id); setModal("editItem"); }}><svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></IconBtn>
                         <IconBtn danger title="Eliminar producto" onClick={() => deleteMenuItemWithUndo(item)}>x</IconBtn>
                       </div>
                     </div>
@@ -13708,9 +12095,9 @@ export default function App() {
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 14 }}>
           <div style={{ minWidth: 0 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}><span style={{ fontSize: 14, fontWeight: 850 }}>Sistema de mesas</span><Chip c={isMesasFeatureEnabled(comercio) ? "green" : "gray"} small>{isMesasFeatureEnabled(comercio) ? "Activo" : "Desactivado"}</Chip></div>
-            <div style={{ marginTop: 3, color: "var(--color-text-secondary)", fontSize: 12.5, lineHeight: 1.45 }}>Activá o pausá manualmente el salón, el acceso de mozos y la gestión de mesas. Este control permanece visible aunque las mesas estén desactivadas.</div>
+            <div style={{ marginTop: 3, color: "var(--color-text-secondary)", fontSize: 12.5, lineHeight: 1.45 }}>{hasMesasSubscriptionPlan(comercio) ? "Activá o pausá manualmente el salón, el acceso de mozos y la gestión de mesas." : "El acceso a Mesas está incluido en el plan Menú online + mesas. Al cambiar de plan, vas a poder habilitarlo desde acá."}</div>
           </div>
-          <Toggle ariaLabel="Activar o desactivar sistema de mesas" val={isMesasFeatureEnabled(comercio)} onChange={value => {
+          <Toggle ariaLabel="Activar o desactivar sistema de mesas" disabled={session?.role === "comercio" && !hasMesasSubscriptionPlan(comercio)} val={isMesasFeatureEnabled(comercio)} onChange={value => {
             if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
             upd(cid, current => ({
               ...current,
@@ -14227,23 +12614,112 @@ export default function App() {
     </div></div>}
       </main>
     </div>
-    {isMobile && <div style={{ position: "fixed", left: 10, right: 10, bottom: 10, zIndex: 80, borderRadius: 10, border: "1px solid rgba(89,62,36,0.16)", background: "rgba(255,255,255,0.96)", boxShadow: "0 16px 38px rgba(75,49,22,0.18)", padding: 8, display: "grid", gridTemplateColumns: "repeat(5, minmax(0, 1fr))", gap: 6 }}>
+    {isMobile && <nav className="merchant-mobile-nav" aria-label="Navegación principal del comercio">
       {[
         { id: "pedidos", label: "Pedidos", onClick: () => requestPanelNavigation({ tab: "pedidos" }), active: tab === "pedidos" },
-        { id: "reportes", label: "Reportes", onClick: () => requestPanelNavigation({ tab: "reportes" }), active: tab === "reportes" },
         { id: "menu", label: "Menú", onClick: () => openConfigSection("menu"), active: tab === "edicion" && editTab === "menu" },
-        { id: "cliente", label: "Cliente", onClick: () => requestPanelNavigation({ appView: "cliente" }), active: false },
-        { id: "ajustes", label: "Config.", onClick: openConfigurationHome, active: tab === "edicion" && editTab !== "menu" },
+        canAccessMesas(comercio, session?.role)
+          ? { id: "mesas", label: "Mesas", onClick: openMesasFromPanel, active: false }
+          : { id: "reportes", label: "Reportes", onClick: () => requestPanelNavigation({ tab: "reportes" }), active: tab === "reportes" },
+        { id: "more", label: "Más", onClick: () => setPanelMoreOpen(value => !value), active: panelMoreOpen || (canAccessMesas(comercio, session?.role) && tab === "reportes") || (tab === "edicion" && editTab !== "menu") },
       ].map(item => (
         <button
           key={item.id}
+          ref={item.id === "more" ? mobileMoreTriggerRef : undefined}
           type="button"
           onClick={item.onClick}
-          style={{ border: item.active ? "1px solid #315D99" : "1px solid transparent", background: item.active ? "rgba(63,111,181,0.12)" : "transparent", color: item.active ? "#315D99" : "var(--color-text-secondary)", borderRadius: 8, minHeight: 44, fontSize: 12, fontWeight: 850, cursor: "pointer" }}
+          className={`merchant-mobile-nav__item${item.active ? " is-active" : ""}`}
+          aria-current={item.active && item.id !== "more" ? "page" : undefined}
+          aria-label={item.label}
+          aria-haspopup={item.id === "more" ? "dialog" : undefined}
+          aria-expanded={item.id === "more" ? panelMoreOpen : undefined}
+          aria-controls={item.id === "more" && panelMoreOpen ? "merchant-mobile-more-sheet" : undefined}
+          title={item.label}
         >
-          {item.label}
+          <svg className="merchant-mobile-nav__icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            {item.id === "pedidos" && <><path d="M6 3.5h8A1.5 1.5 0 0 1 15.5 5v11a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 16V5A1.5 1.5 0 0 1 6 3.5Z"/><path d="M7.5 7h5m-5 3h5m-5 3h3"/></>}
+            {item.id === "menu" && <><path d="M6 5h10M6 10h10M6 15h7"/><circle cx="3.5" cy="5" r=".6" fill="currentColor" stroke="none"/><circle cx="3.5" cy="10" r=".6" fill="currentColor" stroke="none"/><circle cx="3.5" cy="15" r=".6" fill="currentColor" stroke="none"/></>}
+            {item.id === "mesas" && <><rect x="3" y="3" width="5" height="5" rx="1"/><rect x="12" y="3" width="5" height="5" rx="1"/><rect x="3" y="12" width="5" height="5" rx="1"/><rect x="12" y="12" width="5" height="5" rx="1"/></>}
+            {item.id === "reportes" && <><path d="M3 16.5h14M5 14V9m5 5V4m5 10V7"/></>}
+            {item.id === "more" && <><circle cx="4" cy="10" r="1.2" fill="currentColor" stroke="none"/><circle cx="10" cy="10" r="1.2" fill="currentColor" stroke="none"/><circle cx="16" cy="10" r="1.2" fill="currentColor" stroke="none"/></>}
+          </svg>
+          <span>{item.label}</span>
         </button>
       ))}
+    </nav>}
+    {isMobile && panelMoreOpen && <div className="merchant-mobile-sheet-backdrop" onClick={() => setPanelMoreOpen(false)}>
+      <section
+        ref={mobileMoreRef}
+        id="merchant-mobile-more-sheet"
+        className="merchant-mobile-sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="merchant-mobile-more-title"
+        onPointerDown={event => event.stopPropagation()}
+        onClick={event => event.stopPropagation()}
+      >
+        <div className="merchant-mobile-sheet__heading">
+          <div><span>ATAJOS DEL COMERCIO</span><h2 id="merchant-mobile-more-title">Más opciones</h2></div>
+          <button type="button" aria-label="Cerrar más opciones" onClick={() => setPanelMoreOpen(false)}>×</button>
+        </div>
+        <div className="merchant-mobile-sheet__group">
+          <h3>Herramientas</h3>
+          {canAccessMesas(comercio, session?.role) && <button type="button" className="merchant-mobile-sheet__action" onClick={() => { setPanelMoreOpen(false); requestPanelNavigation({ tab: "reportes" }); }}>
+            <span className="merchant-mobile-sheet__action-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5m0 14h17M8 15v-4m5 4V7m5 8V9" /></svg></span><span><strong>Reportes</strong><small>Ventas y productos</small></span><b aria-hidden="true">›</b>
+          </button>}
+          <button type="button" className="merchant-mobile-sheet__action" disabled={!comercioMenuPublicUrl} onClick={() => { if (comercioMenuPublicUrl) window.open(comercioMenuPublicUrl, "_blank", "noopener,noreferrer"); setPanelMoreOpen(false); }}>
+            <span className="merchant-mobile-sheet__action-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.4-6 9.5-6 9.5 6 9.5 6-3.4 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5" /></svg></span><span><strong>Ver menú online</strong><small>Abrir la vista de tus clientes</small></span><b aria-hidden="true">↗</b>
+          </button>
+          <button type="button" className="merchant-mobile-sheet__action" onClick={() => {
+            if (!comercio?.slug) { notify("Este comercio no tiene slug para generar el QR.", "error"); return; }
+            setPanelMoreOpen(false);
+            setShowMenuQrModal(true);
+          }}>
+            <span className="merchant-mobile-sheet__action-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM19 14h2m-7 4v3m5-3v3h2" /></svg></span><span><strong>QR del menú</strong><small>Compartir o imprimir el código</small></span><b aria-hidden="true">›</b>
+          </button>
+          <button type="button" className="merchant-mobile-sheet__action" onClick={() => { setPanelMoreOpen(false); openAuditLog(cid, false); }}>
+            <span className="merchant-mobile-sheet__action-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6L4 8.5M4 4v4.5h4.5M12 7v5l3 2" /></svg></span><span><strong>Actividad y papelera</strong><small>Consultar cambios y recuperar pedidos</small></span><b aria-hidden="true">›</b>
+          </button>
+        </div>
+        <div className="merchant-mobile-sheet__group">
+          <h3>Tu cuenta</h3>
+          <button type="button" className="merchant-mobile-sheet__action" onClick={() => { setPanelMoreOpen(false); openConfigurationHome(); }}>
+            <span className="merchant-mobile-sheet__action-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.1.8-1.1 1.9-1.3-.6a7 7 0 0 1-1.5.9l-.2 1.4h-2.2l-.2-1.4a7 7 0 0 1-1.5-.9l-1.3.6-1.1-1.9 1.1-.8a7 7 0 0 1 0-1.8l-1.1-.8 1.1-1.9 1.3.6a7 7 0 0 1 1.5-.9l.2-1.4h2.2l.2 1.4a7 7 0 0 1 1.5.9l1.3-.6 1.1 1.9-1.1.8a7 7 0 0 1 0 1.7Z" transform="translate(-2 -2)" /></svg></span><span><strong>Configuración</strong><small>Datos, entregas, pagos y equipo</small></span><b aria-hidden="true">›</b>
+          </button>
+          {session.role === "comercio" && <button type="button" className="merchant-mobile-sheet__action" onClick={() => { setPanelMoreOpen(false); openMerchantAccount(); }}>
+            <span className="merchant-mobile-sheet__action-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18m-13 5h4" /></svg></span><span><strong>Mi plan</strong><small>Suscripción y pagos</small></span><b aria-hidden="true">›</b>
+          </button>}
+          {session.role === "comercio" && <a className="merchant-mobile-sheet__action" href={getComercioSupportUrl(comercio, "consulta desde el panel")} target="_blank" rel="noreferrer" onClick={() => setPanelMoreOpen(false)}>
+            <span className="merchant-mobile-sheet__action-icon is-whatsapp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5a8.5 8.5 0 1 0-15.5 4.8L4 21l4.9-1.3A8.5 8.5 0 0 0 20 11.5Z"/><path d="M9 8.5c.3-.4.8-.4 1 0l.7 1.6c.1.3.1.5-.1.7l-.5.5c.4.8 1 1.4 1.9 1.8l.5-.5c.2-.2.5-.2.7-.1l1.6.7c.4.2.4.7 0 1-.5.6-1.2.8-2 .6-2.8-.7-4.8-2.7-5.5-5.5-.2-.7 0-1.4.7-1.8Z" /></svg></span><span><strong>Soporte por WhatsApp</strong><small>Contactar al equipo de PedidoSimple</small></span><b aria-hidden="true">↗</b>
+          </a>}
+        </div>
+        <button type="button" className="merchant-mobile-sheet__logout" onClick={() => { setPanelMoreOpen(false); logout(); }}>Cerrar sesión</button>
+      </section>
+    </div>}
+    {isMobile && mobileSettingsNavOpen && <div className="merchant-mobile-sheet-backdrop merchant-mobile-sheet-backdrop--settings" onClick={() => setMobileSettingsNavOpen(false)}>
+      <section
+        id="merchant-mobile-settings-sheet"
+        className="merchant-mobile-sheet merchant-mobile-settings-sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="merchant-mobile-settings-title"
+        onPointerDown={event => event.stopPropagation()}
+        onClick={event => event.stopPropagation()}
+      >
+        <div className="merchant-mobile-sheet__heading">
+          <div><span>CONFIGURACIÓN</span><h2 id="merchant-mobile-settings-title">Cambiar sección</h2></div>
+          <button type="button" aria-label="Cerrar secciones" onClick={() => { setMobileSettingsNavOpen(false); mobileSettingsNavTriggerRef.current?.focus(); }}>×</button>
+        </div>
+        <button type="button" className={`merchant-mobile-settings-home${editTab === "configuracion" ? " is-active" : ""}`} onClick={() => { setMobileSettingsNavOpen(false); openConfigurationHome(); }}>
+          <strong>Resumen del comercio</strong><small>Ver el estado general de la configuración</small>
+        </button>
+        {configurationGroups.map(group => <div key={group.group} className="merchant-mobile-settings-group">
+          <h3>{group.group}</h3>
+          {group.sections.map(section => <button key={section.id} type="button" className={`merchant-mobile-settings-link${editTab === section.id ? " is-active" : ""}`} onClick={() => openConfigSection(section.id)}>
+            <span><strong>{section.label}</strong><small>{section.detail}</small></span><b aria-hidden="true">›</b>
+          </button>)}
+        </div>)}
+      </section>
     </div>}
   </div>);
 }

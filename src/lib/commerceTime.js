@@ -20,13 +20,15 @@ export function commerceLocation(value = {}) {
 }
 export function commerceZone(value) { return commerceLocation(value).zonaHoraria; }
 const formatters = new Map();
+const dateFormatters = new Map();
 export function commerceDateKey(value = new Date(), commerce) {
   // Calendar-only values are already local dates; do not reinterpret as UTC.
   if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '';
   const zone = effectiveZone(date, commerceZone(commerce));
-  const parts = new Intl.DateTimeFormat('en-US', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(date);
+  if (!dateFormatters.has(zone)) dateFormatters.set(zone, new Intl.DateTimeFormat('en-US', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }));
+  const parts = dateFormatters.get(zone).formatToParts(date);
   const get = type => parts.find(p => p.type === type).value;
   return `${get('year')}-${get('month')}-${get('day')}`;
 }

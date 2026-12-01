@@ -188,7 +188,7 @@ test('CA-07 | Ver tab Envios', async ({ page }) => {
   await openMenuEditor(page)
   await page.getByRole('button', { name: 'Más', exact: true }).click()
   await page.getByRole('menuitem', { name: /Configuraci/ }).click()
-  await page.getByRole('button', { name: /^Delivery y retiro \d+ activos$/i }).click()
+  await page.getByRole('button', { name: /^Entregas \d+ activos$/i }).click()
   await activarModoEdicion(page)
   await expect(page.getByRole('button', { name: /\+ env[ií]o/i })).toBeVisible()
 
@@ -207,7 +207,7 @@ test('CA-08 | Ver tab Pagos', async ({ page }) => {
   await openMenuEditor(page)
   await page.getByRole('button', { name: 'Más', exact: true }).click()
   await page.getByRole('menuitem', { name: /Configuraci/ }).click()
-  await page.getByRole('button', { name: /^Medios de pago \d+ activos$/i }).click()
+  await page.getByRole('button', { name: /^Cobros \d+ activos$/i }).click()
   await activarModoEdicion(page)
 
   const efectivoExists = await page.getByText('Efectivo').isVisible().catch(() => false)

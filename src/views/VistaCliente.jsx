@@ -307,6 +307,7 @@ export default function VistaCliente({
   hideBack = false,
   backLabel = "Volver",
   orderBackendReady = true,
+  demoMode = false,
   pedidos = [],
   ui,
   utils,
@@ -756,7 +757,7 @@ export default function VistaCliente({
     try { localStorage.setItem(clienteStorageKey, JSON.stringify(payload)); } catch {}
   };
   const [carrito, setCarrito] = useState(() => {
-    if (!carritoStorageKey) return [];
+    if (demoMode || !carritoStorageKey) return [];
     // Si hay pedido confirmado en URL, limpiar storage y no restaurar
     if (pedidoConfirmadoFromUrl) {
       try { localStorage.removeItem(carritoStorageKey); } catch {}
@@ -780,6 +781,7 @@ export default function VistaCliente({
   const [qtyTemp, setQtyTemp] = useState(1);
   const [customizationStep, setCustomizationStep] = useState(1);
   const [step, setStep] = useState(() => pedidoConfirmadoFromUrl ? "confirmado" : "menu");
+  const [isBrowserOnline, setIsBrowserOnline] = useState(() => typeof navigator === "undefined" ? true : navigator.onLine);
   const [sendingPedido, setSendingPedido] = useState(false);
   const [whatsappOrderUrl, setWhatsappOrderUrl] = useState("");
   const [envioSel, setEnvioSel] = useState(null);
@@ -910,11 +912,10 @@ export default function VistaCliente({
     });
   };
   const historialPedidos = useMemo(() => {
-    if (pedidosPorWhatsapp) return [];
     return historialIds
       .map(id => pedidos.find(p => getPedidoTrackingKey(p) === String(id) || String(p.id) === String(id)))
       .filter(p => p && !p.esWhatsapp && p.origen !== "whatsapp");
-  }, [pedidosPorWhatsapp, historialIds, pedidos]);
+  }, [historialIds, pedidos]);
   const catsScrollRef = useRef(null);
   const [showCatsFade, setShowCatsFade] = useState(true);
 
@@ -950,7 +951,7 @@ export default function VistaCliente({
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
   }, [step]);
   const [clienteForm, setClienteForm] = useState(() => {
-    return loadClienteFormFromStorage();
+    return demoMode ? { ...EMPTY_CLIENTE_FORM } : loadClienteFormFromStorage();
   });
 
   const [saludoCliente, setSaludoCliente] = useState(null);
@@ -1012,13 +1013,12 @@ export default function VistaCliente({
   const onCheckMercadoPagoConfigRef = useRef(onCheckMercadoPagoConfig);
   const trackingFromUrl = typeof window !== "undefined" ? (new URLSearchParams(window.location.search).get("seguimiento") || "").trim() : "";
   const trackingDisponible = useMemo(() => {
-    if (pedidosPorWhatsapp) return "";
     const raw = String(lastTrackingPedidoId || trackingFromUrl || "").trim();
     if (!raw) return "";
     const pedidoMatch = pedidos.find((p) => getPedidoTrackingKey(p) === raw || String(p?.id) === raw);
     if (!pedidoMatch || pedidoMatch?.esWhatsapp || pedidoMatch?.origen === "whatsapp") return "";
     return String(getPedidoTrackingKey(pedidoMatch) || "").trim();
-  }, [pedidosPorWhatsapp, lastTrackingPedidoId, trackingFromUrl, pedidos]);
+  }, [lastTrackingPedidoId, trackingFromUrl, pedidos]);
   const pedidoConfirmadoEstadoKey = normalizeText(pedidoConfirmado?.rechazado ? "rechazado" : pedidoConfirmado?.estado || "pendiente").replace(/\s+/g, "_");
   const pedidoConfirmadoRechazado = pedidoConfirmadoEstadoKey === "rechazado";
   const seguimientoSteps = [
@@ -1038,6 +1038,19 @@ export default function VistaCliente({
   );
   const [calificacionSeleccionada, setCalificacionSeleccionada] = useState(() => pedidoConfirmadoCalificacion || 0);
   const [enviandoCalificacion, setEnviandoCalificacion] = useState(false);
+
+  useEffect(() => {
+    const updateConnection = () => setIsBrowserOnline(navigator.onLine);
+    window.addEventListener("online", updateConnection);
+    window.addEventListener("offline", updateConnection);
+    return () => {
+      window.removeEventListener("online", updateConnection);
+      window.removeEventListener("offline", updateConnection);
+    };
+  }, []);
+
+  const canPersistOrders = orderBackendReady && isBrowserOnline;
+  const canContinueCheckout = demoMode || canPersistOrders;
   const mostrarCalificacionConfirmado = pedidoConfirmadoEstadoKey === "entregado" && !pedidoConfirmadoRechazado && Boolean(pedidoConfirmado?.id);
   const calificacionEtiquetas = {
     1: "Muy mala",
@@ -1091,18 +1104,20 @@ export default function VistaCliente({
   // -- Persistir carrito en localStorage --
   const carritoGuardadoRef = useRef(false);
   useEffect(() => {
+    if (demoMode) return;
     if (!carritoStorageKey) return;
     // No guardar si estamos en pantalla de confirmado (pedido ya enviado)
     if (step === "confirmado") { try { localStorage.removeItem(carritoStorageKey); } catch {} return; }
     if (carrito.length === 0) { localStorage.removeItem(carritoStorageKey); return; }
     carritoGuardadoRef.current = true;
     try { localStorage.setItem(carritoStorageKey, JSON.stringify({ items: carrito, ts: Date.now() })); } catch {}
-  }, [carrito, carritoStorageKey, step]);
+  }, [carrito, carritoStorageKey, step, demoMode]);
 
   // -- Persistir datos del cliente --
   useEffect(() => {
+    if (demoMode) return;
     saveClienteFormToStorage(clienteForm);
-  }, [clienteForm, clienteStorageKey]);
+  }, [clienteForm, clienteStorageKey, demoMode]);
 
   useEffect(() => {
     if (pedidoConfirmadoId && pedidos.length > 0) {
@@ -1403,7 +1418,7 @@ export default function VistaCliente({
 
   const total = Math.max(0, totalBase + recargoTransferencia - descuentoTransferencia - descuentoEfectivo);
   const montoEfectivo = Number(efectivoCon || 0);
-  const montoEfectivoValido = !pagoEsEfectivo || (Number.isFinite(montoEfectivo) && montoEfectivo >= total);
+  const montoEfectivoValido = demoMode || !pagoEsEfectivo || (Number.isFinite(montoEfectivo) && montoEfectivo >= total);
   const mercadoPagoConfigurado = mercadoPagoConfigState.enabled === true;
   const mercadoPagoMensajeBloqueo = mercadoPagoConfigState.loading
     ? "Verificando configuracion de Mercado Pago..."
@@ -1412,17 +1427,12 @@ export default function VistaCliente({
   const transferenciaInfo = {
     titular: String(transferencia?.titular || "").trim(),
     alias: String(transferencia?.alias || "").trim(),
-    cbu: String(transferencia?.cbu || "").trim(),
-    cuit: String(transferencia?.cuit || "").trim(),
     whatsappComprobante: String(transferencia?.whatsappComprobante || "").trim(),
     tipoAjuste: tipoAjusteTransferencia,
     recargoPorcentaje: recargoTransferenciaPorcentaje,
     descuentoPorcentaje: descuentoTransferenciaPorcentaje,
   };
-  const transferenciaConfigurada = Boolean(
-    transferenciaInfo.alias ||
-    transferenciaInfo.cbu,
-  );
+  const transferenciaConfigurada = Boolean(transferenciaInfo.alias);
   const transferenciaWhatsapp = typeof getWhatsAppComprobanteUrl === "function"
     ? getWhatsAppComprobanteUrl(
       transferenciaInfo.whatsappComprobante,
@@ -1568,6 +1578,14 @@ export default function VistaCliente({
   const whatsappContactoUrl = whatsappContactoNumero
     ? `https://wa.me/${whatsappContactoNumero}?text=${encodeURIComponent(`Hola ${comercio?.nombre || ""}, quería consultar sobre su atención y pedidos.`)}`
     : "";
+  const instagramContactoRaw = String(comercio?.contacto?.instagram || "").trim();
+  const instagramHandle = instagramContactoRaw
+    .replace(/^https?:\/\/(?:www\.)?instagram\.com\//i, "")
+    .replace(/^@/, "")
+    .split(/[/?#]/)[0];
+  const instagramContactoUrl = /^[a-zA-Z0-9._]{1,30}$/.test(instagramHandle)
+    ? `https://www.instagram.com/${encodeURIComponent(instagramHandle)}/`
+    : "";
   const hasBannerPhoto = Boolean(bannerUrl && showBanner && bannerEstilo !== "sin_banner");
   const heroBackground = hasBannerPhoto
     ? `linear-gradient(180deg, rgba(0,0,0,0.06) 0%, rgba(0,0,0,0.36) 100%), url(${bannerUrl})`
@@ -1698,6 +1716,9 @@ export default function VistaCliente({
     "--checkout-page-soft": checkoutPageSoftBg,
     "--checkout-focus": checkoutControlColor,
   };
+  const checkoutFooterBg = T.stickyBg || T.bg;
+  const checkoutFooterText = chooseReadableColor([checkoutFooterBg], checkoutPreferredText);
+  const checkoutFooterMuted = chooseReadableColor([checkoutFooterBg], checkoutUsesDarkSurface ? "#CBD5E1" : (isPeso ? "#3D4F83" : "#526078"));
   const checkoutCardBase = {
     ...S.card,
     background: T.bgCard,
@@ -2260,6 +2281,10 @@ export default function VistaCliente({
 
   function renderCheckoutHeader({ title, subtitle, backTo, backText = "Atras", chip, compact = false }) {
     return <header className={`public-checkout-header${compact ? " is-compact" : ""}`}>
+      {demoMode && <div className="public-menu-demo-notice public-menu-demo-notice--checkout" role="status" style={{ "--demo-notice-border": menuAccentBorder, "--demo-notice-bg": checkoutSelectedBg, "--demo-notice-text": checkoutText }}>
+        <span className="public-menu-demo-notice__icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"/><path d="m19 15 .9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15Z" fill="currentColor"/></svg></span>
+        <span><strong>Menú de demostración.</strong> Podés probar el recorrido; los pedidos y tus datos no se guardan ni se envían.</span>
+      </div>}
       {(backTo || chip) && <div className="public-checkout-header__actions" style={!backTo ? { justifyContent: "flex-end" } : undefined}>
         {backTo && <button
           type="button"
@@ -2376,7 +2401,7 @@ export default function VistaCliente({
       if (typeof notify === "function") notify("Ingresa un cupon.", "warning");
       return;
     }
-    if (orderBackendReady && comercio?.slug) {
+    if (canPersistOrders && comercio?.slug) {
       setValidatingCupon(true);
       try {
         const { data, error } = await validatePublicCuponBySlug(comercio.slug, { codigo, subtotal });
@@ -2393,7 +2418,6 @@ export default function VistaCliente({
         }
         setCuponAplicado(validatedCupon);
         setCuponInput(validatedCupon.codigo);
-        if (typeof notify === "function") notify("Cupón aplicado.", "success");
         return;
       } finally {
         setValidatingCupon(false);
@@ -2407,7 +2431,6 @@ export default function VistaCliente({
     }
     setCuponAplicado(cupon);
     setCuponInput(cupon.codigo);
-    if (typeof notify === "function") notify("Cupon aplicado.", "success");
   }
 
   function renderCouponControl() {
@@ -2452,12 +2475,12 @@ export default function VistaCliente({
           {validatingCupon ? "Validando" : "Aplicar"}
         </button>
       </div>
-      {cuponResumen && <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "9px 12px", borderRadius: 12, background: "rgba(16, 185, 129, 0.12)", border: "1px solid rgba(16, 185, 129, 0.25)", fontSize: 13, color: "#065F46" }}>
+      {cuponResumen && <div className="public-checkout-coupon__success" role="status" aria-live="polite" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "9px 12px", borderRadius: 12, background: checkoutCardUsesDarkSurface ? "rgba(16,185,129,0.16)" : "#EAF6EE", border: `1px solid ${checkoutCardUsesDarkSurface ? "rgba(52,211,153,0.38)" : "#9CCFB1"}`, fontSize: 13, color: checkoutSuccessText }}>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 7, fontWeight: 600 }}>
-          <span style={{ width: 18, height: 18, borderRadius: 99, background: "#10B981", color: "#fff", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 11 }}>✓</span>
+          <span style={{ width: 18, height: 18, borderRadius: 99, background: "#10B981", color: "#fff", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 11, flex: "0 0 auto" }}>✓</span>
           <span>Cupón <strong>{cuponResumen.codigo}</strong> aplicado: -{formatPrice(cuponResumen.descuento)}</span>
         </span>
-        <button type="button" onClick={() => { setCuponAplicado(null); setCuponInput(""); }} style={{ border: "none", background: "transparent", color: "#DC2626", fontSize: 12, fontWeight: 800, cursor: "pointer", padding: 0 }}>Quitar</button>
+        <button type="button" onClick={() => { setCuponAplicado(null); setCuponInput(""); }} style={{ border: "none", background: "transparent", color: checkoutCardUsesDarkSurface ? "#FCA5A5" : "#B42318", fontSize: 12, fontWeight: 800, cursor: "pointer", padding: 4, borderRadius: 6, flex: "0 0 auto" }}>Quitar</button>
       </div>}
       {cuponInvalidoPorMinimo && <div style={{ fontSize: 12, color: "var(--color-text-danger)", padding: "2px 4px" }}>El cupón aplicado requiere una compra mínima de $ {Number(cuponVigente.minimo).toLocaleString("es-AR")}.</div>}
     </section>;
@@ -2549,8 +2572,6 @@ export default function VistaCliente({
   function renderTransferDetailsCard({ confirmed = false, whatsappUrl = "" } = {}) {
     const fields = [
       { label: "Alias", value: transferenciaInfo.alias, copy: true },
-      { label: "CBU / CVU", value: transferenciaInfo.cbu, copy: true },
-      { label: "CUIT", value: transferenciaInfo.cuit, copy: true },
       { label: "Titular", value: transferenciaInfo.titular, copy: false },
     ].filter((field) => String(field.value || "").trim());
     return <section className="public-transfer-card" style={{ background: checkoutSelectedBg, borderColor: menuAccentBorder, color: checkoutText }}>
@@ -2559,7 +2580,7 @@ export default function VistaCliente({
         <div><strong>{confirmed ? "Completá la transferencia" : "Datos para transferir"}</strong><small style={{ color: checkoutTextSec }}>{confirmed ? "Copiá los datos y enviá el comprobante." : "Podés copiar cada dato con un toque."}</small></div>
         {confirmed && <em style={{ color: checkoutText }}>{formatPrice(Number(pedidoConfirmado?.total || total))}</em>}
       </div>
-      {fields.length === 0 && <div className="public-transfer-card__empty">Este comercio todavía no configuró alias o CBU/CVU.</div>}
+      {fields.length === 0 && <div className="public-transfer-card__empty">Este comercio todavía no configuró los datos para transferir.</div>}
       {fields.length > 0 && <div className="public-transfer-card__fields">
         {fields.map((field) => <div className="public-transfer-card__row" key={field.label} style={{ borderColor: menuAccentBorder }}>
           <div><span style={{ color: checkoutTextSec }}>{field.label}</span><strong>{field.value}</strong></div>
@@ -3396,6 +3417,10 @@ export default function VistaCliente({
   if (step === "menu") return <div className="public-menu-shell" style={{ "--menu-bg": T.bg, "--menu-card": T.bgCard, "--menu-text": checkoutText, "--menu-page-text": checkoutPageText, "--menu-muted": checkoutTextSec, "--menu-page-muted": checkoutPageTextSec, "--menu-accent": T.btnBg, "--menu-accent-text": checkoutButtonText, "--menu-border": menuAccentBorder, "--menu-soft": checkoutSoftBg, background: T.bg, color: checkoutText, fontFamily: fuente.family }}>
     {renderPersonalizandoModal()}
     {renderNoticeModal()}
+    {demoMode && <div className="public-menu-demo-notice public-menu-demo-notice--menu" role="status" style={{ "--demo-notice-border": menuAccentBorder, "--demo-notice-bg": checkoutSelectedBg, "--demo-notice-text": checkoutText }}>
+      <span className="public-menu-demo-notice__icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"/><path d="m19 15 .9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15Z" fill="currentColor"/></svg></span>
+      <span><strong>Menú de demostración.</strong> Explorá los platos, personalizá y avanzá con un pedido de prueba. No se enviará ni quedará guardado.</span>
+    </div>}
     {saludoCliente && (
       <aside
         className={`pm-welcome-toast${saludoExiting ? " is-exiting" : ""}`}
@@ -3423,6 +3448,32 @@ export default function VistaCliente({
             </button>
           ) : <div />}
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            {instagramContactoUrl && <a
+              href={instagramContactoUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="public-menu-hero__button public-menu-hero__social-link"
+              aria-label={`Ver Instagram de ${comercio.nombre}`}
+              title="Instagram"
+            >
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect x="3" y="3" width="18" height="18" rx="5" />
+                <circle cx="12" cy="12" r="4" />
+                <circle cx="17.5" cy="6.5" r=".8" fill="currentColor" stroke="none" />
+              </svg>
+            </a>}
+            {whatsappContactoUrl && <a
+              href={whatsappContactoUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="public-menu-hero__button public-menu-hero__social-link"
+              aria-label={`Contactar a ${comercio.nombre} por WhatsApp`}
+              title="WhatsApp"
+            >
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M12.04 2a9.9 9.9 0 0 0-8.48 15.02L2 22l5.12-1.34A9.9 9.9 0 1 0 12.04 2Zm0 17.98a8.04 8.04 0 0 1-4.1-1.12l-.3-.18-3.04.8.81-2.96-.2-.3a8.04 8.04 0 1 1 6.83 3.76Zm4.42-6.03c-.24-.12-1.42-.7-1.64-.78-.22-.08-.38-.12-.54.12-.16.23-.62.78-.76.94-.14.15-.28.17-.52.06-.24-.12-1.02-.38-1.94-1.2-.72-.64-1.2-1.43-1.34-1.67-.14-.24-.02-.36.1-.48.1-.1.24-.28.36-.42.12-.14.16-.24.24-.4.08-.16.04-.3-.02-.42-.06-.12-.54-1.3-.74-1.78-.2-.46-.4-.4-.54-.41h-.46c-.16 0-.42.06-.64.3-.22.24-.84.82-.84 2s.86 2.32.98 2.48c.12.16 1.7 2.6 4.12 3.64.58.25 1.04.4 1.4.51.58.18 1.1.15 1.52.09.46-.07 1.42-.58 1.62-1.14.2-.56.2-1.04.14-1.14-.06-.1-.22-.16-.46-.28Z" />
+              </svg>
+            </a>}
             <button
               type="button"
               className="public-menu-hero__button public-menu-hero__share-button"
@@ -3430,14 +3481,13 @@ export default function VistaCliente({
               aria-label="Compartir menú"
               title="Compartir menú"
             >
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <circle cx="18" cy="5" r="3" />
                 <circle cx="6" cy="12" r="3" />
                 <circle cx="18" cy="19" r="3" />
                 <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
                 <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
               </svg>
-              <span className="public-menu-hero__share-text">Compartir</span>
             </button>
           </div>
         </div>
@@ -3523,7 +3573,7 @@ export default function VistaCliente({
       <span className="public-menu-tracking-entry__copy"><strong>Seguí tu pedido en vivo</strong><small style={{ color: checkoutTextSec }}>Consultá su estado y los cambios en tiempo real</small></span>
       <span className="public-menu-tracking-entry__action" style={{ color: checkoutControlColor }}>Ver seguimiento <b aria-hidden="true">→</b></span>
     </button>}
-    {!pedidosPorWhatsapp && historialPedidos.length > 0 && <div style={{ marginBottom: 12 }}>
+    {historialPedidos.length > 0 && <div style={{ marginBottom: 12 }}>
       <button onClick={() => setShowHistorial(!showHistorial)} style={{ width: "100%", background: T.bgCard, border: checkoutPanelBorder, borderRadius: T.cardRadius, padding: "12px 14px", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", color: checkoutText, fontSize: 14, fontWeight: 700 }}>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
           <span style={{ width: 26, height: 26, borderRadius: 8, background: "rgba(59, 130, 246, 0.12)", display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
@@ -3594,7 +3644,7 @@ export default function VistaCliente({
             return <button className={`public-menu-category${active ? " is-active" : ""}`} key={cat} data-cat={cat} onClick={() => handleCategoryClick(cat)} style={{ background: active ? T.pillActiveBg : checkoutPageSoftBg, color: active ? menuActiveControlText : checkoutPageText, borderColor: menuAccentBorder }}>{cat}</button>;
           })}
         </div>
-        {showCatsFade && <div className="public-menu-categories-fade" style={{ background: `linear-gradient(to right, transparent, ${T.bg})` }} />}
+        {showCatsFade && <div className="public-menu-categories-fade" style={{ background: `linear-gradient(to right, transparent 0%, ${T.stickyBg || T.bg} 100%)` }} />}
       </div>
     </div>
     {menuActivos.length === 0 && !busqueda && <div style={{ ...checkoutCardBase, padding: "16px 18px", marginBottom: 16, fontSize: 14, color: checkoutTextSec }}>
@@ -3950,7 +4000,7 @@ export default function VistaCliente({
       </div>}
   </div>;
 
-  if (step === "carrito") return <div className="public-checkout-shell" style={{ ...checkoutShellStyle, padding: `12px ${checkoutPagePaddingX} 136px` }}>
+  if (step === "carrito") return <div className="public-checkout-shell public-checkout-shell--cart" style={{ ...checkoutShellStyle, maxWidth: 780, padding: `12px ${checkoutPagePaddingX} 176px` }}>
     {renderPersonalizandoModal()}
     {renderStepBar(true)}
     {renderCheckoutHeader({
@@ -4035,7 +4085,7 @@ export default function VistaCliente({
                   );
                 })()}
               </div>
-              <strong style={{ color: checkoutText }}>{formatPrice(c.precio * c.qty)}</strong>
+              <strong className="public-checkout-cart-item__price" style={{ color: checkoutText }}>{formatPrice(c.precio * c.qty)}</strong>
             </div>
             <div className="public-checkout-cart-item__actions">
               <div className="public-checkout-quantity" style={{ borderColor: T.searchBorder, background: checkoutSoftBg }}>
@@ -4090,7 +4140,7 @@ export default function VistaCliente({
     {carrito.length === 0 && <div className="public-checkout-empty" style={{ ...checkoutCardBase, color: checkoutTextSec }}><span style={{ background: checkoutSoftBg, color: checkoutControlColor }}><ColorfulIcon name="cart" size={32} /></span><strong style={{ color: checkoutText }}>Tu pedido está vacío</strong><p>Agregá productos del menú para continuar.</p></div>}
     {mitadSinCompletar && <div style={{ ...S.card, padding: "12px 16px", marginBottom: 12, fontSize: 13, color: "#7A4F00", background: "#FFF8E1", borderColor: "#F5C842", display: "flex", alignItems: "center", gap: 8 }}>⚠ Te falta 1 mitad para completar la pizza. Agregá otra mitad antes de continuar.</div>}
     {carrito.length > 0 && renderCheckoutSummary({ compact: true })}
-    <div className="public-checkout-footer" style={{ borderColor: T.border, background: T.stickyBg || T.bg }}>
+    <div className="public-checkout-footer" style={{ borderColor: T.border, background: checkoutFooterBg, "--checkout-footer-text": checkoutFooterText, "--checkout-footer-muted": checkoutFooterMuted }}>
       <div className="public-checkout-footer__inner">
         <div className="public-checkout-footer__total">
           <span className="public-checkout-footer__total-label">Subtotal</span>
@@ -4251,7 +4301,7 @@ export default function VistaCliente({
             if (disabled) {
               if (typeof notify === "function") {
                 if (transferenciaDisabled) {
-                  notify("Este comercio no tiene alias o CBU/CVU para transferencia.", "error");
+                  notify("Este comercio todavía no configuró un alias para transferencia.", "error");
                 } else if (mercadoPagoDisabled) {
                   notify(mercadoPagoMensajeBloqueo, "error");
                 }
@@ -4309,10 +4359,10 @@ export default function VistaCliente({
       })}
     </div>
     {!envioSeleccionado && <div style={{ ...checkoutCardBase, padding: "14px 16px", marginBottom: 16, fontSize: 14, color: checkoutTextSec }}>Selecciona un tipo de envio disponible para continuar.</div>}
-    {!orderBackendReady && !pedidosPorWhatsapp && <div style={{ ...S.card, padding: "14px 16px", marginBottom: 16, fontSize: 14, color: "var(--color-text-danger)", background: "var(--color-background-danger)", border: "1px solid var(--color-border-danger)" }}>Conexion con base de datos no disponible. No se pueden enviar pedidos ahora.</div>}
+    {!canPersistOrders && !demoMode && <div style={{ ...S.card, padding: "14px 16px", marginBottom: 16, fontSize: 14, color: "var(--color-text-danger)", background: "var(--color-background-danger)", border: "1px solid var(--color-border-danger)" }}>{pedidosPorWhatsapp ? "Conectate a internet para registrar el pedido en la aplicación y abrir WhatsApp." : "Conexión con el sistema no disponible. No se pueden enviar pedidos ahora."}</div>}
     {pedidosPorWhatsapp && <div style={{ ...checkoutCardBase, padding: "12px 14px", marginBottom: 14, color: checkoutText, background: checkoutSelectedBg, borderColor: menuAccentBorder }}><strong style={{ display: "block", fontSize: 13 }}>El pedido se enviará por WhatsApp</strong><span style={{ display: "block", marginTop: 3, color: checkoutTextSec, fontSize: 12.5 }}>Abriremos un mensaje listo para revisar. El pedido se considera enviado recién cuando toques “Enviar” en WhatsApp.</span></div>}
     {pagoSel && envioSeleccionado && <>{renderCheckoutSummary({ includeEnvio: true })}
-      {pagoEsEfectivo && <div style={{ ...checkoutCardBase, padding: "16px", marginBottom: 16, background: T.bgCard }}>
+      {pagoEsEfectivo && !demoMode && <div style={{ ...checkoutCardBase, padding: "16px", marginBottom: 16, background: T.bgCard }}>
         <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8, alignItems: "baseline", flexWrap: "wrap", gap: 6 }}>
           <span style={{ fontSize: 13.5, fontWeight: 800, color: checkoutText }}>¿Con cuánto abonás?</span>
           <span style={{ fontSize: 12, fontWeight: 700, color: checkoutTextSec }}>Total exacto: $ {total.toLocaleString("es-AR")}</span>
@@ -4378,11 +4428,11 @@ export default function VistaCliente({
       </div>}
       {pagoEsTransferencia && renderTransferDetailsCard()}
       {mitadSinCompletar && <div style={{ ...S.card, padding: "12px 16px", marginBottom: 12, fontSize: 13, color: "#7A4F00", background: "#FFF8E1", borderColor: "#F5C842", display: "flex", alignItems: "center", gap: 8 }}>⚠ Te falta 1 mitad para completar el pedido. Volvé al carrito y agregá la otra mitad.</div>}
-      <CheckoutPrimaryButton disabled={sendingPedido || (!orderBackendReady && !pedidosPorWhatsapp) || !montoEfectivoValido || transferenciaBloqueada || mercadoPagoBloqueado || mitadSinCompletar} onClick={async () => {
+      <CheckoutPrimaryButton disabled={sendingPedido || !canContinueCheckout || !montoEfectivoValido || transferenciaBloqueada || mercadoPagoBloqueado || mitadSinCompletar} onClick={async () => {
         if (sendingPedido) return;
         if (transferenciaBloqueada) {
           if (typeof notify === "function") {
-            notify("No se puede pagar por transferencia: faltan alias/CBU/CVU del comercio.", "error");
+            notify("No se puede pagar por transferencia: el comercio todavía no configuró un alias.", "error");
           }
           return;
         }
@@ -4447,6 +4497,23 @@ export default function VistaCliente({
           escalaVolumen: Array.isArray(c.escalaVolumen) ? c.escalaVolumen.map((escala) => ({ ...escala })) : [],
         }));
 
+        if (demoMode) {
+          setPedidoConfirmadoId(null);
+          setPedidoConfirmado({
+            estado: "pendiente",
+            hora: new Date().toISOString(),
+            cliente: { ...clienteForm, comentario },
+            items: pedidoItems,
+            envio: envioSeleccionado,
+            pago: pagoPedido,
+            total,
+          });
+          setCarrito([]);
+          setStep("confirmado");
+          setSendingPedido(false);
+          return;
+        }
+
         if (pedidosPorWhatsapp) {
           let createdOrder = null;
           try {
@@ -4466,13 +4533,26 @@ export default function VistaCliente({
                 },
                 ...(cuponPedido ? { cupon: cuponPedido } : {}),
                 total,
-              }, { requireMercadoPagoCheckout: false });
-              if (res?.ok) {
-                createdOrder = res.pedido;
+              }, { requireMercadoPagoCheckout: false, requireRemotePersist: true });
+              if (!res?.ok || !res?.pedido?.id) {
+                const message = String(res?.error?.message || "No se pudo registrar el pedido en la aplicación. Revisá tu conexión e intentá de nuevo.");
+                if (typeof notify === "function") notify(message, "error");
+                setSendingPedido(false);
+                return;
               }
+              createdOrder = res.pedido;
             }
           } catch (err) {
             console.warn("No se pudo registrar pedido en el sistema antes de WhatsApp:", err);
+            if (typeof notify === "function") notify(String(err?.message || "No se pudo registrar el pedido en la aplicación. Revisá tu conexión e intentá de nuevo."), "error");
+            setSendingPedido(false);
+            return;
+          }
+
+          if (!createdOrder?.id) {
+            if (typeof notify === "function") notify("No se pudo registrar el pedido en la aplicación. Intentá de nuevo.", "error");
+            setSendingPedido(false);
+            return;
           }
 
           const pedidoId = createdOrder?.id ?? null;
@@ -4542,7 +4622,7 @@ export default function VistaCliente({
           }
         }
         setSendingPedido(false);
-      }}>{sendingPedido ? "Preparando..." : pedidosPorWhatsapp ? "Enviar pedido por WhatsApp" : "Confirmar pedido"}</CheckoutPrimaryButton></>}
+      }}>{sendingPedido ? "Preparando..." : demoMode ? "Simular pedido" : pedidosPorWhatsapp ? "Enviar pedido por WhatsApp" : "Confirmar pedido"}</CheckoutPrimaryButton></>}
   </div>;
 
   if (step === "whatsapp") return <div className="public-confirmed-shell" style={{ ...checkoutShellStyle, padding: "28px 12px 44px" }}>
@@ -4563,6 +4643,27 @@ export default function VistaCliente({
     </section>
     <CheckoutPrimaryButton onClick={() => { if (whatsappOrderUrl && typeof window !== "undefined") window.open(whatsappOrderUrl, "_blank", "noopener,noreferrer"); }}>Abrir WhatsApp nuevamente</CheckoutPrimaryButton>
     <button type="button" onClick={() => { setCarrito([]); setWhatsappOrderUrl(""); setStep("menu"); setEnvioSel(null); setPagoSel(null); setEfectivoCon(""); setComentarioPedido(""); }} style={{ width: "100%", minHeight: 44, marginTop: 10, borderRadius: 12, border: checkoutPanelBorder, background: T.bgCard, color: checkoutText, fontWeight: 800, cursor: "pointer" }}>Volver al menú</button>
+  </div>;
+
+  if (demoMode) return <div className="public-confirmed-shell" style={{ ...checkoutShellStyle, padding: "28px 12px 44px" }}>
+    <section className="public-confirmed-hero" style={{ color: checkoutPageText }}>
+      <span className="public-confirmed-hero__icon" style={{ background: checkoutSelectedBg, border: `1px solid ${menuAccentBorder}`, color: checkoutControlColor }}><ColorfulIcon name="check-circle" size={32} /></span>
+      <div>
+        <h1>¡Así se vería tu pedido!</h1>
+        <p style={{ color: checkoutPageTextSec }}>Esta fue una simulación. No se creó ningún pedido ni se enviaron tus datos al comercio.</p>
+      </div>
+    </section>
+    <section className="public-checkout-summary" style={{ ...checkoutCardBase, background: T.bgCard, marginBottom: 16 }} aria-label="Resumen del pedido de demostración">
+      <div className="public-checkout-summary__title" style={{ color: checkoutText }}>Resumen de la prueba</div>
+      {(pedidoConfirmado?.items || []).map((item, index) => <div key={`${item.itemId || item.nombre}-${index}`} className="public-checkout-summary__row">
+        <span style={{ color: checkoutTextSec }}>{item.qty} × {item.nombre}</span>
+        <strong style={{ color: checkoutText }}>{formatPrice(Number(item.precio || 0) * Number(item.qty || 1))}</strong>
+      </div>)}
+      <div className="public-checkout-summary__row"><span style={{ color: checkoutTextSec }}>{pedidoConfirmado?.envio?.tipo || "Envío"}</span><strong style={{ color: checkoutText }}>{Number(pedidoConfirmado?.envio?.costo || 0) === 0 ? "Gratis" : formatPrice(pedidoConfirmado?.envio?.costo || 0)}</strong></div>
+      <div className="public-checkout-summary__row"><span style={{ color: checkoutTextSec }}>Pago</span><strong style={{ color: checkoutText }}>{pedidoConfirmado?.pago?.metodo || "Efectivo"}</strong></div>
+      <div className="public-checkout-summary__total" style={{ borderColor: menuAccentBorder }}><span style={{ color: checkoutText }}>Total de ejemplo</span><strong style={{ color: checkoutText }}>{formatPrice(pedidoConfirmado?.total || 0)}</strong></div>
+    </section>
+    <button type="button" onClick={() => { setPedidoConfirmado(null); setPedidoConfirmadoId(null); setCarrito([]); setStep("menu"); setEnvioSel(null); setPagoSel(null); setEfectivoCon(""); setComentarioPedido(""); }} style={{ width: "100%", minHeight: 48, borderRadius: 14, border: T.btnBorder || `1px solid ${menuAccentBorder}`, background: T.btnBg, color: checkoutButtonText, fontWeight: 850, cursor: "pointer" }}>Volver al menú</button>
   </div>;
 
   return <div className="public-confirmed-shell" style={{ ...checkoutShellStyle, padding: "28px 12px 44px" }}>

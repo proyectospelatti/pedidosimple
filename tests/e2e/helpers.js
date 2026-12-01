@@ -176,7 +176,7 @@ export async function setupPizzeriaTestQA(page) {
       .catch(() => false)
     if (!hasPizzas) {
       await select.selectOption({ value: '__nueva__' })
-      await page.locator('input[placeholder="Ej: Hamburguesas"]').fill('Pizzas')
+      await page.getByPlaceholder('Ej: Hamburguesas, Pizzas...', { exact: true }).fill('Pizzas')
     } else {
       await select.selectOption({ label: 'Pizzas' })
     }
@@ -187,20 +187,20 @@ export async function setupPizzeriaTestQA(page) {
 
   await page.getByRole('button', { name: 'Más', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Configuración' }).click()
-  await page.getByRole('button', { name: /^Delivery y retiro \d+ activos$/i }).click()
+  await page.getByRole('button', { name: /^Entregas \d+ activos$/i }).click()
   await activarModoEdicion(page)
   await asegurarEnvio(page, 'Delivery', '500')
   await asegurarEnvio(page, 'Retiro en local')
 
-  await page.getByRole('button', { name: /^Medios de pago \d+ activos$/i }).click()
+  await page.getByRole('button', { name: /^Cobros \d+ activos$/i }).click()
   await activarModoEdicion(page)
-  const hayEfectivo = await page.getByText('Efectivo').isVisible().catch(() => false)
+  const hayEfectivo = await page.getByText('Efectivo', { exact: true }).isVisible().catch(() => false)
   if (!hayEfectivo) {
     const addBtn = page.getByRole('button', { name: /\+ m[eé]todo/i })
     if (await addBtn.isVisible({ timeout: 3000 }).catch(() => false)) {
       await addBtn.click()
       await page.getByRole('button', { name: 'Agregar metodo', exact: true }).first().click()
-      await expect(page.getByText('Efectivo')).toBeVisible({ timeout: 6000 })
+      await expect(page.getByText('Efectivo', { exact: true })).toBeVisible({ timeout: 6000 })
     }
   }
 

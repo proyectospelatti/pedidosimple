@@ -1,29 +1,28 @@
 import { test, expect } from '@playwright/test';
 
-test('nuevas secciones interactivas y de conversion en la landing', async ({ page }) => {
+test('la landing explica las funciones reales sin métricas inventadas', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/');
 
-  // 1. Hero trust badges y notificación WhatsApp
-  await expect(page.getByText('Sin tarjeta de crédito')).toBeVisible();
-  await expect(page.getByText('Listo en 10 min')).toBeVisible();
-  await expect(page.getByText('Notificación en WhatsApp')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Menú Online con QR');
+  await expect(page.getByText('1 mes de prueba gratis', { exact: true })).toBeVisible();
+  await expect(page.getByText('Sin tarjeta requerida')).toBeVisible();
+  await expect(page.getByText('Configuración guiada')).toBeVisible();
 
-  // 2. Tabla comparativa: El método tradicional vs Con PedidoSimple
-  await expect(page.getByText('El caos de todos los días vs. la tranquilidad con PedidoSimple')).toBeVisible();
-  await expect(page.getByText('✕ El método tradicional')).toBeVisible();
-  await expect(page.getByText('✓ Con PedidoSimple')).toBeVisible();
-  await expect(page.getByText('Audios interminables de WhatsApp')).toBeVisible();
+  const funciones = page.locator('#funciones');
+  await expect(funciones.getByRole('heading', { name: 'Menú digital con tu QR' })).toBeVisible();
+  await expect(funciones.getByRole('heading', { name: 'Pedidos por WhatsApp o en la aplicación' })).toBeVisible();
+  await expect(funciones.getByRole('heading', { name: 'Panel de pedidos y pedido manual' })).toBeVisible();
+  await expect(funciones.getByRole('heading', { name: 'Salón, mesas y mozos' })).toBeVisible();
+  await expect(funciones.getByRole('heading', { name: 'Delivery y retiro en el local' })).toBeVisible();
+  await expect(funciones.getByRole('heading', { name: 'Reportes para entender tus ventas' })).toBeVisible();
+  await expect(funciones.getByRole('heading', { name: 'Cupones, promociones y pagos' })).toBeVisible();
+  await expect(funciones.getByRole('heading', { name: 'Tickets con la identidad de tu local' })).toBeVisible();
+  await expect(funciones).toContainText('El cliente debe tocar “Enviar”');
+  await expect(funciones).toContainText('pedidos manuales');
 
-
-  // 4. Prueba social y testimonios
-  await expect(page.getByText('Gastronómicos que ya recuperaron el control de su negocio')).toBeVisible();
-  await expect(page.getByText('+200')).toBeVisible();
-  await expect(page.getByText('Locales gastronómicos')).toBeVisible();
-  await expect(page.getByText('Pizzería Napolitana')).toBeVisible();
-  await expect(page.getByText('Fuego Burgers')).toBeVisible();
-
-  // 5. Sin desbordamiento horizontal
+  await expect(page.getByText('4.9 / 5')).toHaveCount(0);
+  await expect(page.getByText('+200')).toHaveCount(0);
   const noOverflow = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   expect(noOverflow).toBeTruthy();
 });

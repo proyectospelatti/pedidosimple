@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { config, hasMysqlConfig } from "./lib/config.js";
 import { sendPasswordResetEmail, sendVerificationEmail } from "./lib/mailer.js";
 import { query, queryOne, transaction } from "./lib/mysql.js";
+import { mergeMesasChanges } from "../src/lib/mesasConcurrency.js";
 import {
   formatMoney,
   isMercadoPagoMethod,
@@ -2857,6 +2858,15 @@ app.delete("/api/mesas/:comercioId/presence", async (req, res) => {
   }
 });
 
+async function withMesasStateWrite(comercioId, work) {
+  return transaction(async execute => {
+    // All writers (including locks) use the same existing parent row, even when
+    // this commerce has not saved its first layout yet. Works across processes.
+    await execute("SELECT id FROM comercios WHERE id = ? FOR UPDATE", [comercioId]);
+    return work(execute);
+  });
+}
+
 app.put("/api/mesas/:comercioId", async (req, res) => {
   try {
     const actor = await requireActor(req, res);
@@ -2867,7 +2877,8 @@ app.put("/api/mesas/:comercioId", async (req, res) => {
     if (actor.role === "delivery") return fail(res, 403, "No autorizado.");
     if (!await requireMesasComercioAccess(res, comercioId)) return;
 
-    const currentRow = await queryOne(
+    const { currentState, state } = await withMesasStateWrite(comercioId, async execute => {
+    const [currentRow] = await execute(
       "SELECT layout_json, cuentas_json, historial_json FROM comercio_mesas_state WHERE comercio_id = ? LIMIT 1",
       [comercioId],
     );
@@ -2880,19 +2891,26 @@ app.put("/api/mesas/:comercioId", async (req, res) => {
       cuentas: parseJsonSafe(currentRow?.cuentas_json, {}),
       historial: parseJsonSafe(currentRow?.historial_json, []),
     });
-    const requestedState = normalizeMesasStatePayload(req.body || {});
+    const incomingState = normalizeMesasStatePayload(req.body || {});
+    const requestedState = mergeMesasChanges(
+      req.body?._baseState ? normalizeMesasStatePayload(req.body._baseState) : null,
+      incomingState,
+      currentState,
+    );
     const state = mergeMesasLocks(
       actor.role === "mozo"
         ? mergeMesasStateForMozo(requestedState, currentState)
         : requestedState,
       currentState,
     );
-    await query(
+    await execute(
       `INSERT INTO comercio_mesas_state (comercio_id, layout_json, cuentas_json, historial_json)
        VALUES (?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE layout_json = VALUES(layout_json), cuentas_json = VALUES(cuentas_json), historial_json = VALUES(historial_json), updated_at = CURRENT_TIMESTAMP`,
       [comercioId, serializeLayoutJson(state), JSON.stringify(state.cuentas), JSON.stringify(state.historial)],
     );
+    return { currentState, state };
+    });
     const layoutChanged = serializeLayoutJson(currentState) !== serializeLayoutJson(state);
     const historyChanged = currentState.historial.length !== state.historial.length;
     if (layoutChanged || historyChanged) {
@@ -2913,7 +2931,7 @@ app.put("/api/mesas/:comercioId", async (req, res) => {
       updatedAt: savedRow?.updated_at ? new Date(savedRow.updated_at).toISOString() : new Date().toISOString(),
     });
   } catch (error) {
-    return fail(res, 500, "No se pudo guardar el estado de mesas.", error?.message || error);
+    return fail(res, error?.status || 500, error?.status === 409 ? error.message : "No se pudo guardar el estado de mesas.", { code: error?.code || "MESAS_SAVE_FAILED" });
   }
 });
 
@@ -2935,7 +2953,8 @@ app.post("/api/mesas/:comercioId/lock", async (req, res) => {
     if (!Number.isFinite(mesaId) || mesaId <= 0) return fail(res, 400, "mesaId invalido.");
     if (!ownerKey || !ownerTab || !ownerLabel) return fail(res, 400, "Datos de bloqueo incompletos.");
 
-    const row = await queryOne(
+    const result = await withMesasStateWrite(comercioId, async execute => {
+    const [row] = await execute(
       "SELECT layout_json, cuentas_json, historial_json FROM comercio_mesas_state WHERE comercio_id = ? LIMIT 1",
       [comercioId],
     );
@@ -2966,14 +2985,16 @@ app.post("/api/mesas/:comercioId/lock", async (req, res) => {
     };
     state.mesas[index] = { ...state.mesas[index], bloqueo: nextLock };
 
-    await query(
+    await execute(
       `INSERT INTO comercio_mesas_state (comercio_id, layout_json, cuentas_json, historial_json)
        VALUES (?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE layout_json = VALUES(layout_json), cuentas_json = VALUES(cuentas_json), historial_json = VALUES(historial_json), updated_at = CURRENT_TIMESTAMP`,
       [comercioId, serializeLayoutJson(state), JSON.stringify(state.cuentas), JSON.stringify(state.historial)],
     );
 
-    return ok(res, { comercioId, mesaId, lock: nextLock, state });
+    return { comercioId, mesaId, lock: nextLock, state };
+    });
+    if (!res.headersSent) return ok(res, result);
   } catch (error) {
     return fail(res, 500, "No se pudo bloquear la mesa.", error?.message || error);
   }
@@ -2995,7 +3016,8 @@ app.post("/api/mesas/:comercioId/unlock", async (req, res) => {
     if (!Number.isFinite(mesaId) || mesaId <= 0) return fail(res, 400, "mesaId invalido.");
     if (!ownerKey || !ownerTab) return fail(res, 400, "Datos de desbloqueo incompletos.");
 
-    const row = await queryOne(
+    const result = await withMesasStateWrite(comercioId, async execute => {
+    const [row] = await execute(
       "SELECT layout_json, cuentas_json, historial_json FROM comercio_mesas_state WHERE comercio_id = ? LIMIT 1",
       [comercioId],
     );
@@ -3014,7 +3036,7 @@ app.post("/api/mesas/:comercioId/unlock", async (req, res) => {
     const currentLock = normalizeMesaLock(state.mesas[index]?.bloqueo);
     if (currentLock && currentLock.ownerKey === ownerKey && currentLock.ownerTab === ownerTab) {
       state.mesas[index] = { ...state.mesas[index], bloqueo: null };
-      await query(
+      await execute(
         `INSERT INTO comercio_mesas_state (comercio_id, layout_json, cuentas_json, historial_json)
          VALUES (?, ?, ?, ?)
          ON DUPLICATE KEY UPDATE layout_json = VALUES(layout_json), cuentas_json = VALUES(cuentas_json), historial_json = VALUES(historial_json), updated_at = CURRENT_TIMESTAMP`,
@@ -3022,7 +3044,9 @@ app.post("/api/mesas/:comercioId/unlock", async (req, res) => {
       );
     }
 
-    return ok(res, { comercioId, mesaId, unlocked: true, state });
+    return { comercioId, mesaId, unlocked: true, state };
+    });
+    if (!res.headersSent) return ok(res, result);
   } catch (error) {
     return fail(res, 500, "No se pudo desbloquear la mesa.", error?.message || error);
   }
@@ -3289,6 +3313,7 @@ app.put("/api/pedidos/:id/upsert", async (req, res) => {
   try {
     const actor = await requireActor(req, res);
     if (!actor) return;
+    if (!["superadmin", "comercio"].includes(actor.role)) return fail(res, 403, "No autorizado.");
     const pedido = { ...(req.body || {}), id: Number(req.params.id || req.body?.id || 0) };
     const comercioId = Number(pedido?.comercioId || 0);
     if (!Number.isFinite(comercioId) || comercioId <= 0) return fail(res, 400, "comercioId invalido.");
@@ -3300,19 +3325,24 @@ app.put("/api/pedidos/:id/upsert", async (req, res) => {
     if (!subscription.canReceiveOrders) {
       return fail(res, 402, "Este comercio no puede operar porque su plan está vencido.", subscription);
     }
-    const currentRow = await queryOne("SELECT tracking_token FROM pedidos WHERE id = ? LIMIT 1", [pedido.id]);
+    const saved = await transaction(async (execute) => {
+    const [currentRow] = await execute("SELECT comercio_id, tracking_token FROM pedidos WHERE id = ? LIMIT 1 FOR UPDATE", [pedido.id]);
+    if (currentRow && Number(currentRow.comercio_id) !== comercioId) return { denied: true };
     const sanitizedPedido = await sanitizePedidoPayloadForPersist({
       ...pedido,
       trackingToken: normalizeTrackingToken(pedido?.trackingToken) || normalizeTrackingToken(currentRow?.tracking_token) || generateTrackingToken(),
     }, comercio);
     const row = mapPedidoModelToDbRow(sanitizedPedido);
-    await query(
+    await execute(
       `INSERT INTO pedidos (id,comercio_id,estado,hora,cliente_json,items_json,envio_json,pago_json,total,rechazado,urgente,delivery_at,delivery_user_id,tracking_token,created_at,updated_at,notas_internas,nota_interna,nota_interna_at)
        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
        ON DUPLICATE KEY UPDATE comercio_id=VALUES(comercio_id),estado=VALUES(estado),hora=VALUES(hora),cliente_json=VALUES(cliente_json),items_json=VALUES(items_json),envio_json=VALUES(envio_json),pago_json=VALUES(pago_json),total=VALUES(total),rechazado=VALUES(rechazado),urgente=VALUES(urgente),delivery_at=VALUES(delivery_at),delivery_user_id=VALUES(delivery_user_id),tracking_token=VALUES(tracking_token),created_at=VALUES(created_at),updated_at=CURRENT_TIMESTAMP,notas_internas=VALUES(notas_internas),nota_interna=VALUES(nota_interna),nota_interna_at=VALUES(nota_interna_at)`,
       [row.id,row.comercio_id,row.estado,row.hora,row.cliente_json,row.items_json,row.envio_json,row.pago_json,row.total,row.rechazado,row.urgente,row.delivery_at,row.delivery_user_id,row.tracking_token,row.created_at,row.updated_at || row.created_at,row.notas_internas,row.nota_interna,row.nota_interna_at],
     );
-    return ok(res, { id: row.id, trackingToken: row.tracking_token });
+    return { id: row.id, trackingToken: row.tracking_token };
+    });
+    if (saved.denied) return fail(res, 403, "El pedido pertenece a otro comercio.");
+    return ok(res, saved);
   } catch (error) {
     return fail(res, 500, "No se pudo guardar el pedido.", error?.message || error);
   }
@@ -3383,6 +3413,7 @@ app.patch("/api/pedidos/:id", async (req, res) => {
     if (actor.role !== "superadmin" && Number(actor.comercioId) !== Number(current.comercioId)) return fail(res, 403, "No autorizado.");
     const expectedUpdatedAt = String(req.body?._expectedUpdatedAt || "").trim();
     const { _expectedUpdatedAt: ignoredExpectedUpdatedAt, ...requestedChanges } = req.body || {};
+    if (Object.hasOwn(requestedChanges, "comercioId") && Number(requestedChanges.comercioId) !== Number(current.comercioId)) return fail(res, 403, "No se puede mover un pedido a otro comercio.");
     const editsOrderContent = Object.hasOwn(requestedChanges, "items") || Object.hasOwn(requestedChanges, "total");
     if (editsOrderContent) {
       const currentStatus = String(current?.estado || "").trim().toLowerCase();
@@ -3417,6 +3448,7 @@ app.patch("/api/pedidos/:id", async (req, res) => {
       ...current,
       ...requestedChanges,
       id: pedidoId,
+      comercioId: current.comercioId,
       trackingToken: normalizeTrackingToken(requestedChanges?.trackingToken) || normalizeTrackingToken(current.trackingToken) || generateTrackingToken(),
     });
     const row = mapPedidoModelToDbRow(next);
@@ -3484,12 +3516,14 @@ app.put("/api/users", async (req, res) => {
   try {
     const actor = await requireActor(req, res);
     if (!actor) return;
+    if (!["superadmin", "comercio"].includes(actor.role)) return fail(res, 403, "No autorizado.");
     const user = req.body || {};
     const normalizedRole = String(user.role || "").trim().toLowerCase();
     if (!["superadmin", "comercio", "delivery", "mozo"].includes(normalizedRole)) {
       return fail(res, 400, "Rol de usuario invalido.");
     }
     user.role = normalizedRole;
+    if (user.role === "superadmin" && actor.role !== "superadmin") return fail(res, 403, "Solo superadmin puede guardar superadministradores.");
     if (user.role === "comercio" && actor.role !== "superadmin") return fail(res, 403, "Solo superadmin puede guardar usuarios de comercio.");
     if (user.role === "mozo" && actor.role !== "superadmin" && !(actor.role === "comercio" && Number(actor.comercioId) === Number(user.comercioId))) {
       return fail(res, 403, "No autorizado.");
@@ -3506,7 +3540,11 @@ app.put("/api/users", async (req, res) => {
       );
       if (duplicate) return fail(res, 409, "Ese usuario de delivery ya existe en este comercio.");
       if (row.id) {
-        await query("UPDATE delivery_users SET comercio_id=?,nombre=?,usuario=?,password_hash=?,password_salt=?,activo=?,updated_at=CURRENT_TIMESTAMP WHERE id=?", [row.comercio_id,row.nombre,row.usuario,row.password_hash,row.password_salt,row.activo,row.id]);
+        const existingDelivery = await queryOne("SELECT comercio_id FROM delivery_users WHERE id = ? LIMIT 1", [row.id]);
+        if (!existingDelivery) return fail(res, 404, "Usuario delivery no encontrado.");
+        if (actor.role !== "superadmin" && Number(existingDelivery.comercio_id) !== Number(actor.comercioId)) return fail(res, 403, "No autorizado.");
+        if (actor.role !== "superadmin" && Number(row.comercio_id) !== Number(existingDelivery.comercio_id)) return fail(res, 403, "No se puede mover un repartidor a otro comercio.");
+        await query("UPDATE delivery_users SET comercio_id=?,nombre=?,usuario=?,password_hash=?,password_salt=?,activo=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND comercio_id=?", [row.comercio_id,row.nombre,row.usuario,row.password_hash,row.password_salt,row.activo,row.id,existingDelivery.comercio_id]);
         return ok(res, sanitizeUserForResponse({ ...user, id: `du:${row.id}` }));
       }
       const result = await query("INSERT INTO delivery_users (comercio_id,nombre,usuario,password_hash,password_salt,activo) VALUES (?,?,?,?,?,?)", [row.comercio_id,row.nombre,row.usuario,row.password_hash,row.password_salt,row.activo]);

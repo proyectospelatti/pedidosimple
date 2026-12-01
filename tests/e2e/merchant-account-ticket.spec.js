@@ -32,6 +32,7 @@ async function loginAsCommerceQa(page) {
 
 test('el comercio puede consultar su cuenta y personalizar el ticket', async ({ page }) => {
   await loginAsCommerceQa(page)
+  await expect(page.getByRole('button', { name: 'Mesas', exact: true })).toHaveCount(0)
 
   await page.getByRole('button', { name: 'Más', exact: true }).click()
   await page.getByRole('menuitem', { name: /Mi plan/ }).click()
@@ -39,16 +40,13 @@ test('el comercio puede consultar su cuenta y personalizar el ticket', async ({ 
   await expect(page.getByText('Historial de pagos')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Abrir soporte directo' })).toBeVisible()
 
-  await page.getByRole('button', { name: /Operación y apariencia/ }).click()
+  await page.getByRole('button', { name: /Ajustes del local/ }).click()
   await expect(page.getByRole('button', { name: /Guardado automáticamente|Guardado en este dispositivo/ })).toBeVisible()
   const mesasToggle = page.getByRole('button', { name: 'Activar o desactivar sistema de mesas' })
   await expect(page.getByText('Sistema de mesas', { exact: true })).toBeVisible()
   await expect(mesasToggle).toBeVisible()
-  const estadoMesasInicial = await mesasToggle.getAttribute('aria-pressed')
-  await mesasToggle.click()
-  await expect(mesasToggle).toHaveAttribute('aria-pressed', estadoMesasInicial === 'true' ? 'false' : 'true')
-  await mesasToggle.click()
-  await expect(mesasToggle).toHaveAttribute('aria-pressed', estadoMesasInicial)
+  await expect(mesasToggle).toBeDisabled()
+  await expect(page.getByText(/El acceso a Mesas está incluido en el plan Menú online \+ mesas/)).toBeVisible()
   await expect(page.getByText('Personalizá tu ticket')).toBeVisible()
   await expect(page.getByLabel('Vista previa del ticket')).toBeVisible()
   await expect(page.getByText('Cargar imagen')).toBeVisible()
@@ -58,8 +56,13 @@ test('el onboarding conserva accesos tactiles en celular', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await loginAsCommerceQa(page)
 
-  await page.getByRole('button', { name: 'Acciones' }).click()
-  await expect(page.getByText('Soporte directo')).toBeVisible()
+  const mobileNav = page.locator('.merchant-mobile-nav')
+  await expect(mobileNav).toBeVisible()
+  await expect(mobileNav.getByRole('button', { name: 'Mesas', exact: true })).toHaveCount(0)
+
+  await mobileNav.getByRole('button', { name: 'Más', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Mesas', exact: true })).toHaveCount(0)
+  await expect(page.getByText('Soporte por WhatsApp', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Configuración' }).click()
-  await expect(page.getByLabel('Sección de configuración')).toBeVisible()
+  await expect(page.getByRole('button', { name: /Cambiar sección/ })).toBeVisible()
 })

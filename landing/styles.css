@@ -163,7 +163,7 @@ html {
 }
 
 body {
-  font-family: 'DM Sans', system-ui, sans-serif;
+  font-family: "Nunito", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   color: var(--text);
   background: var(--bg);
   line-height: 1.65;
@@ -596,17 +596,12 @@ h4 {
   transform: scale(1.02);
 }
 
-.nav-logo svg {
-  width: 36px;
-  height: 36px;
-  background: linear-gradient(135deg, var(--primary) 0%, #fb923c 100%);
-  border-radius: 10px;
-  padding: 6px;
-  box-shadow: 0 2px 8px rgba(249, 115, 22, 0.3);
-}
-
-.nav-logo svg path {
-  stroke: #fff;
+.nav-logo img {
+  display: block;
+  width: 192px;
+  height: 42px;
+  object-fit: contain;
+  object-position: left center;
 }
 
 .nav-menu {
@@ -2396,16 +2391,11 @@ h4 {
   margin-bottom: 20px;
 }
 
-.footer-brand .nav-logo svg {
-  width: 36px;
-  height: 36px;
-  background: var(--primary);
-  border-radius: 12px;
-  padding: 7px;
-}
-
-.footer-brand .nav-logo svg path {
-  stroke: #fff;
+.footer-brand .nav-logo img {
+  width: 192px;
+  height: 42px;
+  object-fit: contain;
+  object-position: left center;
 }
 
 .footer-brand p {
