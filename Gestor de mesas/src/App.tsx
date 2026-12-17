@@ -59,7 +59,8 @@ export default function App() {
     return INITIAL_TABLES;
   });
   
-  const [selectedTable, setSelectedTable] = useState<Table | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selectedTable = tables.find(t => t.id === selectedId) ?? null;
   const [activeSeatId, setActiveSeatId] = useState<number | null>(null);
   const [isAddingTable, setIsAddingTable] = useState(false);
   const [isLayoutMode, setIsLayoutMode] = useState(false);
@@ -112,9 +113,6 @@ export default function App() {
       }
       return t;
     }));
-    if (selectedTable?.id === id) {
-      setSelectedTable(prev => prev ? { ...prev, status } : null);
-    }
   };
 
   const addTable = () => {
@@ -138,7 +136,7 @@ export default function App() {
 
   const deleteTable = (id: string) => {
     setTables(tables.filter(t => t.id !== id));
-    setSelectedTable(null);
+    setSelectedId(null);
   };
 
   const rotateTable = (id: string) => {
@@ -382,7 +380,7 @@ export default function App() {
                     key={table.id} 
                     table={table} 
                     isLayoutMode={isLayoutMode}
-                    onClick={() => !isLayoutMode && setSelectedTable(table)}
+                    onClick={() => !isLayoutMode && setSelectedId(table.id)}
                     onDragEnd={(info) => handleDragEnd(table.id, info)}
                     onRotate={() => rotateTable(table.id)}
                     onDelete={() => deleteTable(table.id)}
@@ -443,7 +441,7 @@ export default function App() {
                     <p className="text-slate-500 text-sm">Gestionar consumo por silla</p>
                   </div>
                 </div>
-                <button onClick={() => { setSelectedTable(null); setActiveSeatId(null); }} className="p-2 hover:bg-slate-100 rounded-full transition-colors">
+                <button onClick={() => { setSelectedId(null); setActiveSeatId(null); }} className="p-2 hover:bg-slate-100 rounded-full transition-colors">
                   <X size={20} />
                 </button>
               </div>

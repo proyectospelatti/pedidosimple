@@ -288,6 +288,10 @@ export default function ProductEditor({ helpers, initialForm, isEdit, comercio, 
     }
     const isOferta = form.enOferta === true || (form.enOferta === undefined && Boolean((form.descuentoPorcentaje && Number(form.descuentoPorcentaje) > 0) || (form.precioOriginal && Number(form.precioOriginal) > 0)));
     const pctRaw = Math.floor(Number(form.descuentoPorcentaje || 0));
+    if (form.enOferta && (!Number.isInteger(Number(form.descuentoPorcentaje)) || pctRaw < 1 || pctRaw > 99)) {
+      warnProduct("El descuento debe estar entre 1 y 99 por ciento, sin decimales.", "warning");
+      return;
+    }
     const descuentoPorcentajeFinal = (isOferta && pctRaw > 0 && pctRaw < 100) ? pctRaw : null;
 
     let precioOriginalFinal = 0;

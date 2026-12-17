@@ -1,5 +1,5 @@
 const STORAGE_KEY = "pedidosimple_offline_queue_v1";
-const MAX_ENTRIES = 250;
+
 
 function isBrowser() {
   return typeof window !== "undefined" && Boolean(window.localStorage);
@@ -25,19 +25,19 @@ export function readOfflineQueue() {
   if (!isBrowser()) return [];
   try {
     const parsed = JSON.parse(window.localStorage.getItem(STORAGE_KEY) || "[]");
-    return (Array.isArray(parsed) ? parsed : []).map(normalizeEntry).filter(Boolean).slice(-MAX_ENTRIES);
+    return (Array.isArray(parsed) ? parsed : []).map(normalizeEntry).filter(Boolean);
   } catch {
     return [];
   }
 }
 
 export function writeOfflineQueue(entries) {
-  const normalized = (Array.isArray(entries) ? entries : []).map(normalizeEntry).filter(Boolean).slice(-MAX_ENTRIES);
+  const normalized = (Array.isArray(entries) ? entries : []).map(normalizeEntry).filter(Boolean);
   if (!isBrowser()) return normalized;
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
   } catch {
-    // Si el almacenamiento está lleno, el estado en memoria sigue siendo utilizable.
+    throw new Error("No queda espacio para guardar cambios pendientes.");
   }
   return normalized;
 }
@@ -56,7 +56,7 @@ export function enqueueOfflineMutation(currentEntries, mutation) {
       payload: { ...entries[createIndex].payload, ...next.payload },
       lastError: next.lastError,
     };
-    return entries.slice(-MAX_ENTRIES);
+    return entries;
   }
 
   if (next.type === "pedido:delete" && createIndex >= 0) {
@@ -71,15 +71,15 @@ export function enqueueOfflineMutation(currentEntries, mutation) {
         payload: { ...entries[updateIndex].payload, ...next.payload },
         lastError: next.lastError,
       };
-      return entries.slice(-MAX_ENTRIES);
+      return entries;
     }
   }
 
   if (next.type === "pedido:delete") {
-    return [...entries.filter((entry) => !sameEntity(entry)), next].slice(-MAX_ENTRIES);
+    return [...entries.filter((entry) => !sameEntity(entry)), next];
   }
 
-  return [...entries, next].slice(-MAX_ENTRIES);
+  return [...entries, next];
 }
 
 export function isOfflineConnectionError(error) {

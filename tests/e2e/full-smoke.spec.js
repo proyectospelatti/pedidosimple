@@ -72,7 +72,7 @@ async function selectOrCreateCategoria(page, cat) {
     return
   }
   await select.selectOption({ value: '__nueva__' })
-  await page.locator('input[placeholder="Ej: Hamburguesas"]').fill(cat)
+  await page.locator('input[placeholder^="Ej: Hamburguesas"]').fill(cat)
 }
 
 test('SA-01 | Crear comercio de prueba', async ({ page }) => {
@@ -127,7 +127,7 @@ test('CA-04 | Crear producto en Pizzas con precio Media', async ({ page }) => {
 
   await page.getByPlaceholder('Milanesa napolitana').fill('Pizza Mozzarella')
   await selectOrCreateCategoria(page, 'Pizzas')
-  await page.getByPlaceholder('Descripcion breve').fill('Clasica de mozzarella')
+  await page.getByPlaceholder('Con salsa de tomate').fill('Clasica de mozzarella')
   await page.locator('input[type="number"]').first().fill('5000')
   await page.getByRole('button', { name: /agregar producto/i }).click()
   await expect(page.getByText('Pizza Mozzarella').first()).toBeVisible({ timeout: 6000 })
@@ -143,11 +143,12 @@ test('CA-05 | Crear producto en Promos con etiqueta y precio original', async ({
 
   await page.getByPlaceholder('Milanesa napolitana').fill('2 Pizzas grandes')
   await selectOrCreateCategoria(page, 'Promos')
-  await page.getByPlaceholder('Descripcion breve').fill('Oferta especial')
+  await page.getByPlaceholder('Con salsa de tomate').fill('Oferta especial')
   await page.getByPlaceholder('0').first().fill('8000')
-  await page.getByRole('button', { name: '2. Venta' }).click()
-  await page.getByPlaceholder('Dejar vacio si no hay promo').fill('2x1')
-  await page.locator('input[placeholder="0"]').last().fill('12000')
+  await page.getByRole('button', { name: 'Promos y opciones' }).click()
+  await page.getByPlaceholder('Dejar vacío si no hay promo').fill('2x1')
+  await page.getByLabel(/Activar precio de oferta/).check()
+  await page.getByPlaceholder('Otro', { exact: true }).fill('25')
   await page.getByRole('button', { name: /agregar producto/i }).click()
   await expect(page.getByText('2 Pizzas grandes').first()).toBeVisible({ timeout: 6000 })
 })
@@ -158,29 +159,10 @@ test('CA-06 | Activar exigir completar mitades', async ({ page }) => {
   await activarModoEdicion(page)
   await page.getByRole('button', { name: 'Más', exact: true }).click()
   await page.getByRole('menuitem', { name: /Configuraci/ }).click()
-  await page.getByRole('navigation', { name: /Secciones de configuraci/ }).getByRole('button', { name: /^Operaci/ }).click()
-  await activarModoEdicion(page)
-  await expect(page.getByText(/exigir completar mitades/i).first()).toBeVisible({ timeout: 8000 })
-
-  const isActive = await page.evaluate(() => {
-    const els = Array.from(document.querySelectorAll('div'))
-    const toggleEl = els.find(el =>
-      el.style.cursor === 'pointer' &&
-      el.style.borderRadius === '99px' &&
-      (el.style.background === 'rgb(29, 158, 117)' || el.style.background === 'var(--color-border-secondary)')
-    )
-    return toggleEl?.style.background === 'rgb(29, 158, 117)'
-  }).catch(() => false)
-
-  if (!isActive) {
-    await page.evaluate(() => {
-      const els = Array.from(document.querySelectorAll('div'))
-      const toggleEl = els.find(el => el.style.cursor === 'pointer' && el.style.borderRadius === '99px')
-      toggleEl?.click()
-    })
-  }
-
-  await expect(page.getByText(/exigir completar mitades/i).first()).toBeVisible()
+  await page.getByRole("navigation", { name: /Secciones de configuraci/ }).getByRole("button", { name: /^Ajustes del local/ }).click()
+  const toggle = page.getByRole('button', { name: 'Exigir completar mitades' })
+  if (await toggle.getAttribute('aria-pressed') !== 'true') await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true')
 })
 
 test('CA-07 | Ver tab Envios', async ({ page }) => {
@@ -210,13 +192,13 @@ test('CA-08 | Ver tab Pagos', async ({ page }) => {
   await page.getByRole('button', { name: /^Cobros \d+ activos$/i }).click()
   await activarModoEdicion(page)
 
-  const efectivoExists = await page.getByText('Efectivo').isVisible().catch(() => false)
+  const efectivoExists = await page.getByText('Efectivo', { exact: true }).first().isVisible().catch(() => false)
   if (!efectivoExists) {
     const addBtn = page.getByRole('button', { name: /\+ m[eé]todo/i })
     if (await addBtn.isVisible({ timeout: 3000 }).catch(() => false)) {
       await addBtn.click()
       await page.getByLabel('Nuevo metodo de pago').getByRole('button', { name: 'Agregar metodo', exact: true }).click()
-      await expect(page.getByText('Efectivo')).toBeVisible({ timeout: 6000 })
+      await expect(page.getByText('Efectivo', { exact: true }).first()).toBeVisible({ timeout: 6000 })
     }
   }
 })
@@ -238,20 +220,21 @@ test('CL-02 | Categoria Promos tiene estilo especial', async ({ page }) => {
   await expect(page.getByText(/promos/i).first()).toBeVisible({ timeout: 8000 })
 })
 
-test('CA-09 | No permite precio original menor al actual', async ({ page }) => {
+test('CA-09 | Rechaza descuentos superiores al 99%', async ({ page }) => {
   await loginAsComercio(page)
   await openMenuEditor(page)
   await activarModoEdicion(page)
   await page.getByRole('button', { name: /Añadir producto/i }).first().click()
 
   await page.getByPlaceholder('Milanesa napolitana').fill('Test precio invalido')
-  await page.locator('select').first().selectOption({ index: 0 })
+  await selectOrCreateCategoria(page, 'Prueba')
   await page.getByPlaceholder('0').first().fill('5000')
-  await page.getByRole('button', { name: '2. Venta' }).click()
-  await page.getByPlaceholder('Dejar vacio si no hay promo').fill('OFERTA')
-  await page.locator('input[placeholder="0"]').last().fill('3000')
+  await page.getByRole('button', { name: 'Promos y opciones' }).click()
+  await page.getByPlaceholder('Dejar vacío si no hay promo').fill('OFERTA')
+  await page.getByLabel(/Activar precio de oferta/).check()
+  await page.getByPlaceholder('Otro', { exact: true }).fill('101')
   await page.getByRole('button', { name: /agregar producto/i }).click()
-  await expect(page.getByText(/precio original debe ser mayor/i).first()).toBeVisible({ timeout: 5000 })
+  await expect(page.getByText(/descuento debe estar/i).first()).toBeVisible({ timeout: 5000 })
 })
 
 test('CA-10 | Tab pedidos carga correctamente', async ({ page }) => {

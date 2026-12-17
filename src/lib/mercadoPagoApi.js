@@ -8,8 +8,8 @@ async function invokeMercadoPagoCheckout(action, payload) {
   return { data, error };
 }
 
-export async function createMercadoPagoCheckout({ pedidoId, comercioId, baseUrl }) {
-  return invokeMercadoPagoCheckout("create_checkout", { pedidoId, comercioId, baseUrl });
+export async function createMercadoPagoCheckout({ pedidoId, comercioId, baseUrl, trackingToken }) {
+  return invokeMercadoPagoCheckout("create_checkout", { pedidoId, comercioId, baseUrl, trackingToken });
 }
 
 export async function getMercadoPagoCheckoutAvailability({ comercioId }) {

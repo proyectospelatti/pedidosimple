@@ -373,10 +373,12 @@ export default function VistaSeguimiento({ pedido, comercio, estados, ui, utils,
     </section>
 
     <div className="public-live-tracking__card" style={{ ...S.card, padding: "16px 18px", marginBottom: 12, background: trackingCard, color: trackingText, border: `1px solid ${trackingBorderColor}`, borderRadius: trackingRadius, boxShadow: trackingShadow }}>
+      {pedido?.cliente?.nombre && <>
       <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 8 }}>Cliente</div>
       <div style={{ fontSize: 15, fontWeight: 500 }}>{pedido?.cliente?.nombre || "-"}</div>
       <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 2 }}>{pedido?.cliente?.telefono || "-"}</div>
       <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 2 }}>{pedido?.cliente?.direccion || "-"}</div>
+      </>}
       {Array.isArray(pedido?.items) && pedido.items.length > 0 && (
         <div style={{ margin: "12px 0", paddingTop: 12, borderTop: `1px solid ${trackingBorderColor}`, display: "grid", gap: 10 }}>
           <div style={{ fontSize: 11, fontWeight: 700, color: trackingMuted, textTransform: "uppercase", letterSpacing: 0.6 }}>Productos</div>

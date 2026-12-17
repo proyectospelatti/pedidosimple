@@ -17,6 +17,7 @@ export default defineConfig({
     video: 'retain-on-failure',
   },
   webServer: {
+    env: { PLAYWRIGHT_API_FIXTURE: "1" },
     command: 'npm run dev -- --host 127.0.0.1 --port 4173',
     url: 'http://127.0.0.1:4173',
     timeout: 120_000,

@@ -1,3 +1,6 @@
+import { getItemUnidadesActivas } from "../src/lib/menuPricing.js";
+import { commerceCurrency } from '../src/lib/commerceCurrency.js';
+import { OrderValidationError, resolveIngredients, publicInput, publicOrder, acceptPayment } from './lib/orderPolicy.js';
 import fs from "node:fs";
 import { commerceZone } from '../src/lib/commerceTime.js';
 import { isAbiertoAhora } from '../src/lib/itemAvailability.js';
@@ -508,23 +511,7 @@ async function mapPedidoRowsWithTracking(rows = []) {
   return pedidos;
 }
 
-function getItemUnidadesActivas(item = {}) {
-  const unidades = Array.isArray(item?.unidades) ? item.unidades : [];
-  return unidades
-    .map((unidad, index) => {
-      const precio = roundMoney(unidad?.precio);
-      const grupoCantidad = Math.floor(toNumber(unidad?.grupoCantidad ?? unidad?.cantidad, 0));
-      return {
-        id: Number(unidad?.id) || index + 1,
-        nombre: String(unidad?.nombre || "").trim(),
-        precio,
-        ...(grupoCantidad > 0 ? { grupoCantidad } : {}),
-        esMitad: unidad?.esMitad === true,
-        on: unidad?.on !== false,
-      };
-    })
-    .filter((unidad) => unidad.on !== false && unidad.nombre && unidad.precio > 0);
-}
+
 
 function getMenuItemPrecioBase(item = {}, unidadId = null) {
   const unidades = getItemUnidadesActivas(item);
@@ -668,10 +655,10 @@ function sanitizeManualPedidoItemForPersist(rawItem = {}, index = 0) {
   const precio = roundMoney(rawItem?.precio || (precioBase + precioExtras));
   const nombre = String(rawItem?.nombre || `Item ${index + 1}`).trim();
   if (!nombre) {
-    throw new Error(`El item #${index + 1} no tiene nombre valido.`);
+    throw new OrderValidationError(`El item #${index + 1} no tiene nombre valido.`);
   }
   if (!Number.isFinite(precio) || precio <= 0) {
-    throw new Error(`El item "${nombre}" no tiene precio valido.`);
+    throw new OrderValidationError(`El item "${nombre}" no tiene precio valido.`);
   }
   const itemId = Number(rawItem?.itemId || 0);
   return {
@@ -694,7 +681,7 @@ function sanitizeManualPedidoItemForPersist(rawItem = {}, index = 0) {
 
 function sanitizePedidoItemsForPersist(items = [], comercio = null, options = {}) {
   if (!Array.isArray(items) || items.length === 0) {
-    return { items: [], subtotal: 0 };
+    throw new OrderValidationError("Agregá al menos un producto.");
   }
   const allowManualItems = options?.allowManualItems === true;
   const menu = Array.isArray(comercio?.menu) ? comercio.menu : [];
@@ -702,64 +689,32 @@ function sanitizePedidoItemsForPersist(items = [], comercio = null, options = {}
     const itemId = Number(rawItem?.itemId || 0);
     if (!Number.isFinite(itemId) || itemId <= 0) {
       if (allowManualItems) return sanitizeManualPedidoItemForPersist(rawItem, index);
-      throw new Error(`El item #${index + 1} no tiene itemId valido.`);
+      throw new OrderValidationError(`El item #${index + 1} no tiene itemId valido.`);
     }
     const menuItem = menu.find((entry) => Number(entry?.id) === itemId);
     if (!menuItem || menuItem.on === false) {
       if (allowManualItems) return sanitizeManualPedidoItemForPersist(rawItem, index);
-      throw new Error(`El item #${index + 1} no existe o no esta disponible.`);
+      throw new OrderValidationError(`El item #${index + 1} no existe o no esta disponible.`);
     }
     if (!allowManualItems && menuItem.disponibleEnApp === false) {
-      throw new Error(`El item "${menuItem.nombre}" no esta disponible en el menu online.`);
+      throw new OrderValidationError(`El item "${menuItem.nombre}" no esta disponible en el menu online.`);
     }
     const itemHorarios = sanitizeHorarios(menuItem?.horarios);
     if (!allowManualItems && itemHorarios.length > 0 && !isAbiertoAhora(itemHorarios, new Date(), commerceZone(comercio))) {
-      throw new Error(`El item "${menuItem.nombre}" no esta disponible en este horario.`);
+      throw new OrderValidationError(`El item "${menuItem.nombre}" no esta disponible en este horario.`);
     }
-    const qty = Math.max(1, Math.floor(toNumber(rawItem?.qty, 1)));
+    const qty = Number(rawItem?.qty ?? 1);
+    if (!Number.isInteger(qty) || qty < 1 || qty > 999) throw new OrderValidationError("Cantidad inválida.");
     const unidadId = rawItem?.unidad?.id != null ? Number(rawItem.unidad.id) : null;
+    const options = getItemUnidadesActivas(menuItem);
+    if (!allowManualItems && ((unidadId == null && options.length > 1) ||
+        (unidadId != null && !options.some(option => Number(option.id) === unidadId)))) {
+      throw new OrderValidationError("Elegí una presentación disponible de " + menuItem.nombre);
+    }
     const precioBase = getMenuItemPrecioBase(menuItem, unidadId);
     const ingredientesSeleccionados = Array.isArray(rawItem?.ingredientes) ? rawItem.ingredientes : [];
-    const ingredientesMenu = Array.isArray(menuItem?.ingredientes) ? menuItem.ingredientes : [];
-    const ingredientesNormalizados = ingredientesSeleccionados.map((ingrediente, ingredienteIndex) => {
-      const rawNombre = String(ingrediente?.nombre || ingrediente || "").trim();
-      if (!rawNombre) {
-        throw new Error(`El ingrediente #${ingredienteIndex + 1} del item #${index + 1} es invalido.`);
-      }
-      const ingredienteMenu = ingredientesMenu.find((entry) => {
-        if (ingrediente?.id != null && Number(entry?.id) === Number(ingrediente.id)) return true;
-        return normalizeText(entry?.nombre) === normalizeText(rawNombre);
-      });
-      if (!ingredienteMenu) {
-        throw new Error(`El ingrediente "${rawNombre}" no existe para ${menuItem.nombre}.`);
-      }
-      const extra = roundMoney(ingredienteMenu?.extra);
-      return {
-        id: Number(ingredienteMenu?.id || ingrediente?.id || ingredienteIndex + 1),
-        nombre: String(ingredienteMenu?.nombre || rawNombre).trim(),
-        ...(extra > 0 ? { extra } : {}),
-      };
-    });
-    const ingredienteIdsSeleccionados = new Set(
-      ingredientesNormalizados.map((ingrediente) => Number(ingrediente?.id || 0)).filter((id) => Number.isFinite(id) && id > 0),
-    );
-    const ingredienteNombresSeleccionados = new Set(
-      ingredientesNormalizados.map((ingrediente) => normalizeText(ingrediente?.nombre || "")).filter(Boolean),
-    );
-    const ingredientesQuitadosNormalizados = ingredientesMenu
-      .filter((ingredienteMenu) => ingredienteMenu?.removable !== false && ingredienteMenu?.on !== false)
-      .filter((ingredienteMenu) => {
-        const ingId = Number(ingredienteMenu?.id || 0);
-        const ingNombre = normalizeText(ingredienteMenu?.nombre || "");
-        const porId = Number.isFinite(ingId) && ingId > 0 && ingredienteIdsSeleccionados.has(ingId);
-        const porNombre = ingNombre && ingredienteNombresSeleccionados.has(ingNombre);
-        return !(porId || porNombre);
-      })
-      .map((ingredienteMenu, ingredienteIndex) => ({
-        id: Number(ingredienteMenu?.id || ingredienteIndex + 1),
-        nombre: String(ingredienteMenu?.nombre || "").trim(),
-      }))
-      .filter((ingrediente) => ingrediente.nombre);
+    const { selected: ingredientesNormalizados, removed: ingredientesQuitadosNormalizados } =
+      resolveIngredients(menuItem, ingredientesSeleccionados, allowManualItems);
     const precioExtras = roundMoney(ingredientesNormalizados.reduce((acc, ingrediente) => acc + roundMoney(ingrediente?.extra), 0));
     const precio = roundMoney(precioBase + precioExtras);
     const unidades = getItemUnidadesActivas(menuItem);
@@ -790,7 +745,14 @@ function sanitizePedidoItemsForPersist(items = [], comercio = null, options = {}
       escalaVolumen: normalizeEscalasVolumen(menuItem?.escalaVolumen || []),
     };
   });
-  const grupos = {};
+  if (!allowManualItems && comercio.mitadItemRequerido) {
+    const halves = nextItems.filter(({ unidad }) => unidad?.esMitad ||
+      /(^media$|mitad|1\/2)/.test(normalizeText(unidad?.nombre || "")));
+    if (halves.reduce((sum, item) => sum + item.qty, 0) % 2) {
+      throw new OrderValidationError("Agregá otra mitad para completar el pedido.");
+    }
+  }
+  const grupos = Object.create(null);
   const sinGrupo = [];
   nextItems.forEach((item) => {
     if (item.grupoVolumen) {
@@ -852,23 +814,23 @@ async function resolveCuponAplicado(payload = {}, comercio = null, subtotal = 0)
   const codigo = getRequestedCuponCode(payload);
   if (!codigo) return null;
   if (!isValidCuponCode(codigo)) {
-    throw new Error("El código de cupón debe tener entre 3 y 32 caracteres: letras, números, guiones o guiones bajos.");
+    throw new OrderValidationError("El código de cupón debe tener entre 3 y 32 caracteres: letras, números, guiones o guiones bajos.");
   }
   const cupones = Array.isArray(comercio?.contacto?.cupones) ? comercio.contacto.cupones : [];
   const cupon = cupones.find((entry) => normalizeCuponCode(entry?.codigo) === codigo);
   if (!cupon || cupon.activo === false) {
-    throw new Error("El cupon ingresado no esta disponible.");
+    throw new OrderValidationError("El cupon ingresado no esta disponible.");
   }
   const minimo = roundMoney(cupon?.minimo);
   if (minimo > 0 && roundMoney(subtotal) < minimo) {
-    throw new Error(`El cupon requiere una compra minima de $ ${minimo.toLocaleString("es-AR")}.`);
+    throw new OrderValidationError(`El cupon requiere una compra minima de $ ${minimo.toLocaleString("es-AR")}.`);
   }
   const descuento = calcularDescuentoCupon(cupon, subtotal);
   if (descuento <= 0) {
-    throw new Error("El cupon ingresado no genera descuento para este pedido.");
+    throw new OrderValidationError("El cupon ingresado no genera descuento para este pedido.");
   }
   if (cupon?.usoUnico === true && await cuponYaFueUsado(comercio?.id, codigo)) {
-    throw new Error("Este cupon ya fue utilizado.");
+    throw new OrderValidationError("Este cupon ya fue utilizado.");
   }
   return {
     codigo,
@@ -883,7 +845,7 @@ async function resolveCuponAplicado(payload = {}, comercio = null, subtotal = 0)
 async function sanitizePedidoPayloadForPersist(payload = {}, comercio = null) {
   const isManualPanelPedido = payload?.esPedidoManual === true || String(payload?.origenPedido || "").trim() === "manual_panel";
   if (!comercio || comercio.activo === false || comercio.softDeleted === true) {
-    throw new Error("El comercio no esta disponible para recibir pedidos.");
+    throw new OrderValidationError("El comercio no esta disponible para recibir pedidos.");
   }
   const horariosComercio = sanitizeHorarios(comercio?.contacto?.horarios || []);
   const forzarCierre = Boolean(comercio?.forzarCierre);
@@ -891,7 +853,7 @@ async function sanitizePedidoPayloadForPersist(payload = {}, comercio = null) {
   const forzarAperturaModo = getForzarAperturaModo(comercio);
   const comercioAbierto = !forzarCierre && (forzarApertura || horariosComercio.length === 0 || isAbiertoAhora(horariosComercio, new Date(), commerceZone(comercio)));
   if (!isManualPanelPedido && !comercioAbierto) {
-    throw new Error("El comercio esta cerrado en este momento.");
+    throw new OrderValidationError("El comercio esta cerrado en este momento.");
   }
 
   const { items, subtotal } = sanitizePedidoItemsForPersist(payload?.items || [], comercio, { allowManualItems: isManualPanelPedido });
@@ -903,22 +865,22 @@ async function sanitizePedidoPayloadForPersist(payload = {}, comercio = null) {
     return normalizeText(entry?.tipo || "") === normalizeText(envioPayload?.tipo || "");
   });
   if ((!envioConfig || envioConfig.on === false) && !isManualPanelPedido) {
-    throw new Error("El tipo de envio seleccionado no esta disponible.");
+    throw new OrderValidationError("El tipo de envio seleccionado no esta disponible.");
   }
   const envioSource = envioConfig || envioPayload;
   const envioEsRetiro = isRetiroTipo(envioSource?.tipo || envioPayload?.tipo);
   if (!isManualPanelPedido && forzarApertura && forzarAperturaModo === "solo_retiro" && !envioEsRetiro) {
-    throw new Error("En este horario solo esta disponible el retiro en local.");
+    throw new OrderValidationError("En este horario solo esta disponible el retiro en local.");
   }
   if (!isManualPanelPedido && forzarApertura && forzarAperturaModo === "solo_delivery" && envioEsRetiro) {
-    throw new Error("En este horario solo esta disponible el delivery.");
+    throw new OrderValidationError("En este horario solo esta disponible el delivery.");
   }
   if (!isManualPanelPedido && !forzarApertura && comercio.deliverySuspendido && !envioEsRetiro) {
-    throw new Error("El delivery no esta disponible en este momento.");
+    throw new OrderValidationError("El delivery no esta disponible en este momento.");
   }
   const horariosEnvio = sanitizeHorarios(envioConfig?.horarios);
   if (!isManualPanelPedido && !forzarApertura && horariosEnvio.length > 0 && !isAbiertoAhora(horariosEnvio, new Date(), commerceZone(comercio))) {
-    throw new Error("El tipo de envio seleccionado no esta disponible en este horario.");
+    throw new OrderValidationError("El tipo de envio seleccionado no esta disponible en este horario.");
   }
   const envio = {
     ...envioSource,
@@ -928,11 +890,11 @@ async function sanitizePedidoPayloadForPersist(payload = {}, comercio = null) {
   if (isManualPanelPedido && !envioEsRetiro) {
     const direccionManual = String(payload?.cliente?.direccion || "").trim();
     if (!direccionManual || normalizeText(direccionManual) === normalizeText("Compra presencial")) {
-      throw new Error("Ingresá la dirección para el pedido con delivery.");
+      throw new OrderValidationError("Ingresá la dirección para el pedido con delivery.");
     }
   }
   if (!isManualPanelPedido && !envioEsRetiro && items.some((item) => item?.disponibleParaDelivery === false)) {
-    throw new Error("El pedido incluye productos solo para retiro en local.");
+    throw new OrderValidationError("El pedido incluye productos solo para retiro en local.");
   }
   const pagoPayload = payload?.pago && typeof payload.pago === "object" ? payload.pago : {};
   const pagoId = Number(pagoPayload?.id || 0);
@@ -942,14 +904,14 @@ async function sanitizePedidoPayloadForPersist(payload = {}, comercio = null) {
     return normalizeText(entry?.metodo || "") === normalizeText(pagoPayload?.metodo || "");
   });
   if ((!pagoConfig || pagoConfig.on === false) && !isManualPanelPedido) {
-    throw new Error("El metodo de pago seleccionado no esta disponible.");
+    throw new OrderValidationError("El metodo de pago seleccionado no esta disponible.");
   }
   const pagoSource = pagoConfig || pagoPayload;
   const pagoMetodo = normalizeText(pagoSource?.metodo || pagoPayload?.metodo);
   if (!isManualPanelPedido && (pagoMetodo === "transferencia" || pagoMetodo.includes("transfer"))) {
     const transferencia = comercio?.contacto?.transferencia || {};
     if (!String(transferencia.alias || "").trim() && !String(transferencia.cbu || "").trim()) {
-      throw new Error("El comercio no tiene datos de transferencia configurados.");
+      throw new OrderValidationError("El comercio no tiene datos de transferencia configurados.");
     }
   }
   const cuponAplicado = isManualPanelPedido ? null : await resolveCuponAplicado(payload, comercio, subtotal);
@@ -960,13 +922,24 @@ async function sanitizePedidoPayloadForPersist(payload = {}, comercio = null) {
     ? Math.min(100, Math.max(0, toNumber(transferenciaConfig.recargoPorcentaje, 0)))
     : 0;
   const recargoMonto = roundMoney(totalBase * recargoPorcentaje / 100);
-  const total = roundMoney(totalBase + recargoMonto);
+  const transfer = pagoMetodo.includes("transfer");
+  const mp = isMercadoPagoMethod(pagoMetodo);
+  if (mp && commerceCurrency(comercio).code !== "ARS") throw new OrderValidationError("Mercado Pago requiere pesos argentinos.");
+  const discountConfig = transfer ? transferenciaConfig : pagoMetodo === "efectivo" ? comercio.contacto?.efectivo : null;
+  const descuentoPorcentaje = isManualPanelPedido ? 0 : Math.min(100, Math.max(0, toNumber(discountConfig?.descuentoPorcentaje, 0)));
+  const descuentoMonto = roundMoney(totalBase * descuentoPorcentaje / 100);
+  const total = roundMoney(Math.max(0, totalBase + recargoMonto - descuentoMonto));
   return {
     ...payload,
     items,
     envio,
     pago: {
-      ...pagoPayload,
+      ...(isManualPanelPedido ? pagoPayload : {
+        estado: mp ? "pendiente_acreditacion" : transfer ? "pendiente_comprobante" : "pendiente_entrega",
+        ...(transfer ? { transferencia: transferenciaConfig, comprobanteWhatsapp: transferenciaConfig.whatsappComprobante } : {}),
+        ...(pagoMetodo === "efectivo" ? { montoCon: pagoPayload.montoCon ?? null, cambio: Math.max(0, roundMoney(pagoPayload.montoCon) - total) } : {}),
+        descuentoPorcentaje, descuentoMonto,
+      }),
       ...(pagoSource?.id != null ? { id: pagoSource.id } : {}),
       metodo: pagoSource?.metodo || pagoPayload?.metodo,
       ...(recargoPorcentaje > 0 ? { recargoPorcentaje, recargoMonto } : {}),
@@ -1925,8 +1898,10 @@ async function handleCreateCheckout(payload, req) {
 
   const pedidoRow = await queryOne("SELECT * FROM pedidos WHERE id = ? AND comercio_id = ? LIMIT 1", [pedidoId, comercioId]);
   if (!pedidoRow) return { error: "Pedido no encontrado.", status: 404 };
-  const trackingToken = await ensurePedidoTrackingToken(pedidoId, pedidoRow?.tracking_token);
+  const trackingToken = pedidoRow.tracking_token;
+  if (!trackingToken || trackingToken !== payload.trackingToken) return { error: "Seguimiento inválido.", status: 403 };
   const pedido = mapPedidoDbRowToModel({ ...pedidoRow, tracking_token: trackingToken });
+  if (pedido.pago?.estado === "acreditado") return { error: "Pedido ya pagado.", status: 409 };
   if (!isMercadoPagoMethod(pedido?.pago?.metodo)) {
     return { error: "El pedido no esta configurado para Mercado Pago.", status: 400 };
   }
@@ -1940,14 +1915,13 @@ async function handleCreateCheckout(payload, req) {
   }
 
   const cfg = await fetchMercadoPagoConfig(comercioId);
+  if (commerceCurrency(comercio).code !== "ARS") return { error: "Mercado Pago requiere pesos argentinos.", status: 422 };
   if (!cfg.accessToken) return { error: cfg.reason, status: 400 };
 
   const total = Number(pedido.total || 0);
   if (!Number.isFinite(total) || total <= 0) return { error: "Total de pedido invalido.", status: 400 };
 
-  const providedBaseUrl = normalizeBaseUrl(payload?.baseUrl);
-  const originHeader = normalizeBaseUrl(req.headers.origin);
-  const baseUrl = providedBaseUrl || originHeader || config.appBaseUrl;
+  const baseUrl = config.appBaseUrl || normalizeBaseUrl(req.headers.origin);
   if (!baseUrl) return { error: "No se pudo determinar la URL base para redireccion.", status: 400 };
 
   const externalReference = String(pedido.id);
@@ -2007,7 +1981,8 @@ async function handleCreateCheckout(payload, req) {
     mpUpdatedAt: new Date().toISOString(),
   };
 
-  await query("UPDATE pedidos SET pago_json = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND comercio_id = ?", [JSON.stringify(pagoActualizado), pedidoId, comercioId]);
+  const saved = await query("UPDATE pedidos SET pago_json = ?, updated_at = CURRENT_TIMESTAMP(3) WHERE id = ? AND comercio_id = ? AND updated_at = ? AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(pago_json, '$.estado')), '') <> 'acreditado'", [JSON.stringify(pagoActualizado), pedidoId, comercioId, pedidoRow.updated_at]);
+  if (!saved.affectedRows) return { error: "El pedido cambió. Actualizá antes de pagar.", status: 409 };
 
   return {
     data: {
@@ -2597,9 +2572,9 @@ app.get("/api/pedidos", async (req, res) => {
     const trackingPedidoToken = normalizeTrackingToken(req.headers["x-tracking-pedido-token"]);
     const authUser = String(req.headers["x-panel-user"] || "").trim();
     if (!authUser && trackingPedidoToken) {
-      const row = await queryOne("SELECT * FROM pedidos WHERE tracking_token = ? OR id = ? LIMIT 1", [trackingPedidoToken, trackingPedidoToken]);
+      const row = await queryOne("SELECT * FROM pedidos WHERE BINARY tracking_token = ? LIMIT 1", [trackingPedidoToken]);
       const pedido = row ? await mapPedidoRowWithTracking(row) : null;
-      return ok(res, pedido ? [pedido] : []);
+      return ok(res, pedido ? [publicOrder(pedido)] : []);
     }
 
     const actor = await requireActor(req, res);
@@ -3261,12 +3236,24 @@ app.post("/api/pedidos", async (req, res) => {
     if (!subscription.canReceiveOrders) {
       return fail(res, 402, "Este comercio no puede recibir pedidos porque su suscripcion esta vencida.", subscription);
     }
+    const token = normalizeTrackingToken(pedido.trackingToken);
+    const receipt = existing => {
+      if (!token || token !== existing.tracking_token) return fail(res, 409, "El identificador de pedido ya existe.");
+      return ok(res, { id: existing.id, hora: existing.hora, created_at: existing.created_at,
+        updated_at: existing.updated_at, trackingToken: token });
+    };
+    if (!Number.isSafeInteger(Number(pedido.id)) || Number(pedido.id) <= 0) return fail(res, 400, "Pedido inválido.");
+    const prior = await queryOne("SELECT * FROM pedidos WHERE id = ? AND comercio_id = ?", [pedido.id, comercioId]);
+    if (prior) return receipt(prior);
     const sanitizedPedido = await sanitizePedidoPayloadForPersist({
-      ...pedido,
+      ...(isManualPanelPedido ? pedido : { ...publicInput(pedido), createdAt: new Date().toISOString() }),
       comercioId,
-      trackingToken: normalizeTrackingToken(pedido?.trackingToken) || generateTrackingToken(),
+      trackingToken: /^[a-f0-9]{36}$/i.test(token || "") ? token : generateTrackingToken(),
     }, comercio);
     const row = mapPedidoModelToDbRow(sanitizedPedido);
+    row.hora = toValidDate(row.hora) || new Date();
+    row.created_at = toValidDate(row.created_at) || new Date();
+    row.updated_at = row.created_at;
     try {
       await transaction(async (execute) => {
         await execute(
@@ -3284,8 +3271,9 @@ app.post("/api/pedidos", async (req, res) => {
     } catch (error) {
       if (error?.code === "ER_DUP_ENTRY") {
         const existing = await queryOne("SELECT * FROM pedidos WHERE id = ? AND comercio_id = ? LIMIT 1", [row.id, row.comercio_id]);
-        if (existing) return ok(res, mapPedidoDbRowToModel(existing));
+        if (existing) return receipt(existing);
         if (sanitizedPedido?.cupon?.usoUnico === true) return fail(res, 400, "Este cupón ya fue utilizado.");
+        return fail(res, 409, "El identificador de pedido ya existe.");
       }
       throw error;
     }
@@ -3305,7 +3293,8 @@ app.post("/api/pedidos", async (req, res) => {
       ...(push?.data ? { push: push.data } : {}),
     });
   } catch (error) {
-    return fail(res, 500, "No se pudo crear el pedido.", error?.message || error);
+    if (error instanceof OrderValidationError) return fail(res, 422, error.message);
+    return fail(res, 500, "No se pudo crear el pedido.");
   }
 });
 
@@ -3370,8 +3359,7 @@ app.post("/api/pedidos/:id/calificacion", async (req, res) => {
       if (!trackingPedidoToken) return fail(res, 401, "No autorizado.");
       const pedidoTrackingToken = normalizeTrackingToken(current.trackingToken);
       const isTokenMatch = pedidoTrackingToken && trackingPedidoToken === pedidoTrackingToken;
-      const isIdMatch = String(current.id) === trackingPedidoToken;
-      if (!isTokenMatch && !isIdMatch) {
+      if (!isTokenMatch) {
         return fail(res, 403, "No autorizado.");
       }
     }
@@ -3437,10 +3425,10 @@ app.patch("/api/pedidos/:id", async (req, res) => {
         return fail(res, 400, "Los productos, cantidades, precios o el total no son válidos.");
       }
     }
-    if (editsOrderContent && expectedUpdatedAt && current.updatedAt) {
+    if (expectedUpdatedAt && current.updatedAt) {
       const expectedMs = new Date(expectedUpdatedAt).getTime();
       const currentMs = new Date(current.updatedAt).getTime();
-      if (Number.isFinite(expectedMs) && Number.isFinite(currentMs) && Math.abs(expectedMs - currentMs) > 999) {
+      if (Number.isFinite(expectedMs) && Number.isFinite(currentMs) && expectedMs !== currentMs) {
         return fail(res, 409, "El pedido cambió en otro dispositivo. Se cargó la versión más reciente.", { code: "EDIT_CONFLICT", current });
       }
     }
@@ -3452,10 +3440,11 @@ app.patch("/api/pedidos/:id", async (req, res) => {
       trackingToken: normalizeTrackingToken(requestedChanges?.trackingToken) || normalizeTrackingToken(current.trackingToken) || generateTrackingToken(),
     });
     const row = mapPedidoModelToDbRow(next);
-    await query(
-      `UPDATE pedidos SET comercio_id=?,estado=?,hora=?,cliente_json=?,items_json=?,envio_json=?,pago_json=?,total=?,rechazado=?,urgente=?,delivery_at=?,delivery_user_id=?,tracking_token=?,notas_internas=?,nota_interna=?,nota_interna_at=?,updated_at=CURRENT_TIMESTAMP WHERE id=?`,
-      [row.comercio_id,row.estado,row.hora,row.cliente_json,row.items_json,row.envio_json,row.pago_json,row.total,row.rechazado,row.urgente,row.delivery_at,row.delivery_user_id,row.tracking_token,row.notas_internas,row.nota_interna,row.nota_interna_at,pedidoId],
+    const changed = await query(
+      `UPDATE pedidos SET comercio_id=?,estado=?,hora=?,cliente_json=?,items_json=?,envio_json=?,pago_json=?,total=?,rechazado=?,urgente=?,delivery_at=?,delivery_user_id=?,tracking_token=?,notas_internas=?,nota_interna=?,nota_interna_at=?,updated_at=GREATEST(CURRENT_TIMESTAMP(3), updated_at + INTERVAL 1000 MICROSECOND) WHERE id=? AND updated_at=?`,
+      [row.comercio_id,row.estado,toValidDate(row.hora),row.cliente_json,row.items_json,row.envio_json,row.pago_json,row.total,row.rechazado,row.urgente,toValidDate(row.delivery_at),row.delivery_user_id,row.tracking_token,row.notas_internas,row.nota_interna,toValidDate(row.nota_interna_at),pedidoId,currentRow.updated_at],
     );
+    if (!changed.affectedRows) return fail(res, 409, "El pedido cambió en otro dispositivo.", { code: "EDIT_CONFLICT" });
     const savedRow = await queryOne("SELECT * FROM pedidos WHERE id = ? LIMIT 1", [pedidoId]);
     const saved = savedRow ? mapPedidoDbRowToModel(savedRow) : next;
     await recordAuditEvent({ actor, comercioId: current.comercioId, action: "update", entityType: "pedido", entityId: pedidoId, summary: `Actualizó el pedido #${pedidoId}`, before: current, after: saved });
@@ -4127,15 +4116,23 @@ app.post("/api/panel-admin", async (req, res) => {
       const comercioId = Number(payload.comercioId || 0);
       if (!canManageComercio(actor, comercioId) && actor.role !== "superadmin") return fail(res, 403, "No autorizado.");
       const cfg = await fetchMercadoPagoConfig(comercioId);
-      return ok(res, cfg);
+      return ok(res, {
+        comercioId, enabled: cfg.enabled, hasAccessToken: cfg.hasAccessToken,
+        hasPublicKey: cfg.hasPublicKey, publicKey: cfg.publicKey, useSandbox: cfg.useSandbox,
+        accessTokenMasked: cfg.hasAccessToken ? "••••••••" : "",
+      });
     }
 
     if (action === "upsert_mercadopago_config") {
       const comercioId = Number(payload.comercioId || 0);
       if (!canManageComercio(actor, comercioId) && actor.role !== "superadmin") return fail(res, 403, "No autorizado.");
-      await query(`INSERT INTO comercio_payment_settings (comercio_id,mp_public_key,mp_access_token,mp_use_sandbox) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE mp_public_key=VALUES(mp_public_key),mp_access_token=VALUES(mp_access_token),mp_use_sandbox=VALUES(mp_use_sandbox),updated_at=CURRENT_TIMESTAMP`, [comercioId, String(payload.publicKey || ""), String(payload.accessToken || ""), payload.useSandbox === true ? 1 : 0]);
+      await query(`INSERT INTO comercio_payment_settings (comercio_id,mp_public_key,mp_access_token,mp_use_sandbox) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE mp_public_key=VALUES(mp_public_key),mp_access_token=COALESCE(NULLIF(VALUES(mp_access_token), ''), mp_access_token),mp_use_sandbox=VALUES(mp_use_sandbox),updated_at=CURRENT_TIMESTAMP`, [comercioId, String(payload.publicKey || ""), String(payload.accessToken || "").trim(), payload.useSandbox === true ? 1 : 0]);
       const cfg = await fetchMercadoPagoConfig(comercioId);
-      return ok(res, cfg);
+      return ok(res, {
+        comercioId, enabled: cfg.enabled, hasAccessToken: cfg.hasAccessToken,
+        hasPublicKey: cfg.hasPublicKey, publicKey: cfg.publicKey, useSandbox: cfg.useSandbox,
+        accessTokenMasked: cfg.hasAccessToken ? "••••••••" : "",
+      });
     }
 
     if (action === "reject_pedido") {
@@ -4185,7 +4182,11 @@ app.post("/api/mercadopago", async (req, res) => {
       const comercioId = Number(payload.comercioId || 0);
       if (comercioId <= 0) return fail(res, 400, "comercioId invalido.");
       const cfg = await fetchMercadoPagoConfig(comercioId);
-      return ok(res, cfg);
+      const row = await queryOne("SELECT * FROM comercios WHERE id = ?", [comercioId]);
+      if (!row || commerceCurrency(mapComercioDbRowToModel(row)).code !== "ARS") {
+        return ok(res, { enabled: false, reason: "Mercado Pago requiere pesos argentinos." });
+      }
+      return ok(res, { enabled: cfg.enabled, reason: cfg.reason });
     }
     if (action === "create_checkout") {
       const result = await handleCreateCheckout(payload, req);
@@ -4255,20 +4256,25 @@ app.all("/api/mercadopago/webhook", async (req, res) => {
     const payment = paymentData || {};
     const pedidoId = toNumber(payment.external_reference || payment?.metadata?.pedido_id, 0);
     if (pedidoId <= 0) return ok(res, { ignored: true, reason: "missing_pedido_id" });
-    const pedidoRow = await queryOne("SELECT * FROM pedidos WHERE id = ? AND comercio_id = ? LIMIT 1", [pedidoId, comercioId]);
-    if (!pedidoRow) return ok(res, { ignored: true, reason: "pedido_not_found" });
-    const pedido = mapPedidoDbRowToModel(pedidoRow);
-    const pagoActualizado = {
-      ...(pedido.pago || {}),
-      estado: normalizePaymentState(payment.status),
-      mpPaymentId: paymentId,
-      mpPaymentStatus: String(payment.status || ""),
-      mpStatusDetail: String(payment.status_detail || ""),
-      mpApprovedAt: payment.date_approved || null,
-      mpUpdatedAt: new Date().toISOString(),
-    };
-    await query("UPDATE pedidos SET pago_json = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND comercio_id = ?", [JSON.stringify(pagoActualizado), pedidoId, comercioId]);
-    return ok(res, { pedidoId, comercioId, paymentId, estadoPago: pagoActualizado.estado });
+    const result = await transaction(async execute => {
+      const [pedidoRow] = await execute("SELECT * FROM pedidos WHERE id = ? AND comercio_id = ? LIMIT 1 FOR UPDATE", [pedidoId, comercioId]);
+      if (!pedidoRow) return { ignored: true, reason: "pedido_not_found" };
+      const pedido = mapPedidoDbRowToModel(pedidoRow);
+      if (!isMercadoPagoMethod(pedido.pago?.metodo) || !acceptPayment(pedido, payment)) return { ignored: true };
+      const pagoActualizado = {
+        ...(pedido.pago || {}),
+        mpProviderUpdatedAt: payment.date_last_updated || null,
+        estado: normalizePaymentState(payment.status),
+        mpPaymentId: paymentId,
+        mpPaymentStatus: String(payment.status || ""),
+        mpStatusDetail: String(payment.status_detail || ""),
+        mpApprovedAt: payment.date_approved || null,
+        mpUpdatedAt: new Date().toISOString(),
+      };
+      await execute("UPDATE pedidos SET pago_json = ?, updated_at = CURRENT_TIMESTAMP(3) WHERE id = ? AND comercio_id = ?", [JSON.stringify(pagoActualizado), pedidoId, comercioId]);
+      return { pedidoId, comercioId, paymentId, estadoPago: pagoActualizado.estado };
+    });
+    return ok(res, result);
   } catch (error) {
     return fail(res, 500, "Error en webhook de Mercado Pago.", error?.message || error);
   }

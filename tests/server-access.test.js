@@ -120,3 +120,78 @@ test('la ruta de mesas combina dos solicitudes simultáneas y rechaza la misma c
   assert.equal(response.status, 409);
   assert.deepEqual(stored.cuentas[1], { items: ['A'] });
 });
+
+import * as policy from '../server/lib/orderPolicy.js'
+import * as model from '../server/lib/utils.js'
+import { commerceCurrency } from '../src/lib/commerceCurrency.js'
+import { getItemUnidadesActivas } from '../src/lib/menuPricing.js'
+
+test('la disponibilidad de cobros solo publica estado y motivo', async () => {
+  const handler = route('post', '/api/mercadopago', {
+    ...environment(), commerceCurrency, mapComercioDbRowToModel: row => row,
+    queryOne: async () => ({ contacto: { pais: 'AR' } }),
+    fetchMercadoPagoConfig: async () => ({ enabled: true, reason: '', accessToken: 'fixture' }),
+  })
+  const result = await handler({ body: { action: 'check_config', payload: { comercioId: 10 } } }, {})
+  assert.equal(result.data.enabled, true)
+  assert.deepEqual(Object.keys(result.data).sort(), ['enabled', 'reason'])
+})
+
+test('reintentar un pedido ya registrado no consume el cupón dos veces', async () => {
+  const token = 'e'.repeat(36)
+  const handler = route('post', '/api/pedidos', {
+    ...environment(), normalizeTrackingToken: String, mapComercioDbRowToModel: row => row,
+    getSubscriptionSnapshot: () => ({ canReceiveOrders: true }),
+    queryOne: async sql => sql.includes('FROM pedidos') ? {
+      id: 15, tracking_token: token, notas_internas: 'privado',
+    } : { id: 10 },
+  })
+  const body = { id: 15, comercioId: 10, trackingToken: token, cupon: { codigo: 'UNICO' } }
+  const response = await handler({ body }, {})
+  assert.equal(response.status, 200)
+  assert.equal(response.data.notas_internas, undefined)
+  assert.equal((await handler({ body: { ...body, trackingToken: 'otro' } }, {})).status, 409)
+})
+
+test('el servidor respeta el descuento de variante, los adicionales y el descuento por efectivo', async () => {
+  const declarations = ast.program.body.filter(n => n.type === 'FunctionDeclaration')
+    .map(n => source.slice(n.start, n.end)).join('\n')
+  const sanitize = vm.runInNewContext(declarations + '\nsanitizePedidoPayloadForPersist', {
+    ...model, ...policy, commerceCurrency, getItemUnidadesActivas,
+  })
+  const commerce = {
+    id: 1, contacto: { efectivo: { descuentoPorcentaje: 10 } },
+    pagos: [{ id: 1, metodo: 'Efectivo' }], envios: [{ id: 1, tipo: 'Retiro en local' }],
+    menu: [{ id: 1, nombre: 'Pizza', descuentoPorcentaje: 20,
+      unidades: [{ id: 2, precio: 1000, nombre: 'Grande' }],
+      ingredientes: [{ id: 4, nombre: 'Queso', on: false, extra: 100 }],
+    }],
+  }
+  const order = { pago: { id: 1 }, envio: { id: 1 }, items: [
+    { itemId: 1, qty: 1, unidad: { id: 2 }, ingredientes: [{ id: 4, nombre: 'Queso' }] },
+  ] }
+  const result = await sanitize(order, commerce)
+  assert.equal(result.total, 810)
+  assert.equal(result.pago.descuentoMonto, 90)
+  await assert.rejects(sanitize({ ...order, items: [] }, commerce), policy.OrderValidationError)
+})
+
+test('una edición concurrente que pierde la actualización condicional devuelve conflicto', async () => {
+  const version = new Date('2026-01-01T12:00:00.001Z')
+  let attempted = false
+  const handler = route('patch', '/api/pedidos/:id', {
+    ...environment(), ...model,
+    queryOne: async () => ({ id: 5, comercio_id: 10, updated_at: version, tracking_token: 'fixture' }),
+    normalizeTrackingToken: token => token, sanitizeExistingPedidoPayloadForPersist: order => order,
+    toValidDate: value => value ? new Date(value) : null,
+    query: async (sql, values) => {
+      assert.match(sql, /WHERE id=\? AND updated_at=\?/)
+      assert.equal(values.at(-1), version)
+      attempted = true
+      return { affectedRows: 0 }
+    },
+  })
+  const response = await handler({ params: { id: 5 }, body: { estado: 'listo', _expectedUpdatedAt: version.toISOString() } }, {})
+  assert.ok(attempted)
+  assert.equal(response.status, 409)
+})

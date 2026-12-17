@@ -4,6 +4,11 @@ import { setupPizzeriaTestQA } from './helpers.js'
 test('Test Editor Layout Fixes', async ({ page }) => {
   await setupPizzeriaTestQA(page)
 
+  await page.evaluate(() => {
+    const key = 'delivery_admin_comercios_cache_v2'
+    const commerces = JSON.parse(localStorage.getItem(key))
+    localStorage.setItem(key, JSON.stringify(commerces.map(c => ({ ...c, planId: "pedidos_mesas", mesasHabilitadas: true, contacto: { ...c.contacto, mesasHabilitadas: true } }))))
+  })
   await page.goto('/login')
   await page.getByPlaceholder('Ej: parrilla').fill('pizzeria_test_qa')
   await page.locator('input[type="password"]').fill('test1234')

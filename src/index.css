@@ -6037,3 +6037,23 @@ body:has(.public-menu-shell, .public-checkout-shell) #root {
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
 }
 
+
+.composition-button, .composition-rules button {
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--color-background-primary);
+  color: var(--color-text-primary);
+  border: 1px solid var(--color-border-secondary);
+  cursor: pointer;
+}
+.composition-button[aria-expanded="true"], .composition-rules button:hover {
+  background: #d6f6e9;
+  color: #105741;
+}
+.composition-intro, .composition-rules { font-size: 14px; line-height: 1.5; }
+.composition-intro p { margin: 4px 0; max-width: 72ch; }
+.composition-rules { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.composition-rules strong { color: #b54a12; flex-basis: 100%; }

@@ -1,3 +1,4 @@
+import { getItemDiscountPercent, getItemUnidadesActivas } from "../lib/menuPricing.js";
 import { useEffect, useRef, useState, useMemo } from "react";
 import { STATUS, SOCIAL, GRADIENTS, MENU_FONTS } from "../ui/colors";
 import { isMenuItemAvailableNow, formatItemScheduleSummary } from "../lib/itemAvailability";
@@ -380,12 +381,12 @@ export default function VistaCliente({
         guarnicion: "Guarnición",
       };
       const groupsMap = new Map();
-      legacyIngs.forEach((ing) => {
+      legacyIngs.forEach((ing, index) => {
         const gKey = String(ing?.grupo || "base").trim().toLowerCase();
         if (!groupsMap.has(gKey)) groupsMap.set(gKey, []);
         const grupoNombre = defaultNames[gKey] || (gKey === "base" ? "Ingredientes base" : gKey);
         groupsMap.get(gKey).push({
-          id: ing?.id != null ? ing.id : `legacy_${Math.random()}`,
+          id: ing?.id != null ? ing.id : `ing_leg_${index}`,
           nombre: String(ing?.nombre || "").trim(),
           grupoNombre,
           on: ing?.on !== false,
@@ -527,51 +528,6 @@ export default function VistaCliente({
     return parsed;
   };
   const isMenuItemAvailableInApp = (item) => isMenuItemAvailableNow(item, { requireOnline: true });
-  const getItemDiscountPercent = (item) => {
-    const explicitPct = Number(item?.descuentoPorcentaje);
-    if (Number.isFinite(explicitPct) && explicitPct > 0) {
-      return Math.min(99, Math.max(1, Math.round(explicitPct)));
-    }
-    const pOrig = Number(item?.precioOriginal || 0);
-    const pAct = Number(item?.precio || 0);
-    if (pOrig > pAct && pAct > 0) {
-      return Math.min(99, Math.max(1, Math.round((1 - (pAct / pOrig)) * 100)));
-    }
-    return 0;
-  };
-  const getItemUnidadesActivas = (item) => {
-    const pct = getItemDiscountPercent(item);
-    const unidades = Array.isArray(item?.unidades) ? item.unidades : [];
-    return unidades
-      .map((u, index) => {
-        const rawPrecio = Number(u?.precio || 0);
-        const rawPrecioOriginal = Number(u?.precioOriginal || 0);
-        const grupoCantidad = Math.floor(Number(u?.grupoCantidad || u?.cantidad || 0));
-
-        let precio = rawPrecio;
-        let precioOriginal = 0;
-
-        if (pct > 0 && rawPrecio > 0) {
-          const precioRegular = rawPrecioOriginal > 0 ? rawPrecioOriginal : rawPrecio;
-          precio = Math.round(precioRegular * (1 - (pct / 100)));
-          precioOriginal = precioRegular;
-        } else if (rawPrecioOriginal > rawPrecio && rawPrecio > 0) {
-          precioOriginal = Math.round(rawPrecioOriginal);
-          precio = Math.round(rawPrecio);
-        }
-
-        return {
-          id: Number(u?.id) || index + 1,
-          nombre: String(u?.nombre || "").trim(),
-          precio: Number.isFinite(precio) && precio > 0 ? Math.round(precio) : 0,
-          ...(Number.isFinite(precioOriginal) && precioOriginal > precio ? { precioOriginal: Math.round(precioOriginal) } : {}),
-          ...(Number.isFinite(grupoCantidad) && grupoCantidad > 0 ? { grupoCantidad } : {}),
-          esMitad: u?.esMitad === true,
-          on: u?.on !== false,
-        };
-      })
-      .filter((u) => u.on !== false && u.nombre && u.precio > 0);
-  };
   const getItemPrecioBase = (item, unidadSel = null) => {
     if (unidadSel?.precio) return Number(unidadSel.precio || 0);
     const unidades = getItemUnidadesActivas(item);
@@ -1950,7 +1906,7 @@ export default function VistaCliente({
     grupos.forEach((grp) => {
       let seleccionadosEnGrupo = 0;
       const limiteGrupo = grp.max;
-      const minimoGrupo = grp.min;
+
 
       // 1. Obligatorios
       (grp.ingredientes || []).forEach((g) => {
@@ -1971,15 +1927,6 @@ export default function VistaCliente({
         }
       });
 
-      // 3. Minimo del grupo
-      if (minimoGrupo && seleccionadosEnGrupo < minimoGrupo) {
-        for (const g of grp.ingredientes || []) {
-          if (seleccionadosEnGrupo >= minimoGrupo) break;
-          if (inicial[g.id] !== false) continue;
-          inicial[g.id] = true;
-          seleccionadosEnGrupo += 1;
-        }
-      }
     });
 
     const unidades = getItemUnidadesActivas(item);
@@ -4595,10 +4542,8 @@ export default function VistaCliente({
               return;
             }
             if (typeof notify === "function") {
-              notify("No se pudo iniciar Mercado Pago. El pedido no se genero. Elegi otro metodo de pago.", "error");
+              notify("Pedido registrado. Podés volver a intentar el pago desde la confirmación.", "warning");
             }
-            setSendingPedido(false);
-            return;
           }
           const pedidoId = result?.pedido?.id ?? null;
           const pedidoTrackId = getPedidoTrackingKey(result?.pedido);
@@ -4748,7 +4693,7 @@ export default function VistaCliente({
       <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 8 }}>Para: {clienteForm.nombre}  Tel: {clienteForm.telefono}  {clienteForm.direccion}</div>
       {String(comentarioPedido || "").trim() && <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 10 }}><span style={{ color: "var(--color-text-primary)", fontWeight: 500 }}>Comentario:</span> {String(comentarioPedido).trim()}</div>}
       {pagoEsMercadoPago && <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 10 }}>
-        <span style={{ color: "var(--color-text-primary)", fontWeight: 500 }}>Mercado Pago:</span> pago pendiente de acreditacion.
+        <span style={{ color: "var(--color-text-primary)", fontWeight: 500 }}>Mercado Pago:</span> {pedidoConfirmado?.pago?.estado === "acreditado" ? "Pago acreditado" : "Pago pendiente de acreditación"}
       </div>}
       {pagoEsTransferencia && (pedidoConfirmado?.pago?.comprobanteTransferenciaRecibido ?
         <div style={{ marginBottom: 16, padding: "12px 14px", background: "linear-gradient(180deg, #ECFDF3 0%, #E8F7EE 100%)", border: "1px solid #4CAF50", borderRadius: 12, display: "flex", alignItems: "center", gap: 12, boxShadow: "0 1px 0 rgba(34,197,94,0.08)" }}>
@@ -4773,7 +4718,7 @@ export default function VistaCliente({
       <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, padding: "3px 0" }}><span style={{ color: "var(--color-text-secondary)" }}>{(envioSeleccionado || pedidoConfirmado?.envio)?.tipo || "Envio"}</span><span>{Number((envioSeleccionado || pedidoConfirmado?.envio)?.costo ?? 0) === 0 ? "Gratis" : formatPrice((envioSeleccionado || pedidoConfirmado?.envio)?.costo ?? 0)}</span></div>
       <div style={{ display: "flex", justifyContent: "space-between", fontSize: 16, fontWeight: 500, paddingTop: 8 }}><span>Total</span><span>{formatPrice(pedidoConfirmado?.total || total)}</span></div>
     </div>
-    {pagoEsMercadoPago && pedidoConfirmadoId && typeof onCreateMercadoPagoCheckout === "function" && (
+    {pagoEsMercadoPago && pedidoConfirmado?.pago?.estado !== "acreditado" && pedidoConfirmadoId && typeof onCreateMercadoPagoCheckout === "function" && (
       <Btn full primary onClick={async () => {
         const checkout = await onCreateMercadoPagoCheckout({ pedidoId: pedidoConfirmadoId, comercioId: comercio.id });
         if (checkout?.ok && checkout?.data?.initPoint && typeof window !== "undefined") {

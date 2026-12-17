@@ -684,7 +684,7 @@ function normalizeItemGruposOpciones(item) {
         min: limits.minIngredientes,
         max: limits.maxIngredientes,
         ingredientes: (Array.isArray(g?.ingredientes) ? g.ingredientes : []).map((ing, iIdx) => ({
-          id: ing?.id != null ? ing.id : (Date.now() + iIdx),
+          id: ing?.id != null ? ing.id : `ing_${idx}_${iIdx}`,
           nombre: String(ing?.nombre || "").trim(),
           on: ing?.on !== false,
           removable: ing?.removable !== false,
@@ -698,11 +698,11 @@ function normalizeItemGruposOpciones(item) {
   const legacyIngs = Array.isArray(item?.ingredientes) ? item.ingredientes : [];
   if (legacyIngs.length > 0) {
     const groupsMap = new Map();
-    legacyIngs.forEach((ing) => {
+    legacyIngs.forEach((ing, index) => {
       const gKey = String(ing?.grupo || "base").trim().toLowerCase();
       if (!groupsMap.has(gKey)) groupsMap.set(gKey, []);
       groupsMap.get(gKey).push({
-        id: ing?.id != null ? ing.id : (Date.now() + Math.random()),
+        id: ing?.id != null ? ing.id : `ing_leg_${index}`,
         nombre: String(ing?.nombre || "").trim(),
         on: ing?.on !== false,
         removable: ing?.removable !== false,
@@ -3047,6 +3047,24 @@ function FastNumberInput({
   );
 }
 
+function IngredientMode({ removable, setRemovable, on, setOn, extra }) {
+  return (
+      <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+        ¿Cómo aparece esta opción en el pedido?
+        <select value={!removable ? "fixed" : on ? "included" : "optional"}
+          onChange={event => {
+            setRemovable(event.target.value !== "fixed");
+            setOn(event.target.value !== "optional");
+          }}>
+          <option value="optional">Opcional · el cliente la agrega</option>
+          <option value="included">Incluida · el cliente puede quitarla</option>
+          <option value="fixed">Fija · siempre va incluida</option>
+        </select>
+        {on && Number(extra) > 0 && <strong>El adicional se suma desde el inicio.</strong>}
+      </label>
+  );
+}
+
 function EditIngredienteRow({ g, onSave, onCancel, isMobile }) {
   const [nombre, setNombre] = useState(g.nombre || "");
   const [extra, setExtra] = useState(g.extra ?? 0);
@@ -3085,30 +3103,7 @@ function EditIngredienteRow({ g, onSave, onCancel, isMobile }) {
           style={{ width: isMobile ? "100%" : 110, fontSize: 13 }}
         />
       </div>
-      <div style={{ display: "grid", gap: 6 }}>
-        <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", userSelect: "none" }}>
-          <div
-            onClick={() => setRemovable(v => {
-              const next = !v;
-              if (!next) setOn(true);
-              return next;
-            })}
-            style={{ width: 18, height: 18, borderRadius: 5, border: `1.5px solid ${!removable ? "#1D9E75" : "var(--color-border-secondary)"}`, background: !removable ? "#1D9E75" : "transparent", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, transition: "all .15s" }}
-          >
-            {!removable && <svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>}
-          </div>
-          <span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Ingrediente obligatorio</span>
-        </label>
-        <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: !removable ? "default" : "pointer", userSelect: "none", opacity: !removable ? 0.6 : 1 }}>
-          <div
-            onClick={!removable ? undefined : () => setOn(v => !v)}
-            style={{ width: 18, height: 18, borderRadius: 5, border: `1.5px solid ${on ? "#1D9E75" : "var(--color-border-secondary)"}`, background: on ? "#1D9E75" : "transparent", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, transition: "all .15s" }}
-          >
-            {on && <svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>}
-          </div>
-          <span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Seleccionado por defecto</span>
-        </label>
-      </div>
+      <IngredientMode {...{ removable, setRemovable, on, setOn, extra }} />
       <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
         <Btn small primary onClick={handleSave}>Guardar</Btn>
         <Btn ghost small onClick={onCancel}>Cancelar</Btn>
@@ -3121,7 +3116,7 @@ function AddIngredienteRow({ item, grupo, onAdd, menuEditMode, isMobile, notify 
   const [nombre, setNombre] = useState("");
   const [extra, setExtra] = useState("");
   const [removable, setRemovable] = useState(true);
-  const [on, setOn] = useState(true);
+  const [on, setOn] = useState(false);
 
   const handleAdd = () => {
     if (!menuEditMode) {
@@ -3139,7 +3134,7 @@ function AddIngredienteRow({ item, grupo, onAdd, menuEditMode, isMobile, notify 
     setNombre("");
     setExtra("");
     setRemovable(true);
-    setOn(true);
+    setOn(false);
   };
 
   return (
@@ -3164,32 +3159,7 @@ function AddIngredienteRow({ item, grupo, onAdd, menuEditMode, isMobile, notify 
         />
         <Btn small onClick={handleAdd}>Agregar</Btn>
       </div>
-      <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
-        <label style={{ display: "flex", alignItems: "center", gap: 7, cursor: "pointer", userSelect: "none" }}>
-          <div
-            onClick={() => {
-              if (!menuEditMode) { notify?.("Activá el modo edición para realizar cambios", "warning"); return; }
-              setRemovable(v => !v);
-            }}
-            style={{ width: 17, height: 17, borderRadius: 5, border: `1.5px solid ${removable === false ? "#1D9E75" : "var(--color-border-secondary)"}`, background: removable === false ? "#1D9E75" : "transparent", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, transition: "all .15s" }}
-          >
-            {removable === false && <svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>}
-          </div>
-          <span style={{ fontSize: 12.5, color: "var(--color-text-secondary)" }}>Ingrediente obligatorio</span>
-        </label>
-        <label style={{ display: "flex", alignItems: "center", gap: 7, cursor: "pointer", userSelect: "none" }}>
-          <div
-            onClick={() => {
-              if (!menuEditMode) { notify?.("Activá el modo edición para realizar cambios", "warning"); return; }
-              setOn(v => !v);
-            }}
-            style={{ width: 17, height: 17, borderRadius: 5, border: `1.5px solid ${on !== false ? "#1D9E75" : "var(--color-border-secondary)"}`, background: on !== false ? "#1D9E75" : "transparent", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, transition: "all .15s" }}
-          >
-            {on !== false && <svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>}
-          </div>
-          <span style={{ fontSize: 12.5, color: "var(--color-text-secondary)" }}>Seleccionado por defecto</span>
-        </label>
-      </div>
+      <IngredientMode {...{ removable, setRemovable, on, setOn, extra }} />
     </div>
   );
 }
@@ -6165,9 +6135,7 @@ export default function App() {
     clearLegacyLocalOrderStorage();
   }, []);
 
-  useEffect(() => {
-    offlineQueueRef.current = offlineQueue;
-  }, [offlineQueue]);
+
 
   useEffect(() => {
     if (typeof window === "undefined") return undefined;
@@ -7223,7 +7191,7 @@ export default function App() {
       console.error("Error guardando pedido:", error.message);
       if (isOfflineConnectionError(error)) {
         if (queueOffline) {
-          queueOfflineMutation({ type: "pedido:create", comercioId: pedido?.comercioId, entityId: pedido?.id, payload: pedido, lastError: error.message });
+          if (!queueOfflineMutation({ type: "pedido:create", comercioId: pedido?.comercioId, entityId: pedido?.id, payload: pedido, lastError: error.message })) return { ok: false, error };
           return { ok: true, localOnly: true, syncError: error, data: null };
         }
         return { ok: false, localOnly: true, syncError: error, error, data: null };
@@ -7241,7 +7209,7 @@ export default function App() {
       console.error("Error actualizando pedido:", error.message);
       if (isOfflineConnectionError(error)) {
         const pedidoActual = pedidos.find((pedido) => String(pedido?.id) === String(id));
-        queueOfflineMutation({ type: "pedido:update", comercioId: pedidoActual?.comercioId, entityId: id, payload: changes, lastError: error.message });
+        if (!queueOfflineMutation({ type: "pedido:update", comercioId: pedidoActual?.comercioId, entityId: id, payload: changes, lastError: error.message })) return { ok: false, error };
         return { ok: true, localOnly: true };
       }
       return { ok: false, error };
@@ -7254,12 +7222,12 @@ export default function App() {
     if (!dbEnabled || !dbReady) {
       return { ok: true, localOnly: true };
     }
-    const { error } = await deletePedidoById(id);
+    const { data, error } = await deletePedidoById(id);
     if (error) {
       console.error("Error eliminando pedido:", error.message);
       if (isOfflineConnectionError(error)) {
         const pedidoActual = pedidos.find((pedido) => String(pedido?.id) === String(id));
-        queueOfflineMutation({ type: "pedido:delete", comercioId: pedidoActual?.comercioId, entityId: id, payload: { id }, lastError: error.message });
+        if (!queueOfflineMutation({ type: "pedido:delete", comercioId: pedidoActual?.comercioId, entityId: id, payload: { id }, lastError: error.message })) return { ok: false, error };
         return { ok: true, localOnly: true, syncError: error };
       }
       return { ok: false, error };
@@ -7269,12 +7237,20 @@ export default function App() {
   }
 
   function queueOfflineMutation(mutation) {
-    setOfflineQueue((current) => {
-      const next = writeOfflineQueue(enqueueOfflineMutation(current, mutation));
-      offlineQueueRef.current = next;
-      return next;
-    });
-    setOfflineSyncState("pending");
+    try {
+      // During a flush, edits must remain separate from requests already in flight.
+      const current = offlineQueueRef.current;
+      const next = offlineSyncRunningRef.current
+        ? [...current, ...enqueueOfflineMutation([], mutation)]
+        : enqueueOfflineMutation(current, mutation);
+      offlineQueueRef.current = writeOfflineQueue(next);
+      setOfflineQueue(offlineQueueRef.current);
+      setOfflineSyncState("pending");
+      return true;
+    } catch (error) {
+      notify(error.message, "error");
+      return false;
+    }
   }
 
   async function flushOfflineQueue(showFeedback = false) {
@@ -7293,13 +7269,19 @@ export default function App() {
     const remaining = [];
     let completed = 0;
     let conflictFound = false;
+    const latestVersions = new Map();
     for (let index = 0; index < queued.length; index += 1) {
       const entry = queued[index];
       let result;
       if (entry.type === "pedido:create") result = await createPedido(entry.payload);
-      else if (entry.type === "pedido:update") result = await updatePedido(entry.entityId, entry.payload);
+      else if (entry.type === "pedido:update") {
+        const version = latestVersions.get(entry.entityId);
+        result = await updatePedido(entry.entityId, version ? { ...entry.payload, _expectedUpdatedAt: version } : entry.payload);
+      }
       else result = await deletePedidoById(entry.entityId);
       if (!result?.error) {
+        const version = result?.data?.updatedAt || result?.data?.updated_at;
+        if (version) latestVersions.set(entry.entityId, version);
         completed += 1;
         continue;
       }
@@ -7314,7 +7296,22 @@ export default function App() {
         break;
       }
     }
-    const normalizedRemaining = writeOfflineQueue(remaining);
+    const sentIds = new Set(queued.map(entry => entry.id));
+    const added = offlineQueueRef.current.filter(entry => !sentIds.has(entry.id)).map(entry => {
+      const version = latestVersions.get(entry.entityId);
+      return version && entry.type === "pedido:update"
+        ? { ...entry, payload: { ...entry.payload, _expectedUpdatedAt: version } }
+        : entry;
+    });
+    let normalizedRemaining;
+    try {
+      normalizedRemaining = writeOfflineQueue([...remaining, ...added]);
+    } catch (error) {
+      notify(error.message, "error");
+      offlineSyncRunningRef.current = false;
+      setOfflineSyncState("pending");
+      return;
+    }
     offlineQueueRef.current = normalizedRemaining;
     setOfflineQueue(normalizedRemaining);
     offlineSyncRunningRef.current = false;
@@ -7849,6 +7846,7 @@ export default function App() {
     updItem(itemId, itm => {
       const grupos = normalizeItemGruposOpciones(itm);
       const nextGrupos = grupos.map(g => {
+        if (g.id !== editIngr?.grupoId) return g;
         const nextIngs = g.ingredientes.map(x => {
           if (x.id !== ingrId) return x;
           return {
@@ -8040,29 +8038,7 @@ export default function App() {
     });
   }
 
-  function toggleIngredienteInGroup(itemId, grupoId, ingrId, field) {
-    if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
-    updItem(itemId, itm => {
-      const grupos = normalizeItemGruposOpciones(itm);
-      const nextGrupos = grupos.map(g => {
-        if (g.id !== grupoId) return g;
-        return {
-          ...g,
-          ingredientes: g.ingredientes.map(x => {
-            if (x.id !== ingrId) return x;
-            if (field === "on") return { ...x, on: x.on === false };
-            if (field === "removable") return { ...x, removable: x.removable === false };
-            return x;
-          }),
-        };
-      });
-      return {
-        ...itm,
-        gruposOpciones: nextGrupos,
-        ingredientes: syncItemIngredientesFromGrupos(nextGrupos),
-      };
-    });
-  }
+
   function addMenuCategoria(rawName) {
     if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
     const categoria = normalizeCategoriaNombre(rawName);
@@ -8282,7 +8258,7 @@ export default function App() {
         estado: normalizePedidoEstado(pedido?.estado),
         pago: normalizePagoModel(pedido?.pago),
       });
-      const persisted = await persistPedido(nuevoPedido, { queueOffline: options?.requireRemotePersist !== true });
+      const persisted = await persistPedido(nuevoPedido, { queueOffline: !isMercadoPago && options?.requireRemotePersist !== true });
       if (persisted.localOnly === true && options?.requireRemotePersist === true) {
         return {
           ok: false,
@@ -8325,24 +8301,16 @@ export default function App() {
         if (isMercadoPago && requireMercadoPagoCheckout) {
           const baseUrl = typeof window !== "undefined" ? window.location.origin : "";
           const { data: checkoutData, error: checkoutError } = await createMercadoPagoCheckout({
+            trackingToken: normalizedPedido.trackingToken,
             pedidoId: normalizedPedido.id,
             comercioId: Number(normalizedPedido.comercioId),
             baseUrl,
           });
           const initPoint = String(checkoutData?.initPoint || "").trim();
           if (checkoutError || !initPoint) {
-            const rollback = await persistDeletePedido(normalizedPedido.id);
-            if (!rollback.ok) {
-              console.error("No se pudo revertir pedido tras fallo de Mercado Pago:", rollback.error?.message || rollback.error);
-            }
+            registerCreatedPedido(normalizedPedido);
             syncPedidosNowRef.current?.();
-            const baseMsg = checkoutError
-              ? String(checkoutError.message || checkoutError)
-              : "Mercado Pago no devolvio URL de pago.";
-            return {
-              ok: false,
-              error: new Error(`No se pudo iniciar Mercado Pago. El pedido no se genero. ${baseMsg}`.trim()),
-            };
+            return { ok: true, pedido: normalizedPedido, checkout: null };
           }
           registerCreatedPedido(normalizedPedido);
           syncPedidosNowRef.current?.();
@@ -8356,7 +8324,7 @@ export default function App() {
         return { ok: true, pedido: normalizedPedido };
       }
       const message = String(persisted.error?.message || "");
-      const isDuplicate = message.includes("duplicate key") || message.includes("23505");
+      const isDuplicate = persisted.error?.status === 409 || message.includes("duplicate key") || message.includes("23505");
       if (!(dbEnabled && dbReady && isDuplicate && attempt < maxAttempts)) {
         return { ok: false, error: persisted.error || new Error("No se pudo guardar el pedido") };
       }
@@ -8599,7 +8567,7 @@ export default function App() {
       return { ok: false, error: new Error("Base de datos no disponible") };
     }
     const baseUrl = typeof window !== "undefined" ? window.location.origin : "";
-    const { data, error } = await createMercadoPagoCheckout({ pedidoId, comercioId, baseUrl });
+    const { data, error } = await createMercadoPagoCheckout({ pedidoId, comercioId, baseUrl, trackingToken: pedidos.find(p => String(p.id) === String(pedidoId))?.trackingToken || publicPedidoTrackingId });
     if (error) {
       console.error("Error creando checkout Mercado Pago:", error.message || error);
       return { ok: false, error };
@@ -11657,7 +11625,11 @@ export default function App() {
                         {menuEditMode && <QuickStateButton active={item.menuDelDia === true} activeLabel="Menú del día" inactiveLabel="No es del día" activeTone="blue" onClick={() => updItem(item.id, i => ({ ...i, menuDelDia: i.menuDelDia !== true }))} />}
                         {menuEditMode && <QuickStateButton active={item.disponibleEnApp !== false} activeLabel="Visible en menú" inactiveLabel="Oculto del menú" onClick={() => updItem(item.id, i => ({ ...i, disponibleEnApp: i.disponibleEnApp === false }))} />}
                         {menuEditMode && <QuickStateButton active={item.disponibleParaDelivery !== false} activeLabel="Con delivery" inactiveLabel="Sin delivery" inactiveTone="amber" onClick={() => updItem(item.id, i => ({ ...i, disponibleParaDelivery: i.disponibleParaDelivery === false }))} />}
-                        <IconBtn title={expanded ? "Ocultar ingredientes y opciones" : "Ver ingredientes y opciones"} onClick={() => setExpandedItem(expanded ? null : item.id)}><svg width="14" height="14" viewBox="0 0 12 12" fill="none" style={{ transition: "transform .2s", transform: expanded ? "rotate(180deg)" : "rotate(0)" }}><path d="M2 4l4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg></IconBtn>
+                        <button type="button" className="composition-button" aria-expanded={expanded}
+                          title={expanded ? "Ocultar ingredientes y opciones" : "Ver ingredientes y opciones"}
+                          onClick={() => setExpandedItem(expanded ? null : item.id)}>
+                          {expanded ? "Cerrar composición" : "Composición"}
+                        </button>
                         <IconBtn title="Duplicar producto" onClick={() => duplicateMenuItem(item)}><svg width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="7" y="3" width="10" height="12" rx="1.5" stroke="currentColor" strokeWidth="1.5"/><path d="M13 17H4a1.5 1.5 0 0 1-1.5-1.5V5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/></svg></IconBtn>
                         <IconBtn title="Editar producto" onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; } const variantesDraft = getItemUnidadesActivas(item).map(u => ({ nombre: u.nombre, precio: String(u.precio), grupoCantidad: u.grupoCantidad ? String(u.grupoCantidad) : "", ...(Object.prototype.hasOwnProperty.call(u, "esMitad") ? { esMitad: u.esMitad === true } : {}) })); const variantesConSugerencias = item.grupoVolumen ? completarGrupoCantidadVariantes(variantesDraft) : variantesDraft; const itemPct = item.descuentoPorcentaje != null && Number(item.descuentoPorcentaje) > 0 ? String(item.descuentoPorcentaje) : (item.precioOriginal > item.precio && item.precio > 0 ? String(Math.round((1 - (Number(item.precio) / Number(item.precioOriginal))) * 100)) : ""); const isItemOferta = Boolean(Number(itemPct) > 0 || (item.precioOriginal && Number(item.precioOriginal) > 0));     setForm({ nombre: item.nombre, cat: item.cat, descripcion: item.descripcion || "", imagen: item.imagen || "", precio: item.precio, variantes: comercio?.mitadItemRequerido ? completarEsMitadVariantes(variantesConSugerencias) : variantesConSugerencias, tituloUnidades: item.tituloUnidades || "", minIngredientes: item.minIngredientes || "", maxIngredientes: item.maxIngredientes || "", etiqueta: item.etiqueta || "", descuentoPorcentaje: itemPct, precioOriginal: item.precioOriginal || "", enOferta: isItemOferta, menuDelDia: item.menuDelDia === true, menuDelDiaNota: item.menuDelDiaNota || "", grupoVolumen: item.grupoVolumen || "", escalaVolumen: (item.escalaVolumen || []).map(e => ({ desde: String(e.desde), precioPorUnidad: e.precioPorUnidad ? String(e.precioPorUnidad) : "", precioTotal: e.precioTotal ? String(e.precioTotal) : "" })), disponibleEnApp: item.disponibleEnApp !== false, disponibleParaDelivery: item.disponibleParaDelivery !== false, sector: normalizeMenuSector(item.sector), horarios: normalizeHorarioRowsForEditor(item.horarios || []) }); setEditId(item.id); setModal("editItem"); }}><svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></IconBtn>
                         <IconBtn danger title="Eliminar producto" onClick={() => deleteMenuItemWithUndo(item)}>x</IconBtn>
@@ -11668,6 +11640,10 @@ export default function App() {
                         const itemGrupos = normalizeItemGruposOpciones(item);
                         return (
                           <div style={{ display: "grid", gap: 14 }}>
+                            <div className="composition-intro">
+                              <strong>¿Qué puede elegir el cliente?</strong>
+                              <p>Creá un grupo por pregunta. Por ejemplo, en “Guarnición” agregá papas y ensalada y marcá “Elegir una”. Para tamaños con precios distintos, usá Editar producto.</p>
+                            </div>
                             {itemGrupos.map((grupo, grpIdx) => {
                               const draftKey = `${item.id}_${grupo.id}`;
                               const currentDraft = newIngr[draftKey] || {};
@@ -11746,6 +11722,15 @@ export default function App() {
                                     </div>
                                   </div>
 
+                                  <div className="composition-rules">
+                                    <button type="button" onClick={() => updateGroupInItem(item.id, grupo.id, { min: 1, max: 1 })}>Elegir una</button>
+                                    <button type="button" onClick={() => updateGroupInItem(item.id, grupo.id, { min: null, max: null })}>Opcionales sin límite</button>
+                                    <span>{grupo.min === 1 && grupo.max === 1 ? "Elegí una opción" :
+                                      (grupo.min ? "Elegí al menos " + grupo.min : "Opcional") + (grupo.max ? " · hasta " + grupo.max : "")}</span>
+                                    {grupo.min > grupo.ingredientes.length && <strong role="alert">Agregá más opciones o bajá el mínimo.</strong>}
+                                    {grupo.max && grupo.ingredientes.filter(g => g.on !== false).length > grupo.max &&
+                                      <strong role="alert">Hay más opciones incluidas que el máximo permitido. Dejá algunas como opcionales.</strong>}
+                                  </div>
                                   {/* Listado de opciones del grupo */}
                                   {grupo.ingredientes.length === 0 && (
                                     <p style={{ fontSize: 12.5, color: "var(--color-text-tertiary)", margin: "4px 0 6px" }}>
@@ -11755,7 +11740,7 @@ export default function App() {
                                   <div style={{ display: "grid", gap: 0 }}>
                                     {grupo.ingredientes.map((g, gi, ga) => (
                                       <div key={g.id}>
-                                        {editIngr?.itemId === item.id && editIngr?.ingrId === g.id ? (
+                                        {editIngr?.itemId === item.id && editIngr?.grupoId === grupo.id && editIngr?.ingrId === g.id ? (
                                           <EditIngredienteRow
                                             g={editIngr}
                                             onSave={saveEditIngr}
@@ -11765,14 +11750,10 @@ export default function App() {
                                         ) : (
                                           <div style={{ display: "flex", alignItems: isMobile ? "flex-start" : "center", flexDirection: isMobile ? "column" : "row", justifyContent: "space-between", padding: "6px 0", gap: 8 }}>
                                             <div style={{ display: "flex", alignItems: "center", gap: 6, flex: 1, width: "100%", minWidth: 0, flexWrap: "wrap" }}>
-                                              <Checkbox
-                                                checked={g.on !== false}
-                                                onChange={() => toggleIngredienteInGroup(item.id, grupo.id, g.id, "on")}
-                                                label={g.nombre}
-                                                muted={g.on === false}
-                                              />
-                                              {g.removable === false && <Chip c="amber" small>oblig.</Chip>}
-                                              <Chip c={g.on === false ? "gray" : "green"} small>{g.on === false ? "por defecto: no" : "por defecto: si"}</Chip>
+                                              <span>{g.nombre}</span>
+                                              <Chip c={g.removable === false ? "amber" : g.on === false ? "gray" : "green"} small>
+                                                {g.removable === false ? "Fija" : g.on === false ? "Opcional" : "Incluida"}
+                                              </Chip>
                                               {Number(g.extra || 0) > 0 && <Chip c="blue" small>+ $ {Number(g.extra || 0).toLocaleString("es-AR")}</Chip>}
                                             </div>
                                             <div style={{ display: "flex", alignItems: "center", flexShrink: 0, alignSelf: isMobile ? "flex-end" : "center", flexWrap: "wrap", justifyContent: "flex-end" }}>
@@ -11781,9 +11762,6 @@ export default function App() {
                                               </IconBtn>
                                               {gi > 0 && <IconBtn title="Subir ingrediente" onClick={() => moveIngredienteInGroup(item.id, grupo.id, gi, -1)}>↑</IconBtn>}
                                               {gi < ga.length - 1 && <IconBtn title="Bajar ingrediente" onClick={() => moveIngredienteInGroup(item.id, grupo.id, gi, 1)}>↓</IconBtn>}
-                                              <IconBtn title={g.removable === false ? "Marcar como opcional" : "Marcar como obligatorio"} onClick={() => toggleIngredienteInGroup(item.id, grupo.id, g.id, "removable")}>
-                                                {g.removable === false ? "Opc." : "Oblig."}
-                                              </IconBtn>
                                               <IconBtn danger title="Eliminar ingrediente" onClick={() => deleteIngredienteFromGroup(item.id, grupo.id, g.id, g.nombre)}>
                                                 x
                                               </IconBtn>
@@ -11830,7 +11808,7 @@ export default function App() {
                                 onMouseEnter={e => { e.currentTarget.style.borderColor = "#1D9E75"; e.currentTarget.style.color = "#1D9E75"; }}
                                 onMouseLeave={e => { e.currentTarget.style.borderColor = "var(--color-border-secondary)"; e.currentTarget.style.color = "var(--color-text-primary)"; }}
                               >
-                                <span style={{ fontSize: 17, lineHeight: 1 }}>+</span> Añadir otro grupo de opciones (Toppings, Salsas, Sabores...)
+                                <span style={{ fontSize: 17, lineHeight: 1 }}>+</span> Agregar grupo de opciones
                               </button>
                             </div>
                           </div>
@@ -12502,7 +12480,7 @@ export default function App() {
             <div style={{ fontSize: 14, fontWeight: 500 }}>Exigir completar mitades</div>
             <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3 }}>Si el cliente pide una mitad, debe agregar otra mitad para completar la pizza antes de confirmar el pedido.</div>
           </div>
-          <Toggle val={Boolean(comercio?.mitadItemRequerido)} onChange={v => { upd(cid, c => ({ ...c, mitadItemRequerido: v })); }} />
+          <Toggle ariaLabel="Exigir completar mitades" val={Boolean(comercio?.mitadItemRequerido)} onChange={v => { upd(cid, c => ({ ...c, mitadItemRequerido: v })); }} />
         </div>
       </AppCard>
       <AppCard sx={{ p: "16px 18px" }}>

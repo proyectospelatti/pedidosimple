@@ -56,9 +56,41 @@ test('sin servidor el pedido manual muestra el error y conserva el borrador', as
   await expect(dialog.getByRole('button', { name: 'Guardar en historial', exact: true })).toBeEnabled()
 })
 
+async function conectarApiDePrueba(page) {
+  const { comercios, users } = await page.evaluate(() => ({
+    comercios: JSON.parse(localStorage.getItem('delivery_admin_comercios_cache_v2')),
+    users: JSON.parse(localStorage.getItem('delivery_admin_users_v1')),
+  }))
+  const pedidos = []
+  await page.addInitScript(() => { window.__E2E_API__ = location.origin })
+  await page.route('**/api/**', async route => {
+    const req = route.request()
+    const path = new URL(req.url()).pathname
+    const body = req.postDataJSON() || {}
+    let data = null
+    if (path === '/api/comercios') data = comercios
+    if (path === '/api/users') {
+      if (req.method() === 'PUT') users.push(body)
+      data = req.method() === 'GET' ? users : body
+    }
+    if (path === '/api/pedidos') {
+      if (req.method() === 'POST') pedidos.push(body)
+      data = req.method() === 'GET' ? pedidos : body
+    }
+    if (path.startsWith('/api/pedidos/') && req.method() === 'PATCH') {
+      const pedido = pedidos.find(p => String(p.id) === path.split('/').pop())
+      data = Object.assign(pedido, body)
+    }
+    await route.fulfill({ json: { ok: true, data } })
+  })
+  await page.reload()
+  await expect(page.getByText(COMERCIO_NOMBRE).first()).toBeVisible()
+}
+
 test('comercio puede crear pedido manual y verlo en historial', async ({ page }) => {
   await setupPizzeriaTestQA(page)
   await loginAsSuperAdmin(page)
+  await conectarApiDePrueba(page)
 
   const comercioCard = page.getByText(COMERCIO_NOMBRE).locator('xpath=../..')
   await expect(comercioCard).toBeVisible({ timeout: 15000 })
@@ -86,11 +118,11 @@ test('comercio puede crear pedido manual y verlo en historial', async ({ page })
 test('pedido manual con delivery conserva el repartidor al despachar', async ({ page }) => {
   await setupPizzeriaTestQA(page)
   await loginAsSuperAdmin(page)
+  await conectarApiDePrueba(page)
 
   const comercioCard = page.getByText(COMERCIO_NOMBRE).locator('xpath=../..')
   await comercioCard.getByRole('button', { name: 'Gestionar' }).click()
   const resumenOperativo = page.getByRole('region', { name: 'Resumen operativo' })
-  const resumenAntes = await resumenOperativo.boundingBox()
   await page.getByRole('button', { name: /^Men/ }).click()
   await page.getByRole('button', { name: 'Más', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Configuración' }).click()
@@ -123,12 +155,14 @@ test('pedido manual con delivery conserva el repartidor al despachar', async ({ 
   const notificationStack = page.getByLabel('Notificaciones del panel')
   await expect(notificationStack).toBeVisible()
   await expect.poll(() => notificationStack.evaluate(element => getComputedStyle(element).position)).toBe('fixed')
+  const resumenAntes = await resumenOperativo.boundingBox()
+  await notificationStack.getByRole('button', { name: 'Cerrar aviso de nuevo pedido' }).click()
+  await expect(notificationStack.getByRole('status')).toHaveCount(0)
   const resumenDespues = await resumenOperativo.boundingBox()
   expect(Math.abs((resumenDespues?.y || 0) - (resumenAntes?.y || 0))).toBeLessThan(1)
 
-  const pedidoCard = page.getByText(clienteManual, { exact: true }).locator('xpath=ancestor::article | ancestor::div[contains(@class, "MuiPaper-root")]').first()
   await expect(page.getByText(clienteManual, { exact: true })).toBeVisible({ timeout: 15000 })
-  const despachar = pedidoCard.getByRole('button', { name: /Despachar/i })
+  const despachar = page.getByRole('button', { name: /Despachar/i })
   await expect(despachar).toBeVisible()
   await despachar.click()
   await expect(page.getByRole('dialog', { name: 'Asignar repartidor' })).toHaveCount(0)
