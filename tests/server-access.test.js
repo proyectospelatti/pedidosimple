@@ -40,7 +40,7 @@ test('no se puede editar un repartidor perteneciente a otro comercio', async () 
   const result = await route('put', '/api/users', context)({ body: { role: 'delivery', comercioId: 10 } }, {});
   assert.equal(result.status, 403); assert.equal(context.writes.length, 0);
 });
-test('el comercio conserva la edición de su propio repartidor', async () => {
+test('el comercio no puede crear cuentas de repartidor con contraseña', async () => {
   const context = environment();
   Object.assign(context, {
     mapDeliveryUserModelToDbRow: () => ({ id: 200, comercio_id: 10 }),
@@ -48,8 +48,8 @@ test('el comercio conserva la edición de su propio repartidor', async () => {
     queryOne: async sql => sql.includes('SELECT comercio_id') ? { comercio_id: 10 } : null,
   });
   const result = await route('put', '/api/users', context)({ body: { role: 'delivery', comercioId: 10 } }, {});
-  assert.equal(result.status, 200);
-  assert.match(context.writes[0].sql, /WHERE id=\? AND comercio_id=\?/);
+  assert.equal(result.status, 403);
+  assert.equal(context.writes.length, 0);
 });
 for (const role of ['delivery', 'mozo']) {
   test(`${role} no puede usar la sincronización administrativa de pedidos`, async () => {
@@ -194,4 +194,54 @@ test('una edición concurrente que pierde la actualización condicional devuelve
   const response = await handler({ params: { id: 5 }, body: { estado: 'listo', _expectedUpdatedAt: version.toISOString() } }, {})
   assert.ok(attempted)
   assert.equal(response.status, 409)
+})
+
+test('el repartidor solo recibe los datos de sus entregas en camino', async () => {
+  const actor = { id: 'pin:qa', role: 'delivery', comercioId: 10 }
+  const handler = route('get','/api/pedidos',{
+    ...environment('delivery'), ...model,
+    normalizeTrackingToken: () => '', requireActor: async () => actor,
+    isRetiroTipo: tipo => tipo === 'Retiro',
+    query: async (sql, params) => {
+      assert.match(sql, /comercio_id=\? AND estado='en_camino' AND rechazado=0 AND delivery_user_id=\?/)
+      assert.deepEqual([...params], [10, actor.id])
+      return ['Delivery','Retiro'].map(tipo => ({
+        id: 13, comercio_id: 10, estado: 'en_camino', envio_json: JSON.stringify({ tipo }),
+        pago_json: '{"metodo":"Efectivo","referencia":"interna"}',
+        tracking_token: 'privado', nota_interna:'privada',
+      }))
+    },
+  })
+  const result = await handler({headers:{'x-panel-user':actor.id}}, {})
+  assert.equal(result.status,200)
+  assert.equal(result.data.length,1)
+  assert.equal(result.data[0].deliveryUserId, actor.id)
+  assert.equal(result.data[0].trackingToken,undefined)
+  assert.equal(result.data[0].notaInterna,undefined)
+  assert.equal(result.data[0].pago.referencia,undefined)
+})
+
+test('la entrega verifica la persona y el comercio y conserva el pago registrado', async () => {
+  const actor = {id:'pin:qa',role:'delivery',comercioId:10}
+  let row = {id:13,comercio_id:10,estado:'en_camino',delivery_user_id:'pin:otra',
+    envio_json:'{"tipo":"Delivery"}',pago_json:'{"metodo":"Efectivo"}'}
+  let writes = 0
+  const handler = route('patch','/api/pedidos/:id',{
+    ...environment('delivery'), ...model, requireActor: async () => actor,
+    isRetiroTipo: tipo => tipo === 'Retiro', normalizeText: text => text.toLowerCase(),
+    queryOne:async () => row, query:async (sql, params) => {
+      assert.match(sql,/delivery_user_id=\? AND updated_at=\?/)
+      assert.equal(params[3],actor.id)
+      assert.deepEqual(JSON.parse(params[0]),{metodo:'Efectivo',estado:'cobrado'})
+      writes++
+      return {affectedRows:1}
+    }
+  })
+  const request = {params:{id:13}, body:{estado:'entregado',total:1,pago:{metodo:'Otro'}}}
+  assert.equal((await handler(request,{})).status,403)
+  row = {...row,delivery_user_id:actor.id,comercio_id:11}
+  assert.equal((await handler(request,{})).status,403)
+  row.comercio_id=10
+  assert.equal((await handler(request,{})).status,200)
+  assert.equal(writes,1)
 })

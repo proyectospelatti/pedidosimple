@@ -1,9 +1,11 @@
+import ProductGuide, { groupError } from './ProductGuide';
 import { useState, useMemo } from "react";
 import ContextHelp from '../ui/ContextHelp';
 
 export default function ProductEditor({ helpers, initialForm, isEdit, comercio, cid, editId, isMobile, lastEditedMenuCategory, setLastEditedMenuCategory, setModal, upd, notify, askConfirm }) {
   const { Btn, Field, HORARIO_DIA_OPTIONS, IconBtn, MENU_SECTORES, Modal, R, buildUnidadesFromForm, completarGrupoCantidadVariantes, getMenuCategorias, inferEsMitadDesdeNombre, inferGrupoCantidadDesdeNombre, normalizeCategoriaNombre, normalizeEscalaVolumenList, normalizeIngredientLimits, normalizeMenuSector, normalizeMoney, normalizeText, optimizeMenuItemImage, validateHorarioRows, withMenuCategoria } = helpers;
 
+  const [guided, setGuided] = useState(false);
   const [form, setForm] = useState(initialForm);
   const [initialDraft, setInitialDraft] = useState(initialForm);
   const productFormInitialSignature = useMemo(() => JSON.stringify({ ...initialDraft, imagen: undefined }), [initialDraft]);
@@ -14,6 +16,7 @@ export default function ProductEditor({ helpers, initialForm, isEdit, comercio, 
   const [itemImageProgress, setItemImageProgress] = useState(0);
   const [productMessage, setProductMessage] = useState("");
   const warnProduct = (message, tone = 'warning') => {
+    setGuided(false);
     setProductMessage(message);
     notify(message, tone);
     window.requestAnimationFrame(() => document.querySelector('.merchant-product-message')?.scrollIntoView({ block: 'center' }));
@@ -265,6 +268,17 @@ export default function ProductEditor({ helpers, initialForm, isEdit, comercio, 
   const saveProduct = ({ keepOpen = false } = {}) => {
     setProductMessage("");
     if (itemImageBusy) return;
+    const problem = groupError(form.guideGroups || []);
+    if (problem) {
+      setProductEditorStep("basico");
+      warnProduct(problem);
+      return;
+    }
+    const groups = form.guideGroups?.map(g => ({
+      ...g, nombre: g.nombre.trim(),
+      ingredientes: g.ingredientes.map(r => ({ ...r, nombre: r.nombre.trim(), extra: Number(r.extra) || 0 })),
+    }));
+    const composition = groups ? { gruposOpciones: groups, ingredientes: helpers.syncItemIngredientesFromGrupos(groups) } : {};
     const unidades = buildUnidadesFromForm(form);
     const precioBase = normalizeMoney(form.precio);
     const precioFinal = precioBase > 0 ? precioBase : (unidades[0]?.precio || 0);
@@ -332,6 +346,7 @@ export default function ProductEditor({ helpers, initialForm, isEdit, comercio, 
           ...updated,
           menu: updated.menu.map(i => i.id === editId ? {
             ...i,
+            ...composition,
             nombre: nombreFinal,
             cat: categoriaSeleccionada || i.cat,
             descripcion: form.descripcion || "",
@@ -366,7 +381,7 @@ export default function ProductEditor({ helpers, initialForm, isEdit, comercio, 
       const updated = withMenuCategoria(c, categoriaSeleccionada);
       return {
         ...updated,
-        menu: [...updated.menu, { id, cat: categoriaSeleccionada, nombre: nombreFinal, descripcion: form.descripcion || "", imagen: imagenFinal, imagenVersion: imagenFinal ? imagenVersionNueva : null, precio: precioFinalGuardado, descuentoPorcentaje: descuentoPorcentajeFinal, unidades, tituloUnidades: String(form.tituloUnidades || "").trim() || null, minIngredientes, maxIngredientes, on: true, ingredientes: [], disponibleEnApp: form.disponibleEnApp !== false, disponibleParaDelivery: form.disponibleParaDelivery !== false, sector: normalizeMenuSector(form.sector), etiqueta: String(form.etiqueta || "").trim(), precioOriginal: precioOriginalFinal, menuDelDia: form.menuDelDia === true, menuDelDiaNota: String(form.menuDelDiaNota || "").trim(), grupoVolumen: String(form.grupoVolumen || "").trim().toLowerCase() || null, escalaVolumen: escalasVolumen, horarios }],
+        menu: [...updated.menu, { id, cat: categoriaSeleccionada, nombre: nombreFinal, descripcion: form.descripcion || "", imagen: imagenFinal, imagenVersion: imagenFinal ? imagenVersionNueva : null, precio: precioFinalGuardado, descuentoPorcentaje: descuentoPorcentajeFinal, unidades, tituloUnidades: String(form.tituloUnidades || "").trim() || null, minIngredientes, maxIngredientes, on: true, ingredientes: [], ...composition, disponibleEnApp: form.disponibleEnApp !== false, disponibleParaDelivery: form.disponibleParaDelivery !== false, sector: normalizeMenuSector(form.sector), etiqueta: String(form.etiqueta || "").trim(), precioOriginal: precioOriginalFinal, menuDelDia: form.menuDelDia === true, menuDelDiaNota: String(form.menuDelDiaNota || "").trim(), grupoVolumen: String(form.grupoVolumen || "").trim().toLowerCase() || null, escalaVolumen: escalasVolumen, horarios }],
       };
     });
     notify("Producto agregado.", "success");
@@ -376,6 +391,11 @@ export default function ProductEditor({ helpers, initialForm, isEdit, comercio, 
       setModal(null);
     }
   };
+  if (guided) return <Modal title={isEdit ? "Composición del producto" : "Armado guiado"} onClose={closeProductEditor} size={700} maxHeight="94dvh" fullScreenMobile={isMobile}>
+    <ProductGuide form={form} setForm={setForm} commerce={comercio} categories={categoriasDisponibles}
+      isEdit={isEdit} buildUnits={buildUnidadesFromForm} exit={() => setGuided(false)} save={() => saveProduct()}
+      originalGroups={isEdit ? helpers.normalizeItemGruposOpciones(comercio.menu.find(item => item.id === editId)).filter(g => g.ingredientes.length) : []} />
+  </Modal>;
   return <Modal title={isEdit ? "Editar producto" : "Nuevo producto"} onClose={closeProductEditor} size={1120} maxHeight="94dvh" fullScreenMobile={isMobile}>
     <div style={{
       position: "sticky",
@@ -455,13 +475,12 @@ export default function ProductEditor({ helpers, initialForm, isEdit, comercio, 
       <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "minmax(0, 1fr) 320px", gap: 18, alignItems: "start" }}>
         {/* Columna Izquierda: Formulario Principal */}
         <div style={{ display: "grid", gap: 14 }}>
-          <div style={{ padding: "9px 12px", border: "1px solid #BFDBFE", borderRadius: 10, background: "#EFF6FF", color: "#1E40AF", fontSize: 12.5, lineHeight: 1.45, display: "flex", gap: 8, alignItems: "center" }}>
-            <span style={{ fontSize: 16, flexShrink: 0 }}>⚡</span>
-            <div>
-              <strong>Empezá por lo esencial:</strong> nombre, categoría y precio. La foto, las variantes y las promociones son opcionales.
-            </div>
-          </div>
-
+          {!isEdit && <p style={{fontSize:14}}>Empezá por lo esencial. Completá los datos abajo o usá la guía para armar opciones.</p>}
+          <button type="button" className="pg-start" disabled={itemImageBusy} onClick={() => setGuided(true)}>
+            <span><b>{isEdit ? "Editar composición paso a paso" : form.guideGroups ? "Continuar armado guiado" : "Armar paso a paso"}</b>
+            <small>{isEdit || form.guideGroups ? "Ingredientes, elecciones y vista previa" : "Hamburguesa, pizza, combo o tu propia idea"}</small></span>
+            <span aria-hidden="true">→</span>
+          </button>
           <Field label="Nombre del producto" hint="Como querés que aparezca en tu menú.">
             <input
               value={form.nombre || ""}
@@ -559,7 +578,7 @@ export default function ProductEditor({ helpers, initialForm, isEdit, comercio, 
             <button type="button" onClick={() => goToProductEditorStep('venta')}>¿Tiene tamaños o presentaciones? <small>Ej.: chica y grande, unidad y docena.</small></button>
             <button type="button" onClick={() => goToProductEditorStep('avanzado', 'product-quantity-combos')}>¿Querés ofrecer un combo por cantidad? <small>Ej.: 6 o 12 empanadas a un precio especial.</small></button>
             <ContextHelp title="¿Querés que el cliente elija ingredientes o agregados?">
-              Guardá el producto y, en la lista del Menú, abrí el botón <strong>Ver ingredientes y opciones</strong>. Ahí podés separar sabores, salsas o extras en apartados. No se mezclan con los tamaños ni con los combos.
+              Usá la guía de este editor o abrí <strong>Composición</strong> en la lista de productos. Ahí podés separar sabores, salsas o extras en apartados. No se mezclan con los tamaños ni con los combos.
             </ContextHelp>
           </section>
           <details className="merchant-product-availability">

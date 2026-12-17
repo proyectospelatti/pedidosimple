@@ -1,3 +1,4 @@
+import GuidedHelp from '../ui/GuidedHelp';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   acquireMesaLock,
@@ -94,7 +95,7 @@ const MESAS_HELP_TOPICS = [
   ["Auditoría", "La actividad de cada cuenta registra quién agregó, eliminó o modificó productos y movimientos."],
   ["Trabajo simultáneo", "Una mesa queda bloqueada mientras otro usuario la edita, evitando que dos equipos pisen la misma cuenta."],
   ["Modo offline", "Sin internet podés seguir trabajando. Los cambios quedan guardados en el dispositivo y se sincronizan al volver la conexión."],
-  ["Accesos de mozos", "Cada mozo entra desde el enlace propio del comercio: /nombre-del-comercio/mozos. El administrador configura usuarios desde Equipo y puede pausar su acceso."],
+  ["Accesos de mozos", "Cada mozo entra desde el enlace propio del comercio: /nombre-del-comercio/mozos. El administrador genera un PIN personal en Mi equipo y puede pausar su acceso."],
 ];
 
 function normalizeReservaEstado(value) {
@@ -4629,7 +4630,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         {/* Toolbar: navegación y guardado arriba, herramientas abajo. */}
         <div style={{ borderBottom: "1px solid var(--color-border-tertiary)", background: "var(--color-background-secondary)", flexShrink: 0 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, padding: isDesktop ? "10px 16px 8px" : "8px 10px", flexWrap: "wrap" }}>
-            <Btn small onClick={volverDesdeEditor}>Volver</Btn>
+            <Btn small onClick={volverDesdeEditor}>Volver</Btn><GuidedHelp topic="plano" compact />
             <div style={{ minWidth: 0 }}>
               <div style={{ fontWeight: 850, fontSize: 15, lineHeight: 1.15 }}>Editar salón</div>
               <div style={{ fontSize: 10.5, color: "var(--color-text-secondary)", marginTop: 2 }}>{mesasEditor.length} mesa{mesasEditor.length === 1 ? "" : "s"} en este sector</div>
@@ -4819,8 +4820,8 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
                     ? "0 0 0 3px rgba(239,68,68,0.25)"
                     : (isObjEditing || isObjSelected ? "0 0 0 3px rgba(59,130,246,0.3)" : "0 1px 4px rgba(0,0,0,0.12)"),
                   overflow: "hidden",
-                  whiteSpace: "nowrap",
-                  textOverflow: "ellipsis",
+                  whiteSpace: "normal",
+                  overflowWrap: "anywhere",
                   zIndex: isObjEditing || isObjSelected ? 30 : 6,
                 }}
                   onMouseDown={(e) => {
@@ -4869,7 +4870,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
                       !
                     </div>
                   )}
-                  {String(obj.label || "").trim() ? <span style={{ maxWidth: "calc(100% - 8px)", maxHeight: "calc(100% - 8px)", overflow: "hidden", textOverflow: "ellipsis", writingMode: obj.orientacionTexto === "vertical" ? "vertical-rl" : "horizontal-tb", textOrientation: "mixed", transform: obj.orientacionTexto === "vertical" ? "rotate(180deg)" : "none" }}>{String(obj.label || "").trim()}</span> : null}
+                  {String(obj.label || "").trim() ? <span title={String(obj.label)} style={{ maxWidth: "calc(100% - 8px)", maxHeight: "calc(100% - 8px)", overflow: "auto", overflowWrap: "anywhere", writingMode: obj.orientacionTexto === "vertical" ? "vertical-rl" : "horizontal-tb", textOrientation: "mixed", transform: obj.orientacionTexto === "vertical" ? "rotate(180deg)" : "none" }}>{String(obj.label || "").trim()}</span> : null}
                   {/* Boton eliminar */}
                   <div style={{ position: "absolute", right: -4, top: -4, width: 16, height: 16, borderRadius: "50%", background: "#ef4444", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", opacity: isObjEditing ? 1 : 0, transition: "opacity 0.15s" }}
                     onClick={(e) => {
@@ -5375,7 +5376,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   if (vista === "historial") return <>{overlays}<div style={{ maxWidth: isDesktop ? pageWidth : 600, margin: "0 auto", padding: "16px" }}>
     {connectionBanner && <div style={{ marginBottom: 12 }}>{connectionBanner}</div>}
     <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}>
-      <Btn small onClick={() => setVista("mapa")}>Volver</Btn>
+      <Btn small onClick={() => setVista("mapa")}>Volver</Btn><GuidedHelp topic="historial" compact />
       <div style={{ flex: 1, fontWeight: 600, fontSize: 18 }}>Historial de mesas</div>
       <Chip c="green">${formatMoney(historialTotal)}</Chip>
     </div>
@@ -5485,7 +5486,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
               {(h.items || []).map((item, idx) => (
                 <div key={`${detailId}-${idx}`} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 56px 90px", gap: 10, alignItems: "center", padding: "10px 12px", borderRadius: 12, background: "var(--color-background-secondary)", border: "1px solid var(--color-border-tertiary)" }}>
                   <div style={{ minWidth: 0 }}>
-                    <div style={{ fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{getMesaItemDisplayName(item)}</div>
+                    <div style={{ fontWeight: 600, overflowWrap: "anywhere", whiteSpace: "normal" }}>{getMesaItemDisplayName(item)}</div>
                     {item.ingredientes?.length > 0 && <div style={{ fontSize: 11, color: "var(--color-text-secondary)", marginTop: 2, lineHeight: 1.4 }}>{getIngredientesResumen(item.ingredientes)}</div>}
                     {item.ingredientesQuitados?.length > 0 && <div style={{ fontSize: 11, color: "#B45309", marginTop: 2, lineHeight: 1.4 }}>Sin: {getIngredientesQuitadosResumen(item.ingredientesQuitados)}</div>}
                     {item.observacion && <div style={{ fontSize: 11, color: "var(--color-text-secondary)", marginTop: 2 }}>Obs: {item.observacion}</div>}
@@ -5665,16 +5666,16 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
                 else void openMesaPanel(mesa.id);
               };
               return <article key={mesa.id} aria-label={`${unitLabel}, ${est.label}`} style={{ position: "relative", minWidth: 0, border: `1px solid ${isDelayed ? "#FCA5A5" : "var(--color-border-tertiary)"}`, borderLeft: `5px solid ${isDelayed ? "#DC2626" : est.color}`, borderRadius: 16, background: `linear-gradient(145deg, ${est.bg}, var(--color-background-primary) 56%)`, boxShadow: "0 8px 20px rgba(15,23,42,.07)", overflow: "hidden" }}>
-                <button type="button" aria-label={`${unitLabel}, ${est.label}${reserva?.nombre ? `, reserva de ${reserva.nombre}` : ""}`} onClick={() => void openMesaPanel(mesa.id)} style={{ width: "100%", padding: "13px 14px 10px", border: 0, background: "transparent", color: "var(--color-text-primary)", cursor: "pointer", textAlign: "left", display: "grid", gridTemplateColumns: "48px minmax(0, 1fr) auto", gap: 11, alignItems: "center" }}>
+                <button type="button" aria-label={`${unitLabel}, ${est.label}${reserva?.nombre ? `, reserva de ${reserva.nombre}` : ""}`} onClick={() => void openMesaPanel(mesa.id)} style={{ width: "100%", padding: "13px 14px 10px", border: 0, background: "transparent", color: "var(--color-text-primary)", cursor: "pointer", textAlign: "left", display: "grid", gridTemplateColumns: "48px minmax(0, 1fr) minmax(0,auto)", gap: 11, alignItems: "center" }}>
                   <span style={{ width: 48, height: 48, display: "block" }}><MesaPlanoSvg mesa={mesa} stroke={est.color} fill={est.bg} textColor={est.color} /></span>
                   <span style={{ minWidth: 0, display: "grid", gap: 3 }}>
                     <span style={{ display: "flex", alignItems: "center", gap: 7, minWidth: 0 }}><strong style={{ fontSize: 15 }}>{unitLabel}</strong><span style={{ fontSize: 10, color: est.color, fontWeight: 850, textTransform: "uppercase" }}>{est.label}</span></span>
-                    <span style={{ fontSize: 11.5, color: "var(--color-text-secondary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{sectorLabel} · {capacityLabel}{cuenta?.mozo ? ` · ${cuenta.mozo}` : ""}</span>
+                    <span style={{ fontSize: 11.5, color: "var(--color-text-secondary)", overflowWrap: "anywhere", whiteSpace: "normal" }}>{sectorLabel} · {capacityLabel}{cuenta?.mozo ? ` · ${cuenta.mozo}` : ""}</span>
                     {estado === "ocupada" && <span style={{ fontSize: 11.5, color: isDelayed ? "#B91C1C" : "var(--color-text-secondary)", fontWeight: isDelayed ? 750 : 500 }}>{cuenta?.cliente || "Sin nombre"}{cuenta?.abiertaEn ? ` · ${tiempoDesde(cuenta.abiertaEn)}` : ""}</span>}
-                    {estado === "reservada" && <span style={{ fontSize: 11.5, color: "#475569", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{reserva?.nombre || "Reserva"}{reserva?.hora ? ` · ${reserva.hora}` : ""}{reserva?.personas ? ` · ${reserva.personas} personas` : ""}</span>}
+                    {estado === "reservada" && <span style={{ fontSize: 11.5, color: "#475569", overflowWrap: "anywhere", whiteSpace: "normal" }}>{reserva?.nombre || "Reserva"}{reserva?.hora ? ` · ${reserva.hora}` : ""}{reserva?.personas ? ` · ${reserva.personas} personas` : ""}</span>}
                     {estado === "sucia" && <span style={{ fontSize: 11.5, color: "#92400E" }}>Pendiente de limpieza</span>}
                   </span>
-                  <span style={{ display: "grid", justifyItems: "end", gap: 3, whiteSpace: "nowrap" }}>
+                  <span style={{ display: "grid", justifyItems: "end", gap: 3, whiteSpace: "normal", overflowWrap: "anywhere" }}>
                     {estado === "ocupada" && <strong style={{ fontSize: 14 }}>$ {formatMoney(total)}</strong>}
                     {estado === "ocupada" && <span style={{ fontSize: 10.5, color: "var(--color-text-secondary)" }}>{itemCount} item{itemCount === 1 ? "" : "s"}</span>}
                     {cuenta?.pideCuenta && <span style={{ fontSize: 10, fontWeight: 850, color: "#B91C1C", background: "#FEE2E2", padding: "3px 6px", borderRadius: 999 }}>Pide cuenta</span>}
@@ -5698,10 +5699,10 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
   };
 
   // VISTA MAPA (principal)
-  if (isDesktop) return <>{overlays}<div style={{ width: "100%", maxWidth: pageWidth, height: "100dvh", margin: "0 auto", padding: 16, boxSizing: "border-box", display: "flex", flexDirection: "column", overflow: "hidden" }}>
+  if (isDesktop) return <>{overlays}<div className="merchant-table-app" style={{ width: "100%", maxWidth: pageWidth, height: "100dvh", margin: "0 auto", padding: 16, boxSizing: "border-box", display: "flex", flexDirection: "column", overflow: "hidden" }}>
     {connectionBanner && <div style={{ marginBottom: 12 }}>{connectionBanner}</div>}
     {serviceAlerts && <div style={{ marginBottom: 12 }}>{serviceAlerts}</div>}
-    <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 16 }}>
+    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10, marginBottom: 16 }}>
       <Btn small onClick={esMozo ? (onLogout || onBack) : onBack}>{esMozo ? "Cerrar sesion" : "Panel"}</Btn>
       <div style={{ flex: 1 }}>
         <div style={{ fontWeight: 600, fontSize: 18 }}>Mesas</div>
@@ -5712,7 +5713,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
         <Btn small primary={mesasDisplayMode === "compacta"} aria-pressed={mesasDisplayMode === "compacta"} onClick={() => setMesasDisplayMode("compacta")}>Compacta</Btn>
       </div>
       <Btn small onClick={() => setReservasListaOpen(true)}>Reservadas ({mesasReservadas.length})</Btn>
-      <Btn small onClick={() => setAyudaOpen(true)}>Ayuda</Btn>
+      <GuidedHelp topic="mesas" compact /><Btn small onClick={() => setAyudaOpen(true)}>Ayuda</Btn>
       <Btn small onClick={() => setVista("historial")}>Historial</Btn>
       {canEditLayout && <Btn small onClick={() => setVista("editar")}>Editar</Btn>}
     </div>
@@ -6039,7 +6040,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
                             <div key={item.id} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto auto auto auto", alignItems: "center", gap: 12, padding: "12px 14px", borderRadius: 14, background: "var(--color-background-secondary)", border: "1px solid var(--color-border-tertiary)" }}>
                               <div style={{ minWidth: 0 }}>
                               <div style={{ fontSize: 15, display: "flex", alignItems: "center", gap: 8, fontWeight: 600 }}>
-                                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{getMesaItemDisplayName(item)}</span>
+                                  <span style={{ overflowWrap: "anywhere", whiteSpace: "normal" }}>{getMesaItemDisplayName(item)}</span>
                                   {item.esTemporario && <span style={{ fontSize: 10, background: "#DBEAFE", color: "#1D4ED8", padding: "2px 7px", borderRadius: 999, fontWeight: 700 }}>temp</span>}
                                 </div>
                                 <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 4 }}>$ {formatMoney(item.precio)} c/u</div>
@@ -6121,11 +6122,11 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
                         }}
                       >
                         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-                          <div style={{ minWidth: 0, fontWeight: 700, fontSize: 15, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{getMesaItemDisplayName(item)}</div>
+                          <div style={{ minWidth: 0, fontWeight: 700, fontSize: 15, overflowWrap: "anywhere", whiteSpace: "normal" }}>{getMesaItemDisplayName(item)}</div>
                           <div style={{ flexShrink: 0, fontWeight: 800, fontSize: 15, lineHeight: 1, whiteSpace: "nowrap" }}>$ {formatMoney(item.precio)}</div>
                         </div>
                         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-                          <div style={{ minWidth: 0, fontSize: 12, color: "var(--color-text-secondary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{item.cat}</div>
+                          <div style={{ minWidth: 0, fontSize: 12, color: "var(--color-text-secondary)", overflowWrap: "anywhere", whiteSpace: "normal" }}>{item.cat}</div>
                           <div style={{ flexShrink: 0, width: 28, height: 28, display: "inline-flex", alignItems: "center", justifyContent: "center", borderRadius: 9, fontSize: 18, fontWeight: 800, lineHeight: 1, color: "#16A34A", border: "1px solid rgba(22,163,74,0.28)", background: "rgba(22,163,74,0.08)" }}>+</div>
                         </div>
                       </button>
@@ -6199,7 +6200,7 @@ export default function VistaMesas({ comercio, actor, onBack, onLogout, ui, util
       </div>
       <div style={mobileActionGridStyle}>
         <Btn small full onClick={() => setReservasListaOpen(true)}>Ver reservadas ({mesasReservadas.length})</Btn>
-        <Btn small full onClick={() => setAyudaOpen(true)}>Ayuda</Btn>
+        <GuidedHelp topic="mesas" /><Btn small full onClick={() => setAyudaOpen(true)}>Ayuda</Btn>
         <Btn small full onClick={() => setVista("historial")}>Historial</Btn>
         {canEditLayout && <Btn small full onClick={() => setVista("editar")}>Editar</Btn>}
       </div>

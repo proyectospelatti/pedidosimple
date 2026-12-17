@@ -77,6 +77,9 @@ async function requestDbHttp(path, options = {}) {
       ...getScopedHeaders(options.headers || {}),
     },
   });
+  if ([401, 402, 403].includes(result.error?.status) && ["mozo","delivery"].includes(panelRequestAuth?.role) && (path === "/api/comercios" || result.error.status === 401)) {
+    window.dispatchEvent(new Event("staff-session-ended"));
+  }
   if (!result.error && String(options?.method || "GET").toUpperCase() !== "GET") {
     const normalizedPath = String(path || "");
     if (normalizedPath.startsWith("/api/pedidos")) emitDbChange("pedidos");
@@ -128,13 +131,6 @@ export async function restoreAuditEntry(entryId) {
 
 export async function authenticatePanelUser(auth) {
   return requestDbHttp("/api/auth/login", {
-    method: "POST",
-    body: auth,
-  });
-}
-
-export async function authenticateMozoUser(auth) {
-  return requestDbHttp("/api/auth/mozo/login", {
     method: "POST",
     body: auth,
   });
@@ -400,4 +396,16 @@ export async function setPushSubscriptionEnabledByEndpoint(endpoint, enabled) {
     method: "PATCH",
     body: { endpoint, enabled },
   });
+}
+
+export function manageStaffPin(comercioId, body) {
+  return requestDbHttp('/api/staff/' + comercioId + '/pins', { method: 'POST', body });
+}
+
+export function signInStaff(comercioSlug, role, pin) {
+  return apiRequest('/api/auth/staff', { method: 'POST', body: { comercioSlug, role, pin } });
+}
+
+export function signOutStaff() {
+  return requestDbHttp('/api/auth/staff/logout', { method: 'POST' });
 }

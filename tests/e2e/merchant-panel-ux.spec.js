@@ -55,9 +55,8 @@ test('panel del comerciante conserva acciones esenciales en celular', async ({ p
   await expect(moreSheet).toBeVisible()
   await expect(moreSheet.getByRole('button', { name: /QR del menú/ })).toBeVisible()
   await moreSheet.getByRole('button', { name: /Configuración/ }).click()
-  await expect(page.locator('.merchant-settings-mobile-switch')).toBeVisible()
-  await page.getByRole('button', { name: /Cambiar sección/ }).click()
-  const settingsSheet = page.getByRole('dialog', { name: 'Cambiar sección' })
+  await expect(page.getByRole('button', { name: /Cambiar sección/ })).toHaveCount(0)
+  const settingsSheet = page.getByRole('navigation', { name: 'Secciones de configuración' })
   await expect(settingsSheet).toBeVisible()
   await expect(settingsSheet.getByRole('button', { name: /Datos de mi local/ })).toBeVisible()
   await expect(settingsSheet.getByRole('button', { name: /Cobros/ })).toBeVisible()
@@ -128,4 +127,25 @@ test('el editor de producto deja las opciones avanzadas plegadas al comenzar', a
   await expect(page.getByText('Disponible para pedidos online de clientes')).toBeVisible()
   await expect(page.getByText('Disponible para delivery')).toBeVisible()
   await page.getByRole('button', { name: 'Cancelar' }).click()
+})
+
+test('configuración permite entrar directamente a cada tarea y buscar por nombre', async ({page}) => {
+  await loginAsSuperAdmin(page)
+  await page.getByRole('button',{name:'Gestionar'}).first().click()
+  await page.getByRole('button',{name:'Ajustes',exact:true}).click()
+  const directory = page.getByRole('navigation',{name:'Secciones de configuración'})
+  for (const [word, label, text] of [
+    ['estado','Abrir o cerrar el local','Zona de riesgo'],
+    ['color','Apariencia','Personalizado'],
+    ['demora','Demoras','Resaltar pedidos demorados'],
+    ['pin','Mi equipo','Generar PIN'],
+    ['salón','Mesas','Sistema de mesas'],
+    ['ticket','Tickets','Tamaño de ticket'],
+    ['mitad','Opciones del menú','Exigir completar mitades']
+  ]) {
+    await directory.getByRole('searchbox').fill(word)
+    await directory.getByRole('button',{name:new RegExp('^'+label)}).click()
+    await expect(page.getByText(text).first()).toBeVisible()
+    await page.getByRole('button',{name:'← Configuración'}).click()
+  }
 })

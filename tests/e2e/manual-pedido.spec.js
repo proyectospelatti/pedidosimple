@@ -61,6 +61,10 @@ async function conectarApiDePrueba(page) {
     comercios: JSON.parse(localStorage.getItem('delivery_admin_comercios_cache_v2')),
     users: JSON.parse(localStorage.getItem('delivery_admin_users_v1')),
   }))
+  for (const c of comercios) {
+    c.planId = 'pedidos_mesas'
+    c.mesasHabilitadas = true
+  }
   const pedidos = []
   await page.addInitScript(() => { window.__E2E_API__ = location.origin })
   await page.route('**/api/**', async route => {
@@ -69,6 +73,13 @@ async function conectarApiDePrueba(page) {
     const body = req.postDataJSON() || {}
     let data = null
     if (path === '/api/comercios') data = comercios
+    if (path.startsWith('/api/staff/')) {
+      const id = body.id || 'pin:' + users.length
+      const person = users.find(u => u.id === id) || { id, usuario: id, nombre: body.nombre + ' ' + body.apellido, role: body.role, comercioId: Number(path.split('/')[3]) }
+      person.activo = body.action !== 'revoke'
+      if (!body.id) users.push(person)
+      data = {person, pin: person.activo ? (body.id ? '12345679' : '12345678') : null}
+    }
     if (path === '/api/users') {
       if (req.method() === 'PUT') users.push(body)
       data = req.method() === 'GET' ? users : body
@@ -128,15 +139,14 @@ test('pedido manual con delivery conserva el repartidor al despachar', async ({ 
   await page.getByRole('menuitem', { name: 'Configuración' }).click()
   await page.getByRole('button', { name: /Mi equipo/ }).first().click()
 
-  const deliveryName = `Delivery manual QA ${Date.now()}`
-  const deliverySectionHeader = page.getByText(/^Usuarios repartidores/)
-  await deliverySectionHeader.locator('..').getByRole('button', { name: '+ Agregar' }).click()
-  await page.getByPlaceholder('juan.delivery').fill(`delivery-manual-${Date.now()}`)
-  await page.getByPlaceholder(/^Ej: Juan/).fill(deliveryName)
-  await page.locator('input[type="password"]').first().fill('test123456')
-  await page.getByPlaceholder('repetir').fill('test123456')
-  await page.getByRole('button', { name: 'Guardar repartidor' }).click()
-  await expect(page.getByText(deliveryName, { exact: true })).toBeVisible()
+  const deliveryName = 'Juan Pérez'
+  const team = page.locator('.team-pins')
+  await team.getByLabel('Nombre').fill('Juan')
+  await expect(team.getByText('Generar PIN')).toBeDisabled()
+  await team.getByLabel('Apellido').fill('Pérez')
+  await team.getByText('Generar PIN').click()
+  await expect(team.locator('.team-person')).toContainText(deliveryName)
+  await team.getByText('Ocultar PIN').click()
 
   await page.getByRole('button', { name: 'Pedidos', exact: true }).click()
   await page.getByRole('button', { name: 'Pedido manual', exact: true }).click()
@@ -164,6 +174,38 @@ test('pedido manual con delivery conserva el repartidor al despachar', async ({ 
   await expect(page.getByText(clienteManual, { exact: true })).toBeVisible({ timeout: 15000 })
   const despachar = page.getByRole('button', { name: /Despachar/i })
   await expect(despachar).toBeVisible()
+  const pending = () => page.evaluate(() => JSON.parse(localStorage.getItem('pedidosimple_offline_queue_v1') || '[]'))
+  const endpoint = '**/api/pedidos/*'
+  await page.route(endpoint, route => route.request().method() === 'PATCH' ? route.abort('connectionfailed') : route.fallback())
   await despachar.click()
+  await expect.poll(pending).toMatchObject([{type:'pedido:update',payload:{estado:'en_camino'}}])
+  await page.unroute(endpoint)
+  const retry = page.waitForResponse(response => response.url().includes('/api/pedidos/') && response.request().method() === 'PATCH' && response.ok())
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  expect((await retry).request().postDataJSON().estado).toBe('en_camino')
+  await expect.poll(pending).toEqual([])
   await expect(page.getByRole('dialog', { name: 'Asignar repartidor' })).toHaveCount(0)
+})
+
+test('equipo genera, renueva y desactiva el PIN personal de un mozo', async ({page}) => {
+  await setupPizzeriaTestQA(page)
+  await loginAsSuperAdmin(page)
+  await conectarApiDePrueba(page)
+  await page.getByText(COMERCIO_NOMBRE).locator('xpath=../..').getByRole('button', {name:'Gestionar'}).click()
+  await page.getByRole('button', {name:'Ajustes', exact:true}).click()
+  await page.getByRole('searchbox', {name:'Buscar ajustes'}).fill('PIN')
+  await page.locator('.merchant-settings-directory').getByText('Mi equipo', {exact:true}).click()
+  const team = page.locator('.team-pins')
+  await team.getByLabel('Nombre').fill('Ana')
+  await team.getByLabel('Apellido').fill('Ruiz')
+  await team.getByLabel('Rol').selectOption('mozo')
+  await team.getByText('Generar PIN').click()
+  await expect(team.locator('output')).toHaveText('12345678')
+  await expect(team.locator('.team-person')).toContainText('Ana Ruiz')
+  page.on('dialog', d => d.accept())
+  await team.getByText('Renovar PIN').click()
+  await expect(team.locator('output')).toHaveText('12345679')
+  await team.getByText('Desactivar').click()
+  await expect(team.locator('output')).toHaveCount(0)
+  await expect(team.locator('.team-person')).toContainText('Sin acceso')
 })

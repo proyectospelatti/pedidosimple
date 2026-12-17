@@ -57,9 +57,11 @@ test("una operación agregada durante el envío queda pendiente para la próxima
   const end = app.indexOf("  useEffect(", start);
   const offlineQueueRef = { current: [] };
   const sent = [];
+  const connection = [];
   const noop = () => {};
   const { queueOfflineMutation, flushOfflineQueue } = vm.runInNewContext(
     app.slice(start, end) + "\n({ queueOfflineMutation, flushOfflineQueue })", {
+      navigator: { onLine: true }, setIsOnline: value => connection.push(value),
       dbEnabled: true, dbReady: true, offlineQueueRef, offlineSyncRunningRef: { current: false },
       syncPedidosNowRef: {}, enqueueOfflineMutation, writeOfflineQueue, setOfflineQueue: noop,
       setOfflineSyncState: noop, notify: noop, createPedido: async order => {
@@ -76,4 +78,5 @@ test("una operación agregada durante el envío queda pendiente para la próxima
   assert.equal(offlineQueueRef.current[0].entityId, "2");
   await flushOfflineQueue();
   assert.deepEqual(sent, [1, 2]);
+  assert.deepEqual(connection, [true]);
 });

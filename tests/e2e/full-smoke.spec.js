@@ -159,7 +159,7 @@ test('CA-06 | Activar exigir completar mitades', async ({ page }) => {
   await activarModoEdicion(page)
   await page.getByRole('button', { name: 'Más', exact: true }).click()
   await page.getByRole('menuitem', { name: /Configuraci/ }).click()
-  await page.getByRole("navigation", { name: /Secciones de configuraci/ }).getByRole("button", { name: /^Ajustes del local/ }).click()
+  await page.getByRole("navigation", { name: /Secciones de configuraci/ }).getByRole("button", { name: /^Opciones del menú/ }).click()
   const toggle = page.getByRole('button', { name: 'Exigir completar mitades' })
   if (await toggle.getAttribute('aria-pressed') !== 'true') await toggle.click()
   await expect(toggle).toHaveAttribute('aria-pressed', 'true')

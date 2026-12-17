@@ -1,3 +1,4 @@
+import GuidedHelp from '../ui/GuidedHelp';
 import { getItemDiscountPercent, getItemUnidadesActivas } from "../lib/menuPricing.js";
 import { useEffect, useRef, useState, useMemo } from "react";
 import { STATUS, SOCIAL, GRADIENTS, MENU_FONTS } from "../ui/colors";
@@ -738,6 +739,7 @@ export default function VistaCliente({
   const [customizationStep, setCustomizationStep] = useState(1);
   const [step, setStep] = useState(() => pedidoConfirmadoFromUrl ? "confirmado" : "menu");
   const [isBrowserOnline, setIsBrowserOnline] = useState(() => typeof navigator === "undefined" ? true : navigator.onLine);
+  const [submissionError, setSubmissionError] = useState("");
   const [sendingPedido, setSendingPedido] = useState(false);
   const [whatsappOrderUrl, setWhatsappOrderUrl] = useState("");
   const [envioSel, setEnvioSel] = useState(null);
@@ -1838,20 +1840,16 @@ export default function VistaCliente({
         changed = true;
         return null;
       }
-      const ingredientesMenu = Array.isArray(menuItem?.ingredientes) ? menuItem.ingredientes : [];
-      const selectedKeys = new Set((cartItem?.ingredientes || []).map((ing) => (
-        ing?.id != null ? `id:${Number(ing.id)}` : `name:${normalizeText(ing?.nombre || "")}`
-      )));
-      const ingredientes = ingredientesMenu
-        .filter((ing) => selectedKeys.has(`id:${Number(ing?.id)}`) || selectedKeys.has(`name:${normalizeText(ing?.nombre || "")}`))
-        .filter((ing) => String(ing?.nombre || "").trim())
-        .map((ing, idx) => ({
-          id: ing?.id ?? idx + 1,
-          nombre: String(ing?.nombre || "").trim(),
-          ...(getIngredienteExtra(ing) > 0 ? { extra: getIngredienteExtra(ing) } : {}),
-        }));
+      // Use the same grouped options as checkout, including non-numeric option IDs.
+      const ingredientesMenu = normalizeItemGruposOpciones(menuItem).flatMap(group => group.ingredientes);
+      const selectedKeys = new Set((cartItem?.ingredientes || []).map(ing =>
+        ing?.id != null ? `id:${ing.id}` : `name:${normalizeText(ing?.nombre || "")}`
+      ));
+      const ingredientes = ingredientesMenu.filter(ing =>
+        ing.nombre && (selectedKeys.has(`id:${ing.id}`) || selectedKeys.has(`name:${normalizeText(ing.nombre)}`))
+      );
       const ingredientesQuitados = getIngredientesQuitados(menuItem, ingredientesMenu.reduce((acc, ing) => {
-        const keyById = `id:${Number(ing?.id)}`;
+        const keyById = `id:${ing.id}`;
         const keyByName = `name:${normalizeText(ing?.nombre || "")}`;
         acc[ing.id] = selectedKeys.has(keyById) || selectedKeys.has(keyByName);
         return acc;
@@ -1875,6 +1873,7 @@ export default function VistaCliente({
           id: unidad.id,
           nombre: unidad.nombre,
           precio: unidad.precio,
+          ...(menuItem.tituloUnidades ? { tituloUnidades: menuItem.tituloUnidades } : {}),
           ...(unidad.grupoCantidad ? { grupoCantidad: unidad.grupoCantidad } : {}),
           ...(unidad.esMitad ? { esMitad: true } : {}),
         } : null,
@@ -2259,7 +2258,7 @@ export default function VistaCliente({
         {chip}
       </div>}
       <div className="public-checkout-header__title-block">
-        <h1 style={{ color: checkoutPageText }}>{title}</h1>
+        <GuidedHelp topic="checkout" compact /><h1 style={{ color: checkoutPageText }}>{title}</h1>
         {subtitle && <p style={{ color: checkoutPageTextSec }}>{subtitle}</p>}
       </div>
     </header>;
@@ -2750,6 +2749,7 @@ export default function VistaCliente({
             <div className="public-menu-product-dialog__title" style={{ color: checkoutText }}>{personalizando.nombre}</div>
             {personalizando.descripcion && <div className="public-menu-product-dialog__description" style={{ color: checkoutTextSec }}>{personalizando.descripcion}</div>}
           </div>
+          <GuidedHelp topic="elegir" compact />
           <button
             type="button"
             className="public-menu-product-dialog__close"
@@ -3395,6 +3395,7 @@ export default function VistaCliente({
             </button>
           ) : <div />}
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <GuidedHelp topic="compra" compact />
             {instagramContactoUrl && <a
               href={instagramContactoUrl}
               target="_blank"
@@ -3562,7 +3563,7 @@ export default function VistaCliente({
                   <span style={{ display: "inline-flex", alignItems: "center", padding: "4px 10px", borderRadius: 999, background: estadoBg, border: `1px solid ${estadoBorder}`, color: estadoColor, fontSize: 11, fontWeight: 700, textTransform: "capitalize", lineHeight: 1 }}>{p.estado}</span>
                 </div>
               </div>
-              <div style={{ fontSize: 12, color: checkoutTextSec, lineHeight: 1.45, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{itemsStr}{(p.items||[]).length > 3 ? "..." : ""}</div>
+              <div style={{ fontSize: 12, color: checkoutTextSec, lineHeight: 1.45, overflowWrap: "anywhere" }}>{itemsStr}{(p.items||[]).length > 3 ? "..." : ""}</div>
               {p.estado === "rechazado" && motivoRechazoTexto && (
                 <div style={{ fontSize: 12, color: isDark ? "#FCA5A5" : "#B42318", lineHeight: 1.45 }}>
                   Motivo: {motivoRechazoTexto}
@@ -4375,6 +4376,7 @@ export default function VistaCliente({
       </div>}
       {pagoEsTransferencia && renderTransferDetailsCard()}
       {mitadSinCompletar && <div style={{ ...S.card, padding: "12px 16px", marginBottom: 12, fontSize: 13, color: "#7A4F00", background: "#FFF8E1", borderColor: "#F5C842", display: "flex", alignItems: "center", gap: 8 }}>⚠ Te falta 1 mitad para completar el pedido. Volvé al carrito y agregá la otra mitad.</div>}
+      {submissionError && <p role="alert" style={{background:"#fff0ec",color:"#84291d",padding:12,borderRadius:10,marginBottom:12,lineHeight:1.5}}>{submissionError}</p>}
       <CheckoutPrimaryButton disabled={sendingPedido || !canContinueCheckout || !montoEfectivoValido || transferenciaBloqueada || mercadoPagoBloqueado || mitadSinCompletar} onClick={async () => {
         if (sendingPedido) return;
         if (transferenciaBloqueada) {
@@ -4389,6 +4391,7 @@ export default function VistaCliente({
           }
           return;
         }
+        setSubmissionError("");
         setSendingPedido(true);
         const cuponPedido = cuponResumen ? { codigo: cuponResumen.codigo, descuento: cuponResumen.descuento } : null;
         const descuentoCuponPedido = cuponResumen ? cuponResumen.descuento : 0;
@@ -4480,10 +4483,10 @@ export default function VistaCliente({
                 },
                 ...(cuponPedido ? { cupon: cuponPedido } : {}),
                 total,
-              }, { requireMercadoPagoCheckout: false, requireRemotePersist: true });
+              }, { requireMercadoPagoCheckout: false });
               if (!res?.ok || !res?.pedido?.id) {
                 const message = String(res?.error?.message || "No se pudo registrar el pedido en la aplicación. Revisá tu conexión e intentá de nuevo.");
-                if (typeof notify === "function") notify(message, "error");
+                setSubmissionError(message);
                 setSendingPedido(false);
                 return;
               }
@@ -4560,11 +4563,7 @@ export default function VistaCliente({
           const defaultError = pagoEsMercadoPago
             ? "No se pudo iniciar Mercado Pago. El pedido no se genero. Elegi otro metodo de pago."
             : "No se pudo guardar el pedido. Verifica la conexion e intenta nuevamente.";
-          if (typeof notify === "function") {
-            notify(String(result?.error?.message || defaultError), "error");
-          } else if (typeof window !== "undefined") {
-            window.alert(defaultError);
-          }
+          setSubmissionError(String(result?.error?.message || defaultError));
         }
         setSendingPedido(false);
       }}>{sendingPedido ? "Preparando..." : demoMode ? "Simular pedido" : pedidosPorWhatsapp ? "Enviar pedido por WhatsApp" : "Confirmar pedido"}</CheckoutPrimaryButton></>}

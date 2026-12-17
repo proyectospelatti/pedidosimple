@@ -939,7 +939,7 @@ body.landing-route-active {
   background:
     radial-gradient(560px 300px at 0% 0%, rgba(249, 115, 22, 0.055), transparent 72%),
     radial-gradient(680px 340px at 100% 100%, rgba(37, 99, 235, 0.055), transparent 72%),
-    linear-gradient(180deg, #f8fafc 0%, #f3f6fb 100%);
+    linear-gradient(180deg, #f8fafc 0%, #f3f6f3 100%);
   border-top: 1px solid var(--ps-slate-200);
   border-bottom: 1px solid var(--ps-slate-200);
 }

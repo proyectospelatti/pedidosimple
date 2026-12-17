@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { CssBaseline, ThemeProvider } from '@mui/material'
 import './index.css'
 import App from './app.jsx'
+import './ui/refresh.css'
 import { createAppTheme } from './theme/muiTheme'
 
 if (typeof window !== 'undefined') {

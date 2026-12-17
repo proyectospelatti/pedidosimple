@@ -105,7 +105,7 @@ test('funcionan QR de menu y rechazo con motivo visible para cliente', async ({ 
 
   // 2) Rechazar pedido en panel con motivo
   await page.getByPlaceholder(/Buscar por #ID, nombre o tel/i).fill(clienteNombre)
-  const tarjetaPedido = page.locator('.MuiPaper-root').filter({ hasText: clienteNombre }).first()
+  const tarjetaPedido = page.getByRole('article').filter({ hasText: clienteNombre }).first()
   await expect(tarjetaPedido).toBeVisible({ timeout: 15000 })
   await tarjetaPedido.getByRole('button', { name: 'Rechazar' }).click()
 

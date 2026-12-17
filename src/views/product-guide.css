@@ -1,0 +1,28 @@
+.pg-start,.pg button {font:inherit;cursor:pointer;border:1px solid #cededc;background:#fff;color:#115e54;font-weight:750;border-radius:12px;min-height:44px;padding:9px 14px}
+.pg-start {background:#edf9f5;text-align:left;display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:15px}
+.pg-start span:last-child {font-size:23px}
+.pg-start small,.pg small {font-weight:550;display:block;font-size:13px;color:#526764;line-height:1.45;margin-top:3px}
+.pg,.pg-card,.pg label {display:grid;gap:12px;min-width:0}
+.pg {color:#153732;background:#f6f9f8;padding:clamp(10px,3vw,24px);border-radius:18px;grid-template-columns:minmax(0,1fr);font-size:14px}
+.pg progress {width:100%;height:7px;accent-color:#097566}
+.pg h2,.pg h3 {font-size:clamp(20px,4vw,26px);line-height:1.18;letter-spacing:-.035em;outline:0}
+.pg p {line-height:1.5;color:#4c6563}
+.pg label {gap:5px;font-weight:700;font-size:13px}
+.pg :is(input:not([type=checkbox],[type=radio]),select) {width:100%;min-width:0;min-height:44px;border:1px solid #c7d7d4;background:white;color:#183b36;border-radius:10px;font-size:16px;padding:8px 10px}
+.pg-templates {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));gap:10px}
+.pg-templates button {text-align:left;min-height:94px}
+.pg-templates b {font-size:17px}
+.pg button:hover,.pg-start:hover {border-color:#118070;background:#e2f6ee}
+.pg-card {background:white;border:1px solid #dce7e4;padding:clamp(10px,2vw,18px);border-radius:14px;grid-template-columns:minmax(0,1fr)}
+.pg-option {display:grid;grid-template-columns:minmax(0,1.7fr) minmax(76px,1fr) 40px;align-items:end;gap:7px;border-top:1px solid #e4ecea;padding-top:12px}
+.pg-option select,.pg-option small {grid-column:1/-1}
+.pg-option button {padding:0;font-size:20px}
+.pg-actions {display:flex;align-items:center;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.pg-actions button:first-child {margin-right:auto}
+.pg .pg-primary,.pg .pg-primary:hover {background:#086658;color:white}
+.pg fieldset {border:0;border-top:1px solid #dde7e5;padding:8px 0;min-width:0}
+.pg legend {font-weight:800;padding-right:8px}
+.pg .pg-pick {display:flex;align-items:center;gap:10px;min-height:42px;cursor:pointer;overflow-wrap:anywhere}
+.pg .pg-pick input {width:18px;height:18px;accent-color:#086658}
+.pg [role=alert] {color:#a63226}
+.pg-card>strong {padding:12px;background:#e3f5ed;border-radius:10px;font-size:17px}

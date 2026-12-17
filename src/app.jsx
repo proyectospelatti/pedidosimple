@@ -1,3 +1,7 @@
+import { submitOrder } from './lib/orderSubmission';
+import GuidedHelp, { modalGuide } from './ui/GuidedHelp';
+import SettingsDirectory from './views/SettingsDirectory';
+import StaffPins from './views/StaffPins';
 import { Children, Suspense, lazy, useState, useEffect, useRef, useMemo } from "react";
 import { useLayoutEffect } from "react";
 import { trackAcquisition } from './lib/acquisition';
@@ -9,12 +13,11 @@ import { DEMO_COMMERCE, DEMO_MENU_SLUG } from "./demoMenu";
 import {
   canUseDb,
   authenticatePanelUser,
-  authenticateMozoUser,
+  signInStaff, signOutStaff,
   changeOwnPassword,
   deleteComercioById,
   deletePedidoById,
   deletePanelUserByComercio,
-  deletePanelUserById,
   deletePedidosByComercio,
   fetchComercios,
   fetchAuditLog,
@@ -3196,7 +3199,7 @@ function ConnectionSyncBanner({ online, pendingCount, state, onRetry }) {
       ? "Sincronizando cambios"
       : `${pendingCount} cambio${pendingCount === 1 ? "" : "s"} pendiente${pendingCount === 1 ? "" : "s"}`;
   const detail = !online
-    ? "Podés seguir trabajando. Los cambios se enviarán automáticamente cuando vuelva internet."
+    ? "Los pedidos nuevos necesitan conexión. Los cambios pendientes se reintentan al reconectar."
     : syncing
       ? "Estamos enviando los cambios guardados en este dispositivo."
       : "Todavía no llegaron al servidor.";
@@ -3360,6 +3363,7 @@ function UnifiedAuthShell({ kind = "login", title, subtitle, commerceName, child
           <img src="/pedidosimple-logo.svg" alt="PedidoSimple.online" style={{ height: 36, width: "auto", display: "block" }} />
         </div>
         <div className="merchant-login-heading">
+          {['login','mozo','delivery'].includes(kind) && <GuidedHelp topic="acceso" compact />}
           <span className="merchant-login-secure"><i /> Acceso seguro</span>
           <h2 id={`${kind}-access-title`}>{title}</h2>
           {commerceName && <div className="merchant-login-commerce-name">{commerceName}</div>}
@@ -3445,7 +3449,7 @@ function Modal({ title, onClose, children, size, fullScreenMobile = false, zInde
   const fullScreen = Boolean(fullScreenMobile);
   return <div style={{ position: "fixed", inset: 0, zIndex, display: "flex", alignItems: fullScreen ? "stretch" : "center", justifyContent: "center", padding: fullScreen ? 0 : 16, background: "rgba(0,0,0,.4)", backdropFilter: "blur(4px)" }}>
     <div role="dialog" aria-modal="true" aria-label={String(title || "Ventana")} style={{ background: "var(--color-background-primary)", borderRadius: fullScreen ? 0 : 20, border: fullScreen ? "none" : "0.5px solid var(--color-border-secondary)", width: "100%", maxWidth: fullScreen ? "none" : (size || 460), height: fullScreen ? "100dvh" : "auto", maxHeight: fullScreen ? "100dvh" : maxHeight, display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: fullScreen ? "none" : "0 20px 60px rgba(0,0,0,0.16), 0 4px 16px rgba(0,0,0,0.08)" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: fullScreen ? "calc(12px + env(safe-area-inset-top)) 16px 12px" : "17px 22px 16px", borderBottom: "0.5px solid var(--color-border-tertiary)", flexShrink: 0 }}><h2 style={{ margin: 0, minWidth: 0, overflowWrap: "anywhere", lineHeight: 1.25, fontWeight: 700, fontSize: fullScreen ? 15 : 16 }}>{title}</h2><button aria-label="Cerrar" onClick={onClose} style={{ background: "var(--color-background-secondary)", border: "1px solid var(--color-border-tertiary)", width: 40, height: 40, flex: "0 0 40px", borderRadius: 8, cursor: "pointer", color: "var(--color-text-secondary)", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center" }}>×</button></div>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: fullScreen ? "calc(12px + env(safe-area-inset-top)) 16px 12px" : "17px 22px 16px", borderBottom: "0.5px solid var(--color-border-tertiary)", flexShrink: 0 }}><h2 style={{ margin: 0, minWidth: 0, overflowWrap: "anywhere", lineHeight: 1.25, fontWeight: 700, fontSize: fullScreen ? 15 : 16 }}>{title}</h2><GuidedHelp topic={modalGuide(title)} compact /><button aria-label="Cerrar" onClick={onClose} style={{ background: "var(--color-background-secondary)", border: "1px solid var(--color-border-tertiary)", width: 40, height: 40, flex: "0 0 40px", borderRadius: 8, cursor: "pointer", color: "var(--color-text-secondary)", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center" }}>×</button></div>
       <div style={{ overflowY: "auto", overflowX: "hidden", flex: 1, display: "flex", flexDirection: "column" }}><div style={{ padding: fullScreen ? "16px 16px calc(24px + env(safe-area-inset-bottom))" : "20px 22px", display: "flex", flexDirection: "column", gap: 16, flex: 1 }}>{children}</div></div>
     </div>
   </div>;
@@ -4071,7 +4075,7 @@ function ContactoClientePanel({ contacto, abierto = null, theme = null, envios =
           <span style={{ fontSize: 13, fontWeight: 750, color: panelText, lineHeight: 1.2 }}>Info del local y horarios</span>
           <span style={{ fontSize: 10.5, fontWeight: 700, padding: "1px 6px", borderRadius: 999, background: panelSoftBg, color: panelTextSec, border: `0.5px solid ${panelBorder}`, flexShrink: 0 }}>{open ? "Cerrar" : "Ver"}</span>
         </div>
-        <div style={{ fontSize: 11.5, color: panelTextSec, marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", lineHeight: 1.2 }}>{subtitleText}</div>
+        <div style={{ fontSize: 11.5, color: panelTextSec, marginTop: 2, whiteSpace: "normal", overflowWrap: "anywhere", lineHeight: 1.2 }}>{subtitleText}</div>
       </div>
       <svg width="13" height="13" viewBox="0 0 12 12" fill="none" style={{ transition: "transform .2s", transform: open ? "rotate(180deg)" : "rotate(0)", color: panelTextSec, flexShrink: 0 }}><path d="M2 4l4 4 4-4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg>
     </div>
@@ -4123,398 +4127,6 @@ function AIAgent({ comercio, onUpdateComercio, onClose }) {
   </Modal>;
 }
 
-function DeliveryUserCard({ comercioId, comercioSlug, users, setUsers, notify, askConfirm }) {
-  const deliveryUsers = users.filter(u =>
-    (Number(u.comercioId) === Number(comercioId) && u.role === "delivery") ||
-    (String(u.usuario || "").startsWith("d.") && Number(u.comercioId) === Number(comercioId))
-  );
-  const [mode, setMode] = useState(null); // null | "create" | "edit"
-  const [editId, setEditId] = useState(null);
-  const [usuario, setUsuario] = useState("");
-  const [nombre, setNombre] = useState("");
-  const [pass, setPass] = useState("");
-  const [pass2, setPass2] = useState("");
-  const [loading, setLoading] = useState(false);
-
-  function ensureDeliveryPrefix(val) {
-    const clean = val.trim().toLowerCase().replace(/^d\./, "");
-    return clean ? `d.${clean}` : "";
-  }
-  function displayUsuario(val) {
-    return String(val || "").replace(/^d\./, "");
-  }
-
-  async function guardar() {
-    const rawInput = usuario.trim().toLowerCase();
-    if (!rawInput || (mode === "create" && !pass) || pass !== pass2) {
-      notify("Revisá los campos", "error");
-      return;
-    }
-    if (pass && pass.length < 6) {
-      notify("La contraseña debe tener al menos 6 caracteres", "error");
-      return;
-    }
-
-    const u = ensureDeliveryPrefix(rawInput);
-    const duplicado = users.some(x => x.id !== editId && normalizePanelRole(x?.role) === "delivery" && Number(x?.comercioId) === Number(comercioId) && String(x.usuario || "").trim().toLowerCase() === u);
-    if (duplicado) {
-      notify("Ese usuario ya existe", "error");
-      return;
-    }
-
-    setLoading(true);
-    try {
-      const existingUser = editId ? users.find(x => x.id === editId) : null;
-      let creds = {};
-      if (pass) {
-        creds = await createPasswordCredentials(pass);
-      } else if (existingUser) {
-        creds = { passwordHash: existingUser.passwordHash, passwordSalt: existingUser.passwordSalt };
-      }
-
-      const newUser = {
-        id: editId || `delivery_${comercioId}_${Math.random().toString(36).substr(2, 9)}`,
-        role: "delivery",
-        comercioId: Number(comercioId),
-        usuario: u,
-        nombre: nombre.trim() || "Repartidor",
-        activo: true,
-        ...creds
-      };
-
-      let errorPersistencia = null;
-      let persistedUser = newUser;
-      if (typeof upsertPanelUser === "function") {
-        const res = await upsertPanelUser(newUser);
-        errorPersistencia = res.error;
-        if (!res.error && res.data) persistedUser = { ...newUser, ...res.data };
-      }
-
-      if (errorPersistencia) {
-        console.error("Error al guardar repartidor en backend:", errorPersistencia);
-        notify("No se pudo guardar en la nube. Se guardo localmente.", "warning");
-      }
-
-      setUsers(prev => {
-        const filtered = prev.filter(x => x.id !== newUser.id && x.id !== persistedUser.id);
-        return [...filtered, persistedUser];
-      });
-
-      setMode(null); setEditId(null); setUsuario(""); setNombre(""); setPass(""); setPass2("");
-      notify("Usuario de repartidor guardado", "success");
-    } catch (e) {
-      console.error("Error guardando repartidor:", e);
-      notify("Error al procesar la solicitud", "error");
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function eliminar(targetId) {
-    askConfirm({
-      title: "Eliminar repartidor",
-      message: "Seguro que queres eliminar este repartidor?",
-      confirmLabel: "Eliminar repartidor",
-      danger: true,
-      onConfirm: async () => {
-        setLoading(true);
-        try {
-          const { error } = await deletePanelUserById(targetId);
-          if (error) {
-            console.error("Error eliminando repartidor en backend:", error);
-            if (!canUseDb()) {
-              setUsers(prev => prev.filter(x => String(x.id) !== String(targetId)));
-              notify("Repartidor eliminado", "success");
-              return;
-            }
-            notify(error.message || "No se pudo eliminar el repartidor.", "error");
-            return;
-          }
-
-          const usersRes = await fetchPanelUsers();
-          if (!usersRes.error && Array.isArray(usersRes.data)) {
-            setUsers(usersRes.data);
-          } else {
-            setUsers(prev => prev.filter(x => String(x.id) !== String(targetId)));
-          }
-          notify("Repartidor eliminado", "success");
-        } catch (e) {
-          console.error("Error eliminando repartidor:", e);
-          notify("Error al procesar la solicitud", "error");
-        } finally {
-          setLoading(false);
-        }
-      },
-    });
-  }
-
-  return <div style={{ ...S.card, padding: "16px 18px" }}>
-    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-      <div style={{ fontSize: 14, fontWeight: 500 }}>Usuarios repartidores ({deliveryUsers.length})</div>
-      {mode === null && <Btn small primary onClick={() => { setMode("create"); setEditId(null); setUsuario(""); setNombre(""); setPass(""); setPass2(""); }}>+ Agregar</Btn>}
-    </div>
-
-    <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 12 }}>
-      Administrá el personal de delivery. Acceden desde <a href={comercioSlug ? `/${encodeURIComponent(comercioSlug)}/delivery` : "/delivery"} target="_blank" rel="noreferrer" style={{ color: "#17744C", fontWeight: 850 }}>{comercioSlug ? `/${comercioSlug}/delivery` : "/delivery"}</a>.
-    </div>
-
-    {mode === null && (
-      <div style={{ display: "grid", gap: 8 }}>
-        {deliveryUsers.length === 0 && <div style={{ display: "grid", justifyItems: "center", gap: 6, padding: "18px 10px", borderRadius: 10, border: "1px dashed #9BCDBB", background: "#F1FBF6", textAlign: "center" }}><span aria-hidden="true" style={{ width: 34, height: 34, borderRadius: 10, display: "inline-flex", alignItems: "center", justifyContent: "center", background: "#DDF4E8", color: "#17744C" }}>+</span><div style={{ fontSize: 13, fontWeight: 800, color: "#17744C" }}>Todavía no hay repartidores</div><div style={{ fontSize: 12, color: "var(--color-text-secondary)", maxWidth: 320 }}>Creá un acceso para que cada repartidor vea y gestione sus entregas.</div></div>}
-        {deliveryUsers.map(u => (
-          <div key={u.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 10px", background: "var(--color-background-secondary)", borderRadius: 8, flexWrap: "wrap" }}>
-            <Avatar siglas={u.nombre.split(" ").map(n => n[0]).join("").toUpperCase() || "R"} size={28} color="#e0f2f1" textColor="#00796b" />
-            <div style={{ flex: 1 }}>
-              <div style={{ fontSize: 13, fontWeight: 600 }}>{u.nombre}</div>
-              <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>@{displayUsuario(u.usuario)}</div>
-            </div>
-            <div style={{ display: "flex", gap: 4 }}>
-              <Btn small onClick={() => { setMode("edit"); setEditId(u.id); setUsuario(displayUsuario(u.usuario)); setNombre(u.nombre); setPass(""); setPass2(""); }}>Editar</Btn>
-              <Btn small danger ghost onClick={() => eliminar(u.id)}>Eliminar</Btn>
-            </div>
-          </div>
-        ))}
-      </div>
-    )}
-
-    {(mode === "create" || mode === "edit") && (
-      <div style={{ display: "grid", gap: 10, marginTop: 4, padding: 12, background: "var(--color-background-secondary)", borderRadius: 12 }}>
-        <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>{mode === "create" ? "Nuevo repartidor" : "Editar repartidor"}</div>
-        <Field label="Nombre y Apellido"><input value={nombre} onChange={e => setNombre(e.target.value)} placeholder="Ej: Juan Pérez" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
-        <Field label="Usuario" hint="Se agregará d. automáticamente">
-          <div style={{ position: "relative" }}>
-            <span style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", fontSize: 13, color: "var(--color-text-secondary)", fontWeight: 500, pointerEvents: "none" }}>d.</span>
-            <input value={usuario} onChange={e => setUsuario(e.target.value.toLowerCase().replace(/^d\./, ""))} placeholder="juan.delivery" style={{ width: "100%", boxSizing: "border-box", paddingLeft: 28 }} />
-          </div>
-        </Field>
-        <Field label={mode === "edit" ? "Nueva contraseña (opcional)" : "Contraseña"}>
-          <input type="password" value={pass} onChange={e => setPass(e.target.value)} placeholder={mode === "edit" ? "Dejá vacío para no cambiar" : "mínimo 6 caracteres"} style={{ width: "100%", boxSizing: "border-box" }} />
-        </Field>
-        {pass.length > 0 && <Field label="Repetir contraseña"><input type="password" value={pass2} onChange={e => setPass2(e.target.value)} placeholder="repetir" style={{ width: "100%", boxSizing: "border-box" }} /></Field>}
-
-        <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
-          <Btn small onClick={() => { setMode(null); setEditId(null); setUsuario(""); setNombre(""); setPass(""); setPass2(""); }}>Cancelar</Btn>
-          <Btn small primary disabled={loading} onClick={guardar}>{loading ? "Guardando..." : "Guardar repartidor"}</Btn>
-        </div>
-      </div>
-    )}
-  </div>;
-}
-function MozoUserCard({ comercioId, comercioSlug, users, setUsers, notify, askConfirm }) {
-  const mozoUsers = users.filter(u =>
-    normalizePanelRole(u?.role) === "mozo" &&
-    Number(u?.comercioId) === Number(comercioId)
-  );
-  const [mode, setMode] = useState(null);
-  const [editId, setEditId] = useState(null);
-  const [usuario, setUsuario] = useState("");
-  const [nombre, setNombre] = useState("");
-  const [pass, setPass] = useState("");
-  const [pass2, setPass2] = useState("");
-  const [permisos, setPermisos] = useState({ cobrar: true, descuentos: false, cancelar: false });
-  const [loading, setLoading] = useState(false);
-
-  async function guardar() {
-    const inputUser = usuario.trim().toLowerCase();
-    if (!inputUser || !nombre.trim() || (mode === "create" && !pass) || pass !== pass2) {
-      notify("Revisá los campos", "error");
-      return;
-    }
-    if (pass && pass.length < 6) {
-      notify("La contraseña debe tener al menos 6 caracteres", "error");
-      return;
-    }
-
-    const duplicado = users.some(x =>
-      x.id !== editId &&
-      normalizePanelRole(x?.role) === "mozo" &&
-      Number(x?.comercioId) === Number(comercioId) &&
-      String(x.usuario || "").trim().toLowerCase() === inputUser
-    );
-    if (duplicado) {
-      notify("Ese usuario ya existe", "error");
-      return;
-    }
-
-    setLoading(true);
-    try {
-      const existingUser = editId ? users.find(x => x.id === editId) : null;
-      let creds = {};
-      if (pass) {
-        creds = await createPasswordCredentials(pass);
-      } else if (existingUser) {
-        creds = { passwordHash: existingUser.passwordHash, passwordSalt: existingUser.passwordSalt };
-      }
-
-      const newUser = {
-        ...(editId ? { id: editId } : {}),
-        role: "mozo",
-        comercioId: Number(comercioId),
-        usuario: inputUser,
-        nombre: nombre.trim(),
-        activo: true,
-        permisosMesas: permisos,
-        ...creds,
-      };
-
-      const { data: savedUser, error } = await upsertPanelUser(newUser);
-      if (error) {
-        console.error("Error al guardar mozo:", error);
-        notify(error.message || "No se pudo guardar el mozo. No se realizaron cambios.", "error");
-        return;
-      }
-
-      const usersRes = await fetchPanelUsers();
-      if (usersRes.error || !Array.isArray(usersRes.data)) {
-        notify("Se guardo, pero no se pudo verificar el usuario. Reintenta.", "warning");
-      } else {
-        const expectedId = String(savedUser?.id || newUser.id || "").trim();
-        const persisted = usersRes.data.find((x) => {
-          if (normalizePanelRole(x?.role) !== "mozo") return false;
-          if (Number(x?.comercioId) !== Number(comercioId)) return false;
-          if (String(x?.usuario || "").trim().toLowerCase() !== inputUser) return false;
-          if (!expectedId) return true;
-          return String(x?.id || "").trim() === expectedId;
-        });
-        if (!persisted || normalizePanelRole(persisted?.role) !== "mozo") {
-          notify("No se pudo persistir como mozo. Revisa backend/schema.", "error");
-          return;
-        }
-        setUsers(prev => {
-          const filtered = prev.filter(x => x.id !== persisted.id);
-          return [...filtered, persisted];
-        });
-      }
-      setMode(null);
-      setEditId(null);
-      setUsuario("");
-      setNombre("");
-      setPass("");
-      setPass2("");
-      setPermisos({ cobrar: true, descuentos: false, cancelar: false });
-      notify("Mozo guardado", "success");
-    } catch (error) {
-      console.error("Error guardando mozo:", error);
-      notify("Error al procesar la solicitud", "error");
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function cambiarEstado(user) {
-    if (!user || loading) return;
-    setLoading(true);
-    try {
-      const nextUser = { ...user, role: "mozo", comercioId: Number(comercioId), activo: user.activo === false };
-      const { data: savedUser, error } = await upsertPanelUser(nextUser);
-      if (error) {
-        notify(error.message || "No se pudo cambiar el acceso del mozo.", "error");
-        return;
-      }
-      setUsers(prev => prev.map(entry => String(entry.id) === String(user.id) ? { ...entry, ...(savedUser || nextUser), activo: nextUser.activo } : entry));
-      notify(nextUser.activo ? "Acceso del mozo activado." : "Acceso del mozo pausado.", "success");
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function eliminar(targetId) {
-    askConfirm({
-      title: "Eliminar mozo",
-      message: "Seguro que queres eliminar este mozo?",
-      confirmLabel: "Eliminar mozo",
-      danger: true,
-      onConfirm: async () => {
-        setLoading(true);
-        try {
-          const { error } = await deletePanelUserById(targetId);
-          if (error) {
-            console.error("Error eliminando mozo:", error);
-            if (!canUseDb()) {
-              setUsers(prev => prev.filter(x => String(x.id) !== String(targetId)));
-              notify("Mozo eliminado", "success");
-              return;
-            }
-            notify(error.message || "No se pudo eliminar el mozo.", "error");
-            return;
-          }
-          const usersRes = await fetchPanelUsers();
-          if (!usersRes.error && Array.isArray(usersRes.data)) {
-            setUsers(usersRes.data);
-          } else {
-            setUsers(prev => prev.filter(x => String(x.id) !== String(targetId)));
-          }
-          notify("Mozo eliminado", "success");
-        } catch (error) {
-          console.error("Error eliminando mozo:", error);
-          notify("Error al procesar la solicitud", "error");
-        } finally {
-          setLoading(false);
-        }
-      },
-    });
-  }
-
-  return <div style={{ ...S.card, padding: "16px 18px" }}>
-    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-      <div style={{ fontSize: 14, fontWeight: 500 }}>Usuarios mozos ({mozoUsers.length})</div>
-      {mode === null && <Btn small primary onClick={() => { setMode("create"); setEditId(null); setUsuario(""); setNombre(""); setPass(""); setPass2(""); setPermisos({ cobrar: true, descuentos: false, cancelar: false }); }}>+ Agregar</Btn>}
-    </div>
-
-    <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 12 }}>
-      Cada mozo entra con usuario y contraseña desde <a href={comercioSlug ? `/${encodeURIComponent(comercioSlug)}/mozos` : "/mozo"} target="_blank" rel="noreferrer" style={{ color: "#8A5A08", fontWeight: 850 }}>{comercioSlug ? `/${comercioSlug}/mozos` : "/mozo"}</a>. Puede trabajar las mesas del comercio; el sistema bloquea una mesa mientras otro usuario la está usando.
-    </div>
-
-    {mode === null && (
-      <div style={{ display: "grid", gap: 8 }}>
-        {mozoUsers.length === 0 && <div style={{ fontSize: 12, color: "var(--color-text-tertiary)", textAlign: "center", padding: "10px 0" }}>No hay mozos creados.</div>}
-        {mozoUsers.map(u => (
-          <div key={u.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 10px", background: "var(--color-background-secondary)", borderRadius: 8, flexWrap: "wrap" }}>
-            <Avatar siglas={u.nombre.split(" ").map(n => n[0]).join("").toUpperCase() || "M"} size={28} color="#FEF3C7" textColor="#B45309" />
-            <div style={{ flex: 1 }}>
-              <div style={{ fontSize: 13, fontWeight: 600 }}>{u.nombre}</div>
-              <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>@{u.usuario} · {u.activo === false ? "Acceso pausado" : "Activo"}</div>
-            </div>
-            <div style={{ display: "flex", gap: 4 }}>
-              <Btn small onClick={() => cambiarEstado(u)} disabled={loading}>{u.activo === false ? "Activar" : "Pausar"}</Btn>
-              <Btn small onClick={() => { setMode("edit"); setEditId(u.id); setUsuario(u.usuario || ""); setNombre(u.nombre || ""); setPass(""); setPass2(""); setPermisos({ cobrar: u?.permisosMesas?.cobrar !== false, descuentos: u?.permisosMesas?.descuentos === true, cancelar: u?.permisosMesas?.cancelar === true }); }}>Editar</Btn>
-              <Btn small danger ghost onClick={() => eliminar(u.id)}>Eliminar</Btn>
-            </div>
-          </div>
-        ))}
-      </div>
-    )}
-
-    {(mode === "create" || mode === "edit") && (
-      <div style={{ display: "grid", gap: 10, marginTop: 4, padding: 12, background: "var(--color-background-secondary)", borderRadius: 12 }}>
-        <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>{mode === "create" ? "Nuevo mozo" : "Editar mozo"}</div>
-        <Field label="Nombre y Apellido"><input value={nombre} onChange={e => setNombre(e.target.value)} placeholder="Ej: Juan Pérez" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
-        <Field label="Usuario"><input value={usuario} onChange={e => setUsuario(e.target.value.toLowerCase().replace(/\s+/g, ""))} placeholder="juan" style={{ width: "100%", boxSizing: "border-box" }} /></Field>
-        <Field label={mode === "edit" ? "Nueva contraseña (opcional)" : "Contraseña"}>
-          <input type="password" value={pass} onChange={e => setPass(e.target.value)} placeholder={mode === "edit" ? "Dejá vacío para no cambiar" : "mínimo 6 caracteres"} style={{ width: "100%", boxSizing: "border-box" }} />
-        </Field>
-        {pass.length > 0 && <Field label="Repetir contraseña"><input type="password" value={pass2} onChange={e => setPass2(e.target.value)} placeholder="repetir" style={{ width: "100%", boxSizing: "border-box" }} /></Field>}
-
-        <div style={{ display: "grid", gap: 7 }}>
-          <div style={{ fontSize: 12, fontWeight: 750 }}>Permisos en mesas</div>
-          {[
-            ["cobrar", "Cobrar y cerrar cuentas"],
-            ["descuentos", "Aplicar descuentos"],
-            ["cancelar", "Anular mesas"],
-          ].map(([key, label]) => <label key={key} style={{ display: "flex", alignItems: "center", gap: 9, minHeight: 36, fontSize: 12.5, cursor: "pointer" }}>
-            <input type="checkbox" checked={Boolean(permisos[key])} onChange={(event) => setPermisos((prev) => ({ ...prev, [key]: event.target.checked }))} />
-            <span>{label}</span>
-          </label>)}
-        </div>
-
-        <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
-          <Btn small onClick={() => { setMode(null); setEditId(null); setUsuario(""); setNombre(""); setPass(""); setPass2(""); setPermisos({ cobrar: true, descuentos: false, cancelar: false }); }}>Cancelar</Btn>
-          <Btn small primary disabled={loading} onClick={guardar}>{loading ? "Guardando..." : "Guardar mozo"}</Btn>
-        </div>
-      </div>
-    )}
-  </div>;
-}
 function getDeliveryNavigationUrl(address) {
   const destination = String(address || "").trim();
   if (!destination) return "#";
@@ -4555,13 +4167,14 @@ function VistaDelivery({ comercio, pedidos, repartidorNombre, onMarcarEntregado,
     return orden === "nuevo" ? tb - ta : ta - tb;
   });
 
-  return <div style={{ minHeight: "100vh", background: "var(--color-background-secondary)", padding: "16px", maxWidth: 480, margin: "0 auto" }}>
+  return <div className="ps-delivery" style={{ minHeight: "100vh", background: "var(--color-background-secondary)", padding: "16px", maxWidth: 480, margin: "0 auto" }}>
     <div style={{ ...S.card, padding: "12px 16px", marginBottom: 16, display: "flex", alignItems: "center", gap: 10 }}>
       <Avatar siglas={comercio?.siglas || "?"} color={comercio?.color || "#e67e22"} textColor={comercio?.textColor || "#fff"} size={32} />
       <div style={{ flex: 1 }}>
         <div style={{ fontSize: 14, fontWeight: 600 }}>{comercio?.nombre || "Comercio"}</div>
         <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>{repartidorNombre ? `Vista repartidor • ${repartidorNombre}` : "Vista repartidor"}</div>
       </div>
+      <GuidedHelp topic="reparto" compact />
       {pedidos.length > 1 && <button
         onClick={() => setOrden(o => o === "nuevo" ? "viejo" : "nuevo")}
         style={{ fontSize: 12, fontWeight: 600, background: "var(--color-background-tertiary)", border: "1px solid var(--color-border-secondary)", borderRadius: 8, padding: "5px 10px", cursor: "pointer", color: "var(--color-text-secondary)", fontFamily: "inherit", whiteSpace: "nowrap" }}
@@ -4682,7 +4295,7 @@ function LoginScreen({ onLogin, users, comercios = [], comercio = null }) {
   const deliveryAccessUrl = comercioSlug ? `/${encodeURIComponent(comercioSlug)}/delivery` : "/delivery";
   const mozoAccessUrl = comercioSlug ? `/${encodeURIComponent(comercioSlug)}/mozos` : "/mozo";
   const [accessRole, setAccessRole] = useState("comercio");
-  const [accessComercio, setAccessComercio] = useState("");
+
   const [u, setU] = useState(""); const [p, setP] = useState(""); const [err, setErr] = useState(""); const [show, setShow] = useState(false); const [loading, setLoading] = useState(false);
   const [unverifiedEmail, setUnverifiedEmail] = useState("");
   const [resendingVerification, setResendingVerification] = useState(false);
@@ -4698,13 +4311,7 @@ function LoginScreen({ onLogin, users, comercios = [], comercio = null }) {
   async function go() {
     if (loading) return;
     const rawInputUser = u.trim().toLowerCase();
-    const inputUser = selectedRole === "delivery"
-      ? `d.${rawInputUser.replace(/^d\./, "")}`
-      : rawInputUser;
-    if (requiresComercio && !normalizeComercioAccessInput(accessComercio)) {
-      setErr("Ingresá el nombre que aparece en el enlace de tu comercio.");
-      return;
-    }
+    const inputUser = rawInputUser;
     if (!rawInputUser && !p) {
       setErr("Completá tu usuario y contraseña.");
       return;
@@ -4717,15 +4324,13 @@ function LoginScreen({ onLogin, users, comercios = [], comercio = null }) {
       setErr("Ingresá tu contraseña.");
       return;
     }
-    const requestedComercioSlug = comercioSlug || (requiresComercio ? normalizeComercioAccessInput(accessComercio) : "");
+    const requestedComercioSlug = comercioSlug;
     setLoading(true);
     setUnverifiedEmail("");
     try {
       const requestedRole = selectedRole === "comercio" && !comercioSlug ? undefined : selectedRole;
       const loginRequest = { usuario: inputUser, password: p, comercioSlug: requestedComercioSlug || undefined, role: requestedRole };
-      const { data, error } = selectedRole === "mozo"
-        ? await authenticateMozoUser(loginRequest)
-        : await authenticatePanelUser(loginRequest);
+      const { data, error } = await authenticatePanelUser(loginRequest);
       if (data?.role === selectedRole || (selectedRole === "comercio" && data?.role === "superadmin" && !comercioSlug)) {
         setErr("");
         onLogin(toSessionUser(data, p));
@@ -4745,15 +4350,7 @@ function LoginScreen({ onLogin, users, comercios = [], comercio = null }) {
         setErr(error?.message || "Usuario o contraseña incorrectos.");
         return;
       }
-      const requestedComercioId = requiresComercio
-        ? Number(comercios.find((entry) => createSafeComercioSlug(entry?.slug || entry?.nombre) === requestedComercioSlug)?.id || 0)
-        : Number(comercio?.id || 0);
-      const user = selectedRole === "comercio"
-        ? adminUsers.find(x => x.usuario === inputUser && x.activo !== false)
-        : users.find(x => normalizePanelRole(x?.role) === selectedRole
-          && x.usuario === inputUser
-          && Number(x.comercioId) === requestedComercioId
-          && x.activo !== false);
+      const user = adminUsers.find(x => x.usuario === inputUser && x.activo !== false);
       if (!user) {
         setErr("Usuario o contraseña incorrectos.");
         return;
@@ -4774,19 +4371,14 @@ function LoginScreen({ onLogin, users, comercios = [], comercio = null }) {
     title="Bienvenido"
     commerceName={comercio?.nombre}
     subtitle={comercio?.nombre ? "Ingresá con tus datos para continuar." : <>Elegí tu función e ingresá como <strong>{selectedRoleLabel}</strong>.</>}
-    footer={<div className="merchant-auth-footer-copy merchant-auth-footer-links"><a href="/recuperar-cuenta">¿Olvidaste tu contraseña?</a><span>¿No tenés cuenta? <a href="/crear-comercio">Creá tu comercio</a></span></div>}
+    footer={requiresComercio ? <small>Si perdiste tu PIN, pedile al comercio que lo renueve.</small> : <div className="merchant-auth-footer-copy merchant-auth-footer-links"><a href="/recuperar-cuenta">¿Olvidaste tu contraseña?</a><span>¿No tenés cuenta? <a href="/crear-comercio">Creá tu comercio</a></span></div>}
   >
     {!comercioSlug && <div className="merchant-login-role-selector" role="group" aria-label="Tipo de acceso">
       <button type="button" className={selectedRole === "comercio" ? "is-active" : ""} aria-pressed={selectedRole === "comercio"} onClick={() => selectRole("comercio")}><AuthRoleIcon name="store" /> Comercio</button>
       <button type="button" className={selectedRole === "mozo" ? "is-active" : ""} aria-pressed={selectedRole === "mozo"} onClick={() => selectRole("mozo")}><AuthRoleIcon name="waiter" /> Mozo</button>
       <button type="button" className={selectedRole === "delivery" ? "is-active" : ""} aria-pressed={selectedRole === "delivery"} onClick={() => selectRole("delivery")}><AuthRoleIcon name="delivery" /> Delivery</button>
     </div>}
-    {requiresComercio && <div className="merchant-login-commerce-field">
-      <AuthField themeName="admin" label="Comercio" icon={<ColorfulIcon name="store" size={20} />}>
-        <input value={accessComercio} onChange={e => { setAccessComercio(e.target.value); setErr(""); }} onKeyDown={e => e.key === "Enter" && go()} placeholder="Ej: roma-empanadas" style={authInputStyle("admin")} autoComplete="organization" autoFocus />
-      </AuthField>
-      <small className="merchant-login-commerce-help">Es el nombre que aparece en tu enlace: pedidosimple.online/<strong>roma-empanadas</strong></small>
-    </div>}
+    {requiresComercio ? <PinForm key={selectedRole} role={selectedRole} onLogin={onLogin} /> : <>
     <AuthField themeName="admin" label="Usuario" icon={<ColorfulIcon name="user" size={20} />}>
       <input value={u} onChange={e => { setU(e.target.value); setErr(""); }} onKeyDown={e => e.key === "Enter" && go()} placeholder={selectedRole === "delivery" ? "Ej: repartidor" : selectedRole === "mozo" ? "Ej: juan" : "Ej: parrilla"} style={authInputStyle("admin")} autoComplete="username" autoFocus={!requiresComercio} />
     </AuthField>
@@ -4799,6 +4391,7 @@ function LoginScreen({ onLogin, users, comercios = [], comercio = null }) {
       setErr(error?.message || "Si la cuenta necesita verificación, enviamos un enlace nuevo. Revisá tu correo.");
     }}>{resendingVerification ? "Enviando..." : "Reenviar correo de verificación"}</button>}
     <AuthButton themeName="admin" onClick={go} loading={loading}>{loading ? "Ingresando..." : selectedRole === "comercio" ? "Ingresar al panel" : `Ingresar como ${selectedRoleLabel}`}</AuthButton>
+    </>}
     {comercioSlug && <nav className="merchant-login-other-access" aria-label="Otros accesos">
       <span>Otros accesos</span>
       <div>
@@ -5065,186 +4658,45 @@ function SubscriptionPaymentSuccessScreen() {
 }
 
 //  DELIVERY LOGIN
-function DeliveryLoginScreen({ onLogin, users, comercio }) {
-  const comercioId = Number(comercio?.id || 0);
-  const deliveryUsers = users.filter(x => x.role === "delivery" && (!comercioId || Number(x.comercioId) === comercioId));
-  const comercioAccessUrl = comercio?.slug ? `/${encodeURIComponent(comercio.slug)}` : "/login";
-  const [u, setU] = useState(""); const [p, setP] = useState(""); const [err, setErr] = useState(""); const [show, setShow] = useState(false); const [loading, setLoading] = useState(false);
-  async function go() {
-    if (loading) return;
-    const inputUser = `d.${u.trim().toLowerCase().replace(/^d\./, "")}`;
-    if (!u.trim() || !p) {
-      setErr("Usuario o contrasena incorrectos.");
-      return;
-    }
-    setLoading(true);
-    try {
-      const { data, error } = await authenticatePanelUser({ usuario: inputUser, password: p, comercioSlug: comercio?.slug || undefined, role: "delivery" });
-      if (data?.role === "delivery") {
-        setErr("");
-        onLogin(toSessionUser(data, p));
-        return;
-      }
-      if (error) {
-        console.error("Error iniciando sesion delivery:", error.message || error);
-        if (error.status === 402) {
-          setErr(error.message || "El plan de este comercio está vencido.");
-          return;
-        }
-      }
-      if (canUseDb()) {
-        setErr(error?.message || "Usuario o contrasena incorrectos.");
-        return;
-      }
-      const user = deliveryUsers.find(x => x.usuario === inputUser && x.activo !== false);
-      if (!user) {
-        setErr("Usuario o contrasena incorrectos.");
-        return;
-      }
-      const ok = await verifyUserPassword(user, p);
-      if (ok) {
-        setErr("");
-        onLogin(toSessionUser(user, p));
-      } else {
-        setErr("Usuario o contrasena incorrectos.");
-      }
-    } finally {
-      setLoading(false);
-    }
-  }
-  return <UnifiedAuthShell
-    kind="delivery"
-    compact
-    title="Panel Repartidor"
-    commerceName={comercio?.nombre}
-    subtitle="Ingresá con tu usuario de delivery para ver tus entregas."
-    footer={<a className="merchant-auth-inline-link" href={comercioAccessUrl}>Entrar como comerciante</a>}
-  >
-    <AuthField themeName="admin" label="Usuario" icon={<PersonRoundedIcon sx={{ fontSize: 20 }} />} prefix="d.">
-      <input value={u} onChange={e => setU(e.target.value.toLowerCase().replace(/^d\./, ""))} onKeyDown={e => e.key === "Enter" && go()} placeholder="tu usuario" style={authInputStyle("admin", { prefix: true })} autoFocus />
-    </AuthField>
-    <AuthPasswordField themeName="admin" value={p} onChange={e => setP(e.target.value)} onKeyDown={e => e.key === "Enter" && go()} show={show} onToggle={() => setShow(s => !s)} />
-    {err && <AuthError themeName="admin">{err}</AuthError>}
-    <AuthButton themeName="admin" onClick={go} loading={loading}>{loading ? "Ingresando..." : "Ingresar como delivery"}</AuthButton>
+function StaffLogin({ role, comercio, onLogin }) {
+  return <UnifiedAuthShell kind={role} compact title={role === 'mozo' ? 'Panel Mozo' : 'Panel Repartidor'}
+    commerceName={comercio?.nombre} subtitle="Ingresá con tu PIN personal."
+    footer={<a className="merchant-auth-inline-link" href={comercio?.slug ? '/' + comercio.slug : '/login'}>Entrar como comerciante</a>}>
+    <PinForm role={role} slug={comercio?.slug} onLogin={onLogin} />
   </UnifiedAuthShell>;
-  return <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "32px 16px", background: "linear-gradient(145deg, #0f172a 0%, #1e293b 100%)" }}>
-    <div style={{ width: "100%", maxWidth: 380 }}>
-      <div style={{ textAlign: "center", marginBottom: 28 }}>
-        <div style={{ width: 56, height: 56, borderRadius: 16, background: "linear-gradient(135deg, #0ea5e9, #06b6d4)", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 16px", fontSize: 28, boxShadow: "0 4px 20px rgba(14,165,233,0.35)" }}>🛵</div>
-        <div style={{ fontSize: 22, fontWeight: 600, marginBottom: 4, color: "#f1f5f9" }}>Panel Repartidor</div>
-        {comercio && <div style={{ fontSize: 14, color: "#e2e8f0", marginBottom: 4 }}>{comercio.nombre}</div>}
-        <div style={{ fontSize: 13, color: "#a8b5c6" }}>Ingresá con tu usuario de delivery</div>
-      </div>
-      <div style={{ background: "rgba(30,41,59,0.8)", backdropFilter: "blur(16px)", borderRadius: R.xl, padding: "28px 24px", border: "1px solid rgba(148,163,184,0.15)", boxShadow: "0 8px 32px rgba(0,0,0,0.3), 0 2px 8px rgba(0,0,0,0.2)", display: "grid", gap: 14 }}>
-        <Field label="Usuario"><div style={{ position: "relative" }}><span style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", fontSize: 13, color: "#94a3b8", fontWeight: 600, pointerEvents: "none" }}>d.</span><input value={u} onChange={e => setU(e.target.value.toLowerCase().replace(/^d\./, ""))} onKeyDown={e => e.key === "Enter" && go()} placeholder="tu usuario" style={{ width: "100%", boxSizing: "border-box", paddingLeft: 28, background: "rgba(15,23,42,0.6)", border: "1px solid rgba(148,163,184,0.34)", color: "#f1f5f9", borderRadius: R.md }} autoFocus /></div></Field>
-        <Field label="Contrasena"><div style={{ position: "relative" }}><input type={show ? "text" : "password"} value={p} onChange={e => setP(e.target.value)} onKeyDown={e => e.key === "Enter" && go()} placeholder="" style={{ width: "100%", boxSizing: "border-box", paddingRight: 50, background: "rgba(15,23,42,0.6)", border: "1px solid rgba(148,163,184,0.34)", color: "#f1f5f9", borderRadius: R.md }} /><button onClick={() => setShow(s => !s)} style={{ position: "absolute", right: 10, top: "50%", transform: "translateY(-50%)", background: "none", border: "none", cursor: "pointer", color: "#94a3b8", fontSize: 12, fontWeight: 700 }}>{show ? "Ocultar" : "Ver"}</button></div></Field>
-        {err && <div style={{ fontSize: 13, color: "#fca5a5", background: "rgba(239,68,68,0.15)", borderRadius: R.md, padding: "9px 12px", border: "1px solid rgba(239,68,68,0.25)" }}>{err}</div>}
-        <button onClick={go} disabled={loading} style={{ width: "100%", padding: "12px 0", borderRadius: R.md, border: "none", cursor: loading ? "not-allowed" : "pointer", fontSize: 15, fontWeight: 600, background: "linear-gradient(135deg,#0ea5e9,#06b6d4)", color: "#fff", boxShadow: "0 4px 14px rgba(14,165,233,0.3)", opacity: loading ? 0.6 : 1, transition: "opacity .15s" }}>{loading ? "Ingresando..." : "Ingresar"}</button>
-      </div>
-      <div style={{ textAlign: "center", marginTop: 16 }}>
-        <button onClick={() => { if (typeof window !== "undefined") window.location.href = "/login"; }} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 12, color: "#94a3b8", fontWeight: 650, textDecoration: "underline" }}>¿Sos comerciante? Ingresá desde acá</button>
-      </div>
-    </div>
-  </div>;
 }
 
-function MozoLoginScreen({ onLogin, users, comercio }) {
-  const comercioId = Number(comercio?.id || 0);
-  const mozoUsers = users.filter(x => normalizePanelRole(x?.role) === "mozo" && (!comercioId || Number(x.comercioId) === comercioId));
-  const comercioAccessUrl = comercio?.slug ? `/${encodeURIComponent(comercio.slug)}` : "/login";
-  const [u, setU] = useState("");
-  const [p, setP] = useState("");
-  const [err, setErr] = useState("");
-  const [show, setShow] = useState(false);
+function PinForm({ role, slug, onLogin }) {
+  const [pin, setPin] = useState("");
+  const [store, setStore] = useState("");
+  const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-
-  async function go() {
+  async function enter() {
+    const target = slug || normalizeComercioAccessInput(store);
+    if (!target) return setError("Ingresá el nombre que aparece en el enlace de tu comercio.");
+    if (pin.length !== 8) return setError("Ingresá los 8 dígitos de tu PIN.");
     if (loading) return;
-    const inputUser = u.trim().toLowerCase();
-    if (!inputUser || !p) {
-      setErr("Usuario o contrasena incorrectos.");
-      return;
-    }
     setLoading(true);
     try {
-      const { data, error } = await authenticateMozoUser({ usuario: inputUser, password: p, comercioSlug: comercio?.slug || undefined, role: "mozo" });
-      if (data?.role === "mozo") {
-        setErr("");
-        onLogin(toSessionUser(data, p));
-        return;
-      }
-      if (error) {
-        console.error("Error iniciando sesion de mozo:", error.message || error);
-        if (error.status === 402) {
-          setErr(error.message || "El plan de este comercio está vencido.");
-          return;
-        }
-      }
-      if (canUseDb()) {
-        setErr(error?.message || "Usuario o contrasena incorrectos.");
-        return;
-      }
-      const user = mozoUsers.find(x => String(x?.usuario || "").trim().toLowerCase() === inputUser && x.activo !== false);
-      if (!user) {
-        setErr("Usuario o contrasena incorrectos.");
-        return;
-      }
-      const ok = await verifyUserPassword(user, p);
-      if (!ok) {
-        setErr("Usuario o contrasena incorrectos.");
-        return;
-      }
-      setErr("");
-      onLogin(toSessionUser(user, p));
-    } finally {
-      setLoading(false);
-    }
+      const result = await signInStaff(target, role, pin);
+      const user = result.data;
+      if (!user?.token || user.role !== role) return setError(result.error?.message || "No se pudo validar el PIN.");
+      onLogin(toSessionUser(user, user.token));
+    } finally { setLoading(false); setPin(""); }
   }
-
-  return <UnifiedAuthShell
-    kind="mozo"
-    compact
-    title="Panel Mozo"
-    commerceName={comercio?.nombre}
-    subtitle="Ingresá con tu usuario de salón para tomar mesas."
-    footer={<a className="merchant-auth-inline-link" href={comercioAccessUrl}>Entrar como comerciante</a>}
-  >
-    <AuthField themeName="admin" label="Usuario" icon={<PersonRoundedIcon sx={{ fontSize: 20 }} />}>
-      <input value={u} onChange={e => setU(e.target.value.toLowerCase().replace(/\s+/g, ""))} onKeyDown={e => e.key === "Enter" && go()} placeholder="juan" style={authInputStyle("admin")} autoFocus />
+  return <>
+    {!slug && <AuthField themeName="admin" label="Comercio" icon={<ColorfulIcon name="store" size={20} />}>
+      <input value={store} onChange={e => setStore(e.target.value)} placeholder="Ej: roma-empanadas" style={authInputStyle("admin")} />
+    </AuthField>}
+    <AuthField themeName="admin" label="PIN personal" icon={<PersonRoundedIcon />}>
+      <input aria-label="PIN personal" type="password" inputMode="numeric" autoComplete="off" maxLength={8} placeholder="8 dígitos"
+        style={authInputStyle("admin")} value={pin} onChange={e => { setError(""); setPin(e.target.value.replace(/\D/g, "")); }}
+        onKeyDown={e => e.key === "Enter" && enter()} />
     </AuthField>
-    <AuthPasswordField themeName="admin" value={p} onChange={e => setP(e.target.value)} onKeyDown={e => e.key === "Enter" && go()} show={show} onToggle={() => setShow(s => !s)} />
-    {err && <AuthError themeName="admin">{err}</AuthError>}
-    <AuthButton themeName="admin" onClick={go} loading={loading}>{loading ? "Ingresando..." : "Ingresar como mozo"}</AuthButton>
-  </UnifiedAuthShell>;
-
-  return <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "32px 16px", background: "linear-gradient(145deg, #1b1305 0%, #35260d 100%)" }}>
-    <div style={{ width: "100%", maxWidth: 380 }}>
-      <div style={{ textAlign: "center", marginBottom: 28 }}>
-        <div style={{ width: 56, height: 56, borderRadius: 16, background: "linear-gradient(135deg, #f59e0b, #d97706)", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 16px", fontSize: 28, boxShadow: "0 4px 20px rgba(245,158,11,0.35)" }}>🍽️</div>
-        <div style={{ fontSize: 22, fontWeight: 600, marginBottom: 4, color: "#fef3c7" }}>Panel Mozo</div>
-        {comercio && <div style={{ fontSize: 14, color: "#fef3c7", marginBottom: 4 }}>{comercio.nombre}</div>}
-        <div style={{ fontSize: 13, color: "#fcd34d" }}>Ingresá con tu usuario de salón</div>
-      </div>
-      <div style={{ background: "rgba(68,47,12,0.82)", backdropFilter: "blur(12px)", borderRadius: R.xl, padding: "28px 24px", border: "1px solid rgba(252,211,77,0.22)", boxShadow: "0 8px 32px rgba(0,0,0,0.32)", display: "grid", gap: 14 }}>
-        <Field label="Usuario">
-          <input value={u} onChange={e => setU(e.target.value.toLowerCase().replace(/\s+/g, ""))} onKeyDown={e => e.key === "Enter" && go()} placeholder="juan" style={{ width: "100%", boxSizing: "border-box", background: "rgba(17,24,39,0.45)", border: "1px solid rgba(252,211,77,0.2)", color: "#fffbeb", borderRadius: R.md }} autoFocus />
-        </Field>
-        <Field label="Contrasena">
-          <div style={{ position: "relative" }}>
-            <input type={show ? "text" : "password"} value={p} onChange={e => setP(e.target.value)} onKeyDown={e => e.key === "Enter" && go()} placeholder="" style={{ width: "100%", boxSizing: "border-box", paddingRight: 50, background: "rgba(17,24,39,0.45)", border: "1px solid rgba(252,211,77,0.2)", color: "#fffbeb", borderRadius: R.md }} />
-            <button onClick={() => setShow(s => !s)} style={{ position: "absolute", right: 10, top: "50%", transform: "translateY(-50%)", background: "none", border: "none", cursor: "pointer", color: "#fcd34d", fontSize: 12 }}>{show ? "Ocultar" : "Ver"}</button>
-          </div>
-        </Field>
-        {err && <div style={{ fontSize: 13, color: "#fecaca", background: "rgba(220,38,38,0.2)", borderRadius: R.md, padding: "9px 12px", border: "1px solid rgba(248,113,113,0.35)" }}>{err}</div>}
-        <button onClick={go} disabled={loading} style={{ width: "100%", padding: "12px 0", borderRadius: R.md, border: "none", cursor: loading ? "not-allowed" : "pointer", fontSize: 15, fontWeight: 600, background: "linear-gradient(135deg,#f59e0b,#d97706)", color: "#111827", boxShadow: "0 4px 14px rgba(245,158,11,0.35)", opacity: loading ? 0.6 : 1, transition: "opacity .15s" }}>{loading ? "Ingresando..." : "Ingresar"}</button>
-      </div>
-      <div style={{ textAlign: "center", marginTop: 16 }}>
-        <button onClick={() => { if (typeof window !== "undefined") window.location.href = "/login"; }} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 12, color: "#fcd34d", textDecoration: "underline" }}>¿Sos comerciante? Ingresá desde acá</button>
-      </div>
-    </div>
-  </div>;
+    {error && <AuthError themeName="admin">{error}</AuthError>}
+    <AuthButton themeName="admin" loading={loading} onClick={enter}>Ingresar como {role}</AuthButton>
+  </>;
 }
-
 
 //  VISTA CLIENTE 
 function VistaCliente({ comercio, onBack, onNuevoPedido, hideBack = false, backLabel = "Volver", orderBackendReady = true }) {
@@ -5725,7 +5177,7 @@ function buildMerchantCommerceStats(comercio, pedidos, users, cid) {
     enviosActivos: (comercio.envios || []).filter(i => i.on).length,
     pagosActivos: (comercio.pagos || []).filter(i => i.on).length,
     cupones: normalizeCupones(comercio?.contacto?.cupones || []).length,
-    usuariosEquipo: users.filter(u => Number(u.comercioId) === Number(cid) && ["delivery", "mozo"].includes(normalizePanelRole(u?.role))).length,
+    usuariosEquipo: users.filter(u => Number(u.comercioId) === Number(cid) && String(u.id).startsWith("pin:")).length,
   } : {
     pedidosActivos: 0,
     productos: 0,
@@ -5899,6 +5351,13 @@ export default function App() {
   const [newIngr, setNewIngr] = useState({});
   const [newCatName, setNewCatName] = useState("");
   const [editingCategory, setEditingCategory] = useState(null);
+  useEffect(() => {
+    if (!["mozo","delivery"].includes(session?.role)) return;
+    const expired = () => { clearPersistedSession(); window.location.replace("/login"); };
+    window.addEventListener("staff-session-ended", expired);
+    return () => window.removeEventListener("staff-session-ended", expired);
+  }, [session?.role]);
+  const [settingsQuery, setSettingsQuery] = useState("");
   const [menuSearch, setMenuSearch] = useState("");
   const [bulkPriceForm, setBulkPriceForm] = useState({ percent: "10", scope: "all", round: "100" });
 
@@ -5911,7 +5370,6 @@ export default function App() {
   const [menuItemFilter, setMenuItemFilter] = useState("all");
   const [menuCompactMode, setMenuCompactMode] = useState(false);
   const [reportFilters, setReportFilters] = useState({ period: "30", from: "", to: "", status: "valid", shipping: "all", payment: "all" });
-  const [mobileSettingsNavOpen, setMobileSettingsNavOpen] = useState(false);
   const [panelMoreOpen, setPanelMoreOpen] = useState(false);
   const [selectedMenuItems, setSelectedMenuItems] = useState(() => new Set());
   const [bulkMenuAction, setBulkMenuAction] = useState({ cat: "", sector: "cocina" });
@@ -6009,7 +5467,6 @@ export default function App() {
   const panelMoreRef = useRef(null);
   const mobileMoreRef = useRef(null);
   const mobileMoreTriggerRef = useRef(null);
-  const mobileSettingsNavTriggerRef = useRef(null);
   const isHttpBackendConfigured = Boolean(String(import.meta.env.VITE_API_BASE_URL || "").trim());
   function notify(message, tone = "info") {
     const text = String(message || "").trim();
@@ -6175,16 +5632,6 @@ export default function App() {
     };
   }, [panelMoreOpen]);
 
-  useEffect(() => {
-    if (!mobileSettingsNavOpen) return undefined;
-    const closeOnEscape = (event) => {
-      if (event.key !== "Escape") return;
-      setMobileSettingsNavOpen(false);
-      mobileSettingsNavTriggerRef.current?.focus();
-    };
-    document.addEventListener("keydown", closeOnEscape);
-    return () => document.removeEventListener("keydown", closeOnEscape);
-  }, [mobileSettingsNavOpen]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setGlobalAnnouncementClock(Date.now()), 30 * 1000);
@@ -6497,7 +5944,6 @@ export default function App() {
   useEffect(() => {
     if (!isMobile) {
       setPanelMoreOpen(false);
-      setMobileSettingsNavOpen(false);
     }
   }, [isMobile]);
 
@@ -7182,26 +6628,6 @@ export default function App() {
     return merchantSaveFeedback({ state: commerceSaveStates[cid], dirty: configurationDirty, remoteAvailable: dbEnabled && dbReady });
   }
 
-  async function persistPedido(pedido, { queueOffline = true } = {}) {
-    if (!dbEnabled || !dbReady) {
-      return { ok: queueOffline, localOnly: true, data: null, ...(queueOffline ? {} : { error: new Error("No hay conexión con el servidor para registrar el pedido.") }) };
-    }
-    const { error, data: insertedData } = await createPedido(pedido);
-    if (error) {
-      console.error("Error guardando pedido:", error.message);
-      if (isOfflineConnectionError(error)) {
-        if (queueOffline) {
-          if (!queueOfflineMutation({ type: "pedido:create", comercioId: pedido?.comercioId, entityId: pedido?.id, payload: pedido, lastError: error.message })) return { ok: false, error };
-          return { ok: true, localOnly: true, syncError: error, data: null };
-        }
-        return { ok: false, localOnly: true, syncError: error, error, data: null };
-      }
-      return { ok: false, error, data: null };
-    }
-    syncPedidosNowRef.current?.();
-    return { ok: true, data: insertedData || null };
-  }
-
   async function persistPedidoChanges(id, changes) {
     if (!dbEnabled || !dbReady) return { ok: true, localOnly: true };
     const { error, data } = await updatePedido(id, changes);
@@ -7314,6 +6740,7 @@ export default function App() {
     }
     offlineQueueRef.current = normalizedRemaining;
     setOfflineQueue(normalizedRemaining);
+    if (!normalizedRemaining.length) setIsOnline(navigator.onLine);
     offlineSyncRunningRef.current = false;
     setOfflineSyncState(normalizedRemaining.length > 0 ? "pending" : "idle");
     if (completed > 0) syncPedidosNowRef.current?.({ force: true, delayMs: 80 });
@@ -8224,7 +7651,7 @@ export default function App() {
         return { ok: false, error: new Error(reason) };
       }
     }
-    if (options?.requireRemotePersist === true && !(dbEnabled && dbReady)) {
+    if (!(dbEnabled && dbReady)) {
       return { ok: false, error: new Error("No hay conexión con el servidor para registrar el pedido. Revisá tu conexión e intentá de nuevo.") };
     }
     if (!skipTransferenciaValidation && isTransferenciaMetodo(pedido?.pago?.metodo)) {
@@ -8248,27 +7675,20 @@ export default function App() {
         hora = nowIso;
       }
       const fechaDia = String(pedido?.fechaDia || "").trim() || toLocalDateKey(createdAt);
-      const nuevoPedido = normalizePedidoModel({
-        ...pedido,
-        id: generatePedidoId(),
-        trackingToken: String(pedido?.trackingToken || "").trim() || generateTrackingToken(),
-        hora,
-        createdAt,
-        fechaDia,
-        estado: normalizePedidoEstado(pedido?.estado),
-        pago: normalizePagoModel(pedido?.pago),
+      const persisted = await submitOrder(pedido, {
+        digest: sha256Hex, generateId: generatePedidoId, generateToken: generateTrackingToken,
+        send: payload => createPedido(normalizePedidoModel({
+          ...payload, hora, createdAt, fechaDia,
+          estado: normalizePedidoEstado(pedido?.estado),
+          pago: normalizePagoModel(pedido?.pago),
+        })),
       });
-      const persisted = await persistPedido(nuevoPedido, { queueOffline: !isMercadoPago && options?.requireRemotePersist !== true });
-      if (persisted.localOnly === true && options?.requireRemotePersist === true) {
-        return {
-          ok: false,
-          error: persisted.syncError || persisted.error || new Error("No se pudo guardar el pedido en la base de datos."),
-        };
-      }
       if (persisted.ok) {
         const normalizedPedido = normalizePedidoModel({
-          ...nuevoPedido,
-          pendingSync: persisted.localOnly === true,
+          ...persisted.payload, hora, createdAt, fechaDia,
+          estado: normalizePedidoEstado(pedido?.estado),
+          pago: normalizePagoModel(pedido?.pago),
+          pendingSync: false,
           ...(persisted?.data?.hora ? { hora: persisted.data.hora } : {}),
           ...(persisted?.data?.created_at ? { createdAt: persisted.data.created_at } : {}),
           ...(persisted?.data?.updated_at ? { updatedAt: persisted.data.updated_at } : {}),
@@ -8276,7 +7696,7 @@ export default function App() {
         });
         const registerCreatedPedido = (pedidoGuardado) => {
           setPedidos(prev => {
-            const next = [pedidoGuardado, ...prev];
+            const next = [pedidoGuardado, ...prev.filter(p => String(p.id) !== String(pedidoGuardado.id))];
             savePersistedPedidos(next);
             return next;
           });
@@ -8318,13 +7738,10 @@ export default function App() {
         }
 
         registerCreatedPedido(normalizedPedido);
-        if (persisted.localOnly && persisted.syncError) {
-          console.warn("Pedido guardado solo en local:", persisted.syncError.message || persisted.syncError);
-        }
         return { ok: true, pedido: normalizedPedido };
       }
       const message = String(persisted.error?.message || "");
-      const isDuplicate = persisted.error?.status === 409 || message.includes("duplicate key") || message.includes("23505");
+      const isDuplicate = persisted.error?.status === 409 && message.includes("identificador de pedido");
       if (!(dbEnabled && dbReady && isDuplicate && attempt < maxAttempts)) {
         return { ok: false, error: persisted.error || new Error("No se pudo guardar el pedido") };
       }
@@ -8957,7 +8374,6 @@ export default function App() {
       return;
     }
     setPanelMoreOpen(false);
-    setMobileSettingsNavOpen(false);
     if (typeof window !== "undefined") {
       // El navegador copia sessionStorage al crear la pestaña. Luego cortamos
       // la referencia con el panel para que ambas ventanas queden aisladas.
@@ -9379,11 +8795,11 @@ export default function App() {
   if (!session || (isDeliveryRoute && session.role !== "delivery") || (isMozoRoute && session.role !== "mozo")) {
     if (isDeliveryRoute) {
       const staffComercio = staffSlug ? scopedAccessComercio : null;
-      return withToasts(<DeliveryLoginScreen users={users} comercio={staffComercio} onLogin={user => { setPanelHydrating(true); setSession(user); setCid(Number(user.comercioId ?? user.id)); setAppView("delivery"); }} />);
+      return withToasts(<StaffLogin role="delivery" comercio={staffComercio} onLogin={user => { setPanelHydrating(true); setSession(user); setCid(Number(user.comercioId ?? user.id)); setAppView("delivery"); }} />);
     }
     if (isMozoRoute) {
       const staffComercio = staffSlug ? scopedAccessComercio : null;
-      return withToasts(<MozoLoginScreen users={users} comercio={staffComercio} onLogin={user => {
+      return withToasts(<StaffLogin role="mozo" comercio={staffComercio} onLogin={user => {
         setPanelHydrating(true);
         setSession(user);
         setCid(Number(user.comercioId ?? getUserComercioId(user)));
@@ -9492,6 +8908,7 @@ export default function App() {
   }
 
   function logout() {
+    if (["delivery", "mozo"].includes(session?.role)) signOutStaff().catch(() => {});
     clearPersistedSession();
     savePersistedSelectedComercioId(null);
     if (pushEndpoint) {
@@ -10026,7 +9443,7 @@ export default function App() {
                 <div style={{ minWidth: 0 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
                     <span style={{ color: "var(--color-text-tertiary)", fontSize: 12, lineHeight: 1, fontWeight: 800 }}>::</span>
-                    <span style={{ fontSize: 14, fontWeight: 800, color: "var(--color-text-primary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{cat}</span>
+                    <span style={{ fontSize: 14, fontWeight: 800, color: "var(--color-text-primary)", overflowWrap: "anywhere", whiteSpace: "normal" }}>{cat}</span>
                   </div>
                   <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 2 }}>{count} producto{count === 1 ? "" : "s"}</div>
                 </div>
@@ -10136,7 +9553,7 @@ export default function App() {
     }
 
     if (modal === "addItem" || modal === "editItem") {
-      return <Suspense fallback={<div role="status">Cargando editor de producto...</div>}><ProductEditor helpers={{ Btn, Field, HORARIO_DIA_OPTIONS, IconBtn, MENU_SECTORES, Modal, R, buildUnidadesFromForm, completarGrupoCantidadVariantes, getMenuCategorias, inferEsMitadDesdeNombre, inferGrupoCantidadDesdeNombre, normalizeCategoriaNombre, normalizeEscalaVolumenList, normalizeIngredientLimits, normalizeMenuSector, normalizeMoney, normalizeText, optimizeMenuItemImage, validateHorarioRows, withMenuCategoria }} key={`${modal}-${editId || "new"}`} initialForm={form} isEdit={modal === "editItem"} comercio={comercio} cid={cid} editId={editId} isMobile={isMobile} lastEditedMenuCategory={lastEditedMenuCategory} setLastEditedMenuCategory={setLastEditedMenuCategory} setModal={setModal} upd={upd} notify={notify} askConfirm={askConfirm} /></Suspense>;
+      return <Suspense fallback={<div role="status">Cargando editor de producto...</div>}><ProductEditor helpers={{ normalizeItemGruposOpciones, syncItemIngredientesFromGrupos, Btn, Field, HORARIO_DIA_OPTIONS, IconBtn, MENU_SECTORES, Modal, R, buildUnidadesFromForm, completarGrupoCantidadVariantes, getMenuCategorias, inferEsMitadDesdeNombre, inferGrupoCantidadDesdeNombre, normalizeCategoriaNombre, normalizeEscalaVolumenList, normalizeIngredientLimits, normalizeMenuSector, normalizeMoney, normalizeText, optimizeMenuItemImage, validateHorarioRows, withMenuCategoria }} key={`${modal}-${editId || "new"}`} initialForm={form} isEdit={modal === "editItem"} comercio={comercio} cid={cid} editId={editId} isMobile={isMobile} lastEditedMenuCategory={lastEditedMenuCategory} setLastEditedMenuCategory={setLastEditedMenuCategory} setModal={setModal} upd={upd} notify={notify} askConfirm={askConfirm} /></Suspense>;
     }
 
     if (modal === "addEnvio") {
@@ -10645,8 +10062,9 @@ export default function App() {
         </div>
       </>);
     }
-    return withToasts(<div style={{ padding: isMobile ? "16px 0" : "24px", width: "100%", maxWidth: "100%", boxSizing: "border-box" }}>
+    return withToasts(<div className="ps-admin" style={{ padding: isMobile ? "16px 0" : "24px", width: "100%", maxWidth: "100%", boxSizing: "border-box" }}>
     {renderModal()}{renderMenuQrModal()}{renderConfirmActionModal()}<Topbar />
+    <GuidedHelp topic="admin" catalog />
     <SectionHeader title="Comercios" subtitle={`${comerciosVisibles.length} comercios registrados, ${pedidosVisibles.length} pedidos totales`} sx={{ mb: 2.25 }} actions={<div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><SecondaryButton small onClick={() => openAuditLog(null, false)}>Actividad</SecondaryButton><SecondaryButton small onClick={() => { setForm({ currentPassword: "", newPassword: "", confirmPassword: "" }); setModal("ownPassword"); }}>Mi cuenta</SecondaryButton><SecondaryButton small onClick={openSubscriptionPlansModal}>Precios de planes</SecondaryButton><PrimaryButton small onClick={() => { setForm({ nombre: "", siglas: "", descripcion: "", email: "", color: PALETA[0].color, textColor: PALETA[0].text }); setModal("addComercio"); }}>+ Nuevo comercio</PrimaryButton></div>} />
     <AppCard sx={{ p: isMobile ? "15px" : "18px", mb: 2.25, borderColor: "rgba(49, 93, 153, .22)", background: "linear-gradient(135deg, #f8fbff 0%, #ffffff 72%)" }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "flex-start", flexWrap: "wrap", marginBottom: 13 }}>
@@ -10807,19 +10225,29 @@ export default function App() {
   });
   const minutosPedidoMasAntiguo = pedidoMasAntiguo ? Math.max(0, Math.floor((Date.now() - pedidoMasAntiguo.time) / 60000)) : 0;
   const editTabs = [
-    { id: "comercio", group: "Mi local", label: "Datos de mi local", detail: "Contacto, logo y horarios", description: "Tu nombre, WhatsApp, dirección, logo y horarios de atención.", tone: "blue" },
-    { id: "horarios", group: "Mi local", label: "Horarios", detail: `${onboardingContacto.horarios.length} franjas`, description: "Cuándo recibís pedidos, según la zona horaria de tu local.", tone: "blue" },
+    { id: "ajustes", group: "Operación", label: "Abrir o cerrar el local", detail: comercioStatusLabel, description: "Apertura excepcional, cierre temporal y pausa de delivery.", keywords: "suspender delivery estado" },
+    { id: "equipo", group: "Operación", label: "Mi equipo", detail: comercioStats.usuariosEquipo === 1 ? "1 persona" : comercioStats.usuariosEquipo + " personas", description: "PIN de mozos y repartidores", keywords: "delivery acceso personal contraseña" },
+    { id: "salon", group: "Operación", label: "Mesas", detail: hasMesasSubscriptionPlan(comercio) && isMesasFeatureEnabled(comercio) ? "Activo" : "Inactivo", description: "Activar o pausar el salón." },
+    { id: "comercio", group: "Mi local", label: "Datos de mi local", detail: "Información pública", description: "Nombre, logo, dirección y WhatsApp." },
+    { id: "horarios", group: "Mi local", label: "Horarios", detail: onboardingContacto.horarios.length === 1 ? "1 franja" : onboardingContacto.horarios.length + " franjas", description: "Días y horas de atención." },
+    { id: "apariencia", group: "Mi local", label: "Apariencia", detail: "Menú online", description: "Tema y colores de la carta." },
     { id: "delivery", group: "Ventas", label: "Entregas", detail: `${comercioStats.enviosActivos} activos`, description: "Cómo entregás: delivery, retiro, costos y horarios.", tone: comercioStats.enviosActivos > 0 ? "green" : "amber" },
     { id: "pagos", group: "Ventas", label: "Cobros", detail: `${comercioStats.pagosActivos} activos`, description: "Cómo te pagan: efectivo, transferencia y ajustes de precio.", tone: comercioStats.pagosActivos > 0 ? "green" : "amber" },
     { id: "cupones", group: "Ventas", label: "Cupones", detail: `${comercioStats.cupones} creados`, description: "Descuentos y promociones por código.", tone: "purple" },
-    { id: "equipo", group: "Equipo", label: "Mi equipo", detail: `${comercioStats.usuariosEquipo} usuarios`, description: "Usuarios y permisos de tus mozos y repartidores.", tone: "teal" },
-    { id: "ajustes", group: "Operación", label: "Ajustes del local", detail: comercioStatusLabel, description: "Estado del local, mesas, apariencia y tickets.", tone: comercioStatusTone },
+    { id: "opciones", group: "Pedidos", label: "Opciones del menú", detail: "Personalización", description: "Elecciones, extras y mitades de pizza.", keywords: "composición grupos ingredientes" },
+    { id: "demoras", group: "Pedidos", label: "Demoras", detail: "Avisos", description: "Alertas internas y aviso al cliente." },
+    { id: "tickets", group: "Pedidos", label: "Tickets", detail: "Impresión", description: "Ancho, logo y texto del ticket.", keywords: "impresora térmica" },
     ...(session?.role === "comercio" ? [{ id: "cuenta", group: "Cuenta", label: "Plan y cuenta", detail: subscriptionNotice?.title || "Estado y pagos", description: "Suscripción, pagos y seguridad de la cuenta.", tone: subscriptionNotice?.tone === "red" ? "red" : "blue", readOnly: true }] : []),
   ];
   const configurationGroups = [...new Set(editTabs.map(section => section.group))].map(group => ({
     group,
     sections: editTabs.filter(section => section.group === group),
   }));
+  const visibleGroups = configurationGroups.map(group => ({
+    ...group,
+    sections: group.sections.filter(section =>
+      normalizeText([group.group, section.label, section.description, section.detail, section.keywords].join(" ")).includes(normalizeText(settingsQuery.trim())))
+  })).filter(group => group.sections.length);
   const activeEditSection = editTabs.find(section => section.id === editTab) || null;
   const sectionGuidance = {
     comercio: 'Estos datos se muestran a tus clientes. Los horarios de atención y la elección entre WhatsApp o la aplicación se encuentran dentro de esta sección. Abrirla no modifica los horarios ni el modo de pedidos.',
@@ -10827,8 +10255,13 @@ export default function App() {
     delivery: 'Activá las formas en que entregás los pedidos: delivery o retiro en tu local. Cada una conserva sus propios costos y horarios. Revisá los importes antes de cambiarlos.',
     pagos: 'Elegí los medios que aceptás. En transferencia se muestran titular y alias. Un descuento baja el total y un recargo lo aumenta; cambiar de sección no modifica ningún porcentaje.',
     cupones: 'Un cupón es un código que el cliente escribe al pedir. Por ejemplo, BIENVENIDA. No es lo mismo que una oferta visible en la foto de un producto.',
-    equipo: 'Creá un usuario por persona para identificar quién trabaja. Cada mozo o repartidor usa el enlace de tu comercio y los permisos que le asignaste.',
-    ajustes: 'Son ajustes generales de funcionamiento y presentación. Cambiar el tema no cambia tus productos. Las acciones de cierre o eliminación se mantienen en sus controles específicos.',
+    equipo: 'Ingresá nombre y apellido, elegí el rol y generá un PIN personal. Cada repartidor ve solo sus entregas.',
+    ajustes: 'El cierre temporal y la apertura excepcional afectan los pedidos online. Para cambiar los días y horas habituales, usá Horarios.',
+    salon: 'Pausá el salón sin modificar la carta ni los pedidos online.',
+    apariencia: 'Elegí una paleta o ajustá los colores del menú que ven tus clientes.',
+    opciones: 'Elegí cómo se muestran las opciones al pedir. Para editar los ingredientes de un producto usá el armado guiado en Menú.',
+    demoras: 'La alerta interna avisa al equipo. El mensaje de demora se muestra a tus clientes.',
+    tickets: 'Elegí el ancho de papel de tu impresora y revisá la vista previa antes de imprimir.',
     menu: 'Para un producto simple, completá nombre, categoría y precio. La foto es opcional. Los tamaños, ingredientes y combos se configuran por separado; abrir sus opciones no los activa.',
   };
   const contextualEditSection = editTab === "menu"
@@ -10836,7 +10269,7 @@ export default function App() {
     : activeEditSection;
   const profileChecks = [
     { section: "comercio", label: "Agregar teléfono o WhatsApp", detail: "Para que tus clientes puedan contactarte.", done: Boolean(String(onboardingContacto.telefono || "").trim()) },
-    { section: "comercio", label: "Definir los horarios", detail: "Así tus clientes saben cuándo pueden pedir.", done: onboardingContacto.horarios.length > 0 },
+    { section: "horarios", label: "Definir los horarios", detail: "Así tus clientes saben cuándo pueden pedir.", done: onboardingContacto.horarios.length > 0 },
     { section: "menu", label: "Publicar un producto con precio", detail: "Es lo primero que verán en tu menú online.", done: comercioStats.productosVisibles > 0 },
     { section: "delivery", label: "Configurar cómo entregás", detail: "Activá delivery, retiro o ambos.", done: comercioStats.enviosActivos > 0 },
     { section: "pagos", label: "Activar un medio de pago", detail: "Elegí cómo pueden pagarte tus clientes.", done: comercioStats.pagosActivos > 0 },
@@ -10848,7 +10281,6 @@ export default function App() {
     if (target.editTab) setEditTab(target.editTab);
     if (target.appView) setAppView(target.appView);
     setMenuEditMode(true);
-    setMobileSettingsNavOpen(false);
     setPanelMoreOpen(false);
     if (target.editTab === "cuenta") loadMerchantSubscription(Number(cid));
   }
@@ -10860,10 +10292,13 @@ export default function App() {
     performPanelNavigation(target);
   }
   function openConfigSection(sectionId) {
-    setMobileSettingsNavOpen(false);
+    if (sectionId === "apariencia") setOpcionesTemasOpen(true);
+    if (sectionId === "opciones") setOpcionesExtrasOpen(true);
+    window.scrollTo({ top: 0, behavior: "instant" });
     requestPanelNavigation({ tab: "edicion", editTab: sectionId });
   }
   function openConfigurationHome() {
+    setSettingsQuery("");
     openConfigSection("configuracion");
   }
 
@@ -10940,20 +10375,22 @@ export default function App() {
         <button type="button" onClick={() => setSetupWizardOpen(true)} style={{ minHeight: 46, borderRadius: 11, border: 0, background: "#315D99", color: "#fff", padding: "0 16px", fontSize: 13, fontWeight: 850, cursor: "pointer" }}>Completar con la guía paso a paso →</button>
       </div>
     </AppCard>}
-    {comercio && <AppCard sx={{ position: "sticky", top: 8, zIndex: 60, mb: 1.5, p: isMobile ? "11px 12px" : "12px 14px", borderColor: "rgba(63,111,181,0.22)", background: "rgba(255,255,255,0.94)" }}>
+    {comercio && <AppCard className="ps-topbar" sx={{ position: "sticky", top: 8, zIndex: 60, mb: 1.5, p: isMobile ? "11px 12px" : "12px 14px", borderColor: "rgba(63,111,181,0.22)", background: "rgba(255,255,255,0.94)" }}>
       <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "minmax(240px, 1fr) auto", gap: 10, alignItems: "center" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
           {session.role === "superadmin" && <Btn ghost small onClick={() => setAppView("admin-sa")}>Comercios</Btn>}
           <Avatar siglas={comercio?.siglas || "?"} color={comercio?.color || "#3f6fb5"} textColor={comercio?.textColor || "#fff"} size={38} />
           <div style={{ minWidth: 0 }}>
             <div style={{ display: "flex", gap: 7, alignItems: "center", flexWrap: "wrap" }}>
-              <span style={{ fontSize: 15, fontWeight: 850, color: "var(--color-text-primary)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: isMobile ? 190 : 320 }}>{comercio?.nombre || "Comercio"}</span>
+              <span style={{ fontSize: 15, fontWeight: 850, color: "var(--color-text-primary)", whiteSpace: "normal", overflowWrap: "anywhere", maxWidth: isMobile ? 190 : 320 }}>{comercio?.nombre || "Comercio"}</span>
               <Chip c={comercioStatusTone} small>{comercioStatusLabel}</Chip>
             </div>
             <div style={{ marginTop: 4, fontSize: 12, color: "var(--color-text-secondary)" }}>{comercioStats.pedidosActivos > 0 ? `${comercioStats.pedidosActivos} pedido${comercioStats.pedidosActivos === 1 ? "" : "s"} activo${comercioStats.pedidosActivos === 1 ? "" : "s"}` : "Sin pedidos activos"}</div>
           </div>
+          <GuidedHelp topic={tab === "edicion" ? editTab : tab} compact={isMobile} catalog />
         </div>
-        <div style={{ display: isMobile ? "none" : "flex", alignItems: "center", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
+        <div className="ps-nav" style={{ display: isMobile ? "none" : "flex", alignItems: "center", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
+          <img className="ps-wordmark" src="/pedidosimple-logo-white.svg" alt="PedidoSimple" />
           {session.role === "comercio" && <a href={getComercioSupportUrl(comercio, "consulta desde el panel")} target="_blank" rel="noreferrer" aria-label="Abrir soporte directo por WhatsApp" style={{ minHeight: 42, padding: "0 15px 0 12px", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, borderRadius: 12, border: "1px solid rgba(20, 151, 88, 0.32)", background: "linear-gradient(135deg, #25D366, #128C4C)", color: "#fff", textDecoration: "none", fontSize: 13, fontWeight: 850, letterSpacing: "-0.01em", boxShadow: "0 6px 14px rgba(18, 140, 76, 0.2)", flex: isMobile ? "1 1 100%" : "0 0 auto" }}>
             <svg width="19" height="19" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 11.5a8.5 8.5 0 10-15.5 4.8L4 21l4.9-1.3A8.5 8.5 0 1020 11.5z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /><path d="M9.6 8.9c.2-.4.4-.4.6-.4h.5c.2 0 .4 0 .6.4.2.5.8 1.9.9 2 .1.2.1.4 0 .6l-.4.5c-.1.1-.2.3-.1.5.2.3.7 1.2 1.8 1.9 1.4.9 2.5 1.2 2.8 1.3.3.1.5.1.7-.1l.8-.9c.2-.2.4-.3.7-.2.2.1 1.6.8 1.9.9.3.1.4.2.5.3.1.1.1.7-.2 1.3-.3.6-1.6 1.2-2.2 1.3-.6.1-1.4.1-2.3-.2-.5-.2-1.1-.5-1.9-.9-3.4-1.9-5.6-5.1-5.8-5.3-.2-.2-1.4-1.8-1.4-3.4 0-1.6.8-2.4 1.1-2.7z" fill="currentColor" /></svg>
             <span>Soporte directo</span>
@@ -10964,6 +10401,7 @@ export default function App() {
             {canAccessMesas(comercio, session.role) && <Btn small onClick={openMesasFromPanel} title="Abrir gestión de mesas">Mesas</Btn>}
             <Btn small primary={tab === "edicion" && editTab === "menu"} onClick={() => openConfigSection("menu")}>Menú</Btn>
             <Btn small onClick={() => { if (comercioMenuPublicUrl && typeof window !== "undefined") window.open(comercioMenuPublicUrl, "_blank", "noopener,noreferrer"); }} disabled={!comercioMenuPublicUrl}>Ver menú</Btn>
+            <Btn small primary={tab === "edicion" && editTab !== "menu"} onClick={openConfigurationHome}>Ajustes</Btn>
             <div ref={panelMoreRef} style={{ position: "relative", flexShrink: 0 }}>
               <Btn
                 small
@@ -11015,30 +10453,13 @@ export default function App() {
       </div>
     </AppCard>}
 
-    {tab === "pedidos" && <AppCard component="section" aria-label="Resumen operativo" sx={{ mb: 1.5, p: isMobile ? "7px" : "8px 10px", borderColor: "rgba(63,111,181,0.2)", background: "rgba(255,255,255,.78)" }}>
-      <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr 1fr" : "repeat(4, minmax(0, 1fr))" }}>
-      {[
-        { label: "Pendientes", value: pedidosPendientes.length, detail: pedidosPendientes.length === 1 ? "requiere atención" : "requieren atención", tone: pedidosPendientes.length > 0 ? "#9A5B00" : "#315D99", primary: true },
-        { label: "En delivery", value: pedidosEnDelivery.length, detail: pedidosEnDelivery.length === 1 ? "pedido en ruta" : "pedidos en ruta", tone: "#087E8B" },
-        { label: "Más antiguo", value: pedidoMasAntiguo ? `${minutosPedidoMasAntiguo} min` : "—", detail: pedidoMasAntiguo ? "pedido activo" : "sin pedidos activos", tone: minutosPedidoMasAntiguo >= 45 ? "#B5453D" : "#315D99", primary: true },
-        { label: "Ventas hoy", value: formatCommercePrice(totalHoy, comercio), detail: `${pedidosHoy.length} pedido${pedidosHoy.length === 1 ? "" : "s"}`, tone: "#17744C" },
-      ].map((metric, index) => <div key={metric.label} style={{ minWidth: 0, padding: isMobile ? "8px 9px" : "7px 12px", borderLeft: index % (isMobile ? 2 : 4) === 0 ? 0 : "1px solid var(--color-border-tertiary)", borderTop: isMobile && index >= 2 ? "1px solid var(--color-border-tertiary)" : 0, borderRadius: metric.label === "Pendientes" && pedidosPendientes.length > 0 ? 8 : 0, background: metric.label === "Pendientes" && pedidosPendientes.length > 0 ? "var(--color-background-warning)" : "transparent", display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "center", gap: 7 }}>
-        <div style={{ minWidth: 0 }}>
-          <span style={{ display: "block", fontSize: 10.5, textTransform: "uppercase", letterSpacing: .5, fontWeight: 850, color: "var(--color-text-secondary)" }}>{metric.label}</span>
-          <div style={{ marginTop: 3, fontSize: 10.5, color: "var(--color-text-secondary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{metric.detail}</div>
-        </div>
-        <strong style={{ alignSelf: "center", fontSize: isMobile ? 18 : 19, lineHeight: 1, color: metric.tone, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{metric.value}</strong>
-      </div>)}
-      </div>
-    </AppCard>}
-
     {/* PEDIDOS - alertas de opciones activas */}
     {tab === "pedidos" && (() => {
       const alertas = [
         comercio?.forzarCierre && { color: STATUS.error.urgent, bg: ALERTS.closed.bg, border: ALERTS.closed.border, icon: "🔴", texto: "Comercio cerrado temporalmente", sub: "Los clientes no pueden hacer pedidos." },
         comercio?.forzarApertura && !comercio?.forzarCierre && { color: STATUS.success.main, bg: "#EAF9EE", border: "#B7E6C5", icon: "🟢", texto: "Forzar apertura activo", sub: comercio?.forzarAperturaModo === "solo_retiro" ? "Se aceptan pedidos fuera de horario, solo con retiro en local." : comercio?.forzarAperturaModo === "solo_delivery" ? "Se aceptan pedidos fuera de horario, solo con delivery." : "Se aceptan pedidos aunque esté fuera de horario, con delivery y retiro." },
         comercio?.deliverySuspendido && { color: STATUS.info.lighter, bg: ALERTS.deliverySuspended.bg, border: ALERTS.deliverySuspended.border, icon: "🛵", texto: "Delivery suspendido", sub: "Solo está disponible el retiro en local." },
-        comercio?.avisoDemora && { color: STATUS.warning.main, bg: ALERTS.delay.bg, border: ALERTS.delay.border, icon: "⚠️", texto: "Aviso de demora activo", sub: "Los clientes ven un aviso por condiciones climáticas." },
+        comercio?.avisoDemora && { color: STATUS.warning.main, bg: ALERTS.delay.bg, border: ALERTS.delay.border, icon: "⚠️", section: "demoras", texto: "Aviso de demora activo", sub: "Los clientes ven un aviso por condiciones climáticas." },
       ].filter(Boolean);
       if (!alertas.length) return null;
       return <div style={{ display: "grid", gap: 8, marginBottom: 16 }}>
@@ -11048,7 +10469,7 @@ export default function App() {
             <div style={{ fontSize: 13, fontWeight: 700, color: a.color }}>{a.texto}</div>
             <div style={{ fontSize: 12, color: a.color, opacity: 0.8, marginTop: 1 }}>{a.sub}</div>
           </div>
-          <button onClick={() => openConfigSection("ajustes")} style={{ fontSize: 12, fontWeight: 600, background: "transparent", border: `1px solid ${a.border}`, borderRadius: 7, padding: "4px 10px", cursor: "pointer", color: a.color, fontFamily: "inherit", whiteSpace: "nowrap", flexShrink: 0 }}>
+          <button onClick={() => openConfigSection(a.section || "ajustes")} style={{ fontSize: 12, fontWeight: 600, background: "transparent", border: `1px solid ${a.border}`, borderRadius: 7, padding: "4px 10px", cursor: "pointer", color: a.color, fontFamily: "inherit", whiteSpace: "nowrap", flexShrink: 0 }}>
             Ir a ajustes
           </button>
         </div>)}
@@ -11056,6 +10477,12 @@ export default function App() {
     })()}
     {tab === "pedidos" && <Suspense fallback={<div style={{ ...S.card, padding: "16px", fontSize: 13, color: "var(--color-text-secondary)" }}>Cargando pedidos...</div>}>
       <LazyVistaPedidos
+        summary={<section className="order-summary" aria-label="Resumen operativo">
+          <div><span>Pendientes</span><strong>{pedidosPendientes.length}</strong></div>
+          <div><span>Más antiguo</span><strong>{pedidoMasAntiguo ? minutosPedidoMasAntiguo + " min" : "—"}</strong></div>
+          <div><span>En delivery</span><strong>{pedidosEnDelivery.length}</strong></div>
+          <div><span>Ventas hoy</span><strong>{formatCommercePrice(totalHoy, comercio)}</strong></div>
+        </section>}
         comercioId={cid}
         comercioNombre={comercio?.nombre}
         comercioLocation={comercio?.contacto}
@@ -11073,7 +10500,7 @@ export default function App() {
         pendingPedidoIds={pendingPedidoIds}
         isMobile={isMobile}
         estados={ESTADOS}
-        deliveryUsers={users.filter(u => Number(u.comercioId) === Number(cid) && u.role === "delivery")}
+        deliveryUsers={users.filter(u => Number(u.comercioId) === Number(cid) && u.role === "delivery" && u.activo !== false && String(u.id).startsWith("pin:"))}
         ui={lazySharedUi}
         utils={lazySharedUtils}
       />
@@ -11081,96 +10508,22 @@ export default function App() {
 
 
     <div className={`merchant-settings-workspace${editTab === "menu" ? " merchant-settings-workspace--menu" : ""}`} style={tab === "edicion" ? undefined : { display: "contents" }}>
-      {tab === "edicion" && editTab !== "menu" && <aside className="merchant-settings-sidebar" aria-label="Secciones de configuración">
-        <button type="button" className={`merchant-settings-home${editTab === "configuracion" ? " is-active" : ""}`} onClick={openConfigurationHome}>
-          <span className="merchant-settings-home__icon" aria-hidden="true">PS</span>
-          <span><strong>Configuración</strong><small>Resumen del comercio</small></span>
-        </button>
-        {isMobile ? <div className="merchant-settings-mobile-switch">
-          <span>Estás en</span>
-          <button
-            ref={mobileSettingsNavTriggerRef}
-            type="button"
-            aria-haspopup="dialog"
-            aria-expanded={mobileSettingsNavOpen}
-            aria-controls={mobileSettingsNavOpen ? "merchant-mobile-settings-sheet" : undefined}
-            onClick={() => setMobileSettingsNavOpen(true)}
-          >
-            <strong>{editTab === "configuracion" ? "Resumen" : activeEditSection?.label || "Configuración"}</strong>
-            <span>Cambiar sección <span aria-hidden="true">⌄</span></span>
-          </button>
-        </div> : <nav className="merchant-settings-groups" aria-label="Secciones de configuración">
-          {configurationGroups.map(group => <div key={group.group} className="merchant-settings-group">
-            <div className="merchant-settings-group__label">{group.group}</div>
-            {group.sections.map(section => {
-              const active = editTab === section.id;
-              const tone = section.tone === "red" ? "#B5453D" : section.tone === "amber" ? "#9A5B00" : section.tone === "green" ? "#17744C" : section.tone === "teal" ? "#087E8B" : "#315D99";
-              return <button key={section.id} type="button" className={`merchant-settings-link${active ? " is-active" : ""}`} onClick={() => openConfigSection(section.id)}>
-                <span aria-hidden="true" style={{ background: active ? "#fff" : tone }} />
-                <span><strong>{section.label}</strong><small>{section.detail}</small></span>
-              </button>;
-            })}
-          </div>)}
-        </nav>}
-      </aside>}
       <main className="merchant-settings-content" style={tab === "edicion" ? undefined : { display: "contents" }}>
         {tab === "edicion" && editTab === "configuracion" && <div className="merchant-settings-overview">
-          <section className="merchant-flat-surface merchant-settings-summary">
-            <div className="merchant-settings-summary__intro">
-              <div>
-                <div className="merchant-settings-eyebrow">Configuración del comercio</div>
-                <h2>{nextProfileAction ? "Terminá lo esencial para recibir pedidos." : "Tu configuración esencial está completa."}</h2>
-                <p>{nextProfileAction ? "Te guiamos con el próximo paso; podés cambiar el resto cuando quieras." : "El comercio ya tiene lo necesario para mostrar el menú y recibir pedidos."}</p>
-              </div>
-              <div className="merchant-profile-progress">
-                <div><span>Listo para recibir pedidos</span><strong style={{ color: profileCompletion === 100 ? "#17744C" : "#315D99" }}>{profileCompletion}%</strong></div>
-                <span aria-hidden="true"><i style={{ width: `${profileCompletion}%`, background: profileCompletion === 100 ? "#1D9E75" : "#315D99" }} /></span>
-              </div>
-            </div>
-
-            {nextProfileAction && <button type="button" className="merchant-settings-next-step" onClick={() => openConfigSection(nextProfileAction.section)}>
-              <span><small>SIGUIENTE PASO</small><strong>{nextProfileAction.label}</strong><em>{nextProfileAction.detail}</em></span>
-              <b>Configurar <span aria-hidden="true">→</span></b>
-            </button>}
-
-            <div aria-label="Estado de configuración" className="merchant-settings-status">
-            {[
-              { label: "Comercio", value: comercioStatusLabel, tone: comercioStatusTone === "red" ? "#B5453D" : comercioStatusTone === "amber" ? "#9A5B00" : "#17744C" },
-              { label: "Menú online", value: `${comercioStats.productosVisibles} visibles`, tone: comercioStats.productosVisibles > 0 ? "#17744C" : "#9A5B00" },
-              { label: "Entregas", value: `${comercioStats.enviosActivos} activas`, tone: comercioStats.enviosActivos > 0 ? "#17744C" : "#9A5B00" },
-              { label: "Pagos", value: `${comercioStats.pagosActivos} activos`, tone: comercioStats.pagosActivos > 0 ? "#17744C" : "#9A5B00" },
-              { label: "Equipo", value: `${comercioStats.usuariosEquipo} usuarios`, tone: "#315D99" },
-            ].map(status => <div key={status.label} className="merchant-settings-status__item"><span>{status.label}</span><strong style={{ color: status.tone }}><i aria-hidden="true" style={{ background: status.tone }} />{status.value}</strong></div>)}
-            </div>
-          </section>
-
-          <div className="merchant-flat-surface merchant-settings-directory">
-          {configurationGroups.map(group => <section key={group.group} aria-labelledby={`settings-group-${normalizeText(group.group).replace(/\s+/g, "-")}`} className="merchant-settings-directory__group">
-            <div id={`settings-group-${normalizeText(group.group).replace(/\s+/g, "-")}`} className="merchant-settings-directory__title">{group.group}</div>
-            <div className="merchant-settings-directory__links">
-              {group.sections.map(section => {
-                const tone = section.tone === "red" ? "#B5453D" : section.tone === "amber" ? "#9A5B00" : section.tone === "green" ? "#17744C" : section.tone === "teal" ? "#087E8B" : "#315D99";
-                return <button key={section.id} type="button" onClick={() => openConfigSection(section.id)} className="merchant-settings-directory__link">
-                  <span aria-hidden="true" style={{ background: `${tone}15`, color: tone }}>{section.label.slice(0, 2).toUpperCase()}</span>
-                  <span><strong>{section.label}</strong><small>{section.description}</small><em style={{ color: tone }}>{section.detail}</em></span>
-                  <span aria-hidden="true">›</span>
-                </button>;
-              })}
-            </div>
-          </section>)}
-          </div>
+          <SettingsDirectory groups={visibleGroups} query={settingsQuery} onQuery={setSettingsQuery} open={openConfigSection}
+            completion={profileCompletion} next={nextProfileAction} />
         </div>}
 
         {tab === "edicion" && editTab !== "configuracion" && contextualEditSection && <div className={`merchant-context-header${menuEditMode ? " is-editing" : ""}`}>
           <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : editTab === "menu" ? "minmax(0, 1fr) auto" : "auto minmax(0, 1fr) auto", gap: 12, alignItems: "center" }}>
-            {editTab !== "menu" && <Btn ghost small full={isMobile} onClick={openConfigurationHome}>← Resumen</Btn>}
+            {editTab !== "menu" && <Btn ghost small full={isMobile} onClick={openConfigurationHome}>← Configuración</Btn>}
             <div style={{ minWidth: 0 }}>
               <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}><span style={{ fontSize: 16, fontWeight: 900, color: "var(--color-text-primary)" }}>{contextualEditSection.label}</span></div>
-              <div style={{ marginTop: 3, fontSize: 12.5, lineHeight: 1.45, color: "var(--color-text-secondary)" }}>{contextualEditSection.readOnly ? contextualEditSection.description : ['comercio', 'horarios'].includes(editTab) ? 'Los datos y horarios del formulario se aplican al tocar Guardar.' : "Los cambios se guardan automáticamente mientras editás."}</div>
+              <div style={{ marginTop: 3, fontSize: 12.5, lineHeight: 1.45, color: "var(--color-text-secondary)" }}>{editTab === "equipo" ? "Cada acceso se activa al generar el PIN." : contextualEditSection.readOnly ? contextualEditSection.description : ['comercio', 'horarios'].includes(editTab) ? 'Los datos y horarios del formulario se aplican al tocar Guardar.' : "Los cambios se guardan automáticamente mientras editás."}</div>
             </div>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               {editTab === "menu" && comercio?.contacto?.onboardingDismissed !== true && <Btn small full={isMobile} onClick={() => setSetupWizardOpen(true)}>Guía paso a paso</Btn>}
-              {!contextualEditSection.readOnly && <div className="merchant-save-feedback" role="status" aria-live="polite" data-state={commerceSaveFeedback().tone}>
+              {editTab !== "equipo" && !contextualEditSection.readOnly && <div className="merchant-save-feedback" role="status" aria-live="polite" data-state={commerceSaveFeedback().tone}>
                 <Btn small full={isMobile} primary={commerceSaveFeedback().tone === 'saved'} disabled={!commerceSaveFeedback().retry} onClick={retryCommerceSave}>{commerceSaveLabel()}</Btn>
                 <small>{commerceSaveFeedback().detail}</small>
               </div>}
@@ -11249,7 +10602,7 @@ export default function App() {
                 <div><strong>$ {Number(payment.amount || 0).toLocaleString("es-AR")} {payment.currency || "ARS"}</strong><div style={{ marginTop: 2, color: "var(--color-text-secondary)", fontSize: 11.5 }}>{payment.paymentMethod || "Pago"}</div></div>
                 <span style={{ color: "var(--color-text-secondary)" }}>Pagado {formatPaymentDate(payment.paidAt)}</span>
                 <span style={{ color: "var(--color-text-secondary)" }}>Vigente hasta {formatPaymentDate(payment.periodUntil)}</span>
-                {referenceUrl ? <a href={referenceUrl} target="_blank" rel="noreferrer" style={{ color: "#315D99", fontWeight: 800, textDecoration: "none" }}>Ver comprobante</a> : reference ? <span title={reference} style={{ maxWidth: isMobile ? "100%" : 145, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "#315D99", fontWeight: 750 }}>Ref. {reference}</span> : <span style={{ color: "var(--color-text-tertiary)" }}>Sin comprobante</span>}
+                {referenceUrl ? <a href={referenceUrl} target="_blank" rel="noreferrer" style={{ color: "#315D99", fontWeight: 800, textDecoration: "none" }}>Ver comprobante</a> : reference ? <span title={reference} style={{ maxWidth: isMobile ? "100%" : 145, overflowWrap: "anywhere", whiteSpace: "normal", color: "#315D99", fontWeight: 750 }}>Ref. {reference}</span> : <span style={{ color: "var(--color-text-tertiary)" }}>Sin comprobante</span>}
               </div>;
             })}
           </div>}
@@ -11342,6 +10695,18 @@ export default function App() {
           <span style={{ fontSize: 13, fontWeight: 700 }}>Producto eliminado. Podés recuperarlo durante unos segundos.</span>
           <Btn small onClick={restoreDeletedMenuItem}>Deshacer</Btn>
         </div>}
+        <div className="ps-products" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 16 }}>
+          <span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>{menuSearchNorm || menuItemFilter !== "all" ? `${menuItemsFiltrados.length} de ${(comercio.menu || []).length} productos` : "Productos de la carta"}</span>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, width: isMobile ? "100%" : "auto", justifyContent: isMobile ? "flex-end" : "flex-start", flexWrap: "wrap" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, border: "0.5px solid var(--color-border-secondary)", borderRadius: 12, padding: "0 10px", background: "var(--color-background-primary)", height: 36, width: isMobile ? "100%" : 280, boxSizing: "border-box" }}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" style={{ color: "var(--color-text-secondary)", flexShrink: 0 }}><circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="1.8" /><path d="M20 20l-3.5-3.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
+              <input value={menuSearch} onChange={e => setMenuSearch(e.target.value)} placeholder="Buscar productos..." style={{ border: "none", background: "transparent", outline: "none", boxShadow: "none", fontSize: 14, height: 34, flex: 1, minWidth: 0, padding: 0 }} />
+              {menuSearch && <button aria-label="Limpiar busqueda de productos" onClick={() => setMenuSearch("")} style={{ border: "none", background: "none", color: "var(--color-text-secondary)", cursor: "pointer", fontSize: 16, lineHeight: 1, padding: 2 }}>x</button>}
+            </div>
+            <Btn small disabled={!menuEditMode} onClick={() => { if (!menuEditMode) { notify("Activa el modo edicion para realizar cambios", "warning"); return; } setModal("bulkPriceAdjust"); }}>Ajuste masivo</Btn>
+            <Btn small primary disabled={!menuEditMode} onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }     setForm({ nombre: "", cat: cats.includes(lastEditedMenuCategory) ? lastEditedMenuCategory : (cats[0] || ""), catCustom: cats.length === 0, descripcion: "", imagen: "", precio: "", variantes: [], tituloUnidades: "", minIngredientes: "", maxIngredientes: "", grupoVolumen: "", escalaVolumen: [], menuDelDia: false, menuDelDiaNota: "", disponibleEnApp: true, disponibleParaDelivery: true, sector: "cocina", horarios: [] }); setModal("addItem"); }}><span aria-hidden="true" style={{ fontSize: 17, lineHeight: 1 }}>+</span> Añadir producto</Btn>
+          </div>
+        </div>
         <details className="merchant-flat-surface merchant-menu-categories merchant-menu-tools">
           <summary><span><strong>Categorías y orden</strong><small>{cats.length} categorías · {(comercio.menu || []).length} productos</small></span><b>Gestionar</b></summary>
           <div className="merchant-menu-tools__content">
@@ -11438,18 +10803,6 @@ export default function App() {
           {menuEditMode && menuSortMode && <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>Arrastra una categoria sobre otra para cambiar su posición. También podes arrastrar productos entre categorias.</div>}
         </div>}
 
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 16 }}>
-          <span style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>{menuSearchNorm || menuItemFilter !== "all" ? `${menuItemsFiltrados.length} de ${(comercio.menu || []).length} productos` : "Productos de la carta"}</span>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, width: isMobile ? "100%" : "auto", justifyContent: isMobile ? "flex-end" : "flex-start", flexWrap: "wrap" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, border: "0.5px solid var(--color-border-secondary)", borderRadius: 12, padding: "0 10px", background: "var(--color-background-primary)", height: 36, width: isMobile ? "100%" : 280, boxSizing: "border-box" }}>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" style={{ color: "var(--color-text-secondary)", flexShrink: 0 }}><circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="1.8" /><path d="M20 20l-3.5-3.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
-              <input value={menuSearch} onChange={e => setMenuSearch(e.target.value)} placeholder="Buscar productos..." style={{ border: "none", background: "transparent", outline: "none", boxShadow: "none", fontSize: 14, height: 34, flex: 1, minWidth: 0, padding: 0 }} />
-              {menuSearch && <button aria-label="Limpiar busqueda de productos" onClick={() => setMenuSearch("")} style={{ border: "none", background: "none", color: "var(--color-text-secondary)", cursor: "pointer", fontSize: 16, lineHeight: 1, padding: 2 }}>x</button>}
-            </div>
-            <Btn small disabled={!menuEditMode} onClick={() => { if (!menuEditMode) { notify("Activa el modo edicion para realizar cambios", "warning"); return; } setModal("bulkPriceAdjust"); }}>Ajuste masivo</Btn>
-            <Btn small primary disabled={!menuEditMode} onClick={() => { if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }     setForm({ nombre: "", cat: cats.includes(lastEditedMenuCategory) ? lastEditedMenuCategory : (cats[0] || ""), catCustom: cats.length === 0, descripcion: "", imagen: "", precio: "", variantes: [], tituloUnidades: "", minIngredientes: "", maxIngredientes: "", grupoVolumen: "", escalaVolumen: [], menuDelDia: false, menuDelDiaNota: "", disponibleEnApp: true, disponibleParaDelivery: true, sector: "cocina", horarios: [] }); setModal("addItem"); }}><span aria-hidden="true" style={{ fontSize: 17, lineHeight: 1 }}>+</span> Añadir producto</Btn>
-          </div>
-        </div>
         <div className="merchant-menu-filters" aria-label="Filtros de productos">
           {menuFilterGroups.map(group => <div key={group.label} className="merchant-menu-filters__row" role="group" aria-label={`Filtros de ${group.label.toLowerCase()}`}>
             <span className="merchant-menu-filters__label">{group.label}</span>
@@ -11598,7 +10951,7 @@ export default function App() {
                       opacity: isDraggedItem ? 0.66 : 1,
                     }}
                   >
-                    <div style={{ display: "flex", alignItems: isMobile ? "flex-start" : "center", flexDirection: isMobile ? "column" : "row", gap: menuCompactMode ? 8 : 12, padding: menuCompactMode ? "9px 12px" : "14px 16px" }}>
+                    <div className="ps-product-row" style={{ display: "flex", alignItems: isMobile ? "flex-start" : "center", flexDirection: isMobile ? "column" : "row", gap: menuCompactMode ? 8 : 12, padding: menuCompactMode ? "9px 12px" : "14px 16px" }}>
                       {menuEditMode && <input type="checkbox" checked={selected} onChange={e => setSelectedMenuItem(item.id, e.target.checked)} style={{ width: 18, height: 18, flexShrink: 0, marginTop: isMobile ? 2 : 0 }} />}
                       <div aria-label={missingImage ? "Producto sin imagen" : `Imagen de ${item.nombre}`} style={{ width: menuCompactMode ? 42 : 58, height: menuCompactMode ? 42 : 58, flexShrink: 0, overflow: "hidden", borderRadius: 10, display: "flex", alignItems: "center", justifyContent: "center", background: missingImage ? "linear-gradient(135deg, #F1F4F8, #E6ECF3)" : "#F1F4F8", color: "#718096", border: "1px solid var(--color-border-tertiary)", fontSize: 10, fontWeight: 800 }}>
                         {missingImage ? "SIN FOTO" : <img src={item.imagen} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />}
@@ -11609,7 +10962,7 @@ export default function App() {
                           <span title="El precio se modifica desde Editar producto" style={{ display: "inline-flex", alignItems: "center", gap: 5, minHeight: 28, padding: "0 8px", borderRadius: 8, background: "var(--color-background-secondary)", color: "var(--color-text-primary)", fontSize: 13, fontWeight: 750 }}><svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7M4.2 7h7.6v6H4.2z" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>{getPrecioResumen(item, comercio)}</span>
                           {item.minIngredientes > 0 && <Chip c="amber" small>min {item.minIngredientes}</Chip>}
                           {item.maxIngredientes > 0 && <Chip c="blue" small>max {item.maxIngredientes}</Chip>}
-                          {!menuCompactMode && item.descripcion && <span style={{ fontSize: 12, color: "var(--color-text-tertiary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: isMobile ? "100%" : 180 }}>{item.descripcion}</span>}
+                          {!menuCompactMode && item.descripcion && <span style={{ fontSize: 12, color: "var(--color-text-tertiary)", overflowWrap: "anywhere", whiteSpace: "normal", maxWidth: "100%" }}>{item.descripcion}</span>}
                         </div>
                         {!menuCompactMode && item.ingredientes.length > 0 && <div style={{ marginTop: 4, display: "flex", gap: 4, flexWrap: "wrap" }}>{item.ingredientes.slice(0, 3).map(g => <Chip key={g.id} c={g.on ? "gray" : "red"} small>{g.nombre}{Number(g.extra || 0) > 0 ? ` (+ $ ${Number(g.extra || 0).toLocaleString("es-AR")})` : ""}</Chip>)}{item.ingredientes.length > 3 && <Chip c="gray" small>+{item.ingredientes.length - 3}</Chip>}</div>}
                       </div>
@@ -12005,11 +11358,11 @@ export default function App() {
       <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(2, minmax(0, 1fr))", gap: 12 }}>
         {[{ title: "Más vendidos", subtitle: "Los que más unidades movieron", products: reporteProductos.top, tone: "#17744C", bg: "#F0FBF5", empty: "No hay ventas que coincidan con estos filtros." }, { title: "Menor movimiento", subtitle: "Vendieron, pero muy poco", products: reporteProductos.bajoMovimiento, tone: "#A56800", bg: "#FFF9ED", empty: "No hay suficientes ventas para comparar con estos filtros." }].map((section) => <AppCard key={section.title} sx={{ overflow: "hidden" }}>
           <div style={{ padding: "13px 15px", background: section.bg, borderBottom: "1px solid var(--color-border-tertiary)" }}><div style={{ fontSize: 14, fontWeight: 850, color: section.tone }}>{section.title}</div><div style={{ marginTop: 2, fontSize: 12, color: "var(--color-text-secondary)" }}>{section.subtitle}</div></div>
-          {section.products.length === 0 ? <div style={{ padding: "18px 15px", fontSize: 13, color: "var(--color-text-secondary)" }}>{section.empty}</div> : section.products.map((producto, index) => <div key={producto.key} style={{ display: "flex", alignItems: "center", gap: 10, padding: "11px 15px", borderBottom: index < section.products.length - 1 ? "1px solid var(--color-border-tertiary)" : "none" }}><span aria-hidden="true" style={{ width: 25, height: 25, flexShrink: 0, display: "inline-flex", alignItems: "center", justifyContent: "center", borderRadius: 8, background: section.bg, color: section.tone, fontSize: 12, fontWeight: 900 }}>{index + 1}</span><div style={{ minWidth: 0, flex: 1 }}><div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 13, fontWeight: 800 }}>{producto.nombre}</div><div style={{ marginTop: 2, fontSize: 11.5, color: "var(--color-text-secondary)" }}>{producto.pedidos} pedido{producto.pedidos === 1 ? "" : "s"} · $ {producto.ventas.toLocaleString("es-AR")}</div></div><span style={{ flexShrink: 0, fontSize: 13, fontWeight: 850, color: section.tone }}>{producto.unidades} u.</span></div>)}</AppCard>)}
+          {section.products.length === 0 ? <div style={{ padding: "18px 15px", fontSize: 13, color: "var(--color-text-secondary)" }}>{section.empty}</div> : section.products.map((producto, index) => <div key={producto.key} style={{ display: "flex", alignItems: "center", gap: 10, padding: "11px 15px", borderBottom: index < section.products.length - 1 ? "1px solid var(--color-border-tertiary)" : "none" }}><span aria-hidden="true" style={{ width: 25, height: 25, flexShrink: 0, display: "inline-flex", alignItems: "center", justifyContent: "center", borderRadius: 8, background: section.bg, color: section.tone, fontSize: 12, fontWeight: 900 }}>{index + 1}</span><div style={{ minWidth: 0, flex: 1 }}><div style={{ overflowWrap: "anywhere", whiteSpace: "normal", fontSize: 13, fontWeight: 800 }}>{producto.nombre}</div><div style={{ marginTop: 2, fontSize: 11.5, color: "var(--color-text-secondary)" }}>{producto.pedidos} pedido{producto.pedidos === 1 ? "" : "s"} · $ {producto.ventas.toLocaleString("es-AR")}</div></div><span style={{ flexShrink: 0, fontSize: 13, fontWeight: 850, color: section.tone }}>{producto.unidades} u.</span></div>)}</AppCard>)}
       </div>
       <AppCard sx={{ overflow: "hidden" }}>
         <div style={{ padding: "13px 15px", background: "#F4F6FA", borderBottom: "1px solid var(--color-border-tertiary)" }}><div style={{ fontSize: 14, fontWeight: 850 }}>Productos sin movimiento</div><div style={{ marginTop: 2, fontSize: 12, color: "var(--color-text-secondary)" }}>No registraron ventas en el período y filtros seleccionados.</div></div>
-        {reporteProductos.sinMovimiento.length === 0 ? <div style={{ padding: "18px 15px", fontSize: 13, color: "#17744C" }}>¡Bien! Todos los productos de tu menú registraron movimiento en este período.</div> : <div style={{ padding: "13px 15px", display: "flex", gap: 8, flexWrap: "wrap" }}>{reporteProductos.sinMovimiento.map((producto) => <button key={producto.key} type="button" onClick={() => openConfigSection("menu")} style={{ minHeight: 36, maxWidth: "100%", border: "1px solid #D7DDE8", borderRadius: 9, padding: "0 10px", background: "#fff", color: "var(--color-text-primary)", fontSize: 12, fontWeight: 750, cursor: "pointer", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{producto.nombre}</button>)}</div>}
+        {reporteProductos.sinMovimiento.length === 0 ? <div style={{ padding: "18px 15px", fontSize: 13, color: "#17744C" }}>¡Bien! Todos los productos de tu menú registraron movimiento en este período.</div> : <div style={{ padding: "13px 15px", display: "flex", gap: 8, flexWrap: "wrap" }}>{reporteProductos.sinMovimiento.map((producto) => <button key={producto.key} type="button" onClick={() => openConfigSection("menu")} style={{ minHeight: 36, maxWidth: "100%", border: "1px solid #D7DDE8", borderRadius: 9, padding: "0 10px", background: "#fff", color: "var(--color-text-primary)", fontSize: 12, fontWeight: 750, cursor: "pointer", overflowWrap: "anywhere", whiteSpace: "normal" }}>{producto.nombre}</button>)}</div>}
       </AppCard>
     </div>}
 
@@ -12053,22 +11406,10 @@ export default function App() {
     })()}
 
     {tab === "edicion" && editTab === "equipo" && <fieldset disabled={!menuEditMode} className="merchant-settings-edit-guard"><div style={{ display: "grid", gap: 12 }}>
-      <AppCard sx={{ p: "16px 18px", background: "linear-gradient(135deg, #F7FBFF, #FFFFFF)" }}>
-        <div style={{ fontSize: 15, fontWeight: 850, color: "var(--color-text-primary)" }}>Equipo</div>
-        <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3 }}>Dale a cada persona el acceso justo para su tarea.</div>
-        <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(2, minmax(0, 1fr))", gap: 8, marginTop: 13 }}>
-          <div style={{ padding: "10px 11px", borderRadius: 10, border: "1px solid #C9DCF8", background: "#F3F8FF" }}><div style={{ fontSize: 12.5, fontWeight: 850, color: "#315D99" }}>Administrador</div><div style={{ fontSize: 11.5, color: "var(--color-text-secondary)", marginTop: 3 }}>Gestiona menú, pedidos, horarios y cobros.</div></div>
-          <div style={{ padding: "10px 11px", borderRadius: 10, border: "1px solid #BCE8D6", background: "#F1FBF6" }}><div style={{ fontSize: 12.5, fontWeight: 850, color: "#17744C" }}>Repartidor</div><div style={{ fontSize: 11.5, color: "var(--color-text-secondary)", marginTop: 3 }}>Ve sus entregas asignadas y actualiza su estado.</div></div>
-          {isMesasFeatureEnabled(comercio) && <div style={{ padding: "10px 11px", borderRadius: 10, border: "1px solid #F2D49B", background: "#FFF9EC" }}><div style={{ fontSize: 12.5, fontWeight: 850, color: "#8A5A08" }}>Mozo</div><div style={{ fontSize: 11.5, color: "var(--color-text-secondary)", marginTop: 3 }}>Toma mesas, carga comandas y consulta reservas del salón.</div></div>}
-        </div>
-      </AppCard>
-      {MESAS_FEATURE_ENABLED && (isMesasFeatureEnabled(comercio)
-        ? <MozoUserCard comercioId={cid} comercioSlug={comercio?.slug} users={users} setUsers={setUsers} notify={notify} askConfirm={askConfirm} />
-        : <AppCard sx={{ p: "15px 17px", borderColor: "#D7E2F5", background: "#F7FAFF" }}><div style={{ fontSize: 14, fontWeight: 850, color: "#244F91" }}>Usuarios de salón</div><div style={{ marginTop: 4, fontSize: 12.5, lineHeight: 1.5, color: "var(--color-text-secondary)" }}>Los accesos para mozos están disponibles con el plan Menú online + mesas.</div></AppCard>)}
-      <DeliveryUserCard comercioId={cid} comercioSlug={comercio?.slug} users={users} setUsers={setUsers} notify={notify} askConfirm={askConfirm} />
+      <StaffPins key={cid} comercio={comercio} users={users} setUsers={setUsers} mesas={hasMesasSubscriptionPlan(comercio) && isMesasFeatureEnabled(comercio)} />
     </div></fieldset>}
 
-    {tab === "edicion" && editTab === "ajustes" && <div className="merchant-settings-edit-guard"><div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+    {tab === "edicion" && editTab === "salon" && <div className="ps-task">
       {MESAS_FEATURE_ENABLED && <AppCard sx={{ p: "15px 17px", borderColor: isMesasFeatureEnabled(comercio) ? "#BCE8D6" : "var(--color-border-secondary)", background: isMesasFeatureEnabled(comercio) ? "#F3FCF7" : "var(--color-background-primary)" }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 14 }}>
           <div style={{ minWidth: 0 }}>
@@ -12085,6 +11426,8 @@ export default function App() {
           }} />
         </div>
       </AppCard>}
+    </div>}
+    {tab === "edicion" && editTab === "apariencia" && <div className="ps-task">
       <AppCard sx={{ overflow: "hidden" }}>
         <button
           type="button"
@@ -12181,6 +11524,8 @@ export default function App() {
           </div>
         </div>}
       </AppCard>
+    </div>}
+    {tab === "edicion" && editTab === "opciones" && <div className="ps-task">
       <AppCard sx={{ overflow: "hidden" }}>
         <button
           type="button"
@@ -12189,9 +11534,9 @@ export default function App() {
         >
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-              <span style={{ fontSize: 14, fontWeight: 600 }}>Formato de Personalización en el Menú</span>
+              <span style={{ fontSize: 14, fontWeight: 600 }}>Cómo elige el cliente</span>
               <span style={{ borderRadius: 999, padding: "3px 8px", background: comercio?.gruposExtras?.modoPersonalizacion === "lista" ? "var(--color-background-secondary)" : "#E6F8F1", border: comercio?.gruposExtras?.modoPersonalizacion === "lista" ? "1px solid var(--color-border-secondary)" : "1px solid #BCE8D6", color: comercio?.gruposExtras?.modoPersonalizacion === "lista" ? "var(--color-text-secondary)" : "#0E7A5F", fontSize: 11, fontWeight: 800 }}>
-                {comercio?.gruposExtras?.modoPersonalizacion === "lista" ? "Lista continua" : "Por etapas (Wizard)"}
+                {comercio?.gruposExtras?.modoPersonalizacion === "lista" ? "Lista continua" : "Por etapas"}
               </span>
             </div>
             <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3 }}>
@@ -12200,17 +11545,17 @@ export default function App() {
           </div>
           <span style={{ width: 28, height: 28, borderRadius: 999, background: "var(--color-background-secondary)", color: "var(--color-text-secondary)", display: "inline-flex", alignItems: "center", justifyContent: "center", transform: opcionesExtrasOpen ? "rotate(180deg)" : "none", transition: "transform 0.2s", flexShrink: 0 }}>▼</span>
         </button>
-        {opcionesExtrasOpen && <div style={{ borderTop: "0.5px solid var(--color-border-tertiary)", padding: "14px 18px 16px", display: "grid", gap: 14 }}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "10px 14px", background: "var(--color-background-secondary)", borderRadius: 12, border: "1px solid var(--color-border-tertiary)", flexWrap: "wrap" }}>
+        {opcionesExtrasOpen && <div style={{ borderTop: "0.5px solid var(--color-border-tertiary)", padding: "14px 18px 16px", display: "grid", gridTemplateColumns: "minmax(0,1fr)", gap: 14 }}>
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "10px 14px", background: "var(--color-background-secondary)", borderRadius: 12, border: "1px solid var(--color-border-tertiary)" }}>
             <div>
               <div style={{ fontSize: 13, fontWeight: 700 }}>Flujo de personalización</div>
               <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>
                 {comercio?.gruposExtras?.modoPersonalizacion === "lista"
-                  ? "Los clientes ven todos los apartados agrupados en una sola pantalla con scroll."
-                  : "Los clientes avanzan paso a paso (Wizard estilo McDonald's): cada grupo es una etapa."}
+                  ? "Todas las preguntas aparecen en una sola pantalla."
+                  : "Cada pregunta aparece en un paso distinto."}
               </div>
             </div>
-            <select
+            <select aria-label="Flujo de personalización"
               value={comercio?.gruposExtras?.modoPersonalizacion || "etapas"}
               onChange={e => {
                 if (!menuEditMode) { notify("Activá el modo edición para realizar cambios", "warning"); return; }
@@ -12222,12 +11567,12 @@ export default function App() {
                     modoPersonalizacion: val,
                   },
                 }));
-                notify(val === "etapas" ? "Flujo por etapas (Wizard) activado" : "Flujo en lista continua activado", "success");
+                notify(val === "etapas" ? "Flujo por etapas activado" : "Flujo en lista continua activado", "success");
               }}
-              style={{ fontSize: 13, padding: "7px 12px", borderRadius: 8, border: "1px solid var(--color-border-secondary)", background: "var(--color-background-primary)", color: "var(--color-text-primary)", fontWeight: 600 }}
+              style={{ maxWidth: "100%", minHeight: 42, fontSize: 13, padding: "7px 12px", borderRadius: 8, border: "1px solid var(--color-border-secondary)", background: "var(--color-background-primary)", color: "var(--color-text-primary)", fontWeight: 600 }}
             >
-              <option value="etapas">✨ Por etapas (Wizard paso a paso)</option>
-              <option value="lista">📜 Lista continua en una pantalla</option>
+              <option value="etapas">Por etapas</option>
+              <option value="lista">Lista continua</option>
             </select>
           </div>
 
@@ -12239,6 +11584,17 @@ export default function App() {
           </div>
         </div>}
       </AppCard>
+      <AppCard sx={{ p: "16px 18px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+          <div style={{ flex: 1 }}>
+            <div style={{ fontSize: 14, fontWeight: 500 }}>Exigir completar mitades</div>
+            <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3 }}>Si el cliente pide una mitad, debe agregar otra mitad para completar la pizza antes de confirmar el pedido.</div>
+          </div>
+          <Toggle ariaLabel="Exigir completar mitades" val={Boolean(comercio?.mitadItemRequerido)} onChange={v => { upd(cid, c => ({ ...c, mitadItemRequerido: v })); }} />
+        </div>
+      </AppCard>
+    </div>}
+    {tab === "edicion" && editTab === "ajustes" && <div className="ps-task">
       <div style={{ marginTop: 4, padding: "11px 13px", borderRadius: 10, border: "1px solid #F3C7C2", background: "#FFF7F6" }}><div style={{ fontSize: 13, fontWeight: 850, color: "#9F2D24" }}>Zona de riesgo</div><div style={{ fontSize: 12, color: "#9F2D24", marginTop: 2 }}>Estas acciones afectan inmediatamente la posibilidad de pedir online.</div></div>
       <AppCard sx={{ p: "16px 18px", border: comercio?.forzarCierre ? "2px solid #E8390E" : "1px solid #F3C7C2", background: "#FFFDFD" }}>
         <div style={{ display: "grid", gap: 12 }}>
@@ -12276,7 +11632,6 @@ export default function App() {
           </div>
         </div>
       </AppCard>
-      <div style={{ marginTop: 4, padding: "11px 13px", borderRadius: 10, border: "1px solid #C9DCF8", background: "#F7FAFF" }}><div style={{ fontSize: 13, fontWeight: 850, color: "#315D99" }}>Operación diaria</div><div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 2 }}>Ajustá cómo recibe y prepara pedidos tu comercio.</div></div>
       <AppCard sx={{ p: "16px 18px", border: comercio?.forzarApertura && !comercio?.forzarCierre ? "2px solid #2D8A43" : undefined }}>
         <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: isMobile ? "wrap" : "nowrap" }}>
           <div style={{ flex: 1 }}>
@@ -12362,6 +11717,20 @@ export default function App() {
           </Btn>
         </div>
       </AppCard>
+      <AppCard sx={{ p: "16px 18px", border: comercio?.deliverySuspendido ? "2px solid #3B82F6" : undefined }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+          <div style={{ flex: 1 }}>
+            <div style={{ fontSize: 14, fontWeight: 500, display: "flex", alignItems: "center", gap: 8 }}>
+              {comercio?.deliverySuspendido && <span style={{ background: "#3B82F6", color: "#fff", fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 99 }}>ACTIVO</span>}
+              Suspender delivery (mantener retiro)
+            </div>
+            <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3 }}>Desactiva todos los envíos de delivery. El retiro en local sigue disponible para los clientes.</div>
+          </div>
+          <Toggle val={Boolean(comercio?.deliverySuspendido)} onChange={v => { upd(cid, c => ({ ...c, deliverySuspendido: v })); }} />
+        </div>
+      </AppCard>
+    </div>}
+    {tab === "edicion" && editTab === "demoras" && <div className="ps-task">
       {(() => {
         const demoraUmbralActual = normalizePedidoDemoradoUmbralMinutos(
           comercio?.pedidoDemoradoUmbralMinutos ?? comercio?.contacto?.pedidoDemoradoUmbralMinutos,
@@ -12462,27 +11831,8 @@ export default function App() {
           <Toggle val={Boolean(comercio?.avisoDemora)} onChange={v => { upd(cid, c => ({ ...c, avisoDemora: v })); }} />
         </div>
       </AppCard>
-      <AppCard sx={{ p: "16px 18px", border: comercio?.deliverySuspendido ? "2px solid #3B82F6" : undefined }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-          <div style={{ flex: 1 }}>
-            <div style={{ fontSize: 14, fontWeight: 500, display: "flex", alignItems: "center", gap: 8 }}>
-              {comercio?.deliverySuspendido && <span style={{ background: "#3B82F6", color: "#fff", fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 99 }}>ACTIVO</span>}
-              Suspender delivery (mantener retiro)
-            </div>
-            <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3 }}>Desactiva todos los envíos de delivery. El retiro en local sigue disponible para los clientes.</div>
-          </div>
-          <Toggle val={Boolean(comercio?.deliverySuspendido)} onChange={v => { upd(cid, c => ({ ...c, deliverySuspendido: v })); }} />
-        </div>
-      </AppCard>
-      <AppCard sx={{ p: "16px 18px" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-          <div style={{ flex: 1 }}>
-            <div style={{ fontSize: 14, fontWeight: 500 }}>Exigir completar mitades</div>
-            <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 3 }}>Si el cliente pide una mitad, debe agregar otra mitad para completar la pizza antes de confirmar el pedido.</div>
-          </div>
-          <Toggle ariaLabel="Exigir completar mitades" val={Boolean(comercio?.mitadItemRequerido)} onChange={v => { upd(cid, c => ({ ...c, mitadItemRequerido: v })); }} />
-        </div>
-      </AppCard>
+    </div>}
+    {tab === "edicion" && editTab === "tickets" && <div className="ps-task">
       <AppCard sx={{ p: "16px 18px" }}>
         <div style={{ display: "grid", gap: 8 }}>
           <div style={{ fontSize: 14, fontWeight: 500 }}>Tamaño de ticket</div>
@@ -12589,7 +11939,7 @@ export default function App() {
           </div>
         </AppCard>;
       })()}
-    </div></div>}
+    </div>}
       </main>
     </div>
     {isMobile && <nav className="merchant-mobile-nav" aria-label="Navegación principal del comercio">
@@ -12672,31 +12022,6 @@ export default function App() {
           </a>}
         </div>
         <button type="button" className="merchant-mobile-sheet__logout" onClick={() => { setPanelMoreOpen(false); logout(); }}>Cerrar sesión</button>
-      </section>
-    </div>}
-    {isMobile && mobileSettingsNavOpen && <div className="merchant-mobile-sheet-backdrop merchant-mobile-sheet-backdrop--settings" onClick={() => setMobileSettingsNavOpen(false)}>
-      <section
-        id="merchant-mobile-settings-sheet"
-        className="merchant-mobile-sheet merchant-mobile-settings-sheet"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="merchant-mobile-settings-title"
-        onPointerDown={event => event.stopPropagation()}
-        onClick={event => event.stopPropagation()}
-      >
-        <div className="merchant-mobile-sheet__heading">
-          <div><span>CONFIGURACIÓN</span><h2 id="merchant-mobile-settings-title">Cambiar sección</h2></div>
-          <button type="button" aria-label="Cerrar secciones" onClick={() => { setMobileSettingsNavOpen(false); mobileSettingsNavTriggerRef.current?.focus(); }}>×</button>
-        </div>
-        <button type="button" className={`merchant-mobile-settings-home${editTab === "configuracion" ? " is-active" : ""}`} onClick={() => { setMobileSettingsNavOpen(false); openConfigurationHome(); }}>
-          <strong>Resumen del comercio</strong><small>Ver el estado general de la configuración</small>
-        </button>
-        {configurationGroups.map(group => <div key={group.group} className="merchant-mobile-settings-group">
-          <h3>{group.group}</h3>
-          {group.sections.map(section => <button key={section.id} type="button" className={`merchant-mobile-settings-link${editTab === section.id ? " is-active" : ""}`} onClick={() => openConfigSection(section.id)}>
-            <span><strong>{section.label}</strong><small>{section.detail}</small></span><b aria-hidden="true">›</b>
-          </button>)}
-        </div>)}
       </section>
     </div>}
   </div>);

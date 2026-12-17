@@ -1,3 +1,4 @@
+import GuidedHelp from '../ui/GuidedHelp';
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MENU_FONTS } from "../ui/colors";
 import { getDetalleCustomizaciones } from "../lib/pedidoCustomizations";
@@ -317,6 +318,7 @@ export default function VistaSeguimiento({ pedido, comercio, estados, ui, utils,
       <button type="button" className="public-live-tracking__back" onClick={onBack}>
         <span aria-hidden="true">←</span> Volver al menú
       </button>
+      <GuidedHelp topic="seguimiento" compact />
       <span className="public-live-tracking__live"><i />Tiempo real</span>
     </div>
 

@@ -192,6 +192,7 @@ export async function setupPizzeriaTestQA(page) {
   await asegurarEnvio(page, 'Delivery', '500')
   await asegurarEnvio(page, 'Retiro en local')
 
+  await page.getByRole('button',{name:'← Configuración'}).click()
   await page.getByRole('button', { name: /^Cobros \d+ activos$/i }).click()
   await activarModoEdicion(page)
   const hayEfectivo = await page.getByText('Efectivo', { exact: true }).isVisible().catch(() => false)

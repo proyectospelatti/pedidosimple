@@ -3,17 +3,17 @@ import { alpha, createTheme } from "@mui/material/styles";
 const paletteByMode = {
   light: {
     background: {
-      default: "#f7f9fd",
+      default: "#f5f7f4",
       paper: "#ffffff",
     },
     text: {
-      primary: "#17233d",
-      secondary: "#526078",
+      primary: "#142e2b",
+      secondary: "#506461",
     },
     primary: {
-      main: "#315d99",
-      light: "#6288bf",
-      dark: "#244a7e",
+      main: "#106858",
+      light: "#398b7c",
+      dark: "#09483e",
       contrastText: "#f5f8ff",
     },
     secondary: {
@@ -73,7 +73,7 @@ export function createAppTheme(mode = "light") {
   const palette = paletteByMode[mode] || paletteByMode.light;
   const primaryGradient = mode === "dark"
     ? "linear-gradient(135deg, #6f97d4 0%, #5f86be 100%)"
-    : "linear-gradient(135deg, #3E73B9 0%, #28558F 100%)";
+    : "linear-gradient(135deg, #167965 0%, #095648 100%)";
 
   return createTheme({
     palette: {

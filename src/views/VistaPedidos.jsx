@@ -1,11 +1,11 @@
+import './orders.css';
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AppCard,
   ResponsiveTabs,
   SecondaryButton,
-  SectionHeader,
 } from "../ui/designSystem";
-import { STATUS, SOCIAL } from "../ui/colors";
+import { STATUS } from "../ui/colors";
 import { isMenuItemAvailableNow } from "../lib/itemAvailability";
 import { commerceZone, commerceDateKey, commerceDateTime } from '../lib/commerceTime';
 import { formatCommercePrice, commerceCurrency } from '../lib/commerceCurrency';
@@ -25,20 +25,6 @@ const PEDIDO_RECHAZO_MOTIVOS = [
   { code: "otro", label: "Otro motivo" },
 ];
 
-/** Altura única para la barra de acciones de cada pedido (alineado con MUI `small`) */
-const PEDIDO_ACTION_H = 40;
-const pedidoActionSecondarySx = {
-  minHeight: PEDIDO_ACTION_H,
-  height: PEDIDO_ACTION_H,
-  maxHeight: PEDIDO_ACTION_H,
-  fontSize: 13,
-  fontWeight: 650,
-  whiteSpace: "nowrap",
-  px: 1.5,
-  py: 0,
-  lineHeight: 1,
-  boxSizing: "border-box",
-};
 const PEDIDO_CARD_SECTION = {
   background: "var(--color-background-secondary)",
   border: "1px solid var(--color-border-tertiary)",
@@ -62,44 +48,12 @@ function getPedidoCuponCodigo(pedido) {
 }
 
 // ─── SVG Icon helpers ────────────────────────────────────────────────────────
-function IconLocation({ size = 13, color = "currentColor" }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" style={{ flexShrink: 0 }}>
-      <path d="M8 1.5A4.5 4.5 0 0 1 12.5 6c0 3-4.5 8.5-4.5 8.5S3.5 9 3.5 6A4.5 4.5 0 0 1 8 1.5z" stroke={color} strokeWidth="1.4" strokeLinejoin="round" />
-      <circle cx="8" cy="6" r="1.5" stroke={color} strokeWidth="1.4" />
-    </svg>
-  );
-}
-function IconPhone({ size = 13, color = "currentColor" }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" style={{ flexShrink: 0 }}>
-      <path d="M3 2h2.5l1 3-1.5 1A9 9 0 0 0 9 11l1-1.5 3 1V13a1 1 0 0 1-1 1C5 14 2 7 2 4a1 1 0 0 1 1-2z" stroke={color} strokeWidth="1.4" strokeLinejoin="round" strokeLinecap="round" />
-    </svg>
-  );
-}
-function IconComment({ size = 13, color = "currentColor" }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" style={{ flexShrink: 0 }}>
-      <path d="M14 10a2 2 0 0 1-2 2H5l-3 2V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v6z" stroke={color} strokeWidth="1.4" strokeLinejoin="round" strokeLinecap="round" />
-    </svg>
-  );
-}
 function IconPackage({ size = 13, color = "currentColor" }) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" fill="none" style={{ flexShrink: 0 }}>
       <rect x="1.5" y="5" width="13" height="9.5" rx="1" stroke={color} strokeWidth="1.4" />
       <path d="M1.5 5l2-3.5h9l2 3.5" stroke={color} strokeWidth="1.4" strokeLinejoin="round" />
       <path d="M6 5v4h4V5" stroke={color} strokeWidth="1.4" strokeLinejoin="round" />
-    </svg>
-  );
-}
-function IconMoto({ size = 14, color = "currentColor" }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" style={{ flexShrink: 0 }}>
-      <circle cx="4.5" cy="13.5" r="2.5" stroke={color} strokeWidth="1.4" />
-      <circle cx="15.5" cy="13.5" r="2.5" stroke={color} strokeWidth="1.4" />
-      <path d="M7 13.5h5.5M10 13.5l-2-5h4l2 3-4 2z" stroke={color} strokeWidth="1.4" strokeLinejoin="round" strokeLinecap="round" />
-      <path d="M8 8.5L6.5 6H9l1.5 2.5" stroke={color} strokeWidth="1.4" strokeLinejoin="round" />
     </svg>
   );
 }
@@ -134,55 +88,9 @@ function IconList({ size = 14, color = "currentColor" }) {
     </svg>
   );
 }
-function IconNote({ size = 13, color = "currentColor" }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" style={{ flexShrink: 0 }}>
-      <path d="M9.5 1.5H3a1 1 0 00-1 1v11a1 1 0 001 1h10a1 1 0 001-1V5.5L9.5 1.5z" stroke={color} strokeWidth="1.3" strokeLinejoin="round" />
-      <path d="M9.5 1.5V5.5H13.5" stroke={color} strokeWidth="1.3" strokeLinejoin="round" />
-      <path d="M5 8h6M5 10.5h4" stroke={color} strokeWidth="1.3" strokeLinecap="round" />
-    </svg>
-  );
-}
-function IconUrgent({ size = 14, color = "#E8390E" }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" style={{ flexShrink: 0 }}>
-      <path d="M8 2L14.5 13.5H1.5L8 2z" stroke={color} strokeWidth="1.5" strokeLinejoin="round" />
-      <path d="M8 6v3.5" stroke={color} strokeWidth="1.5" strokeLinecap="round" />
-      <circle cx="8" cy="11.5" r="0.6" fill={color} />
-    </svg>
-  );
-}
-
-// ─── Skeleton loader ─────────────────────────────────────────────────────────
-function SkeletonCard() {
-  const pulse = {
-    background: "linear-gradient(90deg, var(--color-background-secondary) 25%, var(--color-background-tertiary) 50%, var(--color-background-secondary) 75%)",
-    backgroundSize: "200% 100%",
-    animation: "skeletonPulse 1.4s ease-in-out infinite",
-    borderRadius: R,
-  };
-  return (
-    <AppCard sx={{ borderRadius: BOX_R, p: "14px 16px", display: "grid", gap: 1.2 }}>
-      <style>{`@keyframes skeletonPulse { 0%{background-position:200% 0} 100%{background-position:-200% 0} }`}</style>
-      <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-        <div style={{ ...pulse, width: 52, height: 16 }} />
-        <div style={{ ...pulse, width: 72, height: 20 }} />
-        <div style={{ marginLeft: "auto", ...pulse, width: 48, height: 12 }} />
-      </div>
-      <div style={{ ...pulse, width: "55%", height: 14 }} />
-      <div style={{ ...pulse, width: "75%", height: 12 }} />
-      <div style={{ ...pulse, width: "40%", height: 12 }} />
-      <div style={{ ...pulse, height: 32, marginTop: 4 }} />
-      <div style={{ display: "flex", gap: 6, marginTop: 2 }}>
-        <div style={{ ...pulse, width: 70, height: 22 }} />
-        <div style={{ ...pulse, width: 90, height: 22 }} />
-      </div>
-    </AppCard>
-  );
-}
-
 export default function VistaPedidos({
   comercioId,
+  summary,
   comercioNombre,
   comercioLocation = {},
   comercioTicketAnchoMm = 80,
@@ -255,7 +163,6 @@ export default function VistaPedidos({
   const [creatingManualPedido, setCreatingManualPedido] = useState(false);
   const [manualSaveError, setManualSaveError] = useState("");
   const [manualShowTempForm, setManualShowTempForm] = useState(false);
-  const [busquedaFocus, setBusquedaFocus] = useState(false);
   const [editNotaInterna, setEditNotaInterna] = useState(null); // { pedidoId, notaId?, texto }
   const [pedidoEditor, setPedidoEditor] = useState(null); // { pedido, items, adjustment, catalogSearch, catalogCategory, addItemId, addUnidadId, replaceEditKey, saving }
   const pedidoEditorCatalogRef = useRef(null);
@@ -420,7 +327,7 @@ export default function VistaPedidos({
     }
     const e = ESTADOS.find((x) => x.id === pedido?.estado);
     return {
-      label: e?.label || String(pedido?.estado || "Pedido"),
+      label: e?.id === "preparado" ? "En preparación" : e?.label || String(pedido?.estado || "Pedido"),
       tone: e?.color || "gray",
       accent: toneColor(e?.color || "gray"),
       bg: "var(--color-background-secondary)",
@@ -482,7 +389,6 @@ export default function VistaPedidos({
   );
   const activosFiltrados = useMemo(() => {
     if (filtroEstado === "todos") return activos;
-    if (filtroEstado === "en_curso") return activos.filter((p) => p.estado === "preparado" || p.estado === "listo");
     return activos.filter((p) => p.estado === filtroEstado);
   }, [activos, filtroEstado]);
   const visiblesBase = useMemo(() => filtro === "activos" ? activosFiltrados : historialFiltrado, [filtro, activosFiltrados, historialFiltrado]);
@@ -494,7 +400,7 @@ export default function VistaPedidos({
       const nombre = String(p.cliente?.nombre || "").toLowerCase();
       const tel = String(p.cliente?.telefono || "").replace(/\D/g, "");
       const qDigits = q.replace(/\D/g, "");
-      return id.includes(q) || nombre.includes(q) || (qDigits && tel.includes(qDigits));
+      return id.includes(q.replace(/^#(?=\d)/, "")) || nombre.includes(q) || (qDigits && tel.includes(qDigits));
     });
   }, [visiblesBase, busqueda]);
   const informePedidos = useMemo(
@@ -610,14 +516,6 @@ export default function VistaPedidos({
     return "var(--color-border-secondary)";
   };
 
-  const pedidosHoy = useMemo(() => misPedidos.filter((p) => {
-    return toDateKey(p.hora) === getTodayDateKey();
-  }), [misPedidos, comercioLocation.pais, comercioLocation.zonaHoraria]);
-  const nuevosHoy = pedidosHoy.filter((p) => p.estado === "pendiente").length;
-  const enCursoHoy = pedidosHoy.filter((p) => p.estado === "preparado" || p.estado === "listo").length;
-  const enCaminoHoy = pedidosHoy.filter((p) => p.estado === "en_camino").length;
-  const entregadosHoy = pedidosHoy.filter((p) => p.estado === "entregado").length;
-
   async function nextEstado(pedido) {
     if (isPedidoUpdating(pedido)) return false;
 
@@ -640,7 +538,7 @@ export default function VistaPedidos({
     const isDespacho = est.id === "listo" && est.next === "en_camino";
     const isDelivery = displayValue(pedido.envio?.tipo, "").toLowerCase().includes("delivery");
 
-    if (isDespacho && isDelivery && deliveryUsers.length > 0 && !pedido.deliveryUserId) {
+    if (isDespacho && isDelivery && deliveryUsers.length > 0 && !deliveryUsers.some(u => u.id === pedido.deliveryUserId)) {
       setAssignDelivery({ pedidoId: pedido.id });
       return false;
     }
@@ -1923,7 +1821,6 @@ export default function VistaPedidos({
     try {
       const result = await onCreateManualPedido(pedidoPayload, {
         skipTransferenciaValidation: true,
-        requireRemotePersist: true,
       });
       if (!result?.ok || !result?.pedido) {
         const message = result?.error?.message || "No se pudo crear el pedido manual.";
@@ -1934,7 +1831,7 @@ export default function VistaPedidos({
       const today = getTodayDateKey();
       if (addToActive) {
         setFiltro("activos");
-        setFiltroEstado("en_curso");
+        setFiltroEstado("todos");
         if (typeof notify === "function") {
           notify(
             manualDeliveryUserId
@@ -2169,8 +2066,8 @@ export default function VistaPedidos({
                 style={{ minHeight: 58, display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "center", gap: 9, padding: "9px 10px", borderRadius: R, border: selected ? "2px solid #3B6FD8" : "1px solid var(--color-border-secondary)", background: selected ? "#EFF6FF" : "var(--color-background-primary)", color: "var(--color-text-primary)", cursor: "pointer", textAlign: "left", font: "inherit" }}
               >
                 <span style={{ minWidth: 0 }}>
-                  <span style={{ display: "block", fontSize: 13, fontWeight: 750, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{displayValue(menuItem.nombre, "Producto")}</span>
-                  <span style={{ display: "block", marginTop: 2, fontSize: 11, color: "var(--color-text-secondary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{displayValue(menuItem.cat, "Sin categoría")}{units.length > 1 ? ` · ${units.length} variantes` : ""}</span>
+                  <span style={{ display: "block", fontSize: 13, fontWeight: 750, overflowWrap: "anywhere", whiteSpace: "normal" }}>{displayValue(menuItem.nombre, "Producto")}</span>
+                  <span style={{ display: "block", marginTop: 2, fontSize: 11, color: "var(--color-text-secondary)", overflowWrap: "anywhere", whiteSpace: "normal" }}>{displayValue(menuItem.cat, "Sin categoría")}{units.length > 1 ? ` · ${units.length} variantes` : ""}</span>
                 </span>
                 <strong style={{ fontSize: 12, whiteSpace: "nowrap" }}>{price > 0 ? formatPrice(price) : "Sin precio"}</strong>
               </button>;
@@ -2293,7 +2190,6 @@ export default function VistaPedidos({
               />
               <div style={{ flex: 1 }}>
                 <div style={{ fontSize: 14, fontWeight: 600 }}>{u.nombre}</div>
-                <div style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>@{u.usuario.replace(/^d\./, "")}</div>
               </div>
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
                 <path d="M6 4l4 4-4 4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
@@ -2538,7 +2434,7 @@ export default function VistaPedidos({
             )}
             {envioEsDelivery && (deliveryUsers || []).length === 0 && (
               <div style={{ fontSize: 12, color: "var(--color-text-danger)" }}>
-                No hay repartidores configurados. Podés agregarlo a pedidos y asignar uno más tarde al despachar.
+                Generá un PIN de delivery en Mi equipo para poder asignar el pedido al despachar.
               </div>
             )}
             <select value={manualPagoMetodo} onChange={(e) => setManualPagoMetodo(e.target.value)} style={{ width: "100%", boxSizing: "border-box", ...manualFieldStyle }}>
@@ -3382,22 +3278,17 @@ export default function VistaPedidos({
   }, [activos]);
 
   const pendientes = activos.filter((p) => p.estado === "pendiente").length;
-  const headerSubtitle = comercioNombre
-    ? `${comercioNombre} · ${pendientes > 0 ? `${pendientes} nuevo${pendientes > 1 ? "s" : ""}` : "Sin pendientes"}`
-    : (pendientes > 0 ? `${pendientes} nuevo${pendientes > 1 ? "s" : ""}` : "Sin pendientes");
   const PEDIDOS_TABS = [{ id: "activos", label: "Activos", badge: pendientes }, { id: "historial", label: "Historial" }];
 
-  // ─── Kanban columns config ───────────────────────────────────────────────
-  const KANBAN_COLS = [
-    { id: "pendiente",  label: "Pendiente", accent: "#D97706", bg: "rgba(217,119,6,0.07)",  border: "rgba(217,119,6,0.35)"  },
-    { id: "preparado",  label: "Preparado", accent: "#2563EB", bg: "rgba(37,99,235,0.07)",  border: "rgba(37,99,235,0.35)"  },
-    { id: "listo",      label: "Listo",     accent: "#7C3AED", bg: "rgba(124,58,237,0.07)", border: "rgba(124,58,237,0.35)" },
-    { id: "en_camino",  label: "En camino", accent: "#0D9488", bg: "rgba(13,148,136,0.07)", border: "rgba(13,148,136,0.35)" },
-    { id: "entregado",  label: "Entregado", accent: STATUS.success.main, bg: "rgba(22,163,74,0.07)",  border: "rgba(22,163,74,0.35)"  },
+  const stages = [
+    { id: "pendiente", label: "Nuevos" },
+    { id: "preparado", label: "En preparación" },
+    { id: "listo", label: "Listos" },
+    { id: "en_camino", label: "En camino" },
   ];
-
-  // ─── Sorted visibles ─────────────────────────────────────────────────────
+  const filters = [{id: "todos", label: "Todos"}, ...stages];
   const visiblesSorted = useMemo(() => [...visibles].sort((a, b) => {
+    if (filtro === "historial") return new Date(b.hora) - new Date(a.hora);
     const prioridadA = String(a?.estado || "").toLowerCase() === "pendiente" ? 0 : 1;
     const prioridadB = String(b?.estado || "").toLowerCase() === "pendiente" ? 0 : 1;
     if (prioridadA !== prioridadB) return prioridadA - prioridadB;
@@ -3407,328 +3298,94 @@ export default function VistaPedidos({
     const fechaA = new Date(a?.createdAt || a?.created_at || a?.hora || 0).getTime();
     const fechaB = new Date(b?.createdAt || b?.created_at || b?.hora || 0).getTime();
     return (Number.isFinite(fechaA) ? fechaA : 0) - (Number.isFinite(fechaB) ? fechaB : 0);
-  }), [visibles, urgenteOptimistic]);
+  }), [visibles, urgenteOptimistic, filtro]);
 
   // ─── Card renderer (shared between list and kanban) ───────────────────────
-  function renderPedidoCard(ped, { compact = false } = {}) {
+  function renderPedidoCard(ped) {
     const esUrgente = isPedidoUrgente(ped);
     const esDemorado = isPedidoDemorado(ped);
     const demoraMinutos = esDemorado ? (getPedidoEdadMinutos(ped) || 0) : 0;
     const calificacion = normalizePedidoCalificacion(ped?.calificacion ?? ped?.cliente?._pedidoCalificacion ?? ped?.cliente?.calificacion);
     const est = ESTADOS.find((e) => e.id === ped.estado);
     const updating = isPedidoUpdating(ped);
-    const estadoVisual = getEstadoVisual(ped);
     const bloqueoTomarPedido = ped?.estado === "pendiente" && ped?.esPedidoManual !== true && isTransferenciaPago(ped?.pago) && !transferenciaComprobanteValidado(ped?.pago);
     const comentarioPedido = String(ped.cliente?.comentario || "").trim();
     const motivoRechazoTexto = String(ped?.motivoRechazoTexto || ped?.cliente?._motivoRechazoTexto || "").trim();
-    const totalItemsCount = (ped.items || []).reduce((acc, i) => acc + Number(i?.qty || 0), 0);
     const notasInternasPed = getNotasInternas(ped);
-    const notaInternaPed = notasInternasPed.length > 0 ? notasInternasPed[notasInternasPed.length - 1].texto : "";
     const pagoInfo = typeof getPagoEstadoInfo === "function"
       ? getPagoEstadoInfo(ped.pago?.estado, ped.pago?.metodo)
       : { label: "", color: "gray" };
     const closedInfo = recentlyClosed[String(ped.id)];
-    const closedBgColor = closedInfo?.estado === "entregado" ? "rgba(29,158,117,0.07)" : closedInfo?.estado === "rechazado" ? "rgba(226,75,74,0.07)" : undefined;
-    const demoradoBgColor = esDemorado && !closedInfo ? "rgba(220,38,38,0.07)" : undefined;
-    const closedBorderAccent = closedInfo?.estado === "entregado" ? STATUS.success.main : closedInfo?.estado === "rechazado" ? STATUS.error.main : undefined;
-    const accentColor = closedInfo
-      ? closedBorderAccent
-      : esUrgente
-        ? STATUS.error.urgent
-        : esDemorado
-          ? "#DC2626"
-          : (est?.color || "var(--color-border-secondary)");
-
     const dev = ped.deliveryUserId ? (deliveryUsers || []).find(u => String(u.id) === String(ped.deliveryUserId)) : null;
 
-    return (
-      <AppCard
-        key={ped.id}
-        sx={{
-          borderRadius: BOX_R,
-          overflow: "hidden",
-          /* En Kanban el contenedor es flex column; sin esto las tarjetas se encogen y el contenido se corta */
-          ...(compact ? { flexShrink: 0 } : {}),
-          borderLeft: `4px solid ${accentColor}`,
-          background: closedBgColor || demoradoBgColor,
-          boxShadow: (theme) => theme.palette.mode === "dark"
-            ? "0 8px 22px rgba(0,0,0,0.26)"
-            : "0 8px 20px rgba(15, 23, 42, 0.08)",
-          opacity: closedInfo?.exiting ? 0 : 1,
-          transition: "opacity 0.45s ease, box-shadow 0.18s, transform 0.18s",
-          "&:hover": {
-            boxShadow: (theme) => theme.palette.mode === "dark"
-              ? "0 12px 30px rgba(0,0,0,0.38)"
-              : "0 12px 30px rgba(15, 23, 42, 0.12)",
-            transform: "translateY(-1px)",
-          },
-        }}
-      >
-        <div style={{ height: 3, background: `linear-gradient(90deg, ${accentColor} 0%, ${accentColor}B0 40%, transparent 100%)` }} />
-        {/* ── Header row ── */}
-        <div style={{ padding: compact ? "14px 14px 12px" : "16px 18px 14px" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 10, flexWrap: "wrap" }}>
-            <span style={{ fontWeight: 800, fontSize: 13.5, color: accentColor, letterSpacing: 0.5, fontVariantNumeric: "tabular-nums", background: closedBgColor || (esUrgente ? "rgba(232,57,14,0.08)" : "var(--color-background-secondary)"), padding: "3px 10px", borderRadius: R, border: `1px solid ${accentColor}22` }}>
-              #{String(ped.id).padStart(4, "0")}
-            </span>
-            {estadoChip(ped)}
-            {closedInfo?.estado === "entregado" && (
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 4, background: STATUS.success.main, color: "#fff", fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: R }}>
-                <svg width="10" height="10" viewBox="0 0 12 12" fill="none"><path d="M2 6l3 3 5-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
-                Entregado
-              </span>
-            )}
-            {closedInfo?.estado === "rechazado" && (
-              <span style={{ background: "#E24B4A", color: "#fff", fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: R }}>Rechazado</span>
-            )}
-            {esUrgente && !closedInfo && (
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 3, background: STATUS.error.urgent, color: "#fff", fontSize: 11, fontWeight: 700, padding: "3px 10px", borderRadius: R, letterSpacing: 0.4, animation: "urgentePulse 1.8s ease-in-out infinite" }}>
-                <IconUrgent size={11} color="#fff" /> URGENTE
-              </span>
-            )}
-            {esDemorado && !closedInfo && (
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 4, background: "#FEE2E2", color: "#991B1B", fontSize: 11, fontWeight: 700, padding: "3px 10px", borderRadius: R, border: "1px solid #FCA5A5" }}>
-                DEMORADO · {formatPedidoDemoradoLabel(demoraMinutos)}
-              </span>
-            )}
-            {ped?.esPedidoManual === true && (
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 4, background: "#DBEAFE", color: "#1D4ED8", fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: R }}>
-                Pedido manual
-              </span>
-            )}
-            {isWhatsappPedido(ped) && <WhatsappBadge />}
-            <span style={{ fontSize: 11.5, color: esDemorado ? "#991B1B" : "var(--color-text-tertiary)", marginLeft: "auto", flexShrink: 0, fontVariantNumeric: "tabular-nums", fontWeight: esDemorado ? 700 : 500, background: estadoVisual.bg, border: "1px solid var(--color-border-tertiary)", padding: "2px 8px", borderRadius: R }}>
-              {timeAgo(ped.hora)}
-            </span>
-          </div>
-
-          {/* ── Cliente ── */}
-          <div style={{ fontSize: 16, fontWeight: 700, color: "var(--color-text-primary)", marginBottom: 6, lineHeight: 1.3, letterSpacing: -0.2 }}>
-            {displayValue(ped.cliente?.nombre, "Cliente")}
-          </div>
-
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10, marginBottom: 10 }}>
-            <span style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>
-              {totalItemsCount} item{totalItemsCount === 1 ? "" : "s"} · {displayValue(ped.envio?.tipo, "Sin envio")}
-            </span>
-            <span style={{ fontSize: 22, fontWeight: 800, color: "var(--color-text-primary)", letterSpacing: -0.5, fontVariantNumeric: "tabular-nums" }}>
-              {formatPrice(ped.total)}
-            </span>
-          </div>
-
-          <div style={{ display: "grid", gap: 4, marginBottom: 10 }}>
-            {displayValue(ped.cliente?.direccion, "") && (
-              <div style={{ display: "flex", alignItems: "flex-start", gap: 6, fontSize: 12.5, color: "var(--color-text-secondary)" }}>
-                <span style={{ marginTop: 2, flexShrink: 0 }}><IconLocation size={12} color="var(--color-text-tertiary)" /></span>
-                <span style={{ lineHeight: 1.45 }}>{displayValue(ped.cliente?.direccion, "")}</span>
-              </div>
-            )}
-            {displayValue(ped.cliente?.telefono, "") && (
-              <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, color: "var(--color-text-secondary)" }}>
-                <IconPhone size={12} color="var(--color-text-tertiary)" />
-                <span>{displayValue(ped.cliente?.telefono, "")}</span>
-              </div>
-            )}
-          </div>
-
-          {/* ── Items ── */}
-          <div style={{
-            display: "grid",
-            gap: 0,
-            background: "var(--color-background-secondary)",
-            padding: "10px 12px",
-            borderRadius: R,
-            marginBottom: 12,
-            border: "1px solid var(--color-border-tertiary)",
-            borderLeft: `3.5px solid ${toneColor(est?.color)}`,
-          }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}>
-              <IconPackage size={12} color={toneColor(est?.color)} />
-              <span style={{ fontSize: 11, fontWeight: 650, color: "var(--color-text-tertiary)", textTransform: "uppercase", letterSpacing: 0.6 }}>{totalItemsCount} items</span>
-            </div>
-            {ped.items.map((it, idx) => (
-              <div key={idx} style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", padding: "3px 0", fontSize: 13, borderTop: idx > 0 ? "1px solid var(--color-border-tertiary)" : "none" }}>
-                <span style={{ color: "var(--color-text-secondary)" }}>{displayValue(it.nombre, "Producto")} <span style={{ fontWeight: 600, color: "var(--color-text-primary)" }}>×{it.qty}</span></span>
-                <span style={{ fontWeight: 600, fontVariantNumeric: "tabular-nums", color: "var(--color-text-primary)", fontSize: 12.5 }}>{formatPrice(Number(it.precio || 0) * Number(it.qty || 0))}</span>
-              </div>
-            ))}
-          </div>
-
-          {/* ── Chips row ── */}
-          <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-            <Chip c="gray" small>{ped.envio.tipo}</Chip>
-            <Chip c="gray" small>{ped.pago.metodo}</Chip>
-            {dev && (
-              <Chip c="teal" small>
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
-                  <IconMoto size={11} color="currentColor" /> {dev.nombre}
-                </span>
-              </Chip>
-            )}
-            {pagoInfo?.label && <Chip c={pagoInfo.color || "gray"} small>{pagoInfo.label}</Chip>}
-            {calificacion != null && <Chip c="blue" small>{`★ Calificacion ${calificacion}/5`}</Chip>}
-            {bloqueoTomarPedido && <Chip c="amber" small>Falta comprobante</Chip>}
-            {motivoRechazoTexto && <Chip c="red" small>{`Motivo: ${motivoRechazoTexto}`}</Chip>}
-            {comentarioPedido && (
-              <Chip c="amber" small>
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
-                  <IconComment size={10} color="currentColor" /> Nota cliente
-                </span>
-              </Chip>
-            )}
-            {notasInternasPed.length > 0 && (
-              <Chip c="blue" small>
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
-                  <IconNote size={10} color="currentColor" /> {notasInternasPed.length === 1 ? "1 nota" : `${notasInternasPed.length} notas`}
-                </span>
-              </Chip>
-            )}
-          </div>
-
-          {/* ── Comentario box ── */}
-          {comentarioPedido && (
-            <div style={{ display: "flex", gap: 7, alignItems: "flex-start", fontSize: 12.5, color: "#92400E", marginTop: 10, fontStyle: "italic", background: "linear-gradient(135deg, #FEF3C7, #FEF9C3)", border: "1px solid #FDE68A", padding: "8px 12px", borderRadius: R }}>
-              <span style={{ marginTop: 1, flexShrink: 0 }}><IconComment size={13} color="#92400E" /></span>
-              <span style={{ lineHeight: 1.5 }}>{comentarioPedido}</span>
-            </div>
-          )}
-
-          {/* ── Notas internas preview ── */}
-          {notasInternasPed.length > 0 && (
-            <div style={{ marginTop: comentarioPedido ? 6 : 10, display: "grid", gap: 4 }}>
-              {notasInternasPed.slice(-2).map((nota, ni) => (
-                <div key={nota.id || ni} style={{ display: "flex", gap: 7, alignItems: "flex-start", fontSize: 12.5, color: "#1E40AF", background: "linear-gradient(135deg, #DBEAFE, #EFF6FF)", border: "1px solid #93C5FD", padding: "7px 11px", borderRadius: R, cursor: "pointer" }} onClick={e => { e.stopPropagation(); setEditNotaInterna({ pedidoId: ped.id, notaId: nota.id, texto: nota.texto }); }}>
-                  <span style={{ marginTop: 1, flexShrink: 0 }}><IconNote size={12} color="#1E40AF" /></span>
-                  <span style={{ lineHeight: 1.4, flex: 1, overflow: "hidden", textOverflow: "ellipsis", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>{nota.texto}</span>
-                  <span style={{ fontSize: 9.5, color: "#3B82F6", flexShrink: 0, alignSelf: "center", opacity: .7 }}>editar</span>
-                </div>
-              ))}
-              {notasInternasPed.length > 2 && (
-                <div style={{ fontSize: 11, color: "#3B82F6", fontWeight: 500, paddingLeft: 2 }}>+{notasInternasPed.length - 2} nota{notasInternasPed.length - 2 > 1 ? "s" : ""} más</div>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* ── Actions bar (altura y estilo unificados; `full` solo en móvil) ── */}
-        {!isClosed(ped) && (
-          <div style={{
-            borderTop: "1px solid var(--color-border-tertiary)",
-            padding: compact ? "8px 10px" : "10px 12px",
-            display: "grid",
-            gridTemplateColumns: (isMobile || compact) ? "1fr" : "minmax(0, 1fr) auto",
-            gap: (isMobile || compact) ? 8 : 12,
-            alignItems: "center",
-            background: esUrgente ? "rgba(232,57,14,0.05)" : "var(--color-background-secondary)",
-          }}
-          >
-            <div style={{
-              display: "flex",
-              flexWrap: "wrap",
-              gap: compact ? 6 : 8,
-              alignItems: "center",
-              minWidth: 0,
-            }}
-            >
-              <SecondaryButton small sx={pedidoActionSecondarySx} onClick={() => setDetalle(ped)}>Ver detalle</SecondaryButton>
-
-              {ped.estado === "en_camino" && (deliveryUsers || []).length > 1 && String(ped.envio?.tipo || "").toLowerCase().includes("delivery propio") && (
-                <SecondaryButton small sx={pedidoActionSecondarySx} disabled={updating} onClick={() => setAssignDelivery({ pedidoId: ped.id, reasignando: true })}>
-                  <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-                    <IconMoto size={13} color="currentColor" /> Cambiar delivery
-                  </span>
-                </SecondaryButton>
-              )}
-
-              <button
-                type="button"
-                onClick={(e) => { e.stopPropagation(); toggleUrgente(ped); }}
-                disabled={updating}
-                title={esUrgente ? "Quitar urgencia" : "Marcar como urgente"}
-                style={{
-                  flexShrink: 0,
-                  boxSizing: "border-box",
-                  width: esUrgente ? "auto" : PEDIDO_ACTION_H,
-                  minWidth: PEDIDO_ACTION_H,
-                  height: PEDIDO_ACTION_H,
-                  padding: esUrgente ? "0 12px" : 0,
-                  borderRadius: R,
-                  border: esUrgente ? `1.5px solid ${STATUS.error.urgent}` : "1px solid var(--color-border-secondary)",
-                  background: esUrgente ? "rgba(232,57,14,0.12)" : "var(--color-background-primary)",
-                  color: esUrgente ? STATUS.error.urgent : "var(--color-text-secondary)",
-                  cursor: updating ? "not-allowed" : "pointer",
-                  opacity: updating ? 0.58 : 1,
-                  fontFamily: "inherit",
-                  transition: "background 0.15s, border-color 0.15s",
-                  display: "inline-flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: 6,
-                  fontSize: 13,
-                  fontWeight: esUrgente ? 650 : 500,
-                }}
-              >
-                <IconUrgent size={14} color={esUrgente ? STATUS.error.urgent : "var(--color-text-secondary)"} />
-                {esUrgente ? "Urgente" : ""}
-              </button>
-
-              {ped.cliente?.telefono && (
-                <a
+    const closed = isClosed(ped);
+    const number = String(ped.id).padStart(4, "0");
+    return <article key={ped.id} className="order-ticket" data-state={ped.estado} data-alert={!closed && (esUrgente || esDemorado)}>
+      <header>
+        <b>#{number}</b>
+        {estadoChip(ped)}
+        {ped.esPedidoManual && <span>Manual</span>}
+        {isWhatsappPedido(ped) && <WhatsappBadge />}
+        {esUrgente && !closed && <strong>Urgente</strong>}
+        {esDemorado && !closed && <strong>Demorado · {demoraMinutos} min</strong>}
+        <time>{closed ? formatPedidoFechaSolicitado(ped) : timeAgo(ped.hora)}</time>
+      </header>
+      <div className="order-body">
+        <div className="order-contact">
+          <h3>{displayValue(ped.cliente?.nombre, "Cliente")}</h3>
+          <span>{displayValue(ped.envio?.tipo, "Sin envío")}{dev && " · " + dev.nombre}</span>
+          {ped.cliente?.direccion && <span>{displayValue(ped.cliente.direccion, "")}</span>}
+          {ped.cliente?.telefono && <a title="Abrir WhatsApp del cliente" target="_blank" rel="noreferrer"
                   href={typeof getWhatsAppUrl === "function" ? getWhatsAppUrl(String(ped.cliente.telefono).trim(), `Hola!, te mando por el pedido N° ${String(ped.id).padStart(4, "0")}`) : "#"}
-                  target="_blank"
-                  rel="noreferrer"
-                  title="Abrir WhatsApp del cliente"
-                  style={{
-                    boxSizing: "border-box",
-                    display: "inline-flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    gap: 6,
-                    height: PEDIDO_ACTION_H,
-                    minWidth: PEDIDO_ACTION_H,
-                    padding: "0 12px",
-                    fontSize: 13,
-                    fontWeight: 650,
-                    color: "#fff",
-                    background: SOCIAL.whatsapp,
-                    borderRadius: R,
-                    textDecoration: "none",
-                    flexShrink: 0,
-                    border: `1px solid ${SOCIAL.whatsapp}`,
-                  }}
-                >
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M20 11.5a8.5 8.5 0 10-15.5 4.8L4 21l4.9-1.3A8.5 8.5 0 1020 11.5z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /><path d="M9.6 8.9c.2-.4.4-.4.6-.4h.5c.2 0 .4 0 .6.4.2.5.8 1.9.9 2 .1.2.1.4 0 .6l-.4.5c-.1.1-.2.3-.1.5.2.3.7 1.2 1.8 1.9 1.4.9 2.5 1.2 2.8 1.3.3.1.5.1.7-.1l.8-.9c.2-.2.4-.3.7-.2.2.1 1.6.8 1.9.9.3.1.4.2.5.3.1.1.1.7-.2 1.3-.3.6-1.6 1.2-2.2 1.3-.6.1-1.4.1-2.3-.2-.5-.2-1.1-.5-1.9-.9-3.4-1.9-5.6-5.1-5.8-5.3-.2-.2-1.4-1.8-1.4-3.4 0-1.6.8-2.4 1.1-2.7z" fill="currentColor" /></svg>
-                  WA
-                </a>
-              )}
-            </div>
-
-            {(ped.estado === "pendiente" || bloqueoTomarPedido || est?.next || isWhatsappPedido(ped)) && (
-              <div style={{
-                display: "flex",
-                flexWrap: "wrap",
-                gap: compact ? 6 : 8,
-                alignItems: "center",
-                justifyContent: (isMobile || compact) ? "stretch" : "flex-end",
-                width: (isMobile || compact) ? "100%" : "auto",
-                minWidth: 0,
-              }}
-              >
-                {isWhatsappPedido(ped) ? (
+          >WhatsApp · {ped.cliente.telefono}</a>}
+        </div>
+        <ul>
+          {(ped.items || []).map((it, index) => {
+            const options = formatTicketCustomizaciones(it, comercioMenu, formatPrice);
+            return <li key={index}>
+            <b>{it.qty || 1}×</b>
+            <span>{displayValue(it.nombre, "Producto")}
+              {options.grupos.map((item,i) => <small key={i}>{item.grupo} · {item.texto}</small>)}
+              {options.sin.length > 0 && <small>Sin {options.sin.join(", ")}</small>}
+            </span>
+            <span>{formatPrice(Number(it.precio || 0) * Number(it.qty || 1))}</span>
+          </li>;
+          })}
+        </ul>
+        <div className="order-total">
+          <b>{formatPrice(ped.total)}</b>
+          <span>{ped.pago?.metodo}</span>
+          {pagoInfo?.label && <Chip c={pagoInfo.color || "gray"} small>{pagoInfo.label}</Chip>}
+          {calificacion != null && <span>★ {calificacion}/5</span>}
+        </div>
+      </div>
+      {comentarioPedido && <p>Cliente · {comentarioPedido}</p>}
+      {motivoRechazoTexto && <p>Rechazo · {motivoRechazoTexto}</p>}
+      {notasInternasPed.slice(-2).map((nota,i) => <button type="button" className="order-note" key={nota.id || i} onClick={() => setDetalle(ped)}>Nota interna · {nota.texto}</button>)}
+      <footer>
+        <button className="order-link" onClick={() => setDetalle(ped)}>Ver detalle</button>
+        {!closed && <>
+          <button className="order-link" aria-pressed={esUrgente} disabled={updating} onClick={() => toggleUrgente(ped)}>
+            {esUrgente ? "Quitar urgencia" : "Marcar como urgente"}
+          </button>
+          {ped.estado === "en_camino" && deliveryUsers.some(u => u.id !== ped.deliveryUserId) && String(ped.envio?.tipo || "").toLowerCase().includes("delivery") &&
+            <button className="order-link" disabled={updating} onClick={() => setAssignDelivery({ pedidoId: ped.id, reasignando: true })}>Cambiar delivery</button>}
+          <div className="order-next">
+    {isWhatsappPedido(ped) ? (
                   <>
                     {ped.estado === "pendiente" && (
-                      <Btn small danger full={isMobile || compact} disabled={updating} onClick={() => rechazar(ped)}>Rechazar</Btn>
+                      <Btn small danger disabled={updating} onClick={() => rechazar(ped)}>Rechazar</Btn>
                     )}
                     {ped.estado === "pendiente" ? (
-                      <Btn small primary full={isMobile || compact} disabled={updating} onClick={() => nextEstado(ped)}>
+                      <Btn small primary disabled={updating} onClick={() => nextEstado(ped)}>
                         {updating ? "Actualizando..." : "Tomar Pedido"}
                       </Btn>
                     ) : (
                       <>
-                        <Btn small danger full={isMobile || compact} disabled={updating || deletingId === ped.id} onClick={() => solicitarEliminarPedido(ped)}>
+                        <Btn small danger disabled={updating || deletingId === ped.id} onClick={() => solicitarEliminarPedido(ped)}>
                           {deletingId === ped.id ? "Borrando..." : "Borrar pedido"}
                         </Btn>
-                        <Btn small primary full={isMobile || compact} disabled={updating || deletingId === ped.id} onClick={() => nextEstado(ped)}>
+                        <Btn small primary disabled={updating || deletingId === ped.id} onClick={() => nextEstado(ped)}>
                           {updating ? "Actualizando..." : "Entregado"}
                         </Btn>
                       </>
@@ -3737,10 +3394,10 @@ export default function VistaPedidos({
                 ) : (
                   <>
                     {ped.estado === "pendiente" && (
-                      <Btn small danger full={isMobile || compact} disabled={updating} onClick={() => rechazar(ped)}>Rechazar</Btn>
+                      <Btn small danger disabled={updating} onClick={() => rechazar(ped)}>Rechazar</Btn>
                     )}
                     {bloqueoTomarPedido && (
-                      <Btn small primary full={isMobile || compact} disabled={updating} onClick={() => marcarComprobanteTransferencia(ped, true)}>
+                      <Btn small primary disabled={updating} onClick={() => marcarComprobanteTransferencia(ped, true)}>
                         <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
                           <svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M3 8l3.5 3.5L13 4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
                           Comprobante
@@ -3748,250 +3405,74 @@ export default function VistaPedidos({
                       </Btn>
                     )}
                     {est?.next && (
-                      <Btn small primary full={isMobile || compact} disabled={bloqueoTomarPedido || updating} onClick={() => nextEstado(ped)}>
+                      <Btn small primary disabled={bloqueoTomarPedido || updating} onClick={() => nextEstado(ped)}>
                         {updating ? "Actualizando..." : est.nextLabel}
                       </Btn>
                     )}
                   </>
                 )}
-              </div>
-            )}
-          </div>
-        )}
 
-        {/* ── Closed actions ── */}
-        {isClosed(ped) && !closedInfo && (
-          <div style={{ borderTop: "1px solid var(--color-border-tertiary)", padding: "10px 12px", background: "var(--color-background-secondary)" }}>
-            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-              <SecondaryButton small onClick={() => setDetalle(ped)} sx={{ ...pedidoActionSecondarySx, ...(isMobile ? { flex: 1 } : {}) }}>Ver detalle</SecondaryButton>
-              {!isMobile && <div style={{ flex: 1, minWidth: 8 }} />}
-              <Btn small danger full={isMobile} disabled={deletingId === ped.id} onClick={() => solicitarEliminarPedido(ped)}>{deletingId === ped.id ? "Eliminando..." : "Eliminar"}</Btn>
-            </div>
           </div>
-        )}
-      </AppCard>
-    );
+        </>}
+        {closed && !closedInfo && <Btn small danger disabled={deletingId === ped.id} onClick={() => solicitarEliminarPedido(ped)}>Borrar pedido</Btn>}
+      </footer>
+    </article>;
   }
 
-  // ─── Kanban view renderer ─────────────────────────────────────────────────
-  function renderKanban() {
-    return (
-      <div
-        style={{
-          display: "flex",
-          gap: 14,
-          overflowX: "auto",
-          paddingBottom: 14,
-          paddingTop: 4,
-          marginLeft: -4,
-          marginRight: -4,
-          paddingLeft: 4,
-          paddingRight: 4,
-          alignItems: "flex-start",
-          scrollSnapType: "x proximity",
-          WebkitOverflowScrolling: "touch",
-        }}
-      >
-        {KANBAN_COLS.map((col) => {
-          const colPedidos = visiblesBase.filter((p) => {
-            if (col.id === "entregado") return isClosed(p) && !isRejected(p);
-            return p.estado === col.id && !isClosed(p);
-          }).sort((a, b) => {
-            const au = isPedidoUrgente(a);
-            const bu = isPedidoUrgente(b);
-            if (au !== bu) return au ? -1 : 1;
-            return new Date(b.hora) - new Date(a.hora);
-          });
-          return (
-            <div
-              key={col.id}
-              style={{
-                minWidth: 288,
-                maxWidth: 328,
-                flex: "0 0 304px",
-                scrollSnapAlign: "start",
-                display: "flex",
-                flexDirection: "column",
-                /* Altura fija: si solo hay max-height, el flex interno a veces no limita y el contenido se “corta” o se superpone */
-                height: "min(72vh, 820px)",
-                maxHeight: "min(72vh, 820px)",
-                minHeight: 280,
-                overflow: "hidden",
-                borderRadius: R,
-                border: "1px solid var(--color-border-tertiary)",
-                background: "var(--color-background-secondary)",
-                boxShadow: "0 1px 0 rgba(0,0,0,0.04)",
-              }}
-            >
-              {/* Column header */}
-              <div style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 8,
-                padding: "10px 12px",
-                flexShrink: 0,
-                position: "sticky",
-                top: 0,
-                zIndex: 2,
-                background: col.bg,
-                borderBottom: `1px solid ${col.border}`,
-                borderRadius: `${R} ${R} 0 0`,
-                backdropFilter: "blur(8px)",
-              }}>
-                <div style={{ width: 8, height: 8, borderRadius: 2, background: col.accent, flexShrink: 0, boxShadow: `0 0 0 2px ${col.border}` }} />
-                <span style={{ fontSize: 13, fontWeight: 750, color: col.accent, flex: 1, letterSpacing: 0.2 }}>{col.label}</span>
-                <span style={{ fontSize: 11, fontWeight: 750, background: col.accent, color: "#fff", borderRadius: R, padding: "3px 9px", minWidth: 24, textAlign: "center", fontVariantNumeric: "tabular-nums" }}>
-                  {colPedidos.length}
-                </span>
-              </div>
-              {/* Cards: flex + scroll para que ninguna tarjeta quede recortada entre columnas */}
-              <div
-                style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: 10,
-                  padding: "10px 10px 14px",
-                  overflowY: "auto",
-                  overflowX: "hidden",
-                  flex: "1 1 0%",
-                  minHeight: 0,
-                  WebkitOverflowScrolling: "touch",
-                }}
-              >
-                {colPedidos.length === 0 ? (
-                  <div style={{
-                    padding: "22px 12px",
-                    textAlign: "center",
-                    color: "var(--color-text-tertiary)",
-                    fontSize: 12,
-                    lineHeight: 1.45,
-                    background: "var(--color-background-primary)",
-                    borderRadius: R,
-                    border: "1px dashed var(--color-border-secondary)",
-                  }}>
-                    Sin pedidos en esta etapa
-                  </div>
-                ) : (
-                  colPedidos.map((ped) => renderPedidoCard(ped, { compact: true }))
-                )}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    );
-  }
-
-  return <div style={{ width: "100%", maxWidth: "100%", boxSizing: "border-box" }}>
-    <style>{`
-      @keyframes urgentePulse {
-        0%, 100% { opacity: 1; }
-        50% { opacity: 0.7; }
-      }
-      @keyframes emptyFloat {
-        0%, 100% { transform: translateY(0); }
-        50% { transform: translateY(-6px); }
-      }
-    `}</style>
+  const reportButton = <button className="order-link" onClick={() => {
+          const today = getTodayDateKey();
+          setHistorialDesde(today);
+          setHistorialHasta(today);
+          setShowInforme(true);
+        }}>Informe de hoy</button>;
+  const active = filtro === "activos";
+  const board = active && modoKanban;
+  const limit = active ? visiblesSorted.length : historialLimit;
+  const tickets = visiblesSorted.slice(0, limit);
+  const columns = [...stages, {id:"closed", label:"Finalizados"}].map(stage => ({
+    ...stage,
+    tickets: tickets.filter(p => stage.id === "closed" ? isClosed(p) : !isClosed(p) && p.estado === stage.id)
+  })).filter(stage => stage.tickets.length);
+  return <div className="orders-screen">
     {renderDeliveryAssignmentModal()}
     {renderRechazoPedidoModal()}
     {renderManualPedidoModal()}
     {renderPedidoEditorModal()}
     {renderEditorPersonalizacionModal()}
 
-    {/* ── Page header + tabs ── */}
-    <AppCard
-      sx={{
-        borderRadius: BOX_R,
-        p: 0,
-        mb: 1.25,
-        overflow: "hidden",
-        borderColor: "rgba(89,62,36,0.14)",
-        background: "rgba(255,255,255,0.86)",
-      }}
-    >
-      <div style={{ display: "flex", alignItems: "center", gap: 10, padding: isMobile ? "11px" : "10px 12px", flexWrap: "wrap" }}>
-        <SectionHeader
-          title="Pedidos"
-          subtitle={isMobile ? headerSubtitle : undefined}
-          sx={{ mb: 0 }}
-        />
-        <ResponsiveTabs
-          tabs={PEDIDOS_TABS}
-          value={filtro}
-          onChange={cambiarTab}
-          sx={{
-            order: isMobile ? 3 : 0,
-            width: isMobile ? "100%" : "auto",
-            minHeight: 38,
-            px: 0.4,
-            py: 0.25,
-            borderColor: "rgba(89,62,36,0.12)",
-            '& .MuiTab-root': { minHeight: 32, px: 1.4, py: 0.5 },
-          }}
-        />
-        <div style={{ flex: "1 1 12px" }} />
-        <div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap", justifyContent: isMobile ? "stretch" : "flex-end", width: isMobile ? "100%" : "auto" }}>
-          {typeof onCreateManualPedido === "function" && (
-            <SecondaryButton small onClick={openManualPedidoModal}>
-              Pedido manual
-            </SecondaryButton>
-          )}
-          {filtro === "activos" && (
-            <div
-              role="group"
-              aria-label="Vista de pedidos"
-              style={{
-                display: "flex",
-                borderRadius: 8,
-                border: "1px solid rgba(89,62,36,0.16)",
-                overflow: "hidden",
-                background: "rgba(255,255,255,0.72)",
-                boxShadow: "inset 0 1px 0 rgba(255,255,255,0.62)",
-              }}
-            >
-              {[
-                { mode: false, icon: <IconList size={14} />, label: "Lista" },
-                { mode: true, icon: <IconKanban size={14} />, label: "Kanban" },
-              ].map(({ mode, icon, label }) => (
-                <button
-                  key={String(mode)}
-                  type="button"
-                  onClick={() => setModoKanban(mode)}
-                  title={label}
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 5,
-                    padding: "7px 12px",
-                    fontSize: 12,
-                    fontWeight: modoKanban === mode ? 750 : 500,
-                    background: modoKanban === mode ? "#fff2e2" : "transparent",
-                    color: modoKanban === mode ? "var(--color-text-primary)" : "var(--color-text-secondary)",
-                    border: "none",
-                    cursor: "pointer",
-                    fontFamily: "inherit",
-                    transition: "background 0.15s, color 0.15s",
-                  }}
-                >
-                  {icon}
-                  {!isMobile && label}
-                </button>
-              ))}
-            </div>
-          )}
-          <SecondaryButton small onClick={() => {
-            const today = getTodayDateKey();
-            setHistorialDesde(today);
-            setHistorialHasta(today);
-            setShowInforme(true);
-          }}>
-            Informe de hoy
-          </SecondaryButton>
-        </div>
+    <div className="order-heading">
+      <h1>Pedidos</h1>
+      <div>
+        {!isMobile && reportButton}
+        {typeof onCreateManualPedido === "function" &&
+          <Btn primary onClick={openManualPedidoModal}><span aria-hidden="true">＋</span> Pedido manual</Btn>}
       </div>
-    </AppCard>
-
+    </div>
+    {isMobile ? <details className="order-overview">
+      <summary>Resumen de hoy</summary>
+      {summary}
+      {reportButton}
+    </details> : summary}
+    <div className="order-toolbar">
+      <ResponsiveTabs tabs={PEDIDOS_TABS} value={filtro} onChange={cambiarTab} />
+      <input type="search" aria-label="Buscar pedidos" autoComplete="off" placeholder="Buscar por #ID, nombre o teléfono..." value={busqueda}
+        onChange={e => {setBusqueda(e.target.value); setHistorialLimit(HISTORIAL_PAGE_SIZE);}} />
+      {active && <div role="group" aria-label="Vista de pedidos" className="order-mode">
+        {[false,true].map(mode => <button type="button" key={String(mode)} title={mode ? "Kanban" : "Lista"} aria-label={mode ? "Por etapa" : "Lista"}
+          aria-pressed={modoKanban === mode} onClick={() => setModoKanban(mode)}>
+          {mode ? <IconKanban size={16} /> : <IconList size={16} />}{!isMobile && (mode ? "Por etapa" : "Lista")}
+        </button>)}
+      </div>}
+    </div>
+    {active && <div className="order-filters" role="group" aria-label="Filtrar pedidos por estado">
+      {filters.map(({id,label}) => {
+        const count = id === "todos" ? activos.length : activos.filter(p => p.estado === id).length;
+        return <button key={id} aria-pressed={filtroEstado === id} aria-label={label + ": " + count + " pedidos"}
+          onClick={() => setFiltroEstado(filtroEstado === id ? "todos" : id)}>
+          {label} <b>{count}</b>
+        </button>;
+      })}
+    </div>}
     {/* ── Historial date picker ── */}
     {filtro === "historial" && (
       <AppCard sx={{ borderRadius: BOX_R, p: isMobile ? "9px" : "7px 10px", mb: 1.25, background: "var(--color-background-secondary)", position: "sticky", top: 8, zIndex: 7, boxShadow: (theme) => theme.palette.mode === "dark" ? "0 8px 24px rgba(0,0,0,0.28)" : "0 6px 14px rgba(15, 23, 42, 0.06)" }}>
@@ -4042,234 +3523,24 @@ export default function VistaPedidos({
       </AppCard>
     )}
 
-    {/* ── Quick stats cards ── */}
-    {filtro === "activos" && !modoKanban && (() => {
-      const FILTRO_CARDS = [
-        { id: "todos",    label: "Todos",     value: activos.length, tone: "gray",  hint: "activos",          accent: "var(--color-text-secondary)", emoji: "📋" },
-        { id: "pendiente",label: "Nuevos",    value: nuevosHoy,      tone: "amber", hint: "pendientes",        accent: "#D97706", emoji: "🔔" },
-        { id: "en_curso", label: "En curso",  value: enCursoHoy,     tone: "blue",  hint: "preparando/listo",  accent: "#2563EB", emoji: "🔧" },
-        { id: "en_camino",label: "En camino", value: enCaminoHoy,    tone: "teal",  hint: "despachados",       accent: "#0D9488", emoji: "🛵" },
-      ];
-      return (
-        <div className="merchant-order-filter-strip" role="group" aria-label="Filtrar pedidos por estado">
-          {FILTRO_CARDS.map((card) => {
-            const isActive = filtroEstado === card.id;
-            return (
-              <AppCard
-                key={card.id}
-                component="button"
-                type="button"
-                aria-pressed={isActive}
-                aria-label={`${card.label}: ${card.value} pedido${card.value === 1 ? "" : "s"}`}
-                onClick={() => setFiltroEstado(isActive && card.id !== "todos" ? "todos" : card.id)}
-                sx={{
-                  borderRadius: BOX_R,
-                  p: "7px 10px",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 0.8,
-                  flex: "0 0 auto",
-                  minHeight: 38,
-                  fontFamily: "inherit",
-                  textAlign: "left",
-                  cursor: "pointer",
-                  borderColor: isActive ? card.accent : "divider",
-                  borderWidth: 1,
-                  transition: "all 0.2s ease",
-                  userSelect: "none",
-                  background: isActive ? `${card.accent}12` : "rgba(255,255,255,0.82)",
-                  "&:hover": {
-                    borderColor: card.accent,
-                    boxShadow: "0 5px 14px rgba(75,49,22,0.08)",
-                  },
-                }}
-              >
-                <span style={{ width: 7, height: 7, borderRadius: 99, background: card.accent, opacity: isActive ? 1 : 0.55 }} />
-                <span style={{ fontSize: 12, fontWeight: isActive ? 800 : 650, color: isActive ? card.accent : "var(--color-text-secondary)", whiteSpace: "nowrap" }}>{card.label}</span>
-                <strong style={{ minWidth: 18, fontSize: 13, color: isActive ? card.accent : "var(--color-text-primary)", fontVariantNumeric: "tabular-nums" }}>{card.value}</strong>
-              </AppCard>
-            );
-          })}
-          {isMobile && <span className="merchant-order-filter-hint" aria-hidden="true">Deslizá para ver los demás estados →</span>}
-        </div>
-      );
-    })()}
 
-    {filtro === "historial" && (
-      <div aria-label="Resumen del historial" style={{ display: "flex", gap: 7, marginBottom: 9, overflowX: "auto", paddingBottom: 2, scrollbarWidth: "thin" }}>
-        {[
-          { label: "Nuevos",     value: nuevosHoy,     tone: "amber", accent: "#D97706" },
-          { label: "En curso",   value: enCursoHoy,    tone: "blue",  accent: "#2563EB" },
-          { label: "En camino",  value: enCaminoHoy,   tone: "teal",  accent: "#0D9488" },
-          { label: "Entregados", value: entregadosHoy, tone: "green", accent: STATUS.success.main },
-        ].map((card) => (
-              <AppCard key={card.label} sx={{ borderRadius: BOX_R, p: "7px 10px", minHeight: 38, display: "flex", alignItems: "center", gap: 0.8, flex: "0 0 auto" }}>
-            <span style={{ width: 7, height: 7, borderRadius: 99, background: card.accent }} />
-            <span style={{ fontSize: 12, fontWeight: 650, color: "var(--color-text-secondary)", whiteSpace: "nowrap" }}>{card.label}</span>
-            <strong style={{ minWidth: 18, fontSize: 13, color: card.accent, fontVariantNumeric: "tabular-nums" }}>{card.value}</strong>
-          </AppCard>
-        ))}
-      </div>
-    )}
-
-    {/* ── Search bar (list mode only) ── */}
-    {!modoKanban && (
-      <div
-        style={{
-          position: filtro === "activos" ? "sticky" : "relative",
-          top: filtro === "activos" ? 8 : undefined,
-          zIndex: filtro === "activos" ? 6 : undefined,
-          marginBottom: 10,
-          background: filtro === "activos" ? "linear-gradient(180deg, var(--color-background-primary), rgba(243,246,251,0.78))" : "transparent",
-          padding: filtro === "activos" ? "4px 0" : 0,
-        }}
-      >
-        <div style={{ position: "relative" }}>
-          <span style={{ position: "absolute", left: 13, top: "50%", transform: "translateY(-50%)", pointerEvents: "none", display: "flex", alignItems: "center", opacity: busquedaFocus ? 1 : 0.75 }}>
-            <IconSearch size={15} color="var(--color-text-tertiary)" />
-          </span>
-          <input
-            type="search"
-            autoComplete="off"
-            placeholder="Buscar por #ID, nombre o teléfono..."
-            value={busqueda}
-            onChange={(e) => setBusqueda(e.target.value)}
-            onFocus={() => setBusquedaFocus(true)}
-            onBlur={() => setBusquedaFocus(false)}
-            style={{
-              width: "100%",
-              height: 40,
-              paddingLeft: 38,
-              paddingRight: busqueda ? 44 : 12,
-              fontSize: 13.5,
-              borderRadius: 8,
-              border: busqueda || busquedaFocus ? "1.5px solid var(--color-border-primary)" : "1px solid var(--color-border-secondary)",
-              background: "rgba(255,255,255,0.86)",
-              color: "var(--color-text-primary)",
-              fontFamily: "inherit",
-              outline: "none",
-              boxShadow: busquedaFocus ? "0 0 0 3px rgba(49,93,153,0.12)" : "0 2px 8px rgba(27,53,87,0.04)",
-              transition: "border-color 0.15s, box-shadow 0.15s",
-            }}
-          />
-          {busqueda && (
-            <button
-              type="button"
-              aria-label="Limpiar búsqueda"
-              onClick={() => setBusqueda("")}
-              style={{
-                position: "absolute",
-                right: 8,
-                top: "50%",
-                transform: "translateY(-50%)",
-                width: 28,
-                height: 28,
-                borderRadius: R,
-                background: "var(--color-background-tertiary)",
-                border: "1px solid var(--color-border-tertiary)",
-                cursor: "pointer",
-                padding: 0,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                color: "var(--color-text-secondary)",
-                transition: "background 0.15s, border-color 0.15s",
-              }}
-            >
-              <IconX size={13} />
-            </button>
-          )}
-        </div>
-      </div>
-    )}
-
-    {/* ── Result count when searching ── */}
-    {busqueda.trim() && (
-      <div style={{ fontSize: 12, color: "var(--color-text-tertiary)", marginBottom: 10 }}>
-        {visibles.length === 0
-          ? "Sin resultados para la búsqueda."
-          : `${visibles.length} resultado${visibles.length !== 1 ? "s" : ""} para "${busqueda.trim()}"`}
-      </div>
-    )}
-
-    {/* ── Empty state ── */}
-    {!modoKanban && visibles.length === 0 && (
-      <AppCard sx={{ borderRadius: BOX_R, p: isMobile ? "24px 16px" : "40px 24px", textAlign: "center", background: "var(--color-background-secondary)", border: "1px dashed var(--color-border-secondary)" }}>
-        <div style={{
-          width: isMobile ? 60 : 72,
-          height: isMobile ? 60 : 72,
-          margin: isMobile ? "0 auto 12px" : "0 auto 16px",
-          borderRadius: R,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          background: "linear-gradient(135deg, var(--color-background-tertiary), var(--color-background-secondary))",
-          border: "1.5px dashed var(--color-border-secondary)",
-          animation: "emptyFloat 3s ease-in-out infinite",
-        }}
-        >
-          <IconPackage size={isMobile ? 30 : 36} color="var(--color-text-tertiary)" />
-        </div>
-        <div style={{ fontSize: 17, fontWeight: 700, color: "var(--color-text-primary)", marginBottom: 8, letterSpacing: -0.2 }}>
-          {busqueda.trim() ? "No hay coincidencias" : filtro === "historial" ? "Sin pedidos en este rango" : filtroEstado !== "todos" ? "Nada con este filtro" : "Sin pedidos activos"}
-        </div>
-        <div style={{ fontSize: 13.5, color: "var(--color-text-secondary)", lineHeight: 1.6, maxWidth: 380, margin: "0 auto" }}>
-          {busqueda.trim()
-            ? <span>Probá otro término o <button type="button" onClick={() => setBusqueda("")} style={{ background: "none", border: "none", color: "var(--color-text-primary)", textDecoration: "underline", cursor: "pointer", fontSize: 13.5, fontFamily: "inherit", padding: 0, fontWeight: 600 }}>limpiar la búsqueda</button>.</span>
-            : filtro === "historial"
-              ? "Elegí otro rango o revisá el informe del periodo."
-              : filtroEstado !== "todos"
-                ? <span><button type="button" onClick={() => setFiltroEstado("todos")} style={{ background: "none", border: "none", color: "var(--color-text-primary)", textDecoration: "underline", cursor: "pointer", fontSize: 13.5, fontFamily: "inherit", padding: 0, fontWeight: 600 }}>Ver todos los activos</button></span>
-                : "Los nuevos pedidos aparecerán acá cuando los clientes envíen su pedido desde el menú."
-          }
-        </div>
-        <div className="merchant-order-empty-actions">
-          {busqueda.trim()
-            ? <SecondaryButton small onClick={() => setBusqueda("")}>Limpiar búsqueda</SecondaryButton>
-            : filtro === "historial"
-              ? <SecondaryButton small onClick={() => setFiltro("activos")}>Volver a pedidos activos</SecondaryButton>
-              : filtroEstado !== "todos"
-                ? <SecondaryButton small onClick={() => setFiltroEstado("todos")}>Mostrar todos los pedidos</SecondaryButton>
-                : typeof onCreateManualPedido === "function"
-                  ? <SecondaryButton small onClick={openManualPedidoModal}>Registrar pedido manual</SecondaryButton>
-                  : null}
-        </div>
-      </AppCard>
-    )}
-
-    {/* ── Kanban or List ── */}
-    {modoKanban && filtro === "activos"
-      ? renderKanban()
-      : (() => {
-          const paginated = filtro === "historial" ? visiblesSorted.slice(0, historialLimit) : visiblesSorted;
-          const hasMore = filtro === "historial" && visiblesSorted.length > historialLimit;
-          return (
-            <div style={{ display: "grid", gap: 12 }}>
-              {paginated.map((ped) => renderPedidoCard(ped))}
-              {hasMore && (
-                <button
-                  type="button"
-                  onClick={() => setHistorialLimit(prev => prev + HISTORIAL_PAGE_SIZE)}
-                  style={{
-                    background: "none",
-                    border: "1px solid var(--color-border-secondary)",
-                    borderRadius: R,
-                    padding: "10px 0",
-                    fontSize: 13,
-                    fontWeight: 600,
-                    color: "var(--color-text-primary)",
-                    cursor: "pointer",
-                    fontFamily: "inherit",
-                  }}
-                >
-                  Mostrar mas ({visiblesSorted.length - historialLimit} restantes)
-                </button>
-              )}
-            </div>
-          );
-        })()
-    }
-
+    {!tickets.length && <section className="orders-empty">
+      <IconPackage size={36} color="#186a5a" />
+      <h2>{busqueda ? "No hay coincidencias" : !active ? "Sin pedidos en este rango" : filtroEstado !== "todos" ? "Nada en esta etapa" : "Todo al día"}</h2>
+      {busqueda ? <SecondaryButton onClick={() => setBusqueda("")}>Limpiar búsqueda</SecondaryButton>
+        : !active ? <SecondaryButton onClick={() => cambiarTab("activos")}>Volver a pedidos activos</SecondaryButton>
+        : filtroEstado !== "todos" ? <SecondaryButton onClick={() => setFiltroEstado("todos")}>Mostrar todos los pedidos</SecondaryButton>
+        : <p>Los pedidos del menú van a aparecer acá. Para cargar una venta de mostrador, usá «Pedido manual».</p>}
+    </section>}
+    {board ? <div className="order-board">
+      {columns.map(col => <section key={col.id}>
+        <h2>{col.label} · {col.tickets.length}</h2>
+        {col.tickets.map(p => renderPedidoCard(p))}
+      </section>)}
+    </div> : <div className="order-list">
+      {tickets.map(p => renderPedidoCard(p))}
+      {visiblesSorted.length > limit && <SecondaryButton onClick={() => setHistorialLimit(prev => prev + HISTORIAL_PAGE_SIZE)}>Mostrar más ({visiblesSorted.length - limit} restantes)</SecondaryButton>}
+    </div>}
     {detalle && <Modal title={`Pedido #${String(detalle.id).padStart(4, "0")}`} onClose={() => setDetalle(null)} fullScreenMobile={isMobile}>
       <div style={{ display: "grid", gap: 14 }}>
 
@@ -4368,7 +3639,7 @@ export default function VistaPedidos({
                 <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "start", gap: 8 }}>
                   <div style={{ display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", alignItems: "start", gap: 8, minWidth: 0 }}>
                     <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", background: "var(--color-background-secondary)", border: "1px solid var(--color-border-tertiary)", borderRadius: R, fontSize: 12, fontWeight: 700, color: "var(--color-text-primary)", minWidth: 26, height: 22, padding: "0 6px", flexShrink: 0 }}>{it.qty}x</span>
-                    <span style={{ fontSize: 14, fontWeight: 600, color: "var(--color-text-primary)", overflow: "hidden", textOverflow: isMobile ? "clip" : "ellipsis", whiteSpace: isMobile ? "normal" : "nowrap", overflowWrap: "anywhere", lineHeight: 1.4 }}>{displayValue(it.nombre, "Producto")}</span>
+                    <span style={{ fontSize: 14, fontWeight: 600, color: "var(--color-text-primary)", whiteSpace: "normal", overflowWrap: "anywhere", lineHeight: 1.4 }}>{displayValue(it.nombre, "Producto")}</span>
                   </div>
                   <span style={{ fontSize: 14, fontWeight: 600, color: "var(--color-text-primary)", fontVariantNumeric: "tabular-nums", flexShrink: 0, lineHeight: 1.4, whiteSpace: "nowrap" }}>{formatPrice(it.precio * it.qty)}</span>
                 </div>

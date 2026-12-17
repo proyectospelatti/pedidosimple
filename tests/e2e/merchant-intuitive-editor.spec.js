@@ -33,13 +33,18 @@ test('la ayuda de configuración no altera precios, horarios ni datos existentes
   await page.getByRole('navigation', { name: 'Navegación principal del comercio' }).getByRole('button', { name: 'Más', exact: true }).click()
   await page.getByRole('dialog', { name: 'Más opciones' }).getByRole('button', { name: /Configuración/ }).click()
   for (const label of ['Datos de mi local', 'Horarios', 'Entregas', 'Cobros', 'Mi equipo']) {
-    await page.getByRole('button', { name: /Cambiar sección/ }).click()
-    await page.getByRole('dialog', { name: 'Cambiar sección' }).getByRole('button', { name: new RegExp(label) }).click()
+    if (label !== 'Datos de mi local') await page.getByRole('button',{name:'← Configuración'}).click()
+    await page.getByRole('navigation', { name: 'Secciones de configuración' }).getByRole('button', { name: new RegExp('^'+label) }).click()
     if (label === 'Horarios') {
       await expect(page.locator('#merchant-opening-hours')).toBeInViewport()
     }
     await page.getByText('Ayuda de esta sección', { exact: true }).click()
     if (label === 'Horarios') await expect(page.getByText(/mismo editor de horarios/)).toBeVisible()
+    if (label === 'Mi equipo') {
+      await expect(page.locator('.merchant-save-feedback')).toHaveCount(0)
+      await expect(page.getByRole('button',{name:'Generar PIN'})).toBeVisible()
+      continue
+    }
     await expect(page.locator('.merchant-save-feedback')).toHaveAttribute('data-state', 'local')
     await expect(page.locator('.merchant-save-feedback')).toContainText('No se confirmó una copia en el servidor')
   }

@@ -1,3 +1,4 @@
+import { staffActor, creditStaffLogin, allowStaffLogin, staffRole, staffSession, permitsStaff, loginStaff, logoutStaff, changePin } from './lib/staff.js';
 import { getItemUnidadesActivas } from "../src/lib/menuPricing.js";
 import { commerceCurrency } from '../src/lib/commerceCurrency.js';
 import { OrderValidationError, resolveIngredients, publicInput, publicOrder, acceptPayment } from './lib/orderPolicy.js';
@@ -19,10 +20,6 @@ import {
   isMercadoPagoMethod,
   mapComercioDbRowToModel,
   mapComercioModelToDbRow,
-  mapDeliveryUserDbRowToModel,
-  mapDeliveryUserModelToDbRow,
-  mapMozoUserDbRowToModel,
-  mapMozoUserModelToDbRow,
   mapPanelUserDbRowToModel,
   mapPanelUserModelToDbRow,
   mapPedidoDbRowToModel,
@@ -376,40 +373,6 @@ async function resolvePanelUserDbCredentialsForWrite(row, userInput) {
   const existing = await queryOne(
     "SELECT password_hash, password_salt FROM panel_users WHERE user_id = ? LIMIT 1",
     [row.user_id],
-  );
-  if (existing?.password_hash && existing?.password_salt) {
-    return {
-      ...row,
-      password_hash: String(existing.password_hash),
-      password_salt: String(existing.password_salt),
-    };
-  }
-  return null;
-}
-
-async function resolveDeliveryUserDbCredentialsForWrite(row, userInput) {
-  if (hasProvidedPasswordCredentials(userInput)) return row;
-  if (!row.id) return null;
-  const existing = await queryOne(
-    "SELECT password_hash, password_salt FROM delivery_users WHERE id = ? LIMIT 1",
-    [row.id],
-  );
-  if (existing?.password_hash && existing?.password_salt) {
-    return {
-      ...row,
-      password_hash: String(existing.password_hash),
-      password_salt: String(existing.password_salt),
-    };
-  }
-  return null;
-}
-
-async function resolveMozoUserDbCredentialsForWrite(row, userInput) {
-  if (hasProvidedPasswordCredentials(userInput)) return row;
-  if (!row.id) return null;
-  const existing = await queryOne(
-    "SELECT password_hash, password_salt FROM mozo_users WHERE id = ? LIMIT 1",
-    [row.id],
   );
   if (existing?.password_hash && existing?.password_salt) {
     return {
@@ -1709,40 +1672,6 @@ async function findPanelUsersByUsername(usuario, comercioId = null) {
   return rows.map(mapPanelUserDbRowToModel);
 }
 
-async function findDeliveryUserByUsername(usuario, comercioId) {
-  const normalized = toLowerTrim(usuario);
-  if (!normalized) return [];
-  if (comercioId) {
-    const rows = await query(
-      "SELECT * FROM delivery_users WHERE usuario = ? AND activo = 1 AND comercio_id = ? ORDER BY id ASC",
-      [normalized, comercioId],
-    );
-    return rows.map(mapDeliveryUserDbRowToModel);
-  }
-  const rows = await query(
-    "SELECT * FROM delivery_users WHERE usuario = ? AND activo = 1 ORDER BY id ASC",
-    [normalized],
-  );
-  return rows.map(mapDeliveryUserDbRowToModel);
-}
-
-async function findMozoUserByUsername(usuario, comercioId) {
-  const normalized = toLowerTrim(usuario);
-  if (!normalized) return [];
-  if (comercioId) {
-    const rows = await query(
-      "SELECT * FROM mozo_users WHERE usuario = ? AND activo = 1 AND comercio_id = ? ORDER BY id ASC",
-      [normalized, comercioId],
-    );
-    return rows.map(mapMozoUserDbRowToModel);
-  }
-  const rows = await query(
-    "SELECT * FROM mozo_users WHERE usuario = ? AND activo = 1 ORDER BY id ASC",
-    [normalized],
-  );
-  return rows.map(mapMozoUserDbRowToModel);
-}
-
 async function resolveComercioIdBySlug(slug) {
   if (!slug) return null;
   const row = await queryOne("SELECT id FROM comercios WHERE slug = ? LIMIT 1", [toLowerTrim(slug)]);
@@ -1773,8 +1702,6 @@ async function enforceSubscriptionForActor(actor) {
 
 async function resolveActor(auth, options = {}) {
   const allowPanel = options.allowPanel !== false;
-  const allowDelivery = options.allowDelivery !== false;
-  const allowMozo = options.allowMozo !== false;
   const enforceSubscription = options.enforceSubscription !== false;
   const usuario = toLowerTrim(auth?.usuario);
   const password = String(auth?.password || "");
@@ -1798,32 +1725,6 @@ async function resolveActor(auth, options = {}) {
     if (matches.length > 1) return { error: "Usuario ambiguo. Ingresa desde el enlace de tu comercio.", status: 409 };
   }
 
-  if (allowDelivery && (!requestedRole || requestedRole === "delivery")) {
-    const deliveryUsers = await findDeliveryUserByUsername(usuario, scopedComercioId || null);
-    const matches = deliveryUsers.filter((deliveryUser) => {
-      if (!deliveryUser || deliveryUser.activo === false) return false;
-      const check = sha256Hex(`${deliveryUser.passwordSalt}:${password}`);
-      return check === deliveryUser.passwordHash;
-    });
-    if (matches.length === 1) return enforceSubscription ? enforceSubscriptionForActor(matches[0]) : { actor: matches[0] };
-    if (matches.length > 1) {
-      return { error: "Usuario delivery ambiguo. Usa un usuario unico por comercio.", status: 409 };
-    }
-  }
-
-  if (allowMozo && (!requestedRole || requestedRole === "mozo")) {
-    const mozoUsers = await findMozoUserByUsername(usuario, scopedComercioId || null);
-    const matches = mozoUsers.filter((mozoUser) => {
-      if (!mozoUser || mozoUser.activo === false) return false;
-      const check = sha256Hex(`${mozoUser.passwordSalt}:${password}`);
-      return check === mozoUser.passwordHash;
-    });
-    if (matches.length === 1) return enforceSubscription ? enforceSubscriptionForActor(matches[0]) : { actor: matches[0] };
-    if (matches.length > 1) {
-      return { error: "Usuario de mozo ambiguo. Usa un usuario unico por comercio.", status: 409 };
-    }
-  }
-
   return { error: "Credenciales invalidas.", status: 401 };
 }
 
@@ -1834,6 +1735,24 @@ async function requireActor(req, res, authOverride = null, options = {}) {
     role: req.headers["x-panel-role"],
     comercioId: req.headers["x-panel-comercio-id"],
   };
+  if (staffRole(auth.role)) {
+    if (authOverride || !permitsStaff(auth.role, req.method, req.path)) {
+      fail(res, 403, "No autorizado.");
+      return null;
+    }
+    const actor = await staffSession(Number(auth.comercioId), auth.role, auth.password);
+    if (!actor) {
+      fail(res, 401, "La sesión terminó. Ingresá nuevamente con el PIN.");
+      return null;
+    }
+    const access = await enforceSubscriptionForActor(actor);
+    if (access.error) {
+      fail(res, access.status, access.error);
+      return null;
+    }
+    if (actor.role === "mozo" && !await requireMesasComercioAccess(res, actor.comercioId)) return null;
+    return actor;
+  }
   const result = await resolveActor(auth, options);
   if (result.error) {
     fail(res, result.status || 401, result.error);
@@ -1857,7 +1776,7 @@ async function getMesasComercioAccess(comercioId) {
   const comercio = mapComercioDbRowToModel(row);
   if (comercio.activo === false) return { enabled: false, status: 403, error: "El comercio esta desactivado." };
   if (!getSubscriptionSnapshot(comercio).canReceiveOrders) return { enabled: false, status: 402, error: "El plan de este comercio esta vencido." };
-  const mesasEnabled = comercio?.mesasHabilitadas !== false && comercio?.contacto?.mesasHabilitadas !== false;
+  const mesasEnabled = comercio.planId === "pedidos_mesas" && comercio?.mesasHabilitadas !== false && comercio?.contacto?.mesasHabilitadas !== false;
   if (!mesasEnabled) return { enabled: false, status: 403, error: "El plan de este comercio no incluye Mesas." };
   return { enabled: true, comercio };
 }
@@ -2509,7 +2428,7 @@ app.get("/api/comercios", async (req, res) => {
     const rows = actor.role === "superadmin"
       ? await query("SELECT * FROM comercios ORDER BY id ASC")
       : await query("SELECT * FROM comercios WHERE id = ? ORDER BY id ASC", [actor.comercioId]);
-    return ok(res, rows.map(mapComercioDbRowToModel).map(sanitizeComercioForResponse));
+    return ok(res, rows.map(mapComercioDbRowToModel).map(staffRole(actor.role) ? sanitizePublicComercioForResponse : sanitizeComercioForResponse));
   } catch (error) {
     return fail(res, 500, "No se pudieron cargar los comercios.", error?.message || error);
   }
@@ -2543,29 +2462,45 @@ app.post("/api/auth/login", async (req, res) => {
   }
 });
 
-app.post("/api/auth/mozo/login", async (req, res) => {
-  try {
-    if (!MESAS_FEATURE_ENABLED) return fail(res, 503, "El sistema de mesas esta temporalmente deshabilitado.");
-    const requestedSlug = toLowerTrim(req.body?.comercioSlug);
-    const comercioId = requestedSlug ? await resolveComercioIdBySlug(requestedSlug) : null;
-    if (requestedSlug && !comercioId) return fail(res, 404, "Comercio no encontrado.");
-    const auth = {
-      usuario: req.body?.usuario,
-      password: req.body?.password,
-      role: "mozo",
-      comercioId,
-    };
-    const result = await resolveActor(auth, { allowPanel: false, allowDelivery: false, allowMozo: true, comercioId });
-    if (result.error) {
-      return fail(res, result.status || 401, result.error);
-    }
-    const mesasAccess = await getMesasComercioAccess(result.actor?.comercioId);
-    if (!mesasAccess.enabled) return fail(res, mesasAccess.status || 403, mesasAccess.error);
-    return ok(res, sanitizeUserForResponse(result.actor));
-  } catch (error) {
-    return fail(res, 500, "No se pudo iniciar sesion de mozo.", error?.message || error);
-  }
+app.post('/api/staff/:id/pins', async (req, res) => {
+  const actor = await requireActor(req, res);
+  if (!actor) return;
+  const id = Number(req.params.id);
+  const { role, action } = req.body || {};
+  if (!canManageComercio(actor, id) || !staffRole(role)) return fail(res, 403, 'No autorizado.');
+  if (!['generate', 'rotate', 'revoke'].includes(action)) return fail(res, 400, 'Acción inválida.');
+  if (role === 'mozo' && action !== 'revoke' && !await requireMesasComercioAccess(res, id)) return;
+  res.set('Cache-Control', 'no-store');
+  const result = await changePin(id, req.body);
+  if (!result) return fail(res, 400, 'Revisá el nombre, apellido y rol.');
+  return ok(res, result);
 });
+
+app.post('/api/auth/staff', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (!allowStaffLogin(req.ip)) return fail(res, 429, "Demasiados intentos. Esperá un minuto.");
+  const { role, comercioSlug, pin } = req.body || {};
+  const id = typeof comercioSlug === "string" ? await resolveComercioIdBySlug(comercioSlug) : null;
+  const actor = await loginStaff(id, role, pin);
+  if (!actor) return fail(res, 401, 'Revisá el comercio, el rol y el PIN.');
+  creditStaffLogin(req.ip);
+  const access = await enforceSubscriptionForActor(actor);
+  if (access.error) {
+    await logoutStaff(actor.token);
+    return fail(res, access.status, access.error);
+  }
+  if (role === 'mozo' && !await requireMesasComercioAccess(res, id)) {
+    await logoutStaff(actor.token);
+    return;
+  }
+  return ok(res, actor);
+});
+
+app.post('/api/auth/staff/logout', async (req, res) => {
+  await logoutStaff(String(req.headers['x-panel-password'] || ''));
+  return ok(res, true);
+});
+
 
 app.get("/api/pedidos", async (req, res) => {
   try {
@@ -2580,6 +2515,14 @@ app.get("/api/pedidos", async (req, res) => {
     const actor = await requireActor(req, res);
     if (!actor) return;
     if (actor.role === "mozo") return fail(res, 403, "No autorizado.");
+    if (actor.role === "delivery") {
+      const deliveries = await query("SELECT * FROM pedidos WHERE comercio_id=? AND estado='en_camino' AND rechazado=0 AND delivery_user_id=? ORDER BY created_at DESC", [actor.comercioId, actor.id]);
+      return ok(res, deliveries.map(mapPedidoDbRowToModel).filter(order => !isRetiroTipo(order.envio?.tipo)).map(order => {
+        const { id, comercioId, hora, createdAt, updatedAt, estado, cliente, items, total, envio, pago } = order;
+        return { id, comercioId, hora, createdAt, updatedAt, estado, cliente, items, total, envio, deliveryUserId: actor.id,
+          pago: { metodo: pago.metodo, estado: pago.estado, montoCon: pago.montoCon, cambio: pago.cambio } };
+      }));
+    }
     let rows;
     if (actor.role === "superadmin") {
       rows = await query("SELECT * FROM pedidos ORDER BY created_at DESC LIMIT 5000");
@@ -2597,25 +2540,15 @@ app.get("/api/users", async (req, res) => {
     const actor = await requireActor(req, res);
     if (!actor) return;
 
-    let panelRows = [];
-    let deliveryRows = [];
-    let mozoRows = [];
-    if (actor.role === "superadmin") {
-      panelRows = await query("SELECT * FROM panel_users WHERE role IN ('superadmin', 'comercio') ORDER BY usuario ASC");
-      deliveryRows = await query("SELECT * FROM delivery_users ORDER BY usuario ASC");
-      mozoRows = await query("SELECT * FROM mozo_users ORDER BY usuario ASC");
-    } else if (actor.role === "comercio") {
-      panelRows = await query("SELECT * FROM panel_users WHERE role = 'comercio' AND comercio_id = ? ORDER BY usuario ASC", [actor.comercioId]);
-      deliveryRows = await query("SELECT * FROM delivery_users WHERE comercio_id = ? ORDER BY usuario ASC", [actor.comercioId]);
-      mozoRows = await query("SELECT * FROM mozo_users WHERE comercio_id = ? ORDER BY usuario ASC", [actor.comercioId]);
-    } else {
-      return ok(res, [sanitizeUserForResponse(actor)]);
-    }
-    return ok(res, [
-      ...panelRows.map(mapPanelUserDbRowToModel),
-      ...mozoRows.map(mapMozoUserDbRowToModel),
-      ...deliveryRows.map(mapDeliveryUserDbRowToModel),
-    ].map(sanitizeUserForResponse));
+    const all = actor.role === "superadmin";
+    if (!all && actor.role !== "comercio") return fail(res, 403, "No autorizado.");
+    const scope = all ? "" : " WHERE comercio_id=?";
+    const args = all ? [] : [actor.comercioId];
+    const panelRows = await query(all
+      ? "SELECT * FROM panel_users WHERE role IN ('comercio','superadmin') ORDER BY usuario"
+      : "SELECT * FROM panel_users WHERE role='comercio' AND comercio_id=? ORDER BY usuario", args);
+    const staff = await query("SELECT id,comercio_id,role,nombre,apellido,pin_hash IS NOT NULL AS enabled FROM comercio_staff_pin" + scope + " ORDER BY nombre,apellido", args);
+    return ok(res, [...panelRows.map(mapPanelUserDbRowToModel).map(sanitizeUserForResponse), ...staff.map(staffActor)]);
   } catch (error) {
     return fail(res, 500, "No se pudieron cargar los usuarios.", error?.message || error);
   }
@@ -3399,6 +3332,17 @@ app.patch("/api/pedidos/:id", async (req, res) => {
     if (!currentRow) return fail(res, 404, "Pedido no encontrado.");
     const current = mapPedidoDbRowToModel(currentRow);
     if (actor.role !== "superadmin" && Number(actor.comercioId) !== Number(current.comercioId)) return fail(res, 403, "No autorizado.");
+    if (actor.role === "delivery") {
+      if (current.deliveryUserId !== actor.id || current.estado !== "en_camino" || current.rechazado || isRetiroTipo(current.envio?.tipo) || req.body?.estado !== "entregado") {
+        return fail(res, 403, "Solo podés marcar como entregados pedidos en camino.");
+      }
+      const pago = current.pago || {};
+      if (normalizeText(pago.metodo) === "efectivo") pago.estado = "cobrado";
+      const changed = await query("UPDATE pedidos SET estado='entregado', delivery_at=NOW(), pago_json=?, updated_at=NOW(3) WHERE id=? AND comercio_id=? AND estado='en_camino' AND rechazado=0 AND delivery_user_id=? AND updated_at=?",
+        [JSON.stringify(pago), pedidoId, actor.comercioId, actor.id, currentRow.updated_at]);
+      if (!changed.affectedRows) return fail(res, 409, "El pedido ya cambió.");
+      return ok(res, { id: pedidoId, estado: "entregado" });
+    }
     const expectedUpdatedAt = String(req.body?._expectedUpdatedAt || "").trim();
     const { _expectedUpdatedAt: ignoredExpectedUpdatedAt, ...requestedChanges } = req.body || {};
     if (Object.hasOwn(requestedChanges, "comercioId") && Number(requestedChanges.comercioId) !== Number(current.comercioId)) return fail(res, 403, "No se puede mover un pedido a otro comercio.");
@@ -3514,53 +3458,7 @@ app.put("/api/users", async (req, res) => {
     user.role = normalizedRole;
     if (user.role === "superadmin" && actor.role !== "superadmin") return fail(res, 403, "Solo superadmin puede guardar superadministradores.");
     if (user.role === "comercio" && actor.role !== "superadmin") return fail(res, 403, "Solo superadmin puede guardar usuarios de comercio.");
-    if (user.role === "mozo" && actor.role !== "superadmin" && !(actor.role === "comercio" && Number(actor.comercioId) === Number(user.comercioId))) {
-      return fail(res, 403, "No autorizado.");
-    }
-    if (user.role === "delivery" && actor.role !== "superadmin" && Number(actor.comercioId) !== Number(user.comercioId)) return fail(res, 403, "No autorizado.");
-    if (actor.role === "mozo") return fail(res, 403, "No autorizado.");
-    if (user.role === "delivery") {
-      const rawRow = mapDeliveryUserModelToDbRow(user);
-      const row = await resolveDeliveryUserDbCredentialsForWrite(rawRow, user);
-      if (!row) return fail(res, 400, "Faltan credenciales para guardar el usuario delivery.");
-      const duplicate = await queryOne(
-        "SELECT id FROM delivery_users WHERE comercio_id = ? AND usuario = ? AND id <> COALESCE(?, -1) LIMIT 1",
-        [row.comercio_id, row.usuario, row.id || null],
-      );
-      if (duplicate) return fail(res, 409, "Ese usuario de delivery ya existe en este comercio.");
-      if (row.id) {
-        const existingDelivery = await queryOne("SELECT comercio_id FROM delivery_users WHERE id = ? LIMIT 1", [row.id]);
-        if (!existingDelivery) return fail(res, 404, "Usuario delivery no encontrado.");
-        if (actor.role !== "superadmin" && Number(existingDelivery.comercio_id) !== Number(actor.comercioId)) return fail(res, 403, "No autorizado.");
-        if (actor.role !== "superadmin" && Number(row.comercio_id) !== Number(existingDelivery.comercio_id)) return fail(res, 403, "No se puede mover un repartidor a otro comercio.");
-        await query("UPDATE delivery_users SET comercio_id=?,nombre=?,usuario=?,password_hash=?,password_salt=?,activo=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND comercio_id=?", [row.comercio_id,row.nombre,row.usuario,row.password_hash,row.password_salt,row.activo,row.id,existingDelivery.comercio_id]);
-        return ok(res, sanitizeUserForResponse({ ...user, id: `du:${row.id}` }));
-      }
-      const result = await query("INSERT INTO delivery_users (comercio_id,nombre,usuario,password_hash,password_salt,activo) VALUES (?,?,?,?,?,?)", [row.comercio_id,row.nombre,row.usuario,row.password_hash,row.password_salt,row.activo]);
-      return ok(res, sanitizeUserForResponse({ ...user, id: `du:${result.insertId}` }));
-    }
-    if (user.role === "mozo") {
-      const mesasAccess = await getMesasComercioAccess(Number(user.comercioId));
-      if (!mesasAccess.enabled) return fail(res, mesasAccess.status || 403, mesasAccess.error);
-      const rawRow = mapMozoUserModelToDbRow(user);
-      const row = await resolveMozoUserDbCredentialsForWrite(rawRow, user);
-      if (!row) return fail(res, 400, "Faltan credenciales para guardar el usuario mozo.");
-      const duplicate = await queryOne(
-        "SELECT id FROM mozo_users WHERE comercio_id = ? AND usuario = ? AND id <> COALESCE(?, -1) LIMIT 1",
-        [row.comercio_id, row.usuario, row.id || null],
-      );
-      if (duplicate) return fail(res, 409, "Ese usuario de mozo ya existe en este comercio.");
-      if (row.id) {
-        const existingMozo = await queryOne("SELECT comercio_id FROM mozo_users WHERE id = ? LIMIT 1", [row.id]);
-        if (!existingMozo) return fail(res, 404, "Usuario mozo no encontrado.");
-        if (actor.role !== "superadmin" && Number(existingMozo.comercio_id) !== Number(actor.comercioId)) return fail(res, 403, "No autorizado.");
-        if (actor.role !== "superadmin" && Number(row.comercio_id) !== Number(existingMozo.comercio_id)) return fail(res, 403, "No se puede mover un mozo a otro comercio.");
-        await query("UPDATE mozo_users SET comercio_id=?,nombre=?,usuario=?,password_hash=?,password_salt=?,activo=?,permissions_json=?,updated_at=CURRENT_TIMESTAMP WHERE id=?", [row.comercio_id,row.nombre,row.usuario,row.password_hash,row.password_salt,row.activo,row.permissions_json,row.id]);
-        return ok(res, sanitizeUserForResponse({ ...user, id: `mz:${row.id}` }));
-      }
-      const result = await query("INSERT INTO mozo_users (comercio_id,nombre,usuario,password_hash,password_salt,activo,permissions_json) VALUES (?,?,?,?,?,?,?)", [row.comercio_id,row.nombre,row.usuario,row.password_hash,row.password_salt,row.activo,row.permissions_json]);
-      return ok(res, sanitizeUserForResponse({ ...user, id: `mz:${result.insertId}` }));
-    }
+    if (user.role === "mozo" || user.role === "delivery") return fail(res, 403, "Generá un PIN personal desde Mi equipo.");
     const rawRow = mapPanelUserModelToDbRow(user);
     const row = await resolvePanelUserDbCredentialsForWrite(rawRow, user);
     if (!row) return fail(res, 400, "Faltan credenciales para guardar el usuario.");
@@ -3583,6 +3481,7 @@ app.delete("/api/users/by-comercio/:id", async (req, res) => {
     const comercioId = Number(req.params.id || 0);
     if (!canManageComercio(actor, comercioId) && actor.role !== "superadmin") return fail(res, 403, "No autorizado.");
     await query("DELETE FROM panel_users WHERE role = 'comercio' AND comercio_id = ?", [comercioId]);
+    await query("DELETE FROM comercio_staff_pin WHERE comercio_id = ?", [comercioId]);
     await query("DELETE FROM mozo_users WHERE comercio_id = ?", [comercioId]);
     await query("DELETE FROM delivery_users WHERE comercio_id = ?", [comercioId]);
     return ok(res, { deleted: true });
@@ -4301,7 +4200,7 @@ if (fs.existsSync(distDir)) {
   const noIndexPaths = ["/login", "/crear-comercio", "/delivery", "/mozo", "/panel", "/mesas", "/suscripcion-exitosa", "/recuperar-cuenta", "/restablecer-contrasena", "/verificar-email", "/menu", "/seguimiento"];
   app.use((req, res, next) => {
     const requestPath = String(req.path || "").replace(/\/+$/, "") || "/";
-    const isStaffAccessPath = /^\/[^/]+\/(delivery|mozo)$/i.test(requestPath);
+    const isStaffAccessPath = /^\/[^/]+\/(delivery|mozos?)$/i.test(requestPath);
     const shouldNoIndex = noIndexPaths.some((pathPrefix) => {
       if (pathPrefix === "/menu") return requestPath === "/menu";
       return requestPath === pathPrefix || requestPath.startsWith(`${pathPrefix}/`);

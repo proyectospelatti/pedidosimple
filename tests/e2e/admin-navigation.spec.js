@@ -68,8 +68,8 @@ test('el acceso general permite elegir mozo o delivery sin mezclar comercios', a
   await expect(page.getByPlaceholder('Ej: roma-empanadas')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Ingresar como delivery' })).toBeVisible()
 
-  await page.getByPlaceholder('Ej: repartidor').fill('repartidor')
-  await page.locator('input[type="password"]').fill('secreto')
+  await expect(page.getByPlaceholder('Ej: repartidor')).toHaveCount(0)
+  await page.locator('input[type="password"]').fill('12345678')
   await page.getByRole('button', { name: 'Ingresar como delivery' }).click()
   await expect(page.getByText('Ingresá el nombre que aparece en el enlace de tu comercio.')).toBeVisible()
 })

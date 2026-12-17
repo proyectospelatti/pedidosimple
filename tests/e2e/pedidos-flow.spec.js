@@ -54,3 +54,31 @@ test('flujo de pedidos: detalle e intercambio de estado', async ({ page }) => {
     await expect(page.getByRole('button', { name: 'Marcar entregado' }).first()).toBeVisible()
   }
 })
+
+test('la lista y las etapas conservan pedidos largos sin recortes', async ({page}, info) => {
+  await setupPizzeriaTestQA(page)
+  await seedPedidoLocal(page, {comercioSlug:COMERCIO_SLUG, clienteNombre:'Lucía Torres', estado:'pendiente'})
+  await seedPedidoLocal(page, {comercioSlug:COMERCIO_SLUG, clienteNombre:'Carlos Suárez', estado:'listo'})
+  await seedPedidoLocal(page, {comercioSlug:COMERCIO_SLUG, clienteNombre:'Cliente ' + 'A'.repeat(85), estado:'preparado'})
+  await loginAsSuperAdmin(page)
+  await page.getByText('Pizzeria Test QA').locator('xpath=../..').getByRole('button',{name:'Gestionar'}).click()
+  await expect(page.getByText('Lucía Torres',{exact:true})).toBeVisible()
+  for (const width of [1440,1024,390,320]) {
+    await page.setViewportSize({width,height:940})
+    for (const mode of ['Lista','Kanban']) {
+      await page.getByTitle(mode,{exact:true}).click()
+      const tickets = page.locator('.order-ticket')
+      await expect(tickets).toHaveCount(3)
+      await expect.poll(() => page.evaluate(() => {
+        const blocks = document.querySelectorAll('.order-ticket, .order-toolbar, .order-ticket footer, .order-summary, .order-mode, .order-heading')
+        return Array.from(blocks).filter(el => el.scrollWidth > el.clientWidth + 1 || el.getBoundingClientRect().right > innerWidth+1).map(el => el.className)
+      })).toEqual([])
+      if ([1440,390].includes(width)) await page.screenshot({path:info.outputPath(mode+width+'.png'),fullPage:true})
+    }
+  }
+  await page.getByRole('button',{name:/^Listos:/}).click()
+  await expect(page.locator('.order-ticket')).toHaveCount(1)
+  await expect(page.getByText('Carlos Suárez',{exact:true})).toBeVisible()
+  await page.getByRole('tab',{name:/Historial/}).click()
+  await expect(page.getByRole('searchbox',{name:'Buscar pedidos'})).toBeVisible()
+})
