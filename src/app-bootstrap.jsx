@@ -1,3 +1,5 @@
+import TableGuest from './views/TableGuest'
+const tableSession = window.location.hash.match(/^#mesa=([0-9]+)-([0-9]+)-([a-f0-9]{32})$/)
 import { StrictMode, useMemo } from 'react'
 import { createRoot } from 'react-dom/client'
 import { CssBaseline, ThemeProvider } from '@mui/material'
@@ -32,7 +34,7 @@ function AppWithTheme() {
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
-      <App />
+      {tableSession ? <TableGuest session={tableSession}/> : <App />}
     </ThemeProvider>
   )
 }

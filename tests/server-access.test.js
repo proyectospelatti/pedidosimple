@@ -245,3 +245,30 @@ test('la entrega verifica la persona y el comercio y conserva el pago registrado
   assert.equal((await handler(request,{})).status,200)
   assert.equal(writes,1)
 })
+
+test('el enlace de una mesa solo permite avisos en la cuenta abierta con ese token',async()=>{
+  const {guestAction}=await import('../server/lib/tableService.js');
+  const token='f'.repeat(32);
+  let cuentas={2:{cliente:'Nombre privado',items:[],servicio:{qr:token,solicitudes:[]}}};
+  const execute=async(sql,params)=>{
+    if(sql.startsWith('SELECT layout_json'))return [{layout_json:{mesas:[{id:2,estado:'ocupada',numero:'B2'}]},cuentas_json:structuredClone(cuentas)}];
+    if(sql.startsWith('SELECT * FROM comercios'))return [{nombre:'Restaurante',menu:[]}];
+    if(sql.startsWith('UPDATE comercio_mesas_state')){cuentas=JSON.parse(params[0]);return {};}
+    throw new Error(sql);
+  };
+  const handler=route('post','/api/public/mesa/:comercioId/:mesaId',{
+    ...environment(),requireMesasComercioAccess:async()=>true,query:execute,
+    withMesasStateWrite:(_,work)=>work(execute),parseLayoutJson:x=>x,parseJsonSafe:x=>x,
+    mapComercioDbRowToModel:x=>x, guestAction,
+  });
+  const send=body=>handler({params:{comercioId:10,mesaId:2},body},{set(){}});
+  assert.equal((await send({action:'llamar',token:'e'.repeat(32)})).status,404);
+  const result=await send({action:'ver',token});
+  assert.equal(result.status,200);
+  assert.equal(result.data.numero,'B2');
+  assert.ok(!JSON.stringify(result.data).includes('Nombre privado'));
+  await send({action:'llamar',token});
+  assert.equal(cuentas[2].servicio.llamada,true);
+  cuentas={};
+  assert.equal((await send({action:'ver',token})).status,404);
+});

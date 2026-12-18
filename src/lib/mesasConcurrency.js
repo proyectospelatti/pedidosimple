@@ -38,6 +38,15 @@ export function mergeMesasChanges(base, incoming, current) {
   const previousHistory = new Set((base.historial || []).map(historyKey));
   const localHistory = new Set((incoming.historial || []).map(historyKey));
   const remoteHistory = new Set((current.historial || []).map(historyKey));
+  // Both terminals can produce the same empty table but different receipts.
+  const visit = h => JSON.stringify([String(h.mesaId),h.abiertaEn]);
+  const remoteClosures = new Map((current.historial || [])
+    .filter(h=>h.abiertaEn && !previousHistory.has(historyKey(h)))
+    .map(h=>[visit(h),historyKey(h)]));
+  for (const entry of incoming.historial || []) {
+    const other = remoteClosures.get(visit(entry));
+    if (other && !previousHistory.has(historyKey(entry)) && other !== historyKey(entry)) conflict();
+  }
   const appendOnly = [...previousHistory].every(key => localHistory.has(key) && remoteHistory.has(key));
   const historial = appendOnly
     ? [...new Map([...(current.historial || []), ...(incoming.historial || [])].map(entry => [historyKey(entry), entry])).values()]

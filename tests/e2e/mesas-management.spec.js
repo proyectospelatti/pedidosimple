@@ -282,3 +282,81 @@ test('mesas y ayuda son accesibles desde celular', async ({ page }) => {
   await page.getByRole('button', { name: /Editar mesa 1 del sector/ }).click()
   await expect(page.getByRole('button', { name: 'Cerrar edición de mesa' })).toBeVisible()
 })
+
+test('servicio conserva la ronda y el abono al cobrar el saldo', async ({page},info)=>{
+  await seedMesas(page)
+  await openMesasFromFirstCommerce(page)
+  const {comercios, users, layout, cuentas, sectores}=await page.evaluate(()=>{
+    const load=k=>JSON.parse(localStorage.getItem(k))
+    return {comercios:load('delivery_admin_comercios_cache_v2'),users:load('delivery_admin_users_v1'),
+      layout:load('mesas_layout_1'),cuentas:load('mesas_cuentas_1'),sectores:load('mesas_sectores_1')}
+  })
+  let state={mesas:layout,cuentas,sectores,historial:[],objetos:[]}
+  await page.addInitScript(()=>{window.__E2E_API__=location.origin})
+  await page.route('**/api/**',async route=>{
+    const req=route.request()
+    const path=new URL(req.url()).pathname
+    let data=[]
+    if(path==='/api/comercios') data=comercios
+    if(path==='/api/users') data=users
+    if(path==='/api/mesas/1'){
+      if(req.method()==='PUT'){
+        const {_baseState,...next}=req.postDataJSON()
+        state=next
+      }
+      data=state
+    }
+    await route.fulfill({json:{ok:true,data}})
+  })
+  await page.reload()
+  const btn=name=>page.getByRole('button',{name,exact:true})
+  await btn('Todo el salón').click()
+  await expect(page.getByText('Sincronizada').first()).toBeVisible()
+  await page.screenshot({path:info.outputPath('salon.png')})
+  await page.getByRole('button',{name:/Mesa 2, Ocupada/}).click()
+  await btn('Comanda · Enviar').click()
+  await btn('Enviar a cocina y sectores').click()
+  await expect(btn('Enviar a cocina y sectores')).toHaveCount(0)
+  await expect.poll(()=>state.cuentas[2].servicio?.rondas?.length).toBe(1)
+  await btn('Marcar listo').click()
+  await btn('Marcar entregada').click()
+  await btn('Generar QR').click()
+  await expect(page.getByAltText('QR de esta cuenta')).toBeVisible()
+  await page.getByRole('dialog').getByText('Volver',{exact:true}).click()
+  await btn('Más acciones').click()
+  await btn('Dividir').click()
+  page.on('dialog',d=>d.accept())
+  await page.getByLabel('Nombre',{exact:true}).last().fill('Juana')
+  await page.getByRole('button',{name:/^Registrar /}).click()
+  await expect.poll(()=>state.cuentas[2].servicio?.pagos?.[0]?.centavos).toBe(140000)
+  await page.screenshot({path:info.outputPath('dividir.png')})
+  await btn('Cobrar saldo y cerrar').click()
+  await btn('Cobrar y cerrar').click()
+  await expect.poll(()=>state.historial[0]?.pagos?.efectivo).toBe(2800)
+  expect(state.historial).toHaveLength(1)
+  expect(state.cuentas[2]).toBeUndefined()
+})
+
+test('el QR abre la cuenta desde el celular sin iniciar sesión',async({page})=>{
+  const token='a'.repeat(32)
+  const actions=[]
+  await page.setViewportSize({width:320,height:780})
+  await page.addInitScript(()=>{window.__E2E_API__=location.origin})
+  await page.route('**/api/public/mesa/1/2',async route=>{
+    const body=route.request().postDataJSON()
+    expect(body.token).toBe(token)
+    actions.push(body.action)
+    await route.fulfill({json:{ok:true,data:{comercio:'La Parrilla del Sur',numero:2,
+      items:[{nombre:'Agua',qty:1,precio:300}],menu:[{id:1,nombre:'Agua',precio:300}],
+      saldo:300,pedidos:true,llamada:actions.includes('llamar'),pideCuenta:actions.includes('cuenta')}}})
+  })
+  await page.goto('/mesas#mesa=1-2-'+token)
+  await page.getByText('Llamar al mozo').click()
+  await expect(page.getByText('Mozo avisado')).toBeDisabled()
+  await page.getByText('Enviar al mozo').click()
+  await expect(page.getByRole('status')).toContainText('Solicitud recibida')
+  await page.getByText('Pedir cuenta').click()
+  await expect(page.getByText('Cuenta solicitada')).toBeDisabled()
+  expect(actions).toContain('pedir')
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(320)
+})

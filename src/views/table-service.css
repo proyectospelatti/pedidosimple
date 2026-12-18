@@ -1,0 +1,31 @@
+.ts{color:var(--color-text-primary,#183347);font-size:14px;line-height:1.45;overflow-wrap:anywhere;min-width:0}
+.ts *{box-sizing:border-box;min-width:0}
+.ts button,.ts input,.ts select{border:1px solid #c8d7de;background:var(--color-background-primary,white);color:inherit;font:inherit;font-weight:600;white-space:normal;min-height:42px;border-radius:11px;padding:8px 12px;max-width:100%}
+.ts button{cursor:pointer}
+.ts button:disabled{opacity:.58;cursor:default}
+.ts button:hover:not(:disabled){border-color:#097367}
+.ts .ts-main,.ts button[aria-pressed=true]{background:#07675e;color:white;border-color:#07675e}
+.ts .ts-row,.ts-row{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.ts-row>span{flex:1 1 130px}
+.ts section,.ts form,.ts details{border-radius:15px;border:1px solid #dbe5e9;background:var(--color-background-primary,white);padding:14px;margin:12px 0;display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
+.ts summary{cursor:pointer;font-weight:750}
+.ts h1,.ts h2,.ts h3,.ts p{margin:0}
+.ts h2{font-size:18px}
+.ts small,.ts label{font-size:13px;font-weight:650}
+.ts input,.ts select{display:block;width:100%;font-size:16px;font-weight:400;margin:4px 0}
+.ts [role=alert]{color:#982b12;background:#fff2dc;padding:10px;border-radius:10px}
+.ts-guest{max-width:600px;padding:20px;margin:auto}
+.ts-guest h1{font-size:24px}
+dialog.ts{border:0;width:min(540px,96vw);max-height:92dvh;overscroll-behavior:contain;border-radius:20px;background:var(--color-background-secondary,#f3f7fa);padding:0 16px 14px}
+dialog.ts::backdrop{background:#08212fc4}
+dialog.ts header{position:sticky;top:0;padding:14px 0;background:inherit;z-index:2}
+.ts-strip{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.ts-strip button{flex:1 1 auto;min-height:38px;font-size:13px}
+.ts-pill{display:inline-block;font-size:12px;font-weight:750;border-radius:9px;padding:4px 8px;background:#e2efff;color:#12478c;overflow-wrap:anywhere}
+.ts-pill[data-urgent=true]{color:#982b12;background:#fff0da}
+.ts-grid{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr))}
+.ts-grid>div{background:#e6f4ef;border-radius:12px;padding:12px;color:#15574e}
+.ts-grid b{display:block;font-size:19px}
+.ts [type=checkbox]{display:inline;width:19px;height:19px;min-height:0;vertical-align:middle}
+@media(max-width:420px){.ts-strip button{flex:1 1 40%;padding:6px}.ts section,.ts form{padding:10px}}
+.ts-strip select{width:auto;flex:1 1 140px;min-height:38px;margin:0;font-size:13px}

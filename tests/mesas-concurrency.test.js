@@ -32,3 +32,12 @@ test('cierres de mesas diferentes conservan ambas entradas de historial', () => 
 test('un cliente antiguo sin base no puede reemplazar el salón', () => {
   assert.throws(() => mergeMesasChanges(null, initial(), initial()), { code: 'MESAS_BASE_REQUIRED' });
 });
+
+test('un segundo cierre de la misma apertura entra en conflicto y el reintento idéntico es seguro',()=>{
+  const base=initial(), a=initial(), b=initial();
+  base.cuentas[1]={abiertaEn:'2026-10-10T12:00:00Z',items:[]};
+  a.historial.push({mesaId:1,abiertaEn:base.cuentas[1].abiertaEn,cerradaEn:'2026-10-10T13:01:00Z'});
+  b.historial.push({...a.historial[0],cerradaEn:'2026-10-10T13:02:00Z'});
+  assert.throws(()=>mergeMesasChanges(base,b,a),{status:409});
+  assert.equal(mergeMesasChanges(base,a,a).historial.length,1);
+});

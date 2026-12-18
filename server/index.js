@@ -1,3 +1,5 @@
+import { normalizeService, guestAction, checkPayments } from "./lib/tableService.js";
+import { isMenuItemAvailableNow } from "../src/lib/itemAvailability.js";
 import { staffActor, creditStaffLogin, allowStaffLogin, staffRole, staffSession, permitsStaff, loginStaff, logoutStaff, changePin } from './lib/staff.js';
 import { getItemUnidadesActivas } from "../src/lib/menuPricing.js";
 import { commerceCurrency } from '../src/lib/commerceCurrency.js';
@@ -1321,6 +1323,7 @@ function normalizeMesaItem(item, idx = 0) {
     precio,
     basePrecio: Number(toNumber(item?.basePrecio, precio).toFixed(2)),
     qty,
+    enviados: Math.max(0,Math.min(qty,Math.trunc(item.enviados)||0)),
     esTemporario: item?.esTemporario === true,
     observacion: String(item?.observacion || "").trim(),
     customKey: String(item?.customKey || "").trim(),
@@ -1461,6 +1464,7 @@ function normalizeMesasStatePayload(input = {}) {
       .slice(0, 200);
     const pagos = normalizeMesaPagos(cuenta?.pagos);
     cuentas[String(mesaId)] = {
+      ...normalizeService(cuenta.servicio,items,normalizeMesaItem),
       abiertaEn: String(cuenta?.abiertaEn || new Date().toISOString()),
       cliente: String(cuenta?.cliente || ""),
       notas: String(cuenta?.notas || ""),
@@ -1486,6 +1490,7 @@ function normalizeMesasStatePayload(input = {}) {
       const pagos = normalizeMesaPagos(entry?.pagos);
       return {
         mesaId,
+        ...normalizeService(entry.servicio,items,normalizeMesaItem,true),
         numero: String(entry?.numero || mesaId),
         cerradaEn: String(entry?.cerradaEn || new Date().toISOString()),
         abiertaEn: String(entry?.abiertaEn || ""),
@@ -2775,6 +2780,39 @@ async function withMesasStateWrite(comercioId, work) {
   });
 }
 
+app.post("/api/public/mesa/:comercioId/:mesaId", async (req,res)=>{
+  const comercioId = Number(req.params.comercioId);
+  const mesaId = Number(req.params.mesaId);
+  res.set("Cache-Control","no-store");
+  if (![comercioId, mesaId].every(id=>Number.isSafeInteger(id) && id>0) || !/^[a-f0-9]{32}$/.test(req.body?.token || "")) return fail(res,404,"QR inválido.");
+  try {
+    if (!await requireMesasComercioAccess(res,comercioId)) return;
+    const read = async execute => {
+      const [row] = await execute("SELECT layout_json, cuentas_json FROM comercio_mesas_state WHERE comercio_id = ? LIMIT 1",[comercioId]);
+      const cuentas = parseJsonSafe(row?.cuentas_json,{});
+      const cuenta = cuentas[mesaId];
+      if (!cuenta || cuenta.servicio?.qr !== req.body.token) return null;
+      const mesa = parseLayoutJson(row.layout_json).mesas.find(m=>Number(m.id)===mesaId && m.estado==="ocupada");
+      if (!mesa) return null;
+      const [local] = await execute("SELECT * FROM comercios WHERE id = ? AND activo = 1 AND (soft_deleted = 0 OR soft_deleted IS NULL)",[comercioId]);
+      if (!local) return null;
+      const comercio = mapComercioDbRowToModel(local);
+      const menu = (comercio.menu || []).filter(i=>isMenuItemAvailableNow(i,{requireOnline:true}));
+      const previous = JSON.stringify(cuenta);
+      const result = guestAction(cuenta,req.body,menu);
+      if (!result) return null;
+      if (previous!==JSON.stringify(cuenta)) {
+        await execute("UPDATE comercio_mesas_state SET cuentas_json = ?, updated_at = CURRENT_TIMESTAMP WHERE comercio_id = ?",[JSON.stringify(cuentas),comercioId]);
+      }
+      return {...result, numero:mesa.numero, comercio:comercio.nombre};
+    };
+    const data = req.body.action==="ver" ? await read(query) : await withMesasStateWrite(comercioId,read);
+    return data ? ok(res,data) : fail(res,404,"La mesa o la solicitud ya no está disponible. Consultá al mozo.");
+  } catch {
+    return fail(res,500,"No pudimos consultar la mesa.");
+  }
+});
+
 app.put("/api/mesas/:comercioId", async (req, res) => {
   try {
     const actor = await requireActor(req, res);
@@ -2811,6 +2849,8 @@ app.put("/api/mesas/:comercioId", async (req, res) => {
         : requestedState,
       currentState,
     );
+    if (actor.role === "mozo" && Object.entries(state.cuentas).some(([id,c])=>c.servicio?.pedidos && !currentState.cuentas[id]?.servicio?.pedidos)) return Promise.reject(Object.assign(new Error("Solo el encargado puede habilitar pedidos QR."),{status:409}));
+    if (Object.values(currentState.cuentas).some(c=>c.servicio?.pagos?.length)) checkPayments(currentState,state);
     await execute(
       `INSERT INTO comercio_mesas_state (comercio_id, layout_json, cuentas_json, historial_json)
        VALUES (?, ?, ?, ?)
